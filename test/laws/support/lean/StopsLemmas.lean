@@ -160,7 +160,7 @@ open StopsCommon
 
 set_option maxHeartbeats 4000000 in
 /-- Each Cause of the Card's Facts by its kind, each Stage and each boolean (conductor#600): a view with
-`unread?: true` gives `:unknown`, or nil for a merge that Conductor ran in Review, whatever the Build queue and the
+`unread?: true` gives `:unknown`, also for a merge that Conductor ran in Review, whatever the Build queue and the
 required checks. A kind that is no Cause of the Facts breaks `of_facts?/1`. -/
 theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
     (requires : «an_unread_card_starts_no_stop_from_its_facts:requires/6» kind stage merged ending waiting unreported =

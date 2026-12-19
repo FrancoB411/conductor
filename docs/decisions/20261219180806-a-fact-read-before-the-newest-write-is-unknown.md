@@ -1,5 +1,7 @@
 # A Fact Read Before the Card's Newest Write Is Unknown
 
+**Date:** 2026-12-19
+
 **Status:** accepted. The TechLead filed
 [card 600: The Stops wait for the StateKeeper's next read after each push, Command or merge](https://git.dendral.net/dendral/conductor/issues/600)
 from the audit of 2026-12-18. This record replaces item 5 of

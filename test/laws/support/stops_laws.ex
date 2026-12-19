@@ -89,8 +89,8 @@ defmodule Conductor.Laws.Stops do
 
   # An unread Card starts no Stop from its Facts (conductor#600): while the StateKeeper did not read the Card since its
   # newest write (`unread?`), each Cause that the Card's Facts give is `:unknown`, so
-  # `Conductor.Core.Stops.changes/3` keeps the open Stop and starts none. Only a finished Command says more: a pull
-  # request that Conductor merged gives no Stop of a merge that waits in Review (nil).
+  # `Conductor.Core.Stops.changes/3` keeps the open Stop and starts none. A merge is a write too, so a merged Card also
+  # keeps its open Stop until the next read.
   law(
     an_unread_card_starts_no_stop_from_its_facts(
       kind,
@@ -102,11 +102,7 @@ defmodule Conductor.Laws.Stops do
     ),
     requires: inputs?(kind, view(stage, merged, ending, waiting, unreported)) and of_facts?(kind),
     expects:
-      waits_on_a_read?(
-        Known.cause(cause_of(kind), written(stage, merged, ending, waiting, unreported)),
-        stage,
-        merged
-      ),
+      Known.cause(cause_of(kind), written(stage, merged, ending, waiting, unreported)) == :unknown,
     proof: ~LEAN"""
     exact AnUnreadCardStartsNoStopFromItsFacts.proof kind stage merged ending waiting unreported requires
     """
@@ -251,12 +247,6 @@ defmodule Conductor.Laws.Stops do
   defp of_facts?(:pull_request_unlinked), do: true
   defp of_facts?(:no_reason), do: true
   defp of_facts?(_kind), do: false
-
-  # True when `result` starts no Stop and keeps the open one (`:unknown`), or is no Stop at all after Conductor merged
-  # the pull request of a Card in Review.
-  defp waits_on_a_read?(:unknown, _stage, _merged), do: true
-  defp waits_on_a_read?(nil, :review, true), do: true
-  defp waits_on_a_read?(_result, _stage, _merged), do: false
 
   defp inputs?(kind, %{
          stage: stage,

@@ -15,10 +15,11 @@ defmodule Conductor.Core.Stops.Known do
     as a whole: its open Stop keeps its id until the Board Sensor reads the Card from Gitea (conductor#542). So a
     restart sends no Delay again. A green Card behind master (its walk stops at `MasterCurrent`) that the newest merge
     queue does not hold (`queued: nil`) has an unknown place, so it gets no `no-reason` either (conductor#600).
-  - **A Fact read before the Card's newest write is unknown** (conductor#600). While the StateKeeper did not read the
-    Card since the Engineer's newest hook or the Card's newest done Command (`unread?`), each Cause that the Card's
-    Facts give is `:unknown`: the red CI of the old commit, the old code review, the old pull request. So a push, a
-    Command or a merge gives no false Stop, and the next read, about 10 seconds later, gives the true one.
+  - **A Fact read before the Card's newest write is unknown** (conductor#600). The Card is `unread?` while the
+    StateKeeper did not read it since the Engineer's newest hook or the Card's newest done Command. Then each Cause
+    that the Card's Facts give is `:unknown`: the red CI of the old commit, the old code review, the old pull request.
+    This rule comes before the merge rule above, so a merged Card keeps its open Stop until the next read. So a push,
+    a Command or a merge gives no false Stop. The next read, about 10 seconds later, gives the true one.
 
   - **An Engineer's own background job is no person's decision** (`job/2`, conductor#492). An idle Engineer whose
     background job still runs waits on that job: its Card gets no `owner-decision` and no `no-reason` Stop.
@@ -54,8 +55,9 @@ defmodule Conductor.Core.Stops.Known do
   @typedoc """
   The fields of a Stop view (`t:Conductor.Core.Stops.view/0`) that this step reads: the Stage, whether Conductor merged
   the pull request, whether the `stop_engineer` Command is done, whether the Build queue holds the Card, the
-  required checks with no status, the Check that stops the walk, the place of the Card in the merge queue, whether the StateKeeper read the Card
-  since its newest write, and why the Card's work is over (`:not_open` for a Card with no Facts).
+  required checks with no status, the Check that stops the walk, the place of the Card in the merge queue, whether
+  the StateKeeper read the Card since its newest write, and why the Card's work is over (`:not_open` for a Card with
+  no Facts).
   """
   @type view :: %{
           optional(:stage) => atom() | nil,
@@ -90,11 +92,12 @@ defmodule Conductor.Core.Stops.Known do
   def cause("session-not-ended", %{ending?: true}), do: "session-not-ended"
   def cause("session-not-ended", _view), do: nil
 
+  def cause(cause, %{unread?: true}) when cause in @of_facts, do: :unknown
+
   def cause(cause, %{stage: :review, merged?: true})
       when cause in ["merge-not-run", "owner-decision", "no-reason"],
       do: nil
 
-  def cause(cause, %{unread?: true}) when cause in @of_facts, do: :unknown
   def cause("no-reason", %{waiting?: :unknown}), do: :unknown
   def cause("no-reason", %{unreported: :unknown}), do: :unknown
   def cause("no-reason", %{stopped_at: {MasterCurrent, _result}, queued: nil}), do: :unknown

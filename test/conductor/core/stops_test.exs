@@ -532,16 +532,17 @@ defmodule Conductor.Core.StopsTest do
     # conductor#600: a Card that the StateKeeper did not read since its newest write starts no Stop from its old Facts:
     # the red CI of the old commit, the green CI of the old review, or the old pull request.
     # conductor#600: Known reads the Cause of each Card's Fact as unknown while the Card is unread, whatever the
-    # Stage, the Build queue and the required checks.
+    # Stage, the merge that Conductor ran, the Build queue and the required checks.
     test "Known gives :unknown for each Cause of the Card's Facts while the Card is unread" do
       for cause <-
             ~w(ci-running ci-failed merge-not-run owner-decision pull-request-unlinked no-reason),
           stage <- [:build, :review],
+          merged <- [false, true],
           waiting <- [true, false, :unknown],
           unreported <- [nil, :unknown] do
         view = %{
           stage: stage,
-          merged?: false,
+          merged?: merged,
           unread?: true,
           waiting?: waiting,
           unreported: unreported
