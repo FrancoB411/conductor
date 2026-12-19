@@ -10,7 +10,8 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
   records it. Never the time of the Engineer's machine or of its hook. Before the first `Clock` Fact it records
   nothing. From the hook input of Claude Code it keeps the hook's name,
   the subagent that ran it (`agent_id`), the tool, the type of a `Notification`, what the session said (its last
-  message at `Stop`, the message of a `Notification`, the first question of an `AskUserQuestion` dialog), and the
+  message at `Stop` and at `StopFailure`, the message of a `Notification`, the first question of an `AskUserQuestion`
+  dialog), the error of a `StopFailure`, which ends a turn on an error such as a lost login (conductor#564), and the
   sender of a prompt, as the one rule `Conductor.Core.EngineerState.from/2` names it (conductor#524). It keeps no tool input and no tool output (file
   contents, command output, secrets), but two counts of background jobs (conductor#492): whether a Bash call runs in
   the background (`run_in_background`), and at `Stop` the number of background tasks that still run
@@ -63,12 +64,14 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
       from: Core.EngineerState.from(hook, input),
       list: list(hook, input),
       background?: background?(hook, input),
-      jobs: jobs(hook, input)
+      jobs: jobs(hook, input),
+      error: error(hook, input)
     }
 
   defp fact(_session, _input), do: nil
 
   defp text("Stop", input), do: string(input["last_assistant_message"])
+  defp text("StopFailure", input), do: string(input["last_assistant_message"])
   defp text("Notification", input), do: string(input["message"])
 
   defp text("PreToolUse", %{"tool_input" => %{"questions" => [%{"question" => question} | _more]}}),
@@ -90,6 +93,11 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
        do: true
 
   defp background?(_hook, _input), do: false
+
+  # The error that ended a turn, such as `authentication_failed` for a lost login (conductor#564); nil for every other
+  # hook.
+  defp error("StopFailure", input), do: string(input["error"])
+  defp error(_hook, _input), do: nil
 
   # The background tasks that still run at the end of a turn; nil for an input with no list.
   defp jobs("Stop", %{"background_tasks" => tasks}) when is_list(tasks), do: length(tasks)

@@ -43,7 +43,8 @@
       # the browser of nixpkgs must be the same release (test/architecture/pinned_browser_test.exs).
       devShells.${system}.default = pkgs.mkShell {
         # diff-cover runs the changed-line gate of `mix precommit`, as CI runs it (conductor#415).
-        packages = [ beam.erlang beam.elixir_1_20 pkgs.elan pkgs.tmux pkgs.git pkgs.nodejs pkgs.python3Packages.diff-cover ] ++ fonts;
+        # inotify-tools gives inotifywait, through which Conductor watches its Claude login file (conductor#564).
+        packages = [ beam.erlang beam.elixir_1_20 pkgs.elan pkgs.tmux pkgs.git pkgs.nodejs pkgs.python3Packages.diff-cover pkgs.inotify-tools ] ++ fonts;
         # Chromium and the headless shell that Playwright runs by default; no Firefox, WebKit or ffmpeg to download.
         PLAYWRIGHT_BROWSERS_PATH = "${playwright.browsers.override { withFirefox = false; withWebkit = false; withFfmpeg = false; }}";
         PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";

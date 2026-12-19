@@ -6,7 +6,7 @@ defmodule Conductor.SharedGuides do
   against it. `agents_md/1` reads the three tables of AGENTS.md (what, why, how), one cell for each level.
   """
 
-  @guides "http://127.0.0.1:3000/dendral/guides/src/branch/master/"
+  @guides "https://git.dendral.net/dendral/guides/src/branch/master/"
   @levels %{"Universal" => :universal, "Stack" => :stack, "Repo" => :repo, "Task" => :task}
   @tables %{"What you do" => :what, "Why you do it" => :why, "How you do it" => :how}
   @placement "Where a new piece of information goes"

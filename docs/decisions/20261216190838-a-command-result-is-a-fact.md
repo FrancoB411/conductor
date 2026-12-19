@@ -2,7 +2,7 @@
 
 **Status:** accepted. The Owner approved the root-cause map of milestone 12, "Show Conductor's true state", and the
 TechLead filed
-[card 491: Conductor's Commands write their result as a Fact, and an unread Fact is unknown](http://127.0.0.1:3000/dendral/conductor/issues/491).
+[card 491: Conductor's Commands write their result as a Fact, and an unread Fact is unknown](https://git.dendral.net/dendral/conductor/issues/491).
 
 ## Context
 

@@ -1,7 +1,7 @@
 # Tokens Are Signed With the Endpoint's Key, Which Survives a Start by Hand
 
 **Status:** accepted. The Owner decided it on Mon 2026-12-07, about 12:05 PM EST, in
-[card 311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it](http://127.0.0.1:3000/dendral/conductor/issues/311),
+[card 311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it](https://git.dendral.net/dendral/conductor/issues/311),
 Design item 6. It replaces item 5 of [0029](0029-api-and-authenticator.md).
 
 ## Context

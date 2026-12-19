@@ -84,6 +84,31 @@ defmodule Conductor.Runtime.StateKeeper.SessionStatesTest do
     assert %Engineer{stuck: nil, refused: nil} = StateKeeperReads.session(card)
   end
 
+  # conductor#564: a lost login stays until the next prompt, also after a restart and after a later hook.
+  test "a lost login stays after a restart and a later hook, until the next prompt", %{card: card} do
+    :ok =
+      HookPass.send(card, "StopFailure", @t0, %{
+        "error" => "authentication_failed",
+        "last_assistant_message" => "Please run /login."
+      })
+
+    restart()
+    assert %Engineer{logged_out: true} = StateKeeperReads.session(card)
+
+    :ok =
+      HookPass.send(card, "Notification", DateTime.add(@t0, 10), %{
+        "notification_type" => "permission_prompt",
+        "message" => "Claude needs your permission"
+      })
+
+    restart()
+    assert %Engineer{logged_out: true} = StateKeeperReads.session(card)
+
+    :ok = HookPass.send(card, "UserPromptSubmit", DateTime.add(@t0, 20), %{"prompt" => "Go on."})
+    restart()
+    assert %Engineer{logged_out: false} = StateKeeperReads.session(card)
+  end
+
   test "an idle Engineer stays idle and between turns after a restart of Conductor", %{card: card} do
     :ok = HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go."})
 

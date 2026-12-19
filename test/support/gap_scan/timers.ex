@@ -38,6 +38,10 @@ defmodule Conductor.GapScan.Timers do
     {"Conductor.Adapters.GitHost.Gitea", "updated/5", ":timer.sleep", nil} => :wait_in_action,
     # The one shared wait function, Poller.wait_until/2.
     {"Conductor.Runtime.Poller", "tries/3", "Process.sleep", nil} => :wait_in_action,
+    # The settle of the login watch (conductor#564): a file event starts it, and it joins the events of one write of
+    # the login into one copy. No clock starts a copy.
+    {"Conductor.Runtime.LoginWatch", "handle_info/2", "Process.send_after", ":copy"} =>
+      {:kept, "it joins the inotify events of one write of the Claude login into one copy"},
     # make start waits for the old Conductor to stop, with a time limit, on its own loop, not Poller.wait_until/2.
     {"Conductor.Start", "wait/3", "Process.sleep", nil} => :wait_in_action,
     # make start waits for the start page to answer, with a time limit, before it opens the browser (conductor#363).

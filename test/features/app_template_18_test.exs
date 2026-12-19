@@ -6,7 +6,7 @@ defmodule Conductor.Features.AppTemplate18Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "app-template-18.feature"
 
-  @messaging "http://127.0.0.1:3000/dendral/guides/src/branch/master/how-we-work.md#6-messaging"
+  @messaging "https://git.dendral.net/dendral/guides/src/branch/master/how-we-work.md#6-messaging"
 
   defgiven ~r/^any app made from the app template\z/, _, _ do
     {:ok, %{architecture: File.read!("ARCHITECTURE.md")}}

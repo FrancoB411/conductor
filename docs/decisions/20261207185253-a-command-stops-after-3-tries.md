@@ -1,7 +1,7 @@
 # A Command That Fails Gets 3 Tries in 30 Minutes, Then Stops With a Delay
 
 **Status:** accepted. The Owner approved the limit on Mon 2026-12-07: "ok 30 min max for all three. Write the cards."
-[Card 309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries](http://127.0.0.1:3000/dendral/conductor/issues/309)
+[Card 309: A Command that fails 3 times stops, and the Owner gets a Delay instead of hours of retries](https://git.dendral.net/dendral/conductor/issues/309)
 holds the design. This record changes item 3 of
 [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md): a failure that a later try
 can pass gets 3 tries, not 20.

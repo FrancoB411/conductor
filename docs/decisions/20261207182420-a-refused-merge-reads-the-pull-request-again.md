@@ -1,7 +1,7 @@
 # A Refused Merge Reads the Pull Request Again, So a Branch That Master Passed Is Updated at Once
 
 **Status:** accepted. The Owner approved the design of
-[card 308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours](http://127.0.0.1:3000/dendral/conductor/issues/308)
+[card 308: A merge refused because master moved updates the branch at once, so two merges in the same second never leave a Card waiting for hours](https://git.dendral.net/dendral/conductor/issues/308)
 on Mon 2026-12-07.
 
 ## Context

@@ -124,6 +124,16 @@ defmodule Conductor.Core.ReasonsTest do
     assert Reasons.of(%{command: :fresh_start}, %{@in_build | failed_commits: ["a1", "b2"]}) ==
              "Gave the Engineer a Fresh Start: CI failed on 2 commits, the newest b2."
 
+    assert Reasons.of(%{command: :restart_engineer}, %StopChanged{
+             card: @card,
+             stop: 42,
+             change: :shown,
+             cause: "logged-out",
+             ender: "conductor"
+           }) ==
+             "Restarted the Engineer: its session lost the Claude login, so Conductor wrote the login again " <>
+               "and restarted it once."
+
     assert Reasons.of(%{command: :stop_engineer}, %{card: @card, ended: "end-1"}) ==
              "Removed the Building label: the Engineer session ended while the work goes on."
 

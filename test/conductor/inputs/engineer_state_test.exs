@@ -149,4 +149,19 @@ defmodule Conductor.Inputs.Sensors.EngineerStateTest do
     assert %EngineerHook{jobs: 0} = fact(%{"hook_event_name" => "Stop", "background_tasks" => []})
     assert %EngineerHook{jobs: nil} = fact(%{"hook_event_name" => "Stop"})
   end
+
+  # conductor#564: the real input of a lost login gives its error and the message of the session.
+  test "Interfaces: a real StopFailure of a lost login gives the error and the last message" do
+    input = fixture("test/fixtures/hooks/stop_failure_login.json")["input"]
+
+    assert fact(input) == %EngineerHook{
+             session: @card,
+             hook: "StopFailure",
+             at: @at,
+             error: "authentication_failed",
+             text: "Failed to authenticate. API Error: 401 OAuth access token is invalid."
+           }
+
+    assert %EngineerHook{error: nil} = fact(%{"hook_event_name" => "Stop", "error" => "x"})
+  end
 end

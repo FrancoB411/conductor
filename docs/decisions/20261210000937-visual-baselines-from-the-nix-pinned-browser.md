@@ -1,7 +1,7 @@
 # Visual Baselines Come From the Nix-Pinned Browser
 
 **Status:** accepted. The Owner asked for it on Wed 2026-12-09, in
-[card 406: The Engineer makes the visual baselines on its own machine with the same pinned browser and fonts as CI, and no picture goes into a CI log](http://127.0.0.1:3000/dendral/conductor/issues/406):
+[card 406: The Engineer makes the visual baselines on its own machine with the same pinned browser and fonts as CI, and no picture goes into a CI log](https://git.dendral.net/dendral/conductor/issues/406):
 "File pinned browser". It changes item 3 of [0012](0012-workstation-home-with-nix.md): the tools of the flake gain
 Node, Chromium and fonts.
 

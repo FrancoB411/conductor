@@ -1,7 +1,7 @@
 # A Refusal by the AI Coding Tool's Own Guard of a Call That the Card Names Is a Wait for the TechLead
 
 **Status:** accepted. The Owner approved the design in
-[card 222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence](http://127.0.0.1:3000/dendral/conductor/issues/222)
+[card 222: A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead, so it never stops the Card in silence](https://git.dendral.net/dendral/conductor/issues/222)
 (item 1). The Engineer of card 222 chose items 2 to 5, against the alternatives below. The Owner checks them at the
 pull request review.
 
