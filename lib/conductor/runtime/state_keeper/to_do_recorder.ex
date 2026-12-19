@@ -3,9 +3,7 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   The helper of `StateKeeper.StopRecorder` that follows the TechLead's to-do list in the TechLead's session
   (conductor#275), with the pure rules of `Conductor.Core.ToDoReads`. Only the StopRecorder calls it.
 
-  - `to_do/4` and `put_read/2`: the to-do list of a Role (`Conductor.Core.ToDo`), from the open Stops and the reads of
-    each pull Sensor.
-  - At each Clock Fact (`clock/3`) it reads the TechLead's list (`to_do/4`), and gives the
+  - At each Clock Fact (`clock/3`) it reads the TechLead's list (`StateKeeper.StopView.to_do/4`), and gives the
     `ToDoChanged` Event of a list to type, and one `StopChanged` Event (`:not_acknowledged`) for each Wait that the
     TechLead did not read `ack_within` seconds after it joined the TechLead's list. Its comment is the Delay comment of
     the Cause `not-acknowledged` (`Conductor.Core.Stops.alert/1`). At its first Clock Fact it reads back the last list
@@ -24,10 +22,9 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.ToDoChanged
   alias Conductor.Core.Stops
-  alias Conductor.Core.ToDo
   alias Conductor.Core.ToDoReads
   alias Conductor.Runtime.StateKeeper.ActionTable
-  alias Conductor.Runtime.StateKeeper.StopTable
+  alias Conductor.Runtime.StateKeeper.StopView
 
   # The key of the TechLead's entries in the Action log, as the TechLead's Commands name it.
   @key "tech-lead"
@@ -41,38 +38,6 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   """
   @type t :: %{reads: ToDoReads.t(), line: ToDoReads.line(), restored: boolean()}
 
-  @typedoc "The Role of a to-do list."
-  @type role :: ToDo.role()
-
-  @typedoc "One item of a to-do list."
-  @type item :: ToDo.item() | ToDo.deploy_item() | ToDo.sensor_item()
-
-  @typedoc "The last result and the failed reads in a row of each pull Sensor, for the Owner's list (conductor#205)."
-  @type sensor_reads :: ToDo.sensor_reads()
-
-  @doc "Puts the result of one read of a pull Sensor into `reads` (`Conductor.Core.ToDo.put_read/2`, conductor#205)."
-  @spec put_read(sensor_reads(), %{sensor: atom(), result: atom()}) :: sensor_reads()
-  defdelegate put_read(reads, read), to: ToDo
-
-  @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`): the unreachable Sensors of `sensors` (conductor#205) and the last
-  failed Deploy `deploy_failed` (conductor#213) first, then the open Stops at `now`, the time of the last Clock Fact; no
-  Stop before the first one. `:error` when the read fails.
-  """
-  @spec to_do(DateTime.t() | nil, map() | nil, sensor_reads(), role()) ::
-          {:ok, [item()]} | :error
-  def to_do(now, deploy_failed, sensors, role) do
-    with {:ok, items} <- stop_items(now, role),
-         do: {:ok, ToDo.sensors(sensors, role) ++ ToDo.deploy(deploy_failed, role) ++ items}
-  end
-
-  defp stop_items(nil, _role), do: {:ok, []}
-
-  defp stop_items(now, role) do
-    with {:ok, open} <- StopTable.open(),
-         do: {:ok, ToDo.for_role(for({_card, stop} <- open, do: stop), role, now)}
-  end
-
   @doc "What the helper keeps before its first Fact."
   @spec new() :: t()
   def new, do: %{reads: ToDoReads.new(), line: nil, restored: false}
@@ -85,7 +50,7 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   def clock(to_do, stops, now) do
     to_do = restore(to_do)
 
-    case to_do(now, stops.deploy_failed, stops.sensors, :tech_lead) do
+    case StopView.to_do(now, stops.deploy_failed, stops.sensors, :tech_lead) do
       {:ok, items} ->
         {reads, changed, late} =
           ToDoReads.clock(to_do.reads, items, to_do.line, {now, ack_within()})

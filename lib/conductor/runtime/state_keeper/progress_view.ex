@@ -60,7 +60,7 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   """
   @spec lanes(map(), {list(), [String.t()]}, map() | nil, DateTime.t() | nil) ::
           {:ok, %{now: DateTime.t() | nil, lanes: [lane()]}} | :error
-  def lanes(_cards, _sessions, _dependencies, nil), do: {:ok, %{now: nil, lanes: []}}
+  def lanes(_cards, _engineers, _dependencies, nil), do: {:ok, %{now: nil, lanes: []}}
 
   def lanes(cards, {engineers, waiting}, dependencies, now) do
     running = Map.new(engineers, &{&1.card, &1})

@@ -122,7 +122,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @type lane :: ProgressView.lane()
 
   @doc "The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`)."
-  defdelegate lanes(cards, sessions, dependencies, now), to: ProgressView
+  defdelegate lanes(cards, engineers, dependencies, now), to: ProgressView
 
   @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.ProgressView.roadmap/1`)."
   defdelegate roadmap(dependencies), to: ProgressView

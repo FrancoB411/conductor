@@ -41,6 +41,7 @@ defmodule Conductor.Laws.StopsTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.EngineerState
+  alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Facts.PullRequest
@@ -126,7 +127,7 @@ defmodule Conductor.Laws.StopsTest do
       waiting = List.insert_at(others, at, @card)
       state = %{state | stage: :build, closed?: false, hook: :none, waiting: waiting}
 
-      view = StopView.of(@card, known(state, %{}))
+      view = StopView.of(@card, Map.put(known(state, %{}), :places, BuildQueue.places(waiting)))
       text = if at == 0, do: "next", else: "#{at} ahead in the build queue"
       changes = Stops.changes(open_stop(open), view, @now)
       seen = inspect({state, at, open, changes})

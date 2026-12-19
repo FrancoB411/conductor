@@ -106,7 +106,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           now: DateTime.t() | nil,
           deploy_failed: map() | nil,
           scores: ScoreRecorder.t(),
-          sensors: ToDoRecorder.sensor_reads(),
+          sensors: StopView.sensor_reads(),
           to_do: ToDoRecorder.t(),
           done: %{binary() => StopView.done()},
           acted: %{binary() => StopView.acted()},
@@ -200,7 +200,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "Counts the end of one read of a pull Sensor, a `SensorRead` Fact (conductor#205)."
   @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()
   def keep_sensor_read(stops, fact),
-    do: %{stops | sensors: ToDoRecorder.put_read(stops.sensors, fact)}
+    do: %{stops | sensors: StopView.put_read(stops.sensors, fact)}
 
   @doc "Keeps the `ReviewScores` Fact `fact` of a Card, for the next Clock Fact (conductor#210)."
   @spec keep_scores(t(), ScoreRecorder.fact()) :: t()
@@ -313,15 +313,17 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     acted = StopView.still_acted(stops.acted, cards)
     known_from = stops.known_from || now
 
-    times = %{
-      unreported: unreported,
-      waiting: waiting(queue),
-      queued: queued(queue),
-      starting: starting,
-      done: done,
-      acted: acted,
-      known_from: known_from
-    }
+    times =
+      with_queue(
+        %{
+          unreported: unreported,
+          starting: starting,
+          done: done,
+          acted: acted,
+          known_from: known_from
+        },
+        queue
+      )
 
     events = StopWrites.record(cards, engineers, times, now)
     {events, shown} = StopWrites.once(events, stops.shown)
@@ -343,14 +345,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   end
 
   @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.ToDoRecorder`): the unreachable Sensors
+  The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.StopView`): the unreachable Sensors
   (conductor#205) and the last failed Deploy (conductor#213) first, then the open Stops at the time of the last Clock
   Fact, none before the first one. The Owner's list ends with each Wait that the TechLead did not see in time
   (`not-acknowledged`, conductor#275). `:error` when the read fails.
   """
-  @spec to_do(t(), ToDoRecorder.role()) :: {:ok, [ToDoRecorder.item() | map()]} | :error
+  @spec to_do(t(), StopView.role()) :: {:ok, [StopView.item() | map()]} | :error
   def to_do(stops, role) do
-    with {:ok, items} <- ToDoRecorder.to_do(stops.now, stops.deploy_failed, stops.sensors, role),
+    with {:ok, items} <- StopView.to_do(stops.now, stops.deploy_failed, stops.sensors, role),
          do: {:ok, items ++ not_acknowledged(stops, role)}
   end
 
@@ -367,6 +369,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     for card <- queued ++ hookless, into: %{}, do: {card, starting[card] || now}
   end
 
+  # `times` with what the newest Build queue tells the Stops: the Cards that it holds, and the place of each Card in the
+  # merge queue and in the build queue (conductor#575).
+  defp with_queue(times, queue),
+    do:
+      for(
+        {key, value} <- times,
+        into: %{waiting: waiting(queue), queued: queued(queue), places: places(queue)},
+        do: {key, value}
+      )
+
   # The Cards that the newest Build queue holds: unknown before the first one (conductor#491).
   defp waiting(%{waiting: waiting}), do: waiting
   defp waiting(nil), do: :unknown
@@ -375,6 +387,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   # Build queue.
   defp queued(%{merging: merging}), do: BuildQueue.ahead(merging)
   defp queued(_queue), do: %{}
+
+  # The count of the Cards ahead of each Card in the build queue (conductor#575); none before the first Build queue.
+  defp places(%{waiting: waiting}), do: BuildQueue.places(waiting)
+  defp places(_queue), do: %{}
 
   defp by_card(engineers),
     do: for(engineer <- engineers, into: %{}, do: {engineer.card, engineer})

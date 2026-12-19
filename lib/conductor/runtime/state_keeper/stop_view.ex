@@ -8,6 +8,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   - `of/2`: the view of one Card that `Conductor.Core.Stops` takes, from what the StateKeeper knows. It holds the
     refusal of the AI Coding Tool's guard that the Card's Engineer is stuck on, when a line of the Card names its call
     (`Conductor.Core.Refusals.named/2`, conductor#512).
+  - `to_do/4` and `put_read/2`: the to-do list of a Role (`Conductor.Core.ToDo`), with the reads of each pull Sensor.
   - `keep_done/3`, `seen_running/2` and `still_done/3`: the results of Conductor's own Commands that no Sensor read
     yet (conductor#491).
   - `keep_acted/3` and `still_acted/2`: the newest Command that moves each open Card (conductor#496).
@@ -19,6 +20,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.Refusals
+  alias Conductor.Core.ToDo
   alias Conductor.Core.Work
   alias Conductor.Runtime.StateKeeper.StopTable
 
@@ -34,6 +36,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           ended: %{binary() => DateTime.t()},
           waiting: [binary()] | :unknown,
           queued: %{binary() => pos_integer()},
+          places: %{binary() => non_neg_integer()},
           starting: %{binary() => DateTime.t()},
           done: %{binary() => done()},
           acted: %{binary() => acted()},
@@ -154,13 +157,27 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         Work.over(get_in(cards, [card, :facts]), get_in(cards, [card, :walk])) == nil
       end)
 
+  @typedoc "The Role of a to-do list."
+  @type role :: ToDo.role()
+
+  @typedoc "One item of a to-do list."
+  @type item :: ToDo.item() | ToDo.deploy_item() | ToDo.sensor_item()
+
+  @typedoc "The last result and the failed reads in a row of each pull Sensor, for the Owner's list (conductor#205)."
+  @type sensor_reads :: ToDo.sensor_reads()
+
+  @doc "Puts the result of one read of a pull Sensor into `reads` (`Conductor.Core.ToDo.put_read/2`, conductor#205)."
+  @spec put_read(sensor_reads(), %{sensor: atom(), result: atom()}) :: sensor_reads()
+  defdelegate put_read(reads, read), to: ToDo
+
   @doc """
   The open Stops by Card, and what the StateKeeper knows at a Clock Fact: its Cards `cards`, the Engineers by Card
   `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
   time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122), and the
   merge budget from the merge history, `times.merge_budget` (conductor#94), and the Cards that the newest Build queue
   holds, `times.waiting` (conductor#359; `:unknown` before the first one, conductor#491), and the count of the Cards
-  ahead of each Card in the merge queue of its repo, `times.queued` (conductor#548), and the time since each
+  ahead of each Card in the merge queue of its repo, `times.queued` (conductor#548), and in the build queue,
+  `times.places` (conductor#575), and the time since each
   Engineer starts with no hook yet, `times.starting` (conductor#472), and the results of Conductor's own Commands by
   Card, `times.done` (conductor#491), and the newest Command that moves each Card, `times.acted`, and the time of the
   StateKeeper's first Clock Fact, `times.known_from` (conductor#496). It reads the Command in flight of each Card and the end of its newest ended Stop
@@ -198,6 +215,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         merge_budget: times.merge_budget,
         waiting: times.waiting,
         queued: Map.get(times, :queued, %{}),
+        places: Map.get(times, :places, %{}),
         starting: times.starting,
         done: times.done,
         acted: times.acted,
@@ -259,7 +277,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     %{
       unreported: unreported(entry[:walk][:stage], entry[:facts], known.unreported[card]),
       waiting?: waiting?(card, known.waiting),
-      place: place(card, known.waiting),
+      place: Map.get(known, :places, %{})[card],
       queued: Map.get(known, :queued, %{})[card],
       merged?: merged?(pull_request, done[:merged]),
       ending?: Map.get(done, :ending) == true,
@@ -270,11 +288,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   defp waiting?(_card, :unknown), do: :unknown
   defp waiting?(card, waiting), do: card in waiting
-
-  # The count of the Cards ahead of `card` in the build queue, the list that starts the Engineers in its order; nil for
-  # a Card that the queue does not hold (conductor#575).
-  defp place(_card, :unknown), do: nil
-  defp place(card, waiting), do: Enum.find_index(waiting, &(&1 == card))
 
   # True when the Card's pull request is merged: the GitHost Sensor read it, or Conductor merged its head
   # (conductor#491).
@@ -343,6 +356,24 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   # The seconds after which a check that has no status names itself on the Card's Stop: the setting
   # `NO_CI_STARTED_AFTER` (config :conductor, :no_ci_started_after), 10 minutes when it is not set.
   defp no_ci_started_after, do: Application.get_env(:conductor, :no_ci_started_after) || 600
+
+  @doc """
+  The to-do list of `role` (`Conductor.Core.ToDo`): the unreachable Sensors of `sensors` (conductor#205) and the last
+  failed Deploy `deploy_failed` (conductor#213) first, then the open Stops at `now`, the time of the last Clock Fact; no
+  Stop before the first one. `:error` when the read fails.
+  """
+  @spec to_do(DateTime.t() | nil, map() | nil, sensor_reads(), role()) ::
+          {:ok, [item()]} | :error
+  def to_do(now, deploy_failed, sensors, role) do
+    with {:ok, items} <- stop_items(now, role),
+         do: {:ok, ToDo.sensors(sensors, role) ++ ToDo.deploy(deploy_failed, role) ++ items}
+  end
+
+  defp stop_items(nil, _role), do: {:ok, []}
+
+  defp stop_items(now, role) do
+    with {:ok, open} <- StopTable.open(), do: {:ok, ToDo.for_role(Map.values(open), role, now)}
+  end
 
   # The rules that the text of a Card in Build or Review breaks (conductor#199): a Card in Draft waits for the Owner's
   # move, and a Card in Done is closed.
