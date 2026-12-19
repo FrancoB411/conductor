@@ -33,14 +33,6 @@ defmodule Conductor.Core.Lifecycle.CheckTemplate do
   @callback outside_work?() :: boolean()
 
   @doc """
-  True when the merge queue gives the Check's fix, not the Card's own Event (conductor#548): MasterCurrent, whose
-  update goes only to the next green branch of each repo. A Check that does not define it gives its fix from the
-  Card's own Event.
-  """
-  @callback queued?() :: boolean()
-  @optional_callbacks queued?: 0
-
-  @doc """
   `checks`, the Checks of one Transition, in the order the walk runs them: those that only read Facts first, then those
   that wait on outside work (`outside_work?/0`), each group in the order of `checks`.
   """
@@ -49,9 +41,4 @@ defmodule Conductor.Core.Lifecycle.CheckTemplate do
     {reads, outside} = Enum.split_with(checks, &(not &1.outside_work?()))
     reads ++ outside
   end
-
-  @doc "True when the merge queue gives the fix of `check` (`c:queued?/0`, conductor#548)."
-  @spec queued?(module()) :: boolean()
-  def queued?(check),
-    do: Code.ensure_loaded?(check) and function_exported?(check, :queued?, 0) and check.queued?()
 end

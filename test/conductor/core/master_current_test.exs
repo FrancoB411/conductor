@@ -38,8 +38,6 @@ defmodule Conductor.Core.MasterCurrentTest do
     assert {%{stage: :build, check: MasterCurrent, fix: :update_branch, fingerprint: nil},
             _results} =
              ValidSpec.walk("c#1", @behind, %{})
-
-    assert MasterCurrent.queued?()
   end
 
   test "a red CI goes to the Engineer first: the walk stops at CIGreen, before MasterCurrent" do

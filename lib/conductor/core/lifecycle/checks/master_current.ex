@@ -25,8 +25,4 @@ defmodule Conductor.Core.Lifecycle.Checks.MasterCurrent do
   # It only reads Facts.
   @impl true
   def outside_work?, do: false
-
-  # The merge queue gives its fix (conductor#548).
-  @impl true
-  def queued?, do: true
 end

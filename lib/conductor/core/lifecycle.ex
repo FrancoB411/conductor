@@ -197,13 +197,12 @@ defmodule Conductor.Core.Lifecycle do
        when is_binary(at),
        do: head
 
-  # A stop at a Check whose fix the merge queue gives, MasterCurrent, with no request to run it again gives no
-  # fingerprint, so the Card's own Event updates no branch: the merge queue of the Build queue pass updates only the
-  # next green branch of each repo (conductor#548, `Conductor.Core.CommandPicker.admit/1`). A request to run
-  # MasterCurrent again still updates at once, and NoConflicts keeps its fingerprint: its update only tells the
-  # Engineer of a conflict.
+  # A stop at MasterCurrent with no request to run it again gives no fingerprint (`ReviewAgain.queued?/2`), so the
+  # Card's own Event updates no branch: the merge queue of the Build queue pass updates only the next green branch of
+  # each repo (conductor#548, `Conductor.Core.CommandPicker.admit/1`). NoConflicts keeps its fingerprint: its update
+  # only tells the Engineer of a conflict.
   defp fix_fingerprint(check, fix, facts, {fingerprint, at}) do
-    if at == nil and CheckTemplate.queued?(check),
+    if ReviewAgain.queued?(check, at),
       do: nil,
       else: fingerprint(fix, facts, fingerprint)
   end
