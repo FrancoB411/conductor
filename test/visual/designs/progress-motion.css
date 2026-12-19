@@ -1,0 +1,240 @@
+/* The approved mockup of the Progress page's motion (conductor#569, progress-motion.html): its rules as the Owner
+   approved them on 2026-12-18, moved onto the one theme with their look kept. Each color is a variable of the theme,
+   each length a step of the Tailwind spacing, and each type size, radius, line height and shadow a value of the theme
+   in assets/css/app.css. The timings are the mockup's own variables on the body class; the sliders of the page write
+   them. The rules hold only inside the mockup's page, so its plain class names reach no other design. designs.css
+   imports this file. */
+
+.motion-mockup {
+  /* Timings: the Owner tunes these (the sliders of the page write them) */
+  --t-lane-in: 520ms;     /* 1 and 2: a Lane card slides up in, or down into the stack on merge */
+  --t-pop: 420ms;         /* 1 and 2: the accent pop; it peaks as the card stops (1) or starts to sink (2) */
+  --lane-rise: 7;         /* 1: how far it rises, in steps of --spacing (28 px) */
+  --t-count: 420ms;       /* 2: the merged-today counter rolls */
+  --t-glide: 380ms;       /* 3: a pressed card glides to the top */
+  --t-glow: 1600ms;       /* 4: a new Delay glows once */
+  --t-roll: 320ms;        /* 5: a time rolls to its new value */
+  --t-expand: 360ms;      /* 6: a dependency graph scrolls open */
+  --mark-opacity: 0.22;   /* 8: the shade behind an off-goal hour */
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-out-mirror: cubic-bezier(.7, 0, .84, 0); /* --ease-out played backwards: the roll-up */
+  --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  /* The grey normal band of a chart, as the `.band` of designs.css */
+  --band: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+
+  & * { box-sizing: border-box; }
+  & { margin: 0; background: var(--color-base-200); color: var(--color-base-content); font-family: var(--font-sans); -webkit-font-smoothing: antialiased;
+    font-size: calc(var(--spacing) * 3.75); line-height: --theme(--leading-label); overflow-x: hidden; }
+  button { font: inherit; color: inherit; }
+  .page { max-width: calc(var(--spacing) * 295); margin: 0 auto; padding: calc(var(--spacing) * 5) calc(var(--spacing) * 4) calc(var(--spacing) * 16); display: grid; gap: calc(var(--spacing) * 4); }
+  .muted { color: var(--muted); }
+  .mono { font-family: --theme(--font-mono); }
+  .ink { color: var(--color-base-content); }
+  .lead-gap { margin-left: calc(var(--spacing) * 1.5); }
+  h1 { margin: 0; font-size: calc(var(--spacing) * 7); font-weight: 700; letter-spacing: calc(var(--spacing) * -0.14); }
+  h2 { margin: 0; font-size: --theme(--text-lg); font-weight: 700; }
+  h3 { margin: 0; }
+  .card { display: block; background: var(--color-base-100); border: calc(var(--spacing) * 0.25) solid var(--line); border-radius: var(--radius-box); padding: calc(var(--spacing) * 4); min-width: 0; }
+  .sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: calc(var(--spacing) * 1.5) calc(var(--spacing) * 4); border-bottom: calc(var(--spacing) * 0.25) solid var(--line); padding-bottom: calc(var(--spacing) * 3); margin-bottom: calc(var(--spacing) * 3.5); }
+  .note { margin: 0; font-size: --theme(--text-note); color: var(--muted); }
+
+  /* The tuning bar (mockup only) */
+  .tune { background: --theme(--color-tray); border: calc(var(--spacing) * 0.25) dashed var(--line); }
+  .tune-top { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2.5) calc(var(--spacing) * 4); align-items: center; justify-content: space-between; }
+  .tune-top p { margin: 0; font-size: --theme(--text-note); color: var(--muted); max-width: calc(--theme(--container-measure) * 70 / 75); }
+  .seg { display: inline-flex; border: calc(var(--spacing) * 0.25) solid var(--line); border-radius: var(--radius-field); overflow: hidden; }
+  .seg button { all: unset; cursor: pointer; padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 3); font-size: --theme(--text-note); color: var(--muted); }
+  .seg button[aria-pressed="true"] { background: var(--color-base-300); color: var(--color-base-content); font-weight: 600; }
+  .seg button:focus-visible, .btn:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * 0.5); }
+  .controls { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2); }
+  details.sliders { margin-top: calc(var(--spacing) * 3); }
+  details.sliders summary { cursor: pointer; font-size: --theme(--text-note); font-weight: 600; }
+  .slider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--spacing) * 57.5)), 1fr)); gap: calc(var(--spacing) * 2.5) calc(var(--spacing) * 5); margin-top: calc(var(--spacing) * 2.5); }
+  .slider { display: grid; gap: calc(var(--spacing) * 0.5); font-size: --theme(--text-xs); }
+  .slider .row { display: flex; justify-content: space-between; gap: calc(var(--spacing) * 2); }
+  .slider output { font-family: --theme(--font-mono); color: var(--color-base-content); }
+  .slider input { width: 100%; accent-color: var(--color-accent); }
+  .btn { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); border: calc(var(--spacing) * 0.25) solid var(--line); border-radius: var(--radius-field);
+    padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 3); font-size: --theme(--text-note); background: var(--color-base-100); white-space: nowrap; }
+  .btn:hover { border-color: var(--muted); }
+  .btn .n { font-family: --theme(--font-mono); font-size: --theme(--text-tag); color: var(--color-base-100); background: var(--color-base-content); border-radius: var(--radius-field);
+    min-width: calc(var(--spacing) * 4.5); height: calc(var(--spacing) * 4.5); display: inline-grid; place-items: center; }
+  .replays { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2); align-items: center; margin-bottom: calc(var(--spacing) * 3.5); }
+  .hint { font-size: --theme(--text-xs); color: var(--muted); }
+
+  /* Page head with the merged-today counter (2) */
+  .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 3); }
+  .merged { position: relative; display: inline-flex; align-items: baseline; gap: calc(var(--spacing) * 2.5); border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: var(--radius-box); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3.5); }
+  .merged .lbl { font-size: --theme(--text-tag); font-weight: 500; letter-spacing: calc(var(--spacing) * 0.22); text-transform: uppercase; color: var(--muted); }
+  /* 26 px type on a 1.1 line: the line height is a step of the spacing */
+  .merged .big { font-size: calc(var(--spacing) * 6.5); font-weight: 700; font-variant-numeric: tabular-nums; line-height: calc(var(--spacing) * 7.15); }
+  .merged .dot { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); border-radius: 50%; background: var(--color-success); align-self: center; }
+  .plus { position: absolute; right: calc(var(--spacing) * 2.5); top: calc(var(--spacing) * -1.5); font-family: --theme(--font-mono); font-size: --theme(--text-xs); font-weight: 700; color: var(--color-accent); opacity: 0; pointer-events: none; }
+
+  /* Rolling numbers (5) */
+  .rc { display: inline-grid; overflow: hidden; vertical-align: bottom; }
+  .rc > span { grid-area: 1 / 1; }
+
+  /* Needs you */
+  .todo { display: grid; gap: calc(var(--spacing) * 2); }
+  .todo-row { position: relative; display: grid; grid-template-columns: calc(var(--spacing) * 10.4) minmax(0, 1fr) auto; gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3); align-items: baseline;
+    border: calc(var(--spacing) * 0.25) solid var(--line); border-left: calc(var(--spacing) * 0.75) solid var(--color-error); border-radius: --theme(--radius-card); padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3); background: var(--color-base-100); }
+  .todo-row .num { font-family: --theme(--font-mono); font-size: --theme(--text-note); }
+  .todo-row .what { font-size: --theme(--text-sm); min-width: 0; }
+  .todo-row .when { font-size: --theme(--text-xs); color: var(--muted); white-space: nowrap; }
+  @media (width < calc(--theme(--spacing) * 140)) { .todo-row { grid-template-columns: calc(var(--spacing) * 10.4) minmax(0, 1fr); } .todo-row .when { grid-column: 2; } }
+
+  /* The one-time glow (4): an outline layer that only fades (opacity). */
+  .glow { position: absolute; inset: calc(var(--spacing) * -0.25); border-radius: inherit; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 0 calc(var(--spacing) * 0.5) var(--color-error), 0 0 calc(var(--spacing) * 5.5) calc(var(--spacing) * 0.5) color-mix(in srgb, var(--color-error) 55%, transparent); }
+  .ring { position: absolute; inset: calc(var(--spacing) * -0.25); border-radius: inherit; pointer-events: none; opacity: 0;
+    box-shadow: 0 0 0 calc(var(--spacing) * 0.5) var(--color-accent), 0 0 calc(var(--spacing) * 4.5) 0 color-mix(in srgb, var(--color-accent) 50%, transparent); }
+
+  /* Engineers panel (the approved progress-lanes design) */
+  .panel { container-type: inline-size; }
+  /* daisyUI's `.stack` piles its children in a grid and fades the lower ones; the Lane stack is a plain block. */
+  .stack { position: relative; display: block; }
+  .stack > * { opacity: 1; }
+  .lane { position: relative; border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: var(--radius-box); box-shadow: --theme(--shadow-seam); }
+  .lane + .lane { margin-top: calc(-1 * var(--radius-box)); }
+  /* A merged card leaves the flow at its measured top (the script sets the top), under the others. */
+  .lane.leaving { position: absolute; left: 0; right: 0; margin: 0; }
+  .strip { all: unset; box-sizing: border-box; width: 100%; height: calc(var(--spacing) * 11.5); padding: 0 calc(var(--spacing) * 4) calc(var(--radius-box) - calc(var(--spacing) * 1));
+    display: grid; grid-template-columns: calc(var(--spacing) * 27) minmax(0, 1fr) calc(var(--spacing) * 37) calc(var(--spacing) * 25); column-gap: calc(var(--spacing) * 3); align-items: center; cursor: pointer; border-radius: var(--radius-box) var(--radius-box) 0 0; }
+  .strip:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * 0.5); }
+  .lane:not(.top) .strip:hover { background: var(--color-base-300); }
+  .lane.top { border-color: var(--color-accent); border-bottom: 0; border-radius: var(--radius-box) var(--radius-box) 0 0; box-shadow: --theme(--shadow-lift); }
+  .lane.top .strip { cursor: default; height: calc(var(--spacing) * 11); padding-bottom: 0; }
+  .peek { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: --theme(--text-note); color: var(--muted); }
+  .lane.top .peek { visibility: hidden; }
+  .num { font-family: --theme(--font-mono); font-size: --theme(--text-sm); color: var(--muted); white-space: nowrap; }
+  .lane.top .num { color: var(--color-base-content); }
+  .timer { white-space: nowrap; font-size: --theme(--text-note); color: var(--muted); font-variant-numeric: tabular-nums; display: grid; grid-template-columns: calc(var(--spacing) * 14.4) auto; align-items: baseline; }
+  .timer b { color: var(--color-base-content); font-weight: 600; text-align: right; }
+  .timer .eta { padding-left: calc(var(--spacing) * 1); }
+  .timer.late .eta { color: var(--color-warning); }
+  .timer.delayed .eta { color: var(--color-error); font-weight: 600; }
+  .pill { justify-self: end; display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); white-space: nowrap; border: calc(var(--spacing) * 0.25) solid currentColor; border-radius: var(--radius-field);
+    padding: calc(var(--spacing) * 0.25) calc(var(--spacing) * 2.25); font-size: --theme(--text-xs); font-weight: 500; line-height: --theme(--leading-label); }
+  .strip .pill { width: calc(var(--spacing) * 25); }
+  .pill .dot { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); border-radius: 50%; background: currentColor; flex: none; }
+  .s-working { color: var(--color-success); } .s-ci { color: var(--color-info); } .s-stopped { color: var(--color-error); }
+  .s-blocked { color: var(--color-warning); } .s-draft, .s-done { color: var(--idle); } .s-merging { color: var(--color-accent); }
+  .body { display: none; padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 4) calc(var(--spacing) * 4.5); gap: calc(var(--spacing) * 2.5); }
+  .lane.top .body { display: grid; }
+  .lane-title { font-size: --theme(--text-lg); font-weight: 600; line-height: --theme(--leading-label); }
+  .lane-title a { color: inherit; text-decoration: none; }
+  .lane-title a:hover { text-decoration: underline; text-decoration-color: var(--color-accent); }
+  .now { margin: 0; font-size: --theme(--text-sm); font-weight: 600; }
+  .since { font-weight: 400; color: var(--muted); }
+  .links a { color: var(--color-accent); text-decoration: none; font-size: --theme(--text-sm); }
+
+  /* The tray: one muted link to the top card's milestone (conductor#485) */
+  .tray { position: relative; z-index: 21; border: calc(var(--spacing) * 0.25) solid var(--color-accent); border-top: calc(var(--spacing) * 0.25) dashed var(--line); border-radius: 0 0 var(--radius-box) var(--radius-box);
+    padding: calc(var(--spacing) * 3.5) calc(var(--spacing) * 4) calc(var(--spacing) * 4); background: --theme(--color-tray); font-size: --theme(--text-note); }
+  .tray a { color: var(--muted); text-decoration: none; }
+  .tray a:hover, .tray a:focus-visible { color: var(--color-accent); outline: none; }
+
+  /* The Milestones panel: one drawer per open milestone */
+  .drawers > .drawer + .drawer { border-top: calc(var(--spacing) * 0.25) solid var(--line); }
+  .drawer { display: block; width: auto; position: relative; background: var(--color-base-100); scroll-margin-top: calc(var(--spacing) * 4); }
+  .dhead { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: center; gap: calc(var(--spacing) * 3); padding: calc(var(--spacing) * 3) calc(var(--spacing) * 1); }
+  .dhead:hover { background: var(--color-base-300); }
+  .dhead:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * 0.5); }
+  .disc { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); flex: none; fill: var(--muted); transition: transform var(--t-expand) var(--ease-out); }
+  .drawer.open .disc { transform: rotate(90deg); }
+  .drawer.open .dhead { border-bottom: calc(var(--spacing) * 0.25) solid var(--line); }
+  .dplace { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dname { flex: 1; min-width: 0; font-weight: 600; text-wrap: pretty; }
+  .mbar { width: calc(var(--spacing) * 12); height: calc(var(--spacing) * 1); flex: none; background: var(--color-base-300); display: flex; overflow: hidden; }
+  .mbar i { display: block; height: 100%; }
+  .mbar .b-done { background: var(--color-accent); } .mbar .b-run { background: var(--color-info); }
+  .dcount { font-size: --theme(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dclip { overflow: hidden; }
+  .dclip.grid-mode { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--t-expand) var(--ease-out); }
+  .dclip.grid-mode.shut { grid-template-rows: 0fr; }
+  .dclip.grid-mode > .dinner { min-height: 0; overflow: hidden; }
+  .dinner { padding: calc(var(--spacing) * 5.5) 0 calc(var(--spacing) * 4); }
+  .graph { position: relative; max-width: calc(var(--spacing) * 224); margin: 0 auto; display: grid; gap: calc(var(--spacing) * 8.5); }
+  .layer { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--spacing) * 3.5); }
+  .layer .gcard { width: calc(var(--spacing) * 50); }
+  .gcard.ms-node { width: auto; padding: calc(var(--spacing) * 2) calc(var(--spacing) * 4); border-radius: var(--radius-field); font-weight: 600; font-size: --theme(--text-note); background: var(--color-base-300); }
+  .gcard.picked { border: calc(var(--spacing) * 0.5) solid var(--color-accent) !important; }
+  svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; opacity: .5; }
+  svg.wires path { fill: none; stroke: var(--muted); stroke-width: --theme(--stroke-width-thin); }
+  .ms-tools { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2) calc(var(--spacing) * 3.5); align-items: center; font-size: --theme(--text-xs); color: var(--muted); margin-bottom: calc(var(--spacing) * 3); }
+  .ms-tools .gcard { padding: calc(var(--spacing) * 0.5) calc(var(--spacing) * 2.25); display: inline-flex; gap: calc(var(--spacing) * 1.5); align-items: center; }
+
+  /* Graph nodes (7): the new colors */
+  .gcard { position: relative; z-index: 1; border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: --theme(--radius-card); padding: calc(var(--spacing) * 1.75) calc(var(--spacing) * 2.75); min-width: 0; }
+  .gcard .row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 2); }
+  .gcard .num { font-size: --theme(--text-note); }
+  .gcard p { margin: calc(var(--spacing) * 1) 0 0; font-size: --theme(--text-note); line-height: --theme(--leading-card); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .gcard.center { border: calc(var(--spacing) * 0.5) solid var(--color-accent); }
+  .gcard .pill { font-size: --theme(--text-tag); padding: 0 calc(var(--spacing) * 1.75); }
+  /* Done: the base-100 card with a 45% veil of base-200 on it, the mockup's mix of the two */
+  &:not(.old-nodes) .gcard[data-s="done"] { color: var(--idle); border: calc(var(--spacing) * 0.25) solid color-mix(in srgb, var(--idle) 45%, transparent);
+    background: linear-gradient(color-mix(in srgb, var(--color-base-200) 45%, transparent), color-mix(in srgb, var(--color-base-200) 45%, transparent)) var(--color-base-100); }
+  &:not(.old-nodes) .gcard[data-s="done"] .num, &:not(.old-nodes) .gcard[data-s="done"] p { color: var(--idle); opacity: .8; }
+  /* Draft: an open outline of short dashes and wide gaps, drawn by an SVG so the gaps read at a glance. */
+  &:not(.old-nodes) .gcard[data-s="draft"] { border-color: transparent; }
+  .gcard > svg.dash { display: none; position: absolute; inset: calc(var(--spacing) * -0.25); width: calc(100% + calc(var(--spacing) * 0.5)); height: calc(100% + calc(var(--spacing) * 0.5)); pointer-events: none; overflow: visible; }
+  &:not(.old-nodes) .gcard[data-s="draft"] > svg.dash { display: block; }
+  svg.dash rect { x: calc(var(--spacing) * 0.1875); y: calc(var(--spacing) * 0.1875); width: calc(100% - calc(var(--spacing) * 0.375)); height: calc(100% - calc(var(--spacing) * 0.375)); rx: --theme(--radius-card); fill: none;
+    stroke: var(--color-base-content); stroke-width: --theme(--stroke-width-thin); stroke-dasharray: calc(var(--spacing) * 0.75) calc(var(--spacing) * 1.25); }
+  .ms-tools .gcard > svg.dash rect { rx: var(--radius-field); }
+  &:not(.old-nodes) .gcard[data-s="pending"] { border: calc(var(--spacing) * 0.375) solid var(--color-base-content); }
+  /* Live: a 9% tint of success on the base-100 card */
+  &:not(.old-nodes) .gcard[data-s="live"] { border: calc(var(--spacing) * 0.375) solid var(--color-success);
+    background: linear-gradient(color-mix(in srgb, var(--color-success) 9%, transparent), color-mix(in srgb, var(--color-success) 9%, transparent)) var(--color-base-100); }
+  &:not(.old-nodes) .gcard[data-s="live"] .num { color: var(--color-success); }
+  .gcard[data-s="draft"] .pill, .gcard[data-s="pending"] .pill { color: var(--color-base-content); }
+  &:not(.old-nodes) .gcard[data-s="done"] .pill { color: var(--idle); }
+  &:not(.old-nodes) .gcard[data-s="live"] .pill { color: var(--color-success); }
+  &.old-nodes .gcard .pill { color: var(--color-base-content); }
+
+  @container (width < --theme(--container-lanes)) {
+    .strip { grid-template-columns: auto minmax(0, 1fr) auto calc(var(--spacing) * 25); padding: 0 calc(var(--spacing) * 3) calc(var(--radius-box) - calc(var(--spacing) * 1)); column-gap: calc(var(--spacing) * 2); }
+    .peek { visibility: hidden; }
+    .timer { grid-template-columns: auto; justify-self: end; }
+    .timer .eta { display: none; }
+    .body { padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3) calc(var(--spacing) * 3.5); }
+    .lane-title { font-size: --theme(--text-base); }
+    .tray { padding: calc(var(--spacing) * 3); }
+  }
+  @media (width < calc(--theme(--spacing) * 140)) { .layer .gcard { width: 100%; } .graph { gap: calc(var(--spacing) * 6.5); } .dhead { gap: calc(var(--spacing) * 2.25); } }
+
+  /* Performance (8): two sections, the Dashboard's chart style */
+  .perf-legend { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3.5); font-size: --theme(--text-xs); color: var(--muted); align-items: center; margin: 0; }
+  .perf-legend span { display: inline-flex; align-items: center; gap: calc(var(--spacing) * 1.5); }
+  .sw { width: calc(var(--spacing) * 5); height: calc(var(--spacing) * 2); border-radius: calc(var(--spacing) * 0.5); background: var(--band); }
+  .ld { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); border-radius: 50%; }
+  .group + .group { margin-top: calc(var(--spacing) * 5.5); }
+  .group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3); margin-bottom: calc(var(--spacing) * 2.5); }
+  .group-head h3 { font-size: --theme(--text-base); font-weight: 700; }
+  .tiles { display: grid; gap: calc(var(--spacing) * 3); grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--spacing) * 70)), 1fr)); }
+  .tile { border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: var(--radius-box); padding: calc(var(--spacing) * 3.5) calc(var(--spacing) * 4) calc(var(--spacing) * 3); display: grid; gap: calc(var(--spacing) * 1.5); min-width: 0; }
+  .tile .t-label { margin: 0; font-size: --theme(--text-tag); font-weight: 600; letter-spacing: calc(var(--spacing) * 0.22); text-transform: uppercase; color: var(--muted); }
+  .tile .t-value { margin: 0; display: flex; align-items: center; gap: calc(var(--spacing) * 2.25); font-size: calc(var(--spacing) * 5.5); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tile .t-value small { font-size: --theme(--text-note); font-weight: 500; color: var(--muted); }
+  .tile .ld { width: calc(var(--spacing) * 2.5); height: calc(var(--spacing) * 2.5); }
+  .chart { position: relative; height: calc(var(--spacing) * 14); }
+  .chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .chart .band { fill: var(--band); }
+  .chart .seg-line { fill: none; stroke-width: calc(var(--spacing) * 0.4375); stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .chart .tick { stroke: var(--line); stroke-width: calc(var(--spacing) * 0.25); vector-effect: non-scaling-stroke; }
+  .chart .mark { opacity: var(--mark-opacity); }
+  .chart .end { position: absolute; right: calc(var(--spacing) * -0.75); width: calc(var(--spacing) * 1.75); height: calc(var(--spacing) * 1.75); border-radius: 50%; transform: translateY(-50%); }
+  .axis { position: relative; height: calc(var(--spacing) * 3.75); font-size: --theme(--text-tag); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+  .axis span:first-child { transform: none; }
+  .axis span:last-child { transform: translateX(-100%); color: var(--color-base-content); }
+  .tile .t-note { margin: 0; font-family: --theme(--font-mono); font-size: --theme(--text-xs); color: var(--muted); }
+  .ok { color: var(--color-success); } .warn { color: var(--color-warning); } .bad { color: var(--color-error); }
+  .bg-ok { background: var(--color-success); } .bg-warn { background: var(--color-warning); } .bg-bad { background: var(--color-error); }
+
+  /* Mockup: the reduced-motion toggle. The real page uses @media (prefers-reduced-motion: reduce). */
+  &.rm *, &.rm *::before, &.rm *::after { animation: none !important; transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { &:not(.motion-forced) *, &:not(.motion-forced) *::before { animation: none !important; transition: none !important; } }
+}

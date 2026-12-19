@@ -455,10 +455,13 @@ defmodule Conductor.Laws.StopsTest do
   end
 
   # The time since the required checks of the Card's commit have no status, `age` seconds before @now: within
-  # "No CI started after" (10 minutes), or past it. As `StopView.unreported_commit/1` times it, only the head of the
-  # Card's pull request has one: none for a Card with no pull request, or whose checks name another commit.
-  defp no_ci(%{checks: commit, head: commit}, age) when is_binary(commit) and is_integer(age),
-    do: %{@card => {commit, DateTime.add(@now, -age)}}
+  # "No CI started after" (10 minutes), or past it. It times the commit that `StopView.unreported_commit/1` gives.
+  defp no_ci(state, age) when is_integer(age) do
+    case StopView.unreported_commit(facts(state)) do
+      nil -> %{}
+      commit -> %{@card => {commit, DateTime.add(@now, -age)}}
+    end
+  end
 
   defp no_ci(_state, _age), do: %{}
 

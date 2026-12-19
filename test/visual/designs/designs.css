@@ -7,6 +7,8 @@
 @import "../../../assets/css/app.css";
 /* The approved mockup of the Engineers panel (conductor#453), scoped to its own page. */
 @import "./progress-lanes.css";
+/* The approved mockup of the Progress page's motion (conductor#569), scoped to its own page. */
+@import "./progress-motion.css";
 @source "./";
 
 /* A line on its grey normal band (the Dashboard's server load): the band is the line color, faint; only the dot at
