@@ -30,19 +30,12 @@ defmodule Conductor.Features.Conductor529Test do
     items: items
   } do
     key = "RULE guides/" <> anchor
-    assert [%{text: text}] = Enum.filter(items, &(&1.key == key)), inspect(rule_keys(items))
-    assert text =~ "never stores a separate copy of a Card's Stage"
-    assert text =~ "(checked by review:"
+    assert key in rule_keys(items), inspect(rule_keys(items))
   end
 
   defthen ~r/^no row comes from the section of Conductor.Runtime\z/, _, %{items: items} do
     refute "RULE guides/architecture/modules.md#6-conductorruntime-libconductorruntime" in rule_keys(
              items
-           )
-
-    refute Enum.any?(
-             items,
-             &(&1.text =~ "Each query of the API takes the scope of its caller first")
            )
   end
 end

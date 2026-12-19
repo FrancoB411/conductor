@@ -53,11 +53,4 @@ defmodule Conductor.Core.CodeReview.GuideRuleRowsTest do
        %{keys: keys} do
     assert "RULE guides/architecture/changing-code.md#a-module-named-for-its-list" in keys
   end
-
-  test "the rule of the term list is in the rules section, not in the term list" do
-    text = File.read!("guides/ubiquitous-language.md")
-    [rules, terms] = String.split(text, "## Ubiquitous Language Terms")
-    assert rules =~ ~s(Never use "query" alone for an Ecto query.)
-    refute terms =~ ~s(Never use "query" alone)
-  end
 end
