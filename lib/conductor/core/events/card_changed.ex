@@ -8,6 +8,10 @@ defmodule Conductor.Core.Events.CardChanged do
   merge names (nil before the Card has one), and the commits of its pull request on which CI
   failed, oldest first. The StateKeeper publishes it too when CI fails on a new commit, with no change of the walk.
 
+  It also holds the Card text and the Epic of the Card with the text of its Feature, from the Facts
+  (`Conductor.Core.Facts.card_text_and_epic/1`, conductor#526): `CommandPicker.with_card_text/2` puts them into the
+  Commands that read them, so no Command reads the Card or its milestone from the GitHost again.
+
   It also holds each other input of a fix Command (conductor#574), so the CommandPicker gives the fix every input it
   acts on: `behind`, the newest commit of master that the branch lacks (nil when it has it); `listed`, the shortcut
   tags that the Card lists; and `scenarios`, the hash of the Scenarios of the Epic's Feature and of the Epic test (nil
@@ -24,6 +28,9 @@ defmodule Conductor.Core.Events.CardChanged do
           column: String.t() | nil,
           head: String.t() | nil,
           failed_commits: [String.t()],
+          card_text: String.t() | nil,
+          epic: String.t() | nil,
+          feature: String.t() | nil,
           behind: String.t() | nil,
           listed: [String.t()],
           scenarios: String.t() | nil
@@ -37,6 +44,9 @@ defmodule Conductor.Core.Events.CardChanged do
     :fingerprint,
     :column,
     :head,
+    :card_text,
+    :epic,
+    :feature,
     :behind,
     :scenarios,
     failed_commits: [],

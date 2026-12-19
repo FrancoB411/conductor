@@ -9,6 +9,7 @@ defmodule Conductor.Commands.FreshStartTest do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Scope
+  alias Conductor.Test.CardText
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -37,9 +38,7 @@ defmodule Conductor.Commands.FreshStartTest do
     assert FakeAISession.starts() == ["conductor#7"]
   end
 
-  test "the Fresh Start of red CI gives the first prompt, then the prompt of red CI with each failed check (conductor#274)" do
-    Fake.open_pull_request("conductor#7", "c0ffee2")
-    Fake.ci_failed("conductor#7")
+  test "the Fresh Start of red CI gives the first prompt, then the prompt of red CI that names ci_log (conductor#274)" do
     FakeAISession.start("conductor#7", "The first prompt.")
     turn("conductor#7", "Stop")
 
@@ -49,7 +48,52 @@ defmodule Conductor.Commands.FreshStartTest do
     assert [first, red] = String.split(prompt, "\n\nCI ended red on commit ")
     assert first =~ "read AGENTS.md"
     assert red =~ ~r/\Ac0ffee2 /
-    assert red =~ "`test` (log: http://git.test/actions/runs/1/jobs/1)"
+    assert red =~ "call the tool ci_log with conductor#7"
+  end
+
+  test "the first prompt lists the Enforced Rules of the job's Card text and holds its Epic (conductor#526)" do
+    FakeAISession.start("conductor#7", "The first prompt.")
+    turn("conductor#7", "Stop")
+
+    params = %{
+      card: "conductor#7",
+      fingerprint: "conductor#7:fresh-start:c0ffee2",
+      card_text: CardText.valid(put: %{"Enforced Rules" => "- A rule: `test/a_test.exs`."}),
+      epic: "conductor#m3",
+      feature: "Feature: F\n"
+    }
+
+    assert FreshStart.run(Scope.system(), params) == :ok
+    assert [{"conductor#7", prompt}] = FakeAISession.fresh_start_prompts()
+    assert prompt =~ "- [ ] A rule: `test/a_test.exs`."
+    assert prompt =~ "Epic conductor#m3"
+  end
+
+  # guides/architecture/boundary.md, rule 4 (conductor#526): only a Sensor reads the OutsideWorld. The fake GitHost
+  # holds a newer Card text, a milestone of an Epic and a red pull request, so a read of any would change the prompt.
+  test "reads no Card, no milestone and no status from the GitHost" do
+    Fake.write_card("conductor#7", CardText.valid(put: %{"Enforced Rules" => "- A newer rule."}))
+    Fake.add_milestone("conductor", 3, "```gherkin\nFeature: Newer\n```\n", ["conductor#7"])
+    Fake.open_pull_request("conductor#7", "c0ffee2")
+    Fake.ci_failed("conductor#7")
+    FakeAISession.start("conductor#7", "The first prompt.")
+    turn("conductor#7", "Stop")
+
+    params = %{
+      card: "conductor#7",
+      fingerprint: "conductor#7:fresh-start:c0ffee2",
+      card_text: CardText.valid(),
+      epic: nil,
+      feature: nil
+    }
+
+    assert FreshStart.run(Scope.system(), params) == :ok
+    assert [{"conductor#7", prompt}] = FakeAISession.fresh_start_prompts()
+    refute prompt =~ "A newer rule."
+    refute prompt =~ "Epic"
+    refute prompt =~ "The failed checks"
+    assert Fake.reads(:card) == 0
+    assert Fake.reads(:milestone) == 0
   end
 
   test "waits while the Engineer works on a turn, and types nothing (conductor#274)" do

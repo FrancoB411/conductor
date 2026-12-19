@@ -166,6 +166,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
   # test that the StateKeeper still keeps.
   @impl true
   def card(card) do
+    count_read(:card)
+
     case Agent.get(__MODULE__, & &1[card]) do
       nil ->
         {:error, :not_found}
@@ -287,18 +289,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
     do: pull |> Map.put_new(:ci_commit, head) |> Map.put_new(:base, "master-0")
 
   defp as_gitea(pull), do: pull
-
-  # One CI check, `test`, failed on the newest commit of the Card's pull request when its CI is red (conductor#274).
-  @impl true
-  def failed_checks(card, commit) do
-    case Agent.get(__MODULE__, &get_in(&1, [card, :pull_request])) do
-      %{head: ^commit, ci: ci} when ci in ~w(failure error) ->
-        {:ok, [%{name: "test", log: "http://git.test/actions/runs/1/jobs/1"}]}
-
-      _other ->
-        {:ok, []}
-    end
-  end
 
   # The log of each failed CI job of the newest commit of the Card's pull request, as the test set them with
   # put_job_logs/2, while its CI is red (conductor#341); a function that the test set runs instead.
@@ -468,11 +458,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
   defp repo(card), do: card |> String.split("#") |> hd()
 
   @doc """
-  How many times the GitHost Sensor read `kind`: `:blockers`, one dependency list of a Card, `:milestone`, one
-  milestone (conductor#465), or `:milestone_cards`, one list of every Card of a milestone (conductor#476). Each read
-  counts once.
+  How many times the GitHost Adapter read `kind`: `:blockers`, one dependency list of a Card, `:card`, the text of one
+  Card (conductor#526), `:milestone`, one milestone (conductor#465), or `:milestone_cards`, one list of every Card of a
+  milestone (conductor#476). Each read counts once.
   """
-  @spec reads(:blockers | :milestone | :milestone_cards) :: non_neg_integer()
+  @spec reads(:blockers | :card | :milestone | :milestone_cards) :: non_neg_integer()
   def reads(kind), do: Agent.get(__MODULE__, &Map.get(&1, {:reads, kind}, 0))
 
   defp count_read(kind),

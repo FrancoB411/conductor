@@ -97,13 +97,13 @@ defmodule Conductor.Features.Conductor108Test do
     assert pull_request.ci == "failure"
     assert FakeAISession.prompts() == [{card, pull_request.head}]
 
-    # The prompt names the one job that failed, and the address of its log on Gitea (conductor#274); the jobs that
-    # passed or still run are not in it.
+    # The prompt names the red commit and the tool ci_log, which reads the failed checks (conductor#274,
+    # conductor#526).
     assert [{:tell, ^card, prompt}] =
              for({:tell, _card, _text} = tell <- FakeAISession.calls(), do: tell)
 
-    assert prompt =~
-             "The failed checks: `PR current / pr-current (pull_request)` (log: http://127.0.0.1:3000/dendral/conductor/actions/runs/17017/jobs/20722)."
+    assert prompt =~ "CI ended red on commit #{pull_request.head}"
+    assert prompt =~ "call the tool ci_log with #{card}"
 
     :ok
   end

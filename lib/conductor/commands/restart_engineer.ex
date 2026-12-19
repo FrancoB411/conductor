@@ -9,8 +9,10 @@ defmodule Conductor.Commands.RestartEngineer do
   prompt. `model` and `tool` name the new model and the new tool; with none, the Engineer keeps its own. A name that
   the config does not list restarts nothing, and the error names the listed values.
 
-  It reads the Card, so the first prompt lists each line of its `### Enforced Rules` as a task (conductor#260), and
-  holds the Feature of the Card's Epic (`StartEngineer.epic/3`, conductor#201).
+  The first prompt lists each line of the Card's `### Enforced Rules` as a task (conductor#260), and holds the Feature
+  of the Card's Epic (conductor#201). The job holds the Card text and the Epic with its Feature, from the Facts: the
+  API and the CommandPicker put them in (conductor#526), so the Command reads no Card and no milestone from the
+  GitHost (guides/architecture/boundary.md, rule 4).
 
   It asks the Authorizer first; only the system Scope, the Owner and the TechLead may restart an Engineer.
   """
@@ -18,6 +20,7 @@ defmodule Conductor.Commands.RestartEngineer do
   use Conductor.Command,
     name: :restart_engineer,
     moves_card: true,
+    params: [card: "card", card_text: "card_text", epic: "epic", feature: "feature"],
     optional: [model: "model", tool: "tool"],
     tool: [
       args: [card: "the Card, as <repo>#<n>"],
@@ -28,30 +31,32 @@ defmodule Conductor.Commands.RestartEngineer do
     ]
 
   alias Conductor.Adapters.AISession
-  alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
-  alias Conductor.Commands.StartEngineer
   alias Conductor.Core.CardSpec
+  alias Conductor.Core.Epic
   alias Conductor.Scope
 
   @doc """
   Restarts the Engineer of `card` in its clone, on the model and the tool that the params name, when `scope` may do it.
+  The first prompt lists the Enforced Rules of `card_text` and holds the Feature of `epic`.
   """
   @spec run(Scope.t(), %{
           required(:card) => String.t(),
+          optional(:card_text) => String.t() | nil,
+          optional(:epic) => String.t() | nil,
+          optional(:feature) => String.t() | nil,
           optional(:model) => String.t() | nil,
           optional(:tool) => String.t() | nil
         }) :: :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card} = params) do
     with :ok <- Authorizer.authorize(scope, :restart_engineer, card),
-         {:ok, %{body: body} = text} <- GitHost.card(card),
          do:
            AISession.restart(
              card,
              params[:model],
              params[:tool],
-             CardSpec.enforced_rules(body),
-             StartEngineer.epic(scope, card, text.milestone)
+             CardSpec.enforced_rules(params[:card_text] || ""),
+             Epic.with_feature(params[:epic], params[:feature])
            )
   end
 end
