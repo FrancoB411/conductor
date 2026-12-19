@@ -26,8 +26,9 @@ defmodule Conductor.Core.CommandPicker do
     forward only, never back (guides/architecture/card-lifecycle.md, "Board sync").
 
   `pick/1` starts no Engineer: `admit/1` picks the start of each Engineer from the `BuildQueue` Event of each
-  `Engineers` Fact, while fewer Engineers than the limit run (conductor#203). `update/1` picks the update of a branch
-  behind master (conductor#49). `back/1` picks the comment of a move back
+  `Engineers` Fact, while fewer Engineers than the limit run (conductor#203), and the update of the next green branch
+  of each repo to merge (conductor#548). `update/1` picks the update of a branch that conflicts with master
+  (conductor#49). `back/1` picks the comment of a move back
   (conductor#59). `notify/1` picks the notice of a new Input to a Card's Engineer (conductor#57). `show/1` picks the
   Command of a change of a Card's open Stop (conductor#83). `unlabel/1` picks the removal of the `Building` label when
   a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of an Epic when the merge
@@ -109,19 +110,41 @@ defmodule Conductor.Core.CommandPicker do
   def pick(%CardChanged{} = event), do: fix(event) ++ fresh_start(event) ++ move(event)
 
   @doc """
-  The Commands for `event`, a `BuildQueue` Event of an `Engineers` Fact (conductor#203; guides/architecture/
-  card-lifecycle.md, "Which Card gets an Engineer"): `:start_engineer` for each of the top waiting Cards, the top Card
-  of the Build column first, while fewer Engineers than the limit run. So the Commands never start more Engineers than
-  the limit. The fingerprint is `<card>:start_engineer`, so ObanUniqueJob starts the Engineer of a Card once, and a
-  pass that picks the same top Card again before its Engineer runs adds no second start. StartEngineer starts nothing
-  when an Engineer runs already. `pick/1` does not call it, so the laws of `pick/1` stay as they are. The Event goes
-  by its fields here, so the module stays within the limit of its dependencies.
+  The Commands for `event`, a `BuildQueue` Event of an `Engineers` Fact or of a `BuildOrder` Fact (conductor#203;
+  guides/architecture/card-lifecycle.md, "Which Card gets an Engineer"): `:start_engineer` for each of the top waiting
+  Cards, the top Card of the Build column first, while fewer Engineers than the limit run. So the Commands never start
+  more Engineers than the limit. The fingerprint is `<card>:start_engineer`, so ObanUniqueJob starts the Engineer of a
+  Card once, and a pass that picks the same top Card again before its Engineer runs adds no second start. StartEngineer
+  starts nothing when an Engineer runs already.
+
+  Then the merge queue (conductor#548; card-lifecycle.md, "Which Card merges next"): `:update_branch` for the head of the
+  order of each repo of `merging` whose turn no Card holds, and none for any other Card. So each repo gets at most one
+  update at a time, for its next green branch to merge. The update names the newest commit of the pull request
+  (`:head`), and its fingerprint is that commit, as `update/1` gives it, so ObanUniqueJob updates a branch once for
+  each commit.
+
+  `pick/1` does not call it, so the laws of `pick/1` stay as they are. The Event goes by its fields here, so the module
+  stays within the limit of its dependencies.
   """
-  @spec admit(%{waiting: [binary()], running: non_neg_integer(), limit: pos_integer()}) :: [
-          command()
-        ]
-  def admit(%{waiting: waiting, running: running, limit: limit}),
-    do: starts(waiting, limit - running)
+  @spec admit(%{
+          waiting: [binary()],
+          running: non_neg_integer(),
+          limit: pos_integer(),
+          merging: [
+            %{repo: binary(), order: [%{card: binary(), head: binary()}], held: boolean()}
+          ]
+        }) :: [command()]
+  def admit(%{waiting: waiting, running: running, limit: limit, merging: merging}),
+    do: starts(waiting, limit - running) ++ updates(merging)
+
+  # The update of the head of each repo's merge order whose turn no Card holds (conductor#548).
+  defp updates([%{order: [%{card: card, head: head} | _rest], held: false} | repos]),
+    do: [
+      %{command: @update_branch, card: card, fingerprint: head, head: head} | updates(repos)
+    ]
+
+  defp updates([_repo | repos]), do: updates(repos)
+  defp updates([]), do: []
 
   # The start of each of the first `free` Cards of `waiting`.
   defp starts([card | rest], free) when free > 0,
@@ -133,11 +156,12 @@ defmodule Conductor.Core.CommandPicker do
   defp starts(_waiting, _free), do: []
 
   @doc """
-  The Command for `event`, a `CardChanged` whose walk stops at MasterCurrent (conductor#49): `:update_branch`, which
-  updates the branch of the Card's pull request from master, or tells the Engineer of a conflict. It names the newest
-  commit of the pull request (`:head`), and its fingerprint is that commit, so ObanUniqueJob runs it once for each
-  commit. It comes in any Stage: a branch of a Card in Review that falls behind master shows the Card in Build until
-  the update. `pick/1` does not call it, so the laws of `pick/1` stay as they are; the EventBus calls both.
+  The Command for `event`, a `CardChanged` whose fix is `:update_branch` with a fingerprint (conductor#49): it updates
+  the branch of the Card's pull request from master, or tells the Engineer of a conflict. It names the newest commit of
+  the pull request (`:head`), and its fingerprint is that commit, so ObanUniqueJob runs it once for each commit. Only a
+  stop at NoConflicts, or a request to run MasterCurrent again, gives such an Event: a plain stop at MasterCurrent has
+  no fingerprint, and the merge queue of `admit/1` updates that branch in its turn (conductor#548). `pick/1` does not
+  call it, so the laws of `pick/1` stay as they are; the EventBus calls both.
   """
   @spec update(CardChanged.t()) :: [command()]
   def update(%CardChanged{card: card, fix: :update_branch, fingerprint: fingerprint, head: head})

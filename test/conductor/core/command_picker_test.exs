@@ -91,6 +91,41 @@ defmodule Conductor.Core.CommandPickerTest do
     end
   end
 
+  describe "admit/1, the merge queue of each repo (conductor#548)" do
+    test "the head of each repo that no Card holds gets update_branch; a held repo and the Cards behind get none" do
+      queue = %BuildQueue{
+        waiting: [],
+        running: 0,
+        limit: 2,
+        merging: [
+          %{
+            repo: "c",
+            held: false,
+            order: [%{card: "c#2", head: "aa"}, %{card: "c#1", head: "bb"}]
+          },
+          %{repo: "d", held: true, order: [%{card: "d#1", head: "cc"}]},
+          %{repo: "e", held: false, order: [%{card: "e#4", head: "dd"}]}
+        ]
+      }
+
+      assert CommandPicker.admit(queue) == [
+               %{command: :update_branch, card: "c#2", fingerprint: "aa", head: "aa"},
+               %{command: :update_branch, card: "e#4", fingerprint: "dd", head: "dd"}
+             ]
+    end
+
+    test "the starts of the Engineers come first, and the limit does not bound the updates" do
+      queue = %BuildQueue{
+        waiting: ["c#9"],
+        running: 2,
+        limit: 2,
+        merging: [%{repo: "c", held: false, order: [%{card: "c#2", head: "aa"}]}]
+      }
+
+      assert [%{command: :update_branch, card: "c#2"}] = CommandPicker.admit(queue)
+    end
+  end
+
   test "a Stage later than the Card's column gives a move to the column of the Stage, never a move back" do
     review = %CardChanged{card: "c#1", stage: :review, column: "Build"}
 
