@@ -99,7 +99,9 @@ defmodule Conductor.Features.Conductor516Test do
   defwhen ~r/^the merge budget passes after Conductor's start\z/, _, %{card: card, start: start} do
     # The first Clock Fact after the start; then the merge budget after the green CI passes, and then the budget after
     # the start.
+    # The GitHost Sensor reads the same pull request after the first Clock Fact (conductor#600).
     StopsPass.run(start)
+    :ok = StateKeeper.update(StateKeeperReads.facts(card).pull_request)
     StopsPass.run(later(@green_at, @merge_budget + 60))
     assert for(%Stop{cause: "merge-not-run"} = stop <- stops(card), do: stop) == []
 
@@ -122,6 +124,9 @@ defmodule Conductor.Features.Conductor516Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, nil)
+
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
+    HookPass.send(card, "Stop", @green_at, %{"last_assistant_message" => "Pushed commit-1."})
     reconcile()
 
     :ok =
@@ -131,8 +136,6 @@ defmodule Conductor.Features.Conductor516Test do
         required: [@test_job],
         reported: []
       })
-
-    HookPass.send(card, "Stop", @green_at, %{"last_assistant_message" => "Pushed commit-1."})
 
     # The wait on CI is quiet: Conductor types nothing into the TechLead's session.
     pass(later(@green_at, 10))

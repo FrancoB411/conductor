@@ -13,7 +13,12 @@ defmodule Conductor.Core.Stops.Known do
     nothing known: the Cause is `:unknown`, and `Conductor.Core.Stops.changes/3` keeps the open Stop and starts none.
     A Card that the StateKeeper holds no Facts of (`over: :not_open`), such as after a start of Conductor, is unknown
     as a whole: its open Stop keeps its id until the Board Sensor reads the Card from Gitea (conductor#542). So a
-    restart sends no Delay again.
+    restart sends no Delay again. A green Card behind master (its walk stops at `MasterCurrent`) that the newest merge
+    queue does not hold (`queued: nil`) has an unknown place, so it gets no `no-reason` either (conductor#600).
+  - **A Fact read before the Card's newest write is unknown** (conductor#600). While the StateKeeper did not read the
+    Card since the Engineer's newest hook or the Card's newest done Command (`unread?`), each Cause that the Card's
+    Facts give is `:unknown`: the red CI of the old commit, the old code review, the old pull request. So a push, a
+    Command or a merge gives no false Stop, and the next read, about 10 seconds later, gives the true one.
 
   - **An Engineer's own background job is no person's decision** (`job/2`, conductor#492). An idle Engineer whose
     background job still runs waits on that job: its Card gets no `owner-decision` and no `no-reason` Stop.
@@ -41,6 +46,7 @@ defmodule Conductor.Core.Stops.Known do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.NoBlockers
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.SpecValid
@@ -48,7 +54,8 @@ defmodule Conductor.Core.Stops.Known do
   @typedoc """
   The fields of a Stop view (`t:Conductor.Core.Stops.view/0`) that this step reads: the Stage, whether Conductor merged
   the pull request, whether the `stop_engineer` Command is done, whether the Build queue holds the Card, the
-  required checks with no status, and why the Card's work is over (`:not_open` for a Card with no Facts).
+  required checks with no status, the Check that stops the walk, the place of the Card in the merge queue, whether the StateKeeper read the Card
+  since its newest write, and why the Card's work is over (`:not_open` for a Card with no Facts).
   """
   @type view :: %{
           optional(:stage) => atom() | nil,
@@ -57,12 +64,26 @@ defmodule Conductor.Core.Stops.Known do
           optional(:ending?) => boolean(),
           optional(:waiting?) => boolean() | :unknown,
           optional(:unreported) => map() | :unknown | nil,
+          optional(:queued) => non_neg_integer() | nil,
+          optional(:stopped_at) => {module(), atom() | nil} | nil,
+          optional(:unread?) => boolean(),
           optional(atom()) => term()
         }
 
+  # The Causes that the Card's Facts give: a read of the Card can change each of them (conductor#600).
+  @of_facts [
+    "ci-running",
+    "ci-failed",
+    "merge-not-run",
+    "owner-decision",
+    "pull-request-unlinked",
+    "no-reason"
+  ]
+
   @doc """
   The Cause that a Stop of the Card of `view` starts with, from `cause`, the Cause of the Rules: nil for no Stop, and
-  `:unknown` when an unread Fact hides what the Card waits on.
+  `:unknown` when an unread Fact hides what the Card waits on, such as each Cause of the Card's Facts while the Card is
+  `unread?` (conductor#600).
   """
   @spec cause(String.t() | nil | :unknown, view()) :: String.t() | nil | :unknown
   def cause(_cause, %{over: :not_open}), do: :unknown
@@ -73,8 +94,10 @@ defmodule Conductor.Core.Stops.Known do
       when cause in ["merge-not-run", "owner-decision", "no-reason"],
       do: nil
 
+  def cause(cause, %{unread?: true}) when cause in @of_facts, do: :unknown
   def cause("no-reason", %{waiting?: :unknown}), do: :unknown
   def cause("no-reason", %{unreported: :unknown}), do: :unknown
+  def cause("no-reason", %{stopped_at: {MasterCurrent, _result}, queued: nil}), do: :unknown
   def cause(cause, _view), do: cause
 
   @doc """

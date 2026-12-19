@@ -40,8 +40,9 @@ defmodule ConductorWeb.ProgressLiveTest do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, "pending")
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
+    reconcile()
     StopsPass.run(DateTime.add(@t0, 60))
     lane = "#lanes-stack-" <> String.replace(card, "#", "-")
 

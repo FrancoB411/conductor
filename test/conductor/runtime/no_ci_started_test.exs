@@ -75,9 +75,10 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     Twin.open_pull_request(card, "c0ffee1")
     [%{merge_base: base}] = Twin.pulls("conductor")
     Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @ci_file})
-    tick(card)
 
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
+    tick(card)
 
     # The first Clock Fact starts the time of the commit; the Stop waits on CI with the Engineer's words.
     StopsPass.run(DateTime.add(@t0, 10))
@@ -123,9 +124,8 @@ defmodule Conductor.Runtime.NoCIStartedTest do
       "/#{org}/conductor/actions/runs/7/jobs/1"
     )
 
-    tick(card)
-
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
+    tick(card)
     StopsPass.run(DateTime.add(@t0, 10))
     assert [%Stop{cause: "ci-running", text: "Pushed."}] = stops(card)
 

@@ -153,8 +153,10 @@ defmodule Conductor.Features.Conductor512Test do
     Twin.open_pull_request(card, @commit)
     [%{merge_base: base}] = Twin.pulls("conductor")
     Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @ci_file})
-    tick(card)
+
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     HookPass.send(card, "Stop", later(30), %{"last_assistant_message" => "Pushed."})
+    tick(card)
     StopsPass.run(later(40))
     assert %Stop{cause: "ci-running"} = open_stop(card)
     :ok

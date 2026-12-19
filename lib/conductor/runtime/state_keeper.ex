@@ -695,10 +695,15 @@ defmodule Conductor.Runtime.StateKeeper do
       else: state
   end
 
-  # A `Card` Fact is a read of the Card by the GitHost Sensor: the Card's entry keeps the time of the last Clock Fact as
-  # `read_at` (conductor#542). A pull request that no read since the Engineer's newest hook names is unknown. It names
-  # the Fact by its field `label_ids`, which no other Fact has.
+  # A `Card` Fact and a `PullRequest` Fact are reads of the Card by the GitHost Sensor: the Card's entry keeps the time
+  # of the last Clock Fact as `read_at` (conductor#542). While a write of the Card is newer than `read_at`, each Fact of
+  # the Card is unknown to the Stops (conductor#600). It names each Fact by a field that no other Fact has: `label_ids`
+  # and `ci_commit`.
   defp read_at(cards, %{card: card, label_ids: _ids}, now), do: put_in(cards[card].read_at, now)
+
+  defp read_at(cards, %{card: card, ci_commit: _commit}, now),
+    do: put_in(cards[card].read_at, now)
+
   defp read_at(cards, _fact, _now), do: cards
 
   # Gives the Engineers their turns (StateKeeper.EngineerQueue, through CardMarks) with what the newest Engineers Fact
