@@ -12,7 +12,7 @@ defmodule Conductor.Core.Events.BuildQueue do
 
   `merging` is the merge queue (conductor#548; card-lifecycle.md, "Which Card merges next"): one entry for each repo
   with a green Card behind master. Its `order` holds each Card whose walk stops at MasterCurrent, with the newest commit
-  of its pull request, in the Board order of the Build column, the top Card first. `held` is true while another Card of
+  of its pull request and the newest commit of master that its branch lacks, in the Board order of the Build column, the top Card first. `held` is true while another Card of
   the repo holds its turn: Conductor updated its branch, and its new commit is not merged yet. From it the CommandPicker
   picks one `update_branch` for each repo that no Card holds, for the head of its order. Each other Card of the order
   waits its turn, with a Stop that names its place (`merge-waiting`).
@@ -29,8 +29,11 @@ defmodule Conductor.Core.Events.BuildQueue do
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
 
-  @typedoc "One green Card behind master: its name and the newest commit of its pull request."
-  @type queued :: %{card: String.t(), head: String.t()}
+  @typedoc """
+  One green Card behind master: its name, the newest commit of its pull request, and the newest commit of master that
+  its branch lacks (conductor#574), which its update names.
+  """
+  @type queued :: %{card: String.t(), head: String.t(), master: String.t()}
 
   @typedoc "The merge queue of one repo: its name, its Cards in their order, and whether a Card holds its turn."
   @type repo :: %{repo: String.t(), order: [queued()], held: boolean()}
@@ -89,9 +92,10 @@ defmodule Conductor.Core.Events.BuildQueue do
     in_review = for {card, %{facts: %{column: "Review"}}} <- Enum.sort(cards), do: card
 
     for card <- in_review ++ order,
-        %{walk: %{check: MasterCurrent}, facts: %{pull_request: %{head: head}}} <- [cards[card]],
+        %{walk: %{check: MasterCurrent}, facts: %{pull_request: %{head: head, behind: master}}} <-
+          [cards[card]],
         is_binary(head),
-        do: %{card: card, head: head}
+        do: %{card: card, head: head, master: master}
   end
 
   # The repos whose turn a Card holds.

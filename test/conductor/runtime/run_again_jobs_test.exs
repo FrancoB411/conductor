@@ -1,7 +1,8 @@
 defmodule Conductor.Runtime.RunAgainJobsTest do
   @moduledoc """
   A request to run a Check again (conductor#204): the `CheckRanAgain` Event keys the fix that the CommandPicker picks
-  with the time of the request, so ObanUniqueJob keeps it once more, and TellEngineer takes the time off its commit.
+  with the time of the request, so ObanUniqueJob keeps it once more. TellEngineer names its commit as a param of its
+  own, so the time of the request never reaches the commit (conductor#574).
   """
 
   # Not async: ObanUniqueJob writes to the shared sandbox, and the test Engineer is a named process.
@@ -50,28 +51,31 @@ defmodule Conductor.Runtime.RunAgainJobsTest do
     for event <- [changed, changed, again, again, later],
         do: :ok = EventBus.publish(event)
 
-    assert jobs(card, "tell_engineer") |> Enum.map(& &1["fingerprint"]) |> Enum.sort() ==
-             ["abc", "abc:again-100", "abc:again-200"]
+    # ObanUniqueJob keys each tell by its commit, and each request adds its time (conductor#574).
+    assert ["v1:" <> _ = plain, again_100, again_200] =
+             jobs(card, "tell_engineer") |> Enum.map(& &1["fingerprint"]) |> Enum.sort()
 
-    assert [%{"again" => "100"}] =
-             Enum.filter(jobs(card, "tell_engineer"), &(&1["fingerprint"] == "abc:again-100"))
+    assert again_100 == plain <> ":again-100"
+    assert again_200 == plain <> ":again-200"
+
+    assert [%{"again" => "100", "commit" => "abc"}] =
+             Enum.filter(jobs(card, "tell_engineer"), &(&1["fingerprint"] == again_100))
 
     # The move is no fix: only the CardChanged hands it, once. The CardChanged starts no Engineer: the Build queue does
     # (conductor#203).
     assert jobs(card, "start_engineer") == []
   end
 
-  test "TellEngineer tells the red commit, with or without the time of a request", %{card: card} do
+  test "TellEngineer tells the red commit it names, and a job kept before conductor#574 tells nothing",
+       %{
+         card: card
+       } do
     FakeAISession.start(card, "first prompt")
 
     assert TellEngineer.run(Scope.system(), %{card: card, commit: "c0ffee1"}) == :ok
+    # A job of the older form named the commit only in its key, so its params hold the Card alone.
+    assert TellEngineer.run(Scope.system(), %{card: card}) == :ok
 
-    assert TellEngineer.run(Scope.system(), %{
-             card: card,
-             commit: "c0ffee2:again-100",
-             again: "100"
-           }) == :ok
-
-    assert for({^card, commit} <- FakeAISession.prompts(), do: commit) == ["c0ffee1", "c0ffee2"]
+    assert for({^card, commit} <- FakeAISession.prompts(), do: commit) == ["c0ffee1"]
   end
 end

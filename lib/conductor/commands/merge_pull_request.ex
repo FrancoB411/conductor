@@ -27,7 +27,8 @@ defmodule Conductor.Commands.MergePullRequest do
   use Conductor.Command,
     name: :merge_pull_request,
     moves_card: true,
-    params: [card: "card", head: "head"]
+    params: [card: "card", head: "head"],
+    input: [:head]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
