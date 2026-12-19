@@ -30,12 +30,13 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   search of the organization gives the Cards of every repo, and the milestone counts them all. The roadmap graph keeps
   the open Cards of the roadmap milestone of its own repo, as the config names it (conductor#73).
 
-  **Bound:** on each run it reads one list of the repos of the organization, one list of the milestones of each of
-  those repos in every state (one page for each 50 milestones), one list of Cards of each open milestone title, of
-  each milestone title that holds an open Card of the Board and of each closed milestone title that the kept roadmap
-  does not hold with the same close, over every repo of the organization, and one dependency list for each open Card
-  of the Board, each open Card of the roadmap milestone and each Card of those milestones, each Card only once. So a
-  closed milestone costs its Cards' reads once after each restart and each new close (conductor#499). It reads one
+  **Bound:** on each run it reads one list of the repos of the organization. It reads one list of the milestones of
+  each of those repos in every state, one page for each 50 milestones. Over every repo of the organization, it reads
+  one list of Cards for each of these milestone titles: each open title, each title that holds an open Card of the
+  Board, and each closed title that the kept roadmap does not hold with the same close. It reads one dependency list
+  for each open Card of the Board, each open Card of the roadmap milestone and each Card of those milestones, each
+  Card only once. So a closed milestone costs its Cards' reads once after each restart and each new close
+  (conductor#499). It reads one
   repo's milestone for each milestone title that holds an open Card of the Board or of the roadmap milestone, the
   roadmap milestone only once (the Open Question of conductor#73 set the first bound; conductor#465 widens it to the
   Board, conductor#476 to the whole milestone of each Card of the Board, conductor#483 to every repo of that
@@ -257,12 +258,18 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   defp joined(found) do
     case Enum.filter(found, &(&1.state == "open")) do
       [] ->
-        closed_at = found |> Enum.map(& &1.closed_at) |> Enum.max(DateTime, fn -> nil end)
+        closed_at = found |> Enum.map(&time(&1.closed_at)) |> Enum.max(DateTime, fn -> nil end)
         found |> Enum.min_by(& &1.id) |> as_milestone("closed", closed_at)
 
       open ->
         open |> Enum.min_by(& &1.id) |> as_milestone("open", nil)
     end
+  end
+
+  # The time of the close of a milestone, from the ISO 8601 text that the GitHost gives.
+  defp time(text) do
+    {:ok, time, _offset} = DateTime.from_iso8601(text)
+    time
   end
 
   defp as_milestone(found, state, closed_at),

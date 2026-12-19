@@ -618,7 +618,7 @@ defmodule Conductor.Adapters.GitHost.Fake do
       update_in(
         state,
         [:milestones, {repo, id}],
-        &Map.merge(&1, %{state: "closed", closed_at: at})
+        &Map.merge(&1, %{state: "closed", closed_at: DateTime.to_iso8601(at)})
       )
 
   # A commit of the test GitHost holds no file (conductor#198), unless a test puts files in it (conductor#300). A

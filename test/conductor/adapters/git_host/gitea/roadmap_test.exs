@@ -150,7 +150,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
                open: 0,
                closed: 0,
                state: "closed",
-               closed_at: ~U[2026-12-16 18:04:05Z]
+               closed_at: "2026-12-16T18:04:05Z"
              },
              %{
                repo: "conductor",

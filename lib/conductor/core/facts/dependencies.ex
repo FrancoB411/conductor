@@ -49,6 +49,21 @@ defmodule Conductor.Core.Facts.Dependencies do
           optional(:column) => String.t() | nil
         }
 
+  @typedoc """
+  A milestone of the Fact: a milestone of the GitHost, joined over the repos of its title, and the time of its close,
+  nil while it is open (conductor#499). A milestone that the reader reads by its name alone has no close.
+  """
+  @type milestone :: %{
+          required(:id) => pos_integer(),
+          required(:title) => String.t(),
+          required(:description) => String.t(),
+          required(:state) => String.t(),
+          required(:url) => String.t(),
+          required(:open) => non_neg_integer(),
+          required(:closed) => non_neg_integer(),
+          optional(:closed_at) => DateTime.t() | nil
+        }
+
   @type t :: %__MODULE__{
           cards: %{String.t() => Roadmap.card()},
           outside: %{String.t() => String.t()},
@@ -56,7 +71,7 @@ defmodule Conductor.Core.Facts.Dependencies do
           drawn: String.t(),
           commit: String.t() | nil,
           board: %{String.t() => board_card()},
-          milestones: %{milestone_key() => GitHost.milestone()},
+          milestones: %{milestone_key() => milestone()},
           off_board: %{String.t() => String.t()},
           members: %{milestone_key() => %{String.t() => member()}},
           other_blockers: %{String.t() => %{title: String.t(), milestone: String.t() | nil}}

@@ -237,8 +237,7 @@ defmodule Conductor.Adapters.GitHost do
 
   @typedoc """
   A milestone of a repo: its id, its title, its description, its state (`"open"` or `"closed"`), the address of its
-  page, how many of its Cards are open and closed (conductor#302, conductor#425), and the time of its close, nil while
-  it is open (conductor#499).
+  page, and how many of its Cards are open and closed (conductor#302, conductor#425).
   """
   @type milestone :: %{
           id: pos_integer(),
@@ -247,8 +246,7 @@ defmodule Conductor.Adapters.GitHost do
           state: String.t(),
           url: String.t(),
           open: non_neg_integer(),
-          closed: non_neg_integer(),
-          closed_at: DateTime.t() | nil
+          closed: non_neg_integer()
         }
 
   @doc """
@@ -260,7 +258,7 @@ defmodule Conductor.Adapters.GitHost do
 
   @typedoc """
   A milestone of one repo of the org (conductor#485): a milestone of the repo `repo`, with its state (`"open"` or
-  `"closed"`) and the time of its close, nil while it is open (conductor#499).
+  `"closed"`) and the time of its close as the host gives it, ISO 8601 text, nil while it is open (conductor#499).
   """
   @type repo_milestone :: %{
           repo: String.t(),
@@ -270,7 +268,7 @@ defmodule Conductor.Adapters.GitHost do
           open: non_neg_integer(),
           closed: non_neg_integer(),
           state: String.t(),
-          closed_at: DateTime.t() | nil
+          closed_at: String.t() | nil
         }
 
   @doc """
@@ -490,16 +488,6 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Adds the Card, which is in no column of the Board, to `column`."
   @spec add(card(), String.t()) :: :ok | {:error, term()}
   def add(card, column), do: host().add(card, column)
-
-  @doc """
-  The time that a Git host gives as ISO 8601 text, such as the close of a milestone (conductor#499). Each GitHost
-  module parses a time of its host with this one function.
-  """
-  @spec time(String.t()) :: DateTime.t()
-  def time(text) do
-    {:ok, time, _offset} = DateTime.from_iso8601(text)
-    time
-  end
 
   defp host, do: Application.fetch_env!(:conductor, :git_host)
 end

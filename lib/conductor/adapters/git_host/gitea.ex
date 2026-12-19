@@ -377,9 +377,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The milestone that `title` names of `repo`, with its id, its description, its state, the address of its page, the
-  count of its open and its closed issues (conductor#302, conductor#425) and the time of its close (conductor#499).
-  Gitea finds a milestone by its id, and else by its title.
+  The milestone that `title` names of `repo`, with its id, its description, its state, the address of its page and
+  the count of its open and its closed issues (conductor#302, conductor#425). Gitea finds a milestone by its id, and
+  else by its title.
   """
   @spec milestone(String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.milestone()} | {:error, term()}
@@ -396,8 +396,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
               state: found["state"],
               url: page("/#{setting(:org)}/#{repo}/milestone/#{found["id"]}"),
               open: found["open_issues"],
-              closed: found["closed_issues"],
-              closed_at: closed_at(found)
+              closed: found["closed_issues"]
             }}
   end
 
@@ -444,8 +443,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     }
 
   # The time of the close of a milestone that Gitea gives: nil while it is open (conductor#499).
-  defp closed_at(%{"state" => "closed", "closed_at" => at}) when is_binary(at),
-    do: GitHost.time(at)
+  defp closed_at(%{"state" => "closed", "closed_at" => at}) when is_binary(at), do: at
 
   defp closed_at(_open), do: nil
 
