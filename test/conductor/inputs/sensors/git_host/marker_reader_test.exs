@@ -39,7 +39,8 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReaderTest do
              commit: "c0ffee1",
              round: 1,
              blocking: ["DOD 2"],
-             verdict: "fail"
+             verdict: "fail",
+             inputs: "v1:y"
            }
   end
 

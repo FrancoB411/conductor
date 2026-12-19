@@ -601,10 +601,34 @@ defmodule Conductor.Core.CodeReviewTest do
                  commit: "c0ffee1",
                  round: 1,
                  blocking: ["DOD 2"],
-                 verdict: "fail"
+                 verdict: "fail",
+                 inputs: "v1:abc"
                }
              ] =
                Comment.reviews("c#1", ["A comment with no marker.", text])
+    end
+
+    test "a carried pass names the commit of the pass, keeps its round and its inputs, and has no Score (conductor#590)" do
+      pass = %Review{card: "c#1", commit: "c0ffee1", round: 2, verdict: "pass", inputs: "v1:abc"}
+      text = Comment.carried(pass, "c0ffee2", "v1:abc")
+
+      assert text =~
+               "Conductor's code review of commit c0ffee2: Pass, carried from commit c0ffee1."
+
+      refute text =~ "| SCORE |"
+
+      assert [
+               %Review{
+                 commit: "c0ffee2",
+                 round: 2,
+                 blocking: [],
+                 verdict: "pass",
+                 inputs: "v1:abc"
+               }
+             ] =
+               Comment.reviews("c#1", [text])
+
+      assert Comment.scores([text]) == []
     end
 
     test "the Score row of each review comment gives its Score and reason (conductor#210)" do
@@ -622,12 +646,13 @@ defmodule Conductor.Core.CodeReviewTest do
              ]
     end
 
+    # The fingerprint holds no commit (conductor#590): ReviewCode gives it the Card spec, the RULE rows and the diff.
     test "the inputs fingerprint changes with each input" do
-      parts = [commit: "a", spec: "s", guides: [["k", "g1"]], prompt: "p", model: "m"]
+      parts = [spec: "s", guides: [["k", "g1"]], diff: "d"]
       base = CodeReview.inputs(parts)
       assert base == CodeReview.inputs(Enum.reverse(parts))
 
-      for {key, other} <- [commit: "b", spec: "t", guides: [["k", "g2"]], prompt: "q", model: "n"] do
+      for {key, other} <- [spec: "t", guides: [["k", "g2"]], diff: "e"] do
         refute CodeReview.inputs(Keyword.put(parts, key, other)) == base
       end
     end
