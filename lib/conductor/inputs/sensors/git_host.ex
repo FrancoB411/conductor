@@ -86,9 +86,18 @@ defmodule Conductor.Inputs.Sensors.GitHost do
 
   @doc """
   Reads the dependencies of the open Cards of the roadmap milestone and of the open Cards on the Board, with their
-  milestones and the roadmap graph file (`GitHost.DependencyReader.read/0`), and sends them to the StateKeeper as one
-  `Dependencies` Fact (conductor#73, conductor#465).
+  milestones and the roadmap graph file (`GitHost.DependencyReader.read/1`), and sends them to the StateKeeper as one
+  `Dependencies` Fact (conductor#73, conductor#465). It passes the roadmap that the StateKeeper keeps, so the reader
+  reads the Cards of a closed milestone once (conductor#499); a failed read of it reads every milestone.
   """
   @spec read_dependencies() :: :ok
-  def read_dependencies, do: StateKeeper.update(DependencyReader.read())
+  def read_dependencies do
+    kept =
+      case StateKeeper.roadmap() do
+        {:ok, roadmap} -> roadmap
+        {:error, _reason} -> %{}
+      end
+
+    StateKeeper.update(DependencyReader.read(kept))
+  end
 end

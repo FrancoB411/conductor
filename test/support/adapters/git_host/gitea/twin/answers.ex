@@ -419,6 +419,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       |> add_milestone(repo, title)
       |> put_in([:repos, repo, :milestones, title, :description], description)
 
+  @doc """
+  The state with the milestone titled `title` of `repo` in the state `wanted`, `"open"` or `"closed"`: a close stamps
+  `at` as the time of its close, and an open clears it (conductor#499).
+  """
+  @spec set_milestone_state(map(), String.t(), String.t(), String.t(), DateTime.t()) :: map()
+  def set_milestone_state(state, repo, title, wanted, at),
+    do:
+      update_in(state, [:repos, repo, :milestones, title], fn m ->
+        Map.merge(m, %{state: wanted, closed_at: if(wanted == "closed", do: at)})
+      end)
+
   @doc "The milestone titled `title` of `repo`: its id, its description and its state; nil for none."
   @spec milestone(map(), String.t(), String.t()) :: map() | nil
   def milestone(state, repo, title), do: get_in(state, [:repos, repo, :milestones, title])
@@ -710,16 +721,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     {{200, page(milestones, params)}, state}
   end
 
-  # Gitea's edit of a milestone sets its state, and answers 200 with the milestone (conductor#425).
+  # Gitea's edit of a milestone sets its state, and answers 200 with the milestone (conductor#425). A close stamps the
+  # time of the close (conductor#499); the twin's clock is the fixed time of its other stamps.
   defp repo_answer(state, :edit_milestone, repo, r, %{"id" => id} = params) do
     with_milestone(state, r, id, fn title ->
-      state =
-        update_in(
-          state,
-          [:repos, repo, :milestones, title, :state],
-          &Map.get(params, "state", &1)
-        )
-
+      wanted = Map.get(params, "state", r.milestones[title].state)
+      state = set_milestone_state(state, repo, title, wanted, ~U[2026-12-01 00:00:00Z])
       {{200, milestone_json(state.repos[repo], title)}, state}
     end)
   end
@@ -1216,6 +1223,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "state" => m.state,
       "open_issues" => Enum.count(held, &(&1 == "open")),
       "closed_issues" => Enum.count(held, &(&1 == "closed")),
+      "closed_at" => m[:closed_at] && DateTime.to_iso8601(m.closed_at),
       "due_on" => nil
     }
   end

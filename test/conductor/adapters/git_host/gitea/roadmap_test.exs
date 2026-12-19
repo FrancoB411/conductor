@@ -118,29 +118,56 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
     assert {:ok, []} = Gitea.milestone_cards("No such milestone")
   end
 
-  # dendral/conductor#485: on the Gitea twin, each open milestone of each repo of the org, for the Milestones panel. A
-  # closed milestone stays out; one title in two repos comes once for each repo.
-  test "reads each open milestone of each repo of the org, with its id, its page and its count" do
+  # dendral/conductor#485: on the Gitea twin, each milestone of each repo of the org, for the Milestones panel. One
+  # title in two repos comes once for each repo. A closed milestone comes too, with the time of its close, for the
+  # Shipped panel (conductor#499).
+  test "reads each milestone of each repo of the org, open and closed, with its id, its page, its count and its close" do
     Twin.new_org()
     Twin.add_milestone("conductor", "Ship the graph")
     Twin.add_milestone("Dendral-Platform", "Ship the graph")
     Twin.add_milestone("Dendral-Platform", "Old work")
     card = Twin.add_card("conductor")
     Twin.put_milestone(card, "Ship the graph")
-    Twin.close_milestone("Dendral-Platform", "Old work")
+    Twin.close_milestone("Dendral-Platform", "Old work", ~U[2026-12-16 18:04:05Z])
 
-    assert {:ok, milestones} = Gitea.open_milestones()
+    assert {:ok, milestones} = Gitea.milestones()
 
-    assert milestones |> Enum.sort_by(& &1.repo) |> Enum.map(&Map.delete(&1, :url)) == [
-             %{repo: "Dendral-Platform", id: 1, title: "Ship the graph", open: 0, closed: 0},
-             %{repo: "conductor", id: 1, title: "Ship the graph", open: 1, closed: 0}
+    assert milestones |> Enum.sort_by(&{&1.repo, &1.id}) |> Enum.map(&Map.delete(&1, :url)) == [
+             %{
+               repo: "Dendral-Platform",
+               id: 1,
+               title: "Ship the graph",
+               open: 0,
+               closed: 0,
+               state: "open",
+               closed_at: nil
+             },
+             %{
+               repo: "Dendral-Platform",
+               id: 2,
+               title: "Old work",
+               open: 0,
+               closed: 0,
+               state: "closed",
+               closed_at: ~U[2026-12-16 18:04:05Z]
+             },
+             %{
+               repo: "conductor",
+               id: 1,
+               title: "Ship the graph",
+               open: 1,
+               closed: 0,
+               state: "open",
+               closed_at: nil
+             }
            ]
 
-    for m <- milestones, do: assert(URI.parse(m.url).path == "/dendral/#{m.repo}/milestone/1")
+    for m <- milestones,
+        do: assert(URI.parse(m.url).path == "/dendral/#{m.repo}/milestone/#{m.id}")
 
     # A failed read of one repo's milestones fails the whole read: the Sensor keeps its last Fact.
     Twin.fail(card, :milestones, 500)
-    assert {:error, _reason} = Gitea.open_milestones()
+    assert {:error, _reason} = Gitea.milestones()
   end
 
   test "reads the Cards that a Card waits on, open or closed" do

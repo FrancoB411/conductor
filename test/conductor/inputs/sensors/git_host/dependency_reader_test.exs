@@ -6,6 +6,9 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
 
   Success Criteria (Code/technical): given two repos with a milestone of one title, when DependencyReader runs, then the
   Fact holds one milestone with the Cards of both.
+
+  Card 499 keeps the rule "The Sensor reads the Cards of a closed milestone once, not on each read": given a closed
+  milestone whose graph the kept roadmap holds with the same close date, the reader reads no Cards of it.
   """
 
   # Not async: the test GitHost is a named process, and the test names the roadmap milestone in the app's config.
@@ -58,7 +61,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
   end
 
   test "two repos with a milestone of one title: the Fact holds one milestone, keyed by the title, with the Cards of both" do
-    %Dependencies{} = fact = DependencyReader.read()
+    %Dependencies{} = fact = DependencyReader.read(%{})
 
     # One milestone, keyed by its title, that holds the Cards of every repo, and no Card of another milestone. The other
     # milestone is open, so the Fact holds its Cards too, for the Milestones panel (conductor#485).
@@ -85,4 +88,43 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
     # The milestone counts its Cards over every repo: 2 open, 1 closed.
     assert %{open: 2, closed: 1} = fact.milestones[@title]
   end
+
+  # Rule: the Sensor reads the Cards of a closed milestone once, not on each read (conductor#499).
+  test "a closed milestone: the first read reads its Cards, a later read keeps its graph and reads none, and a new close reads it again" do
+    Fake.close(@other)
+    Fake.close_milestone_at("Dendral-Platform", 10, ~U[2026-12-16 18:00:00Z])
+
+    first = DependencyReader.read(%{})
+
+    # The Fact holds the closed milestone, with its close date and its graph.
+    assert %{state: "closed", closed_at: ~U[2026-12-16 18:00:00Z], open: 0, closed: 1} =
+             first.milestones["Platform runs alone"]
+
+    assert %{@other => %{open: false, blockers: []}} = first.members["Platform runs alone"]
+    assert %{state: "open", closed_at: nil} = first.milestones[@title]
+
+    # The next read, with the roadmap that the StateKeeper keeps of the first Fact: no list of the Cards of the closed
+    # milestone, and no dependency list of its Cards. Its graph and its count stay.
+    cards = Fake.reads(:milestone_cards)
+    blockers = Fake.reads(:blockers)
+    second = DependencyReader.read(kept(first))
+
+    assert Fake.reads(:milestone_cards) - cards == 1, "only the open milestone's Cards"
+    assert Fake.reads(:blockers) - blockers == 3, "only the Cards of the open milestone"
+    assert second.members == first.members
+    assert second.milestones == first.milestones
+    assert second.other_blockers == first.other_blockers
+
+    # The Owner opens the milestone and closes it again: a new close date, so the reader reads its Cards again.
+    Fake.close_milestone_at("Dendral-Platform", 10, ~U[2026-12-18 18:00:00Z])
+    cards = Fake.reads(:milestone_cards)
+    third = DependencyReader.read(kept(second))
+
+    assert Fake.reads(:milestone_cards) - cards == 2
+    assert third.milestones["Platform runs alone"].closed_at == ~U[2026-12-18 18:00:00Z]
+  end
+
+  # The roadmap that the StateKeeper keeps of `fact` (`StateKeeper.roadmap/0`), as the GitHost Sensor passes it.
+  defp kept(fact),
+    do: %{milestones: fact.milestones, graphs: fact.members, other_blockers: fact.other_blockers}
 end

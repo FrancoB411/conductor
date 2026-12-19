@@ -234,7 +234,8 @@ defmodule Conductor.Adapters.GitHost do
 
   @typedoc """
   A milestone of a repo: its id, its title, its description, its state (`"open"` or `"closed"`), the address of its
-  page, and how many of its Cards are open and closed (conductor#302, conductor#425).
+  page, how many of its Cards are open and closed (conductor#302, conductor#425), and the time of its close, nil while
+  it is open (conductor#499).
   """
   @type milestone :: %{
           id: pos_integer(),
@@ -243,7 +244,8 @@ defmodule Conductor.Adapters.GitHost do
           state: String.t(),
           url: String.t(),
           open: non_neg_integer(),
-          closed: non_neg_integer()
+          closed: non_neg_integer(),
+          closed_at: DateTime.t() | nil
         }
 
   @doc """
@@ -253,22 +255,27 @@ defmodule Conductor.Adapters.GitHost do
   @callback milestone(repo :: String.t(), title :: String.t()) ::
               {:ok, milestone()} | {:error, term()}
 
-  @typedoc "An open milestone of one repo of the org (conductor#485): a milestone of the repo `repo`."
-  @type open_milestone :: %{
+  @typedoc """
+  A milestone of one repo of the org (conductor#485): a milestone of the repo `repo`, with its state (`"open"` or
+  `"closed"`) and the time of its close, nil while it is open (conductor#499).
+  """
+  @type repo_milestone :: %{
           repo: String.t(),
           id: pos_integer(),
           title: String.t(),
           url: String.t(),
           open: non_neg_integer(),
-          closed: non_neg_integer()
+          closed: non_neg_integer(),
+          state: String.t(),
+          closed_at: DateTime.t() | nil
         }
 
   @doc """
-  Each open milestone of each repo of the org, with its id and the address of its page: the rows of the Milestones
-  panel of the Progress page (conductor#485). A milestone is one title in the org (conductor#483), so one title may
-  come once for each repo that holds it.
+  Each milestone of each repo of the org, open and closed, with its id and the address of its page: the rows of the
+  Milestones panel (conductor#485) and of the Shipped panel (conductor#499) of the Progress page. A milestone is one
+  title in the org (conductor#483), so one title may come once for each repo that holds it.
   """
-  @callback open_milestones() :: {:ok, [open_milestone()]} | {:error, term()}
+  @callback milestones() :: {:ok, [repo_milestone()]} | {:error, term()}
 
   @doc "Closes the milestone of `repo` with the id `id` (conductor#425)."
   @callback close_milestone(repo :: String.t(), id :: pos_integer()) :: :ok | {:error, term()}
@@ -362,9 +369,9 @@ defmodule Conductor.Adapters.GitHost do
   @spec milestone(String.t(), String.t()) :: {:ok, milestone()} | {:error, term()}
   def milestone(repo, title), do: host().milestone(repo, title)
 
-  @doc "Each open milestone of each repo of the org, with its id and the address of its page."
-  @spec open_milestones() :: {:ok, [open_milestone()]} | {:error, term()}
-  def open_milestones, do: host().open_milestones()
+  @doc "Each milestone of each repo of the org, open and closed, with its id and the address of its page."
+  @spec milestones() :: {:ok, [repo_milestone()]} | {:error, term()}
+  def milestones, do: host().milestones()
 
   @doc "Closes the milestone of `repo` with the id `id`."
   @spec close_milestone(String.t(), pos_integer()) :: :ok | {:error, term()}

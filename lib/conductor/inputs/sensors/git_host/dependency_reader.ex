@@ -18,22 +18,29 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     Build, Review, or nil (conductor#569).
   - **The Milestones panel (conductor#485):** every open milestone of the organization, with its id, its page and its
     count, and the graph of each, as for a milestone of the Board. One title in two repos is one milestone, with the
-    id and the page of its oldest repo milestone.
+    id and the page of its oldest open repo milestone.
+  - **The Shipped panel (conductor#499):** every closed milestone of the organization, with its close and its graph. A
+    title is closed when each of its repo milestones is closed, and its close is the newest of theirs. The reader
+    reads the Cards of a closed milestone once: when the roadmap that the StateKeeper keeps holds its graph with the
+    same close, the Fact keeps that graph and the reader reads no Card of it. A Card of the Board in that milestone
+    makes the reader read it again.
 
   **A milestone is one title in the organization (conductor#483):** each repo that holds Cards of a milestone has a
   milestone of the same title in the GitHost, and the reader joins them into one milestone, keyed by its title. One
   search of the organization gives the Cards of every repo, and the milestone counts them all. The roadmap graph keeps
   the open Cards of the roadmap milestone of its own repo, as the config names it (conductor#73).
 
-  **Bound:** on each run it reads one list of the repos of the organization, one list of the open milestones of each
-  of those repos, one list of Cards of each open milestone title and of each milestone title that holds an open Card
-  of the Board, over every repo of the organization, and one dependency list for each open Card of the Board, each open Card of the
-  roadmap milestone and each Card of those milestones, each Card only once. It reads one repo's milestone for each
-  milestone title that holds an open Card of the Board or of the roadmap milestone, the roadmap milestone only once
-  (the Open Question of conductor#73 set the first bound; conductor#465 widens it to the Board, conductor#476 to the
-  whole milestone of each Card of the Board, conductor#483 to every repo of that milestone's title, and conductor#485 to
-  every open milestone). The other lists
-  of Cards are one list of the open Cards of the roadmap milestone and one list of each of the three columns.
+  **Bound:** on each run it reads one list of the repos of the organization, one list of the milestones of each of
+  those repos in every state (one page for each 50 milestones), one list of Cards of each open milestone title, of
+  each milestone title that holds an open Card of the Board and of each closed milestone title that the kept roadmap
+  does not hold with the same close, over every repo of the organization, and one dependency list for each open Card
+  of the Board, each open Card of the roadmap milestone and each Card of those milestones, each Card only once. So a
+  closed milestone costs its Cards' reads once after each restart and each new close (conductor#499). It reads one
+  repo's milestone for each milestone title that holds an open Card of the Board or of the roadmap milestone, the
+  roadmap milestone only once (the Open Question of conductor#73 set the first bound; conductor#465 widens it to the
+  Board, conductor#476 to the whole milestone of each Card of the Board, conductor#483 to every repo of that
+  milestone's title, conductor#485 to every open milestone, and conductor#499 to each closed milestone once). The other
+  lists of Cards are one list of the open Cards of the roadmap milestone and one list of each of the three columns.
   """
 
   alias Conductor.Adapters.GitHost
@@ -42,9 +49,14 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   # The columns of the Board whose open Cards the dependency tray shows (conductor#465).
   @board_columns ["Draft", "Build", "Review"]
 
-  @doc "The `Dependencies` Fact of the roadmap milestone of the config and of the open Cards on the Board."
-  @spec read() :: Dependencies.t()
-  def read do
+  @doc """
+  The `Dependencies` Fact of the roadmap milestone of the config and of the open Cards on the Board. `kept` is the
+  roadmap that the StateKeeper keeps of the last Fact (`StateKeeper.roadmap/0`): its `milestones`, `graphs` and
+  `other_blockers` give the graph of each closed milestone that the reader read already (conductor#499). An empty map
+  reads every milestone.
+  """
+  @spec read(map()) :: Dependencies.t()
+  def read(kept) do
     %{repo: repo, milestone: title, branch: branch, path: path} =
       Map.new(Application.fetch_env!(:conductor, :roadmap))
 
@@ -52,21 +64,55 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     {:ok, file} = GitHost.file(repo, branch, path)
     roadmap = milestone.title
     board = board_cards()
-    {:ok, open} = GitHost.open_milestones()
-    members = members(board, open)
+    {:ok, listed} = GitHost.milestones()
+    titles = by_title(listed)
+    shipped = shipped(titles, board, kept)
+    members = members(board, titles, shipped)
     blockers = read_blockers(repo, title, roadmap, board, members)
 
     blockers.listed
-    |> fact(repo, milestone, file, {members, open})
-    |> struct!(
-      members: with_member_blockers(members, blockers.all),
-      other_blockers: other_blockers(members, blockers.all)
-    )
+    |> fact(repo, milestone, file, {Map.merge(members, shipped), titles})
+    |> struct!(graphs(members, blockers.all, {shipped, kept}))
+  end
+
+  # The milestone graphs of the Fact: those that the reader read, and those of `shipped` as `kept` holds them.
+  defp graphs(members, all, {shipped, kept}),
+    do: [
+      members: members |> with_member_blockers(all) |> Map.merge(shipped),
+      other_blockers: Map.merge(kept_blockers(shipped, kept), other_blockers(members, all))
+    ]
+
+  # The graph that `kept` holds of each closed milestone of `titles` with the same close, by its title: the reader
+  # reads none of its Cards again (conductor#499). A milestone that holds an open Card of the Board is read again.
+  defp shipped(titles, board, kept) do
+    graphs = Map.get(kept, :graphs, %{})
+    was = Map.get(kept, :milestones, %{})
+    on_board = MapSet.new(Map.values(board), & &1.milestone)
+
+    for {title, %{state: "closed", closed_at: at}} <- titles,
+        match?(%{state: "closed", closed_at: ^at}, was[title]),
+        Map.has_key?(graphs, title),
+        not MapSet.member?(on_board, title),
+        into: %{},
+        do: {title, graphs[title]}
+  end
+
+  # Each open Card outside a kept graph of `shipped` that a Card of it waits on, as `kept` holds it.
+  defp kept_blockers(shipped, kept) do
+    held = Map.get(kept, :other_blockers, %{})
+
+    for {_title, graph} <- shipped,
+        {_card, %{blockers: on}} <- graph,
+        blocker <- on,
+        not Map.has_key?(graph, blocker),
+        Map.has_key?(held, blocker),
+        into: %{},
+        do: {blocker, held[blocker]}
   end
 
   # The Fact of `read`, the Cards that it read, with the roadmap milestone of `repo` and its graph file. The roadmap
   # graph holds the Cards of the roadmap milestone of `repo` only (conductor#73).
-  defp fact(read, repo, milestone, file, {members, open}) do
+  defp fact(read, repo, milestone, file, {members, titles}) do
     roadmap = milestone.title
 
     cards =
@@ -83,7 +129,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
       drawn: file.text,
       commit: file.commit,
       board: read |> blocker_names() |> with_milestones(read),
-      milestones: milestones(read, milestone, members, open),
+      milestones: milestones(read, milestone, members, titles),
       off_board: outside(read)
     }
   end
@@ -115,15 +161,16 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   defp with_open_blockers({card, entry}, all),
     do: {card, Map.put(entry, :blockers, for(%{open: true} = b <- all[card], do: b))}
 
-  # One list of every Card, open and closed, of each milestone that holds an open Card of the Board and of each open
-  # milestone, in every repo of the organization, by its title.
-  defp members(board, open) do
+  # One list of every Card, open and closed, of each milestone that holds an open Card of the Board and of each
+  # milestone of the organization, open or closed, in every repo of the organization, by its title; but none of a
+  # milestone of `shipped`, whose graph the StateKeeper keeps (conductor#499).
+  defp members(board, titles, shipped) do
     board
     |> Map.values()
     |> Enum.map(& &1.milestone)
-    |> Kernel.++(Enum.map(open, & &1.title))
+    |> Kernel.++(Map.keys(titles))
     |> Enum.uniq()
-    |> Enum.reject(&is_nil/1)
+    |> Enum.reject(&(is_nil(&1) or Map.has_key?(shipped, &1)))
     |> Map.new(fn title ->
       {:ok, cards} = GitHost.milestone_cards(title)
       {title, Map.new(cards, &{&1.card, member(&1, board)})}
@@ -182,40 +229,52 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
 
   defp repo_of(card), do: card |> String.split("#") |> hd()
 
-  # Each open milestone and each milestone that holds a Card of `read`, by its title. An open milestone is its oldest
-  # repo milestone of the title, the one of the lowest id (conductor#485). Any other milestone is one read of the
-  # milestone of the first repo, by name, of the Cards of `read` that it holds; the roadmap milestone is read already.
-  # A milestone whose Cards `members` holds counts them over every repo (conductor#483).
-  defp milestones(read, roadmap, members, open) do
-    opened = opened(open)
-
+  # Each milestone of the organization and each milestone that holds a Card of `read`, by its title (`by_title/1`).
+  # Any other milestone is one read of the milestone of the first repo, by name, of the Cards of `read` that it holds;
+  # the roadmap milestone is read already. A milestone whose Cards `members` holds counts them over every repo
+  # (conductor#483).
+  defp milestones(read, roadmap, members, titles) do
     read
     |> repos_by_milestone(roadmap.title)
-    |> Map.drop(Map.keys(opened))
+    |> Map.drop(Map.keys(titles))
     |> Map.new(fn {title, repos} -> {title, read_milestone(Enum.min(repos), title)} end)
     |> Map.put_new(roadmap.title, roadmap)
-    |> Map.merge(opened)
+    |> Map.merge(titles)
     |> Map.new(fn {title, found} -> {title, counted(found, members[title])} end)
   end
 
-  # Each open milestone by its title: its oldest repo milestone, the one of the lowest id.
-  defp opened(open),
+  # Each milestone of the organization by its title (conductor#483). A title is open while one of its repo milestones
+  # is open, and is then its oldest open repo milestone, the one of the lowest id (conductor#485). A title is closed
+  # when each of its repo milestones is closed: it is its oldest repo milestone, closed at the newest close of them
+  # (conductor#499).
+  defp by_title(listed),
     do:
-      open
+      listed
       |> Enum.group_by(& &1.title)
-      |> Map.new(fn {title, found} ->
-        {title, found |> Enum.min_by(& &1.id) |> as_milestone()}
-      end)
+      |> Map.new(fn {title, found} -> {title, joined(found)} end)
 
-  defp as_milestone(open),
+  # One milestone of the repo milestones `found` of one title.
+  defp joined(found) do
+    case Enum.filter(found, &(&1.state == "open")) do
+      [] ->
+        closed_at = found |> Enum.map(& &1.closed_at) |> Enum.max(DateTime, fn -> nil end)
+        found |> Enum.min_by(& &1.id) |> as_milestone("closed", closed_at)
+
+      open ->
+        open |> Enum.min_by(& &1.id) |> as_milestone("open", nil)
+    end
+  end
+
+  defp as_milestone(found, state, closed_at),
     do: %{
-      id: open.id,
-      title: open.title,
+      id: found.id,
+      title: found.title,
       description: "",
-      state: "open",
-      url: open.url,
-      open: open.open,
-      closed: open.closed
+      state: state,
+      url: found.url,
+      open: found.open,
+      closed: found.closed,
+      closed_at: closed_at
     }
 
   # The repos of the Cards of `read` of each milestone, by its title, but for the milestone titled `skip`.
