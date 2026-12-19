@@ -54,7 +54,7 @@ defmodule Conductor.SettingsRules do
 
   @config_reads ~w(Application.get_env Application.fetch_env Application.fetch_env! Application.get_all_env)
 
-  @keys [:url, :org, :project, :repo_base, :owner]
+  @keys [:url, :public_url, :org, :project, :repo_base, :owner]
 
   @modules [
     Conductor.Adapters.GitHost.Gitea,
