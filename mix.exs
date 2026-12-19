@@ -71,8 +71,10 @@ defmodule Conductor.MixProject do
       ignore: [
         # `use` and the compiler make these, such as __using__/1, __components__/0 and __phoenix_verify_routes__/1.
         {:_, ~r/^__.+__\??$/, :_},
-        # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time.
+        # CommandModules calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :all, 0},
+        # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time (conductor#574).
+        {Conductor.Runtime.CommandModules, :names, 0},
         # The Authorizer calls it when it compiles, and mix_unused sees no call at compile time (conductor#126).
         {Conductor.Authorizer.RuleNames, :by_action, 1},
         # The supervisor of the work calls it, through child_spec/1 (conductor#126).

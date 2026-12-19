@@ -261,10 +261,15 @@ defmodule Conductor.Features.Conductor49Test do
     assert line =~ @conflict
     assert line =~ "c0ffee1"
 
-    # Master moves again before the Engineer pushes: the same commit gets no second line.
-    Twin.move_master(card)
+    # Passes with the same commit and master give no second line.
     ticks(card, 2)
     assert length(conflict_lines(card)) == 1
+
+    # Master moves again before the Engineer pushes: the update names the commit and master, so it runs once more for
+    # the new master, and the Engineer gets one line for it (conductor#574).
+    Twin.move_master(card)
+    ticks(card, 2)
+    assert length(conflict_lines(card)) == 2
     assert Twin.column(card) == "Build"
     assert %{head: "c0ffee1"} = Twin.pull_request(card)
   end

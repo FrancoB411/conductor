@@ -30,11 +30,13 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Facts
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.RunAgain
+  alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.Checks.Shipped
   alias Conductor.Core.Work
   alias Conductor.Test.CoreGenerators
@@ -207,6 +209,26 @@ defmodule Conductor.Laws.LifecycleLawsTest do
 
       # The restore of a saved row with no column, as the migration of conductor#79 leaves it, holds no approval.
       refute Map.has_key?(Approval.approve(Map.delete(facts, :column)), :approved)
+    end
+  end
+
+  # conductor#574: the walk decides whether a fix runs, and never its key: the CommandPicker gives the fix every input,
+  # and ObanUniqueJob keys it by them. A request to run CodeReviewPassed again stops the walk at ReviewNotFailed and
+  # runs the review, so its fingerprint is that of ReviewNotFailed (`ReviewAgain.stop/2`).
+  #   Rule: A fix Command runs once for each new input (its fingerprint)
+  #     Given any Card state
+  #     When the walk stops at a Check with a fix
+  #     Then the fingerprint of the fix is nil, or the fingerprint of the Check where the walk stopped
+  property "WalkGivesNoFixKey: the fingerprint of a fix is nil or that of the Check where the walk stopped" do
+    check all({card, facts, saved} <- CoreGenerators.history(), max_runs: 2_000) do
+      {walk, _results} = Lifecycle.walk(card, facts, saved)
+
+      stopped =
+        for check <- [walk[:check], ReviewNotFailed],
+            check != nil,
+            do: Fingerprinter.fingerprint(check, facts)
+
+      assert walk.fingerprint == nil or walk.fingerprint in stopped
     end
   end
 

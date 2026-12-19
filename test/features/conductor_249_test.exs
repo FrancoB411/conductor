@@ -90,8 +90,12 @@ defmodule Conductor.Features.Conductor249Test do
          "fingerprint" => "abc",
          "head" => "abc"
        }, %{card: "c#1", head: "abc"}},
-      {%{"command" => "tell_engineer", "card" => "c#1", "fingerprint" => "c0ffee1"},
-       %{card: "c#1", commit: "c0ffee1"}},
+      {%{
+         "command" => "tell_engineer",
+         "card" => "c#1",
+         "fingerprint" => "v1:x",
+         "commit" => "c0ffee1"
+       }, %{card: "c#1", commit: "c0ffee1"}},
       {Map.merge(
          %{"command" => "fresh_start", "card" => "c#1", "fingerprint" => "c#1:fresh-start:b"},
          @texts

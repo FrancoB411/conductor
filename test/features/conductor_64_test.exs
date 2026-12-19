@@ -156,7 +156,8 @@ defmodule Conductor.Features.Conductor64Test do
           card: card,
           stage: :build,
           fix: :tell_engineer,
-          fingerprint: "c0ffee1",
+          fingerprint: "v1:ci-green",
+          head: "c0ffee1",
           failed_commits: ["c0ffee1"],
           column: "Build"
         }) ++
@@ -329,8 +330,8 @@ defmodule Conductor.Features.Conductor64Test do
      Map.put(
        state,
        :change,
-       {"command: @merge_pull_request, card: card, fingerprint: fingerprint, head: head}",
-        "command: @merge_pull_request, card: card, fingerprint: fingerprint, head: fingerprint}"}
+       {"command: @merge_pull_request,\n           card: card,\n           fingerprint: fingerprint,\n           head: head,",
+        "command: @merge_pull_request,\n           card: card,\n           fingerprint: fingerprint,\n           head: fingerprint,"}
      )}
   end
 

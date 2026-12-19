@@ -30,7 +30,13 @@ defmodule Conductor.Core.CommandPickerTest do
     }
 
     assert CommandPicker.pick(event) == [
-             %{command: :merge_pull_request, card: "c#1", fingerprint: "v1:abc", head: "c0ffee1"}
+             %{
+               command: :merge_pull_request,
+               card: "c#1",
+               fingerprint: "v1:abc",
+               head: "c0ffee1",
+               fix: true
+             }
            ]
 
     assert CommandPicker.pick(event) == CommandPicker.pick(event)
@@ -101,16 +107,34 @@ defmodule Conductor.Core.CommandPickerTest do
           %{
             repo: "c",
             held: false,
-            order: [%{card: "c#2", head: "aa"}, %{card: "c#1", head: "bb"}]
+            order: [
+              %{card: "c#2", head: "aa", master: "m1"},
+              %{card: "c#1", head: "bb", master: "m1"}
+            ]
           },
-          %{repo: "d", held: true, order: [%{card: "d#1", head: "cc"}]},
-          %{repo: "e", held: false, order: [%{card: "e#4", head: "dd"}]}
+          %{repo: "d", held: true, order: [%{card: "d#1", head: "cc", master: "m2"}]},
+          %{repo: "e", held: false, order: [%{card: "e#4", head: "dd", master: "m3"}]}
         ]
       }
 
+      # Each update names the master commit that its branch lacks, so a newer master keys a new update (conductor#574).
       assert CommandPicker.admit(queue) == [
-               %{command: :update_branch, card: "c#2", fingerprint: "aa", head: "aa"},
-               %{command: :update_branch, card: "e#4", fingerprint: "dd", head: "dd"}
+               %{
+                 command: :update_branch,
+                 card: "c#2",
+                 fingerprint: "aa",
+                 head: "aa",
+                 master: "m1",
+                 fix: true
+               },
+               %{
+                 command: :update_branch,
+                 card: "e#4",
+                 fingerprint: "dd",
+                 head: "dd",
+                 master: "m3",
+                 fix: true
+               }
              ]
     end
 
@@ -190,7 +214,13 @@ defmodule Conductor.Core.CommandPickerTest do
     }
 
     assert CommandPicker.pick(event) == [
-             %{command: :merge_pull_request, card: "c#1", fingerprint: "abc", head: "c0ffee1"},
+             %{
+               command: :merge_pull_request,
+               card: "c#1",
+               fingerprint: "abc",
+               head: "c0ffee1",
+               fix: true
+             },
              %{command: :move_card, card: "c#1", fingerprint: "c#1:review", column: "Review"}
            ]
   end
@@ -220,7 +250,7 @@ defmodule Conductor.Core.CommandPickerTest do
   test "an open pull request whose CI is pending or failed gives no move of a Card in Build" do
     for {ci, commands} <- [
           {"pending", []},
-          {"failure", [%{command: :tell_engineer, card: "c#1", fingerprint: "abc"}]}
+          {"failure", [:tell_engineer]}
         ] do
       pull_request = %Conductor.Core.Facts.PullRequest{
         card: "c#1",
@@ -239,25 +269,37 @@ defmodule Conductor.Core.CommandPickerTest do
 
       # A CardChanged holds no Check: the walk names it for the Reason of a move back only (conductor#59).
       event =
-        struct!(CardChanged, Map.merge(Map.delete(walk, :check), %{card: "c#1", column: "Build"}))
+        struct!(
+          CardChanged,
+          Map.merge(Map.delete(walk, :check), %{card: "c#1", column: "Build", head: "abc"})
+        )
 
-      assert CommandPicker.pick(event) == commands, ci
+      # The fingerprint of the walk is that of CIGreen; ObanUniqueJob keys the tell by its commit (conductor#574).
+      assert Enum.map(CommandPicker.pick(event), & &1.command) == commands, ci
+      for command <- CommandPicker.pick(event), do: assert(command.commit == "abc")
     end
   end
 
   describe "the prompt of a red CI (conductor#66)" do
-    test "a first red commit gives one TellEngineer, with the commit as its fingerprint" do
+    test "a first red commit gives one TellEngineer, which names the commit" do
       event = %CardChanged{
         card: "c#1",
         stage: :build,
         fix: :tell_engineer,
-        fingerprint: "a",
+        fingerprint: "v1:ci-green",
+        head: "a",
         column: "Build",
         failed_commits: ["a"]
       }
 
       assert CommandPicker.pick(event) == [
-               %{command: :tell_engineer, card: "c#1", fingerprint: "a"}
+               %{
+                 command: :tell_engineer,
+                 card: "c#1",
+                 fingerprint: "v1:ci-green",
+                 commit: "a",
+                 fix: true
+               }
              ]
     end
 
@@ -330,11 +372,18 @@ defmodule Conductor.Core.CommandPickerTest do
         stage: :review,
         column: "Review",
         fix: :review_code,
-        fingerprint: "abc",
+        fingerprint: "v1:code-review-passed",
         head: "abc"
       }
 
-      review = %{command: :review_code, card: "c#1", fingerprint: "abc", head: "abc"}
+      review = %{
+        command: :review_code,
+        card: "c#1",
+        fingerprint: "v1:code-review-passed",
+        head: "abc",
+        fix: true
+      }
+
       assert CommandPicker.pick(event) == [review]
 
       # With a review of the newest commit, the walk names no fingerprint, so no second review comes.
@@ -353,7 +402,7 @@ defmodule Conductor.Core.CommandPickerTest do
         stage: :build,
         column: "Review",
         fix: :fresh_start,
-        fingerprint: "abc",
+        fingerprint: "v1:review-not-failed",
         head: "abc",
         failed_commits: ["a", "b"]
       }
@@ -361,8 +410,9 @@ defmodule Conductor.Core.CommandPickerTest do
       fresh_start = %{
         command: :fresh_start,
         card: "c#1",
-        fingerprint: "c#1:review-failed:abc",
-        review: "abc"
+        fingerprint: "v1:review-not-failed",
+        review: "abc",
+        fix: true
       }
 
       assert CommandPicker.pick(event) == [fresh_start]

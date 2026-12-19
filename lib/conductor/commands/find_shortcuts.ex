@@ -2,11 +2,13 @@ defmodule Conductor.Commands.FindShortcuts do
   @moduledoc """
   Searches the code for the shortcut tags that a Card fixes, and writes the result as one comment on the Card
   (conductor#198; guides/architecture/validation-and-review.md, section 6). It is the fix Command of the Check
-  `NoShortcuts`. The CommandPicker picks it once for each commit and list of tags, and ObanUniqueJob drops a repeat.
+  `NoShortcuts`. The CommandPicker picks it once for each commit and list of tags: it names both (`head`, `listed`),
+  and ObanUniqueJob drops a repeat of the same two (conductor#574). The Card text is context, not input: no key holds
+  it (conductor#526).
 
   It lists the tags of the Card text with `Conductor.Core.Shortcuts`: the job holds the Card text of the Facts
-  (`CommandPicker.with_card_text/2`, conductor#526), so the Command reads no Card from the GitHost. It runs no search when the Card lists
-  none, when a search of that commit and list exists already, or when the pull request has a newer commit: the search
+  (`CommandPicker.with_card_text/2`, conductor#526), so the Command reads no Card from the GitHost. It runs no
+  search when the Card lists none, when a search of that commit and list exists already, or when the pull request has a newer commit: the search
   of that commit comes with its own Event. Otherwise it reads the files of each listed repo through the GitHost: the
   Card's own repo at the newest commit of the pull request, and any other repo at its master. It finds each tag with
   `Conductor.ShortcutTags`, the reader of the format check of CI, so both checks find a tag by one rule. The comment
@@ -19,7 +21,9 @@ defmodule Conductor.Commands.FindShortcuts do
 
   use Conductor.Command,
     name: :find_shortcuts,
-    params: [card: "card", head: "head", card_text: "card_text"]
+    params: [card: "card", head: "head", card_text: "card_text"],
+    optional: [listed: "listed"],
+    input: [:head, :listed]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

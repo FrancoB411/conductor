@@ -7,16 +7,17 @@ defmodule Conductor.Core.CommandPicker do
   - the fix Command that the Event names, when it has a fingerprint (`:tell_engineer` only when CI failed on fewer
     than two commits of the pull request, so the Engineer never gets it with a Fresh Start for one Event; and
     `:merge_pull_request` only for a Card in Review, whose walk passed every Check before the merge; conductor#408).
-    MergePullRequest names the newest commit of the pull request (`:head`), so the GitHost merges the commit that CI
-    checked. `:review_code` runs the code review of a Card in Review, or in Build when a request to run
-    `CodeReviewPassed` again sets a failed review aside (conductor#473), and names the commit it reviews (`:head`); its
-    fingerprint is that commit. `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review for the
-    shortcut tags that the Card fixes; its fingerprint is that commit and the listed tags (conductor#198). The
-    `:notify_engineer` of a stale Epic test, for a Card in Build, tells the Engineer to update the Epic test
-    (`input: "epic_test"`), only while CI failed on fewer than two commits, as `:tell_engineer`; its fingerprint is
-    `<card>:epic-test:<hash>`, so the Engineer hears once for each Feature and Epic test (conductor#201). The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
-    commit (`:review`), and its fingerprint is `<card>:review-failed:<commit>`, so the Engineer gets one for each failed
-    review (conductor#165);
+    Each fix Command names every input it acts on (conductor#574), and ObanUniqueJob keys it by the hash of its name
+    and those params, so it runs once for each input. MergePullRequest names the newest commit of the pull
+    request (`:head`), so the GitHost merges the commit that CI checked. `:review_code` runs the code review of a Card in
+    Review, or in Build when a request to run `CodeReviewPassed` again sets a failed review aside (conductor#473), and
+    names the commit it reviews (`:head`). `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review
+    for the shortcut tags that the Card lists (`:listed`, conductor#198). The `:notify_engineer` of a stale Epic test,
+    for a Card in Build, tells the Engineer to update the Epic test (`input: "epic_test"`), only while CI failed on
+    fewer than two commits, as `:tell_engineer`; it names the hash of the Scenarios of the Feature and of the Epic test
+    (`:scenarios`, conductor#201). The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
+    commit (`:review`), so the Engineer gets one for each failed review (conductor#165). `:tell_engineer` names the
+    red commit (`:commit`, conductor#66);
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build, unless
     the fix is the Fresh Start of a failed code review, so the Engineer never gets two Fresh Starts for one Event. Its
     fingerprint is `<card>:fresh-start:<commit>`, with the newest failed commit, so the Engineer gets one Fresh Start
@@ -54,7 +55,9 @@ defmodule Conductor.Core.CommandPicker do
   @typedoc """
   A picked Command: its name, its Card, the fingerprint by which ObanUniqueJob drops a repeat, for the merge the
   commit it merges, for the move the column it moves the Card into, and for the Stop Command at the end of an Engineer
-  whose work goes on, `label_only` (conductor#202).
+  whose work goes on, `label_only` (conductor#202). A fix Command carries `fix: true`: ObanUniqueJob keys it by the
+  hash of its name and input params (`Conductor.Core.Fingerprinter.key/2`, conductor#574), and the fingerprint it carries
+  until then only says that the fix runs.
   """
   @type command :: %{
           required(:command) => atom(),
@@ -72,7 +75,13 @@ defmodule Conductor.Core.CommandPicker do
           optional(:feature) => binary() | nil,
           optional(:checks) => [%{required(binary()) => binary()}],
           optional(:count) => pos_integer(),
-          optional(:at) => binary()
+          optional(:at) => binary(),
+          optional(:commit) => binary(),
+          optional(:master) => binary() | nil,
+          optional(:listed) => [binary()],
+          optional(:scenarios) => binary() | nil,
+          optional(:fix) => true,
+          optional(:again) => binary()
         }
 
   # The Command names this module picks, each read from the one list when the module compiles.
@@ -122,8 +131,8 @@ defmodule Conductor.Core.CommandPicker do
   Then the merge queue (conductor#548; card-lifecycle.md, "Which Card merges next"): `:update_branch` for the head of the
   order of each repo of `merging` whose turn no Card holds, and none for any other Card. So each repo gets at most one
   update at a time, for its next green branch to merge. The update names the newest commit of the pull request
-  (`:head`), and its fingerprint is that commit, as `update/1` gives it, so ObanUniqueJob updates a branch once for
-  each commit.
+  (`:head`) and the newest commit of master that the branch lacks (`:master`), as `update/1` gives it, so ObanUniqueJob
+  updates a branch once for each commit and master commit (conductor#574).
 
   `pick/1` does not call it, so the laws of `pick/1` stay as they are. The Event goes by its fields here, so the module
   stays within the limit of its dependencies.
@@ -133,20 +142,42 @@ defmodule Conductor.Core.CommandPicker do
           running: non_neg_integer(),
           limit: pos_integer(),
           merging: [
-            %{repo: binary(), order: [%{card: binary(), head: binary()}], held: boolean()}
+            %{
+              repo: binary(),
+              order: [
+                %{
+                  required(:card) => binary(),
+                  required(:head) => binary(),
+                  optional(:master) => binary() | nil
+                }
+              ],
+              held: boolean()
+            }
           ]
         }) :: [command()]
   def admit(%{waiting: waiting, running: running, limit: limit, merging: merging}),
     do: starts(waiting, limit - running) ++ updates(merging)
 
   # The update of the head of each repo's merge order whose turn no Card holds (conductor#548).
-  defp updates([%{order: [%{card: card, head: head} | _rest], held: false} | repos]),
+  defp updates([%{order: [%{card: card, head: head} = turn | _rest], held: false} | repos]),
     do: [
-      %{command: @update_branch, card: card, fingerprint: head, head: head} | updates(repos)
+      %{
+        command: @update_branch,
+        card: card,
+        fingerprint: head,
+        head: head,
+        master: master(turn),
+        fix: true
+      }
+      | updates(repos)
     ]
 
   defp updates([_repo | repos]), do: updates(repos)
   defp updates([]), do: []
+
+  # The newest commit of master that the branch of the Card in its turn lacks; nil in an entry that names none.
+  defp master(%{master: master}), do: master
+  defp master(_turn), do: nil
 
   # The start of each of the first `free` Cards of `waiting`.
   defp starts([card | rest], free) when free > 0,
@@ -160,15 +191,31 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   The Command for `event`, a `CardChanged` whose fix is `:update_branch` with a fingerprint (conductor#49): it updates
   the branch of the Card's pull request from master, or tells the Engineer of a conflict. It names the newest commit of
-  the pull request (`:head`), and its fingerprint is that commit, so ObanUniqueJob runs it once for each commit. Only a
+  the pull request (`:head`) and the newest commit of master that the branch lacks (`:master`), so ObanUniqueJob runs
+  it once for each commit and master commit (conductor#574). Only a
   stop at NoConflicts, or a request to run MasterCurrent again, gives such an Event: a plain stop at MasterCurrent has
   no fingerprint, and the merge queue of `admit/1` updates that branch in its turn (conductor#548). `pick/1` does not
   call it, so the laws of `pick/1` stay as they are; the EventBus calls both.
   """
   @spec update(CardChanged.t()) :: [command()]
-  def update(%CardChanged{card: card, fix: :update_branch, fingerprint: fingerprint, head: head})
+  def update(%CardChanged{
+        card: card,
+        fix: :update_branch,
+        fingerprint: fingerprint,
+        head: head,
+        behind: behind
+      })
       when is_binary(fingerprint) and is_binary(head),
-      do: [%{command: @update_branch, card: card, fingerprint: fingerprint, head: head}]
+      do: [
+        %{
+          command: @update_branch,
+          card: card,
+          fingerprint: fingerprint,
+          head: head,
+          master: behind,
+          fix: true
+        }
+      ]
 
   def update(%CardChanged{}), do: []
 
@@ -428,8 +475,9 @@ defmodule Conductor.Core.CommandPicker do
   - the code review and the search for shortcut tags: the Card text;
   - the notice of a stale Epic test: the Epic.
 
-  A Card that `event` does not name gets nil for each. The values are no input of a fix: no fingerprint holds them, so
-  an edit of the Card text runs no fix again. `pick/1` does not call it, so the laws of `pick/1` stay as they are.
+  A Card that `event` does not name gets nil for each. The values are context, not input of a fix: no Command module
+  declares them as its `input`, so no key of ObanUniqueJob holds them (conductor#574), and an edit of the Card text
+  runs no fix again. `pick/1` does not call it, so the laws of `pick/1` stay as they are.
   """
   @spec with_card_text([command()], map()) :: [command()]
   def with_card_text(commands, %{card_texts: texts}),
@@ -469,6 +517,12 @@ defmodule Conductor.Core.CommandPicker do
 
   defp with_texts(command, _texts), do: command
 
+  # Each fix Command carries `fix: true` and every input it acts on as its params (conductor#574), so ObanUniqueJob keys
+  # it by the hash of its name and input params (`Conductor.Core.Fingerprinter.key/2`) and runs it once for each input.
+  # Its module declares which params are its input (`use Conductor.Command, input:`); each other param is context. The
+  # hash cannot run here: Lynx translates each function that `pick/1` calls, and models no SHA-256. Each commit comes
+  # from the Event's `head`.
+
   # Only ReviewToDone's PullRequestMerged names the merge, so only a Card in Review gets it (conductor#103).
   defp fix(%CardChanged{
          card: card,
@@ -478,38 +532,71 @@ defmodule Conductor.Core.CommandPicker do
          head: head
        })
        when is_binary(fingerprint),
-       do: [%{command: @merge_pull_request, card: card, fingerprint: fingerprint, head: head}]
+       do: [
+         %{
+           command: @merge_pull_request,
+           card: card,
+           fingerprint: fingerprint,
+           head: head,
+           fix: true
+         }
+       ]
 
   # The code review of the newest commit, at each Stage where CodeReviewPassed stops a Card: in Review (conductor#165),
   # and in Build, where a request to run it again sets a failed review aside (conductor#473).
-  defp fix(%CardChanged{card: card, stage: :review, fix: :review_code, fingerprint: head})
-       when is_binary(head),
-       do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
+  defp fix(%CardChanged{
+         card: card,
+         stage: :review,
+         fix: :review_code,
+         fingerprint: fingerprint,
+         head: head
+       })
+       when is_binary(fingerprint) and is_binary(head),
+       do: [review(card, fingerprint, head)]
 
-  defp fix(%CardChanged{card: card, stage: :build, fix: :review_code, fingerprint: head})
-       when is_binary(head),
-       do: [%{command: @review_code, card: card, fingerprint: head, head: head}]
+  defp fix(%CardChanged{
+         card: card,
+         stage: :build,
+         fix: :review_code,
+         fingerprint: fingerprint,
+         head: head
+       })
+       when is_binary(fingerprint) and is_binary(head),
+       do: [review(card, fingerprint, head)]
 
-  # The search for the shortcut tags that the Card fixes, for a Card in Review only (conductor#198). Its fingerprint
-  # names the commit and the listed tags; the search reads the newest commit of the pull request (`:head`).
+  # The search for the shortcut tags that the Card fixes, for a Card in Review only (conductor#198): it searches the
+  # newest commit of the pull request (`:head`) for the listed tags (`:listed`).
   defp fix(%CardChanged{
          card: card,
          stage: :review,
          fix: :find_shortcuts,
          fingerprint: fingerprint,
-         head: head
+         head: head,
+         listed: listed
        })
        when is_binary(fingerprint),
-       do: [%{command: @find_shortcuts, card: card, fingerprint: fingerprint, head: head}]
+       do: [
+         %{
+           command: @find_shortcuts,
+           card: card,
+           fingerprint: fingerprint,
+           head: head,
+           listed: listed,
+           fix: true
+         }
+       ]
 
-  # The notice of a stale Epic test, for a Card in Build only (conductor#201): the Engineer updates the Epic test. As
-  # the tell of a red CI, it comes only while CI failed on fewer than two commits: from the second, the Fresh Start
-  # gives the first prompt again, which holds the Epic's Feature, so an Event never gives more than three Commands.
+  # The notice of a stale Epic test, for a Card in Build only (conductor#201): the Engineer updates the Epic test. It
+  # names the hash of the Scenarios of the Feature and of the Epic test (`:scenarios`), so the Engineer hears once for
+  # each. As the tell of a red CI, it comes only while CI failed on fewer than two commits: from the second, the Fresh
+  # Start gives the first prompt again, which holds the Epic's Feature, so an Event never gives more than three
+  # Commands.
   defp fix(%CardChanged{
          card: card,
          stage: :build,
          fix: :notify_engineer,
          fingerprint: fingerprint,
+         scenarios: scenarios,
          failed_commits: failed
        })
        when is_binary(fingerprint) and length(failed) < 2,
@@ -517,35 +604,46 @@ defmodule Conductor.Core.CommandPicker do
          %{
            command: @notify_engineer,
            card: card,
-           fingerprint: card <> ":epic-test:" <> fingerprint,
+           fingerprint: fingerprint,
            input: "epic_test",
-           text: card
+           text: card,
+           scenarios: scenarios,
+           fix: true
          }
        ]
 
-  # The Fresh Start of a failed code review, for a Card in Build only (conductor#165).
-  defp fix(%CardChanged{card: card, stage: :build, fix: :fresh_start, fingerprint: commit})
-       when is_binary(commit),
+  # The Fresh Start of a failed code review, for a Card in Build only (conductor#165): ReviewNotFailed stops the Card
+  # only for a failed review of the newest commit, so the reviewed commit is `head`.
+  defp fix(%CardChanged{
+         card: card,
+         stage: :build,
+         fix: :fresh_start,
+         fingerprint: fingerprint,
+         head: head
+       })
+       when is_binary(fingerprint) and is_binary(head),
        do: [
-         %{
-           command: @fresh_start,
-           card: card,
-           fingerprint: card <> ":review-failed:" <> commit,
-           review: commit
-         }
+         %{command: @fresh_start, card: card, fingerprint: fingerprint, review: head, fix: true}
        ]
 
   # The Fresh Start of two or more red commits replaces the prompt of a red CI (guides/architecture/card-lifecycle.md).
   defp fix(%CardChanged{
          card: card,
          fix: :tell_engineer,
-         fingerprint: commit,
+         fingerprint: fingerprint,
+         head: head,
          failed_commits: failed
        })
-       when is_binary(commit) and length(failed) < 2,
-       do: [%{command: @tell_engineer, card: card, fingerprint: commit}]
+       when is_binary(fingerprint) and is_binary(head) and length(failed) < 2,
+       do: [
+         %{command: @tell_engineer, card: card, fingerprint: fingerprint, commit: head, fix: true}
+       ]
 
   defp fix(%CardChanged{}), do: []
+
+  # The code review of `head`.
+  defp review(card, fingerprint, head),
+    do: %{command: @review_code, card: card, fingerprint: fingerprint, head: head, fix: true}
 
   # The Fresh Start of a failed code review comes from the fix, so the Event gives one Fresh Start only.
   defp fresh_start(%CardChanged{

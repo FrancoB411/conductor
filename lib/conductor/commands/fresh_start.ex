@@ -40,7 +40,8 @@ defmodule Conductor.Commands.FreshStart do
       epic: "epic",
       feature: "feature"
     ],
-    optional: [review: "review"]
+    optional: [review: "review"],
+    input: [:review]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Authorizer

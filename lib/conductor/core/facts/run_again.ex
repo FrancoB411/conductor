@@ -38,13 +38,6 @@ defmodule Conductor.Core.Facts.RunAgain do
   end
 
   @doc """
-  The fingerprint before the request at `at` was added to it, such as the commit that TellEngineer names:
-  `Conductor.Core.Fingerprinter.plain/2`.
-  """
-  @spec plain(String.t(), String.t()) :: String.t()
-  defdelegate plain(fingerprint, at), to: Fingerprinter
-
-  @doc """
   What `request` did, from the walk `walk` and the results `results` of the Card's Facts with the request, and the
   Events `events` of that walk:
 

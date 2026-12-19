@@ -10,7 +10,9 @@ defmodule Conductor.Commands.NotifyEngineer do
   (`input: "epic_test"`, the fix of `EpicTestMatchesFeature`, conductor#201). Then the job names the Epic of the
   Card's milestone from the Facts (`epic`, `CommandPicker.with_card_text/2`, conductor#425, conductor#526), so the
   Command reads no Card and no milestone from the GitHost, and the AI Session Adapter types the prompt
-  `priv/prompts/engineer/epic_test.md`, which names the Epic and the two files of its Epic test.
+  `priv/prompts/engineer/epic_test.md`, which names the Epic and the two files of its Epic test. That notice names the
+  hash of the Scenarios of the Feature and of the Epic test (`scenarios`), so ObanUniqueJob tells the Engineer once for
+  each (conductor#574).
 
   It never types during a turn. While the Engineer works on a turn, or waits on a dialog, the Command waits
   30 seconds and asks again (Oban's snooze), so the notice reaches the Engineer between its turns. With no Engineer
@@ -26,7 +28,8 @@ defmodule Conductor.Commands.NotifyEngineer do
     name: :notify_engineer,
     moves_card: true,
     params: [card: "card", input: "input", text: "text"],
-    optional: [epic: "epic"]
+    optional: [epic: "epic", scenarios: "scenarios"],
+    input: [:scenarios]
 
   alias Conductor.Adapters.AISession
   alias Conductor.Authorizer

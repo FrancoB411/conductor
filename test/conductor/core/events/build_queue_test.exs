@@ -18,7 +18,7 @@ defmodule Conductor.Core.Events.BuildQueueTest do
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
 
   describe "merging/3" do
-    test "each repo holds its Cards that stop at MasterCurrent, in the Board order, each with its head" do
+    test "each repo holds its Cards that stop at MasterCurrent, in the Board order, each with its head and master" do
       cards = %{
         "c#1" => behind("aa"),
         "c#2" => behind("bb"),
@@ -31,9 +31,12 @@ defmodule Conductor.Core.Events.BuildQueueTest do
                %{
                  repo: "c",
                  held: false,
-                 order: [%{card: "c#2", head: "bb"}, %{card: "c#1", head: "aa"}]
+                 order: [
+                   %{card: "c#2", head: "bb", master: "master-2"},
+                   %{card: "c#1", head: "aa", master: "master-2"}
+                 ]
                },
-               %{repo: "d", held: false, order: [%{card: "d#7", head: "cc"}]}
+               %{repo: "d", held: false, order: [%{card: "d#7", head: "cc", master: "master-2"}]}
              ]
     end
 
