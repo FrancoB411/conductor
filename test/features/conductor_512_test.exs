@@ -123,6 +123,10 @@ defmodule Conductor.Features.Conductor512Test do
     # The end of the Engineer's turn later gives the state of the current Facts: an idle Engineer of a Card in Build
     # with no pull request waits on a person, and no refusal comes back.
     HookPass.send(card, "Stop", later(60), %{"last_assistant_message" => "I used pad-left."})
+
+    # The Board Poller reads the Card after the idle hook: before that read, the Engineer may have opened a pull
+    # request, so the Card waits on no person yet (conductor#542).
+    tick(card)
     StopsPass.run(later(3600))
     assert %Stop{cause: "owner-decision", text: "I used pad-left."} = open_stop(card)
     refute Enum.any?(stops(card), &(&1.cause == "guard-refused" and &1.ended_at == nil))

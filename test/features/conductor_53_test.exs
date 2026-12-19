@@ -36,6 +36,10 @@ defmodule Conductor.Features.Conductor53Test do
            %{card: card} do
     drag_into_build(card)
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => @question})
+
+    # The Board Poller reads the Card after the idle hook: before that read, the Engineer may have opened a pull
+    # request, so the Card waits on no person yet (conductor#542).
+    reconcile()
     StopsPass.run(later(@t0, 10))
     :ok
   end
@@ -132,6 +136,10 @@ defmodule Conductor.Features.Conductor53Test do
     # with no CI gave a no-reason Stop, which no Card state gives now.
     drag_into_build(card)
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Done."})
+
+    # The Board Poller reads the Card after the idle hook: before that read, the Engineer may have opened a pull
+    # request, so the Card waits on no person yet (conductor#542).
+    reconcile()
     StopsPass.run(later(@t0, 10))
     assert [%Stop{cause: "owner-decision", ended_at: nil}] = stops(card)
     {:ok, %{before: outside_world(card)}}
@@ -143,6 +151,7 @@ defmodule Conductor.Features.Conductor53Test do
     StateKeeperReads.subscribe_to_events()
 
     HookPass.send(card, "Stop", later(@t0, 60), %{"last_assistant_message" => @question})
+    reconcile()
 
     StopsPass.run(later(@t0, 70))
 

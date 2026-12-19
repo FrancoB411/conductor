@@ -233,6 +233,10 @@ defmodule Conductor.Features.Conductor83Test do
   defp open_owner_decision(card) do
     drag_into_build(card)
     ends_turn(card, @t0, "Done for now.")
+
+    # The Board Poller reads the Card after the idle hook: before that read, the Engineer may have opened a pull
+    # request, so the Card waits on no person yet (conductor#542).
+    reconcile()
     pass(later(@t0, 10))
     assert [%Stop{cause: "owner-decision", delayed_at: nil}] = stops(card)
     :ok

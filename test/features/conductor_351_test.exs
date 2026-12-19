@@ -52,6 +52,9 @@ defmodule Conductor.Features.Conductor351Test do
       "last_assistant_message" => "Pushed."
     })
 
+    # The Board Poller reads the Card after the idle hook: before that read, the Engineer may have opened a pull
+    # request, so the Card waits on no person yet (conductor#542).
+    tick(earlier)
     StopsPass.run(DateTime.add(@now, 610))
     assert [%Stop{ended_at: nil}] = stops(earlier)
     :ok = Sandbox.stop_owner(sandbox)
