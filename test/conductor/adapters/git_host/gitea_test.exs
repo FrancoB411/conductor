@@ -344,13 +344,21 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   # dendral/conductor#66: recorded with a read-only call on the pull request of conductor#66 itself, while its CI ran.
   # dendral/conductor#533: "No CI started after" runs from the time Gitea saw the newest push. Gitea writes a
-  # `pull_push` item of the pull request's timeline at each push after its open, and none for the commits that open
-  # it, so an open pull request with no such item gives the time it opened. The timeline answer of pull request 67 in
-  # test/cassettes/gitea_pull_request_pending.json was added by hand: a new recording needs the Gitea tokens.
+  # `pull_push` item of the pull request's timeline at each push after its open. It writes none for the commits that
+  # open it. So an open pull request with no such item gives the time it opened. The Engineer added the timeline answer
+  # of pull request 67 in test/cassettes/gitea_pull_request_pending.json by hand: a new recording needs the Gitea tokens.
   test "reads the time of the newest push of an open pull request, its open time with no later push" do
     with_gitea_stub("gitea_pull_request_pending", fn ->
       assert {:ok, %{pushed_at: pushed_at}} = Gitea.pull_request("conductor#66")
       assert pushed_at == DateTime.to_unix(~U[2026-12-02 00:06:36Z])
+    end)
+  end
+
+  # conductor#533: test/cassettes/gitea_pull_request_bad_push_time.json is a hand-made copy of the pending cassette. Its
+  # timeline holds one `pull_push` item with a malformed time.
+  test "reads a malformed push time as no push time, and the read of the pull request still succeeds" do
+    with_gitea_stub("gitea_pull_request_bad_push_time", fn ->
+      assert {:ok, %{ci: "pending", pushed_at: nil}} = Gitea.pull_request("conductor#66")
     end)
   end
 

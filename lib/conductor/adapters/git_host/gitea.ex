@@ -850,8 +850,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   # The time Gitea saw the newest push to an open pull request, in Unix seconds (conductor#533): the newest `pull_push`
-  # item of its timeline. Gitea writes that item at each push after the open, and none for the commits that open it, so
-  # with no item it is the open of the pull request. A merged or closed pull request waits on no CI: nil, with no call.
+  # item of its timeline. Gitea writes that item at each push after the open. It writes none for the commits that open
+  # the pull request, so with no item the time is the open of the pull request. A merged or closed pull request waits
+  # on no CI: nil, with no call.
   defp pushed_at(repo, %{"state" => "open", "merged" => merged} = pull) when merged != true do
     with {:ok, items} <-
            all("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{pull["number"]}/timeline") do
@@ -862,9 +863,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   defp pushed_at(_repo, _pull), do: {:ok, nil}
 
-  # The Unix seconds of a time that Gitea writes as RFC 3339, such as `2026-12-02T00:06:36Z`; nil for none.
-  defp unix(at) when is_binary(at),
-    do: :calendar.rfc3339_to_system_time(String.to_charlist(at), unit: :second)
+  # The Unix seconds of a time that Gitea writes as RFC 3339, such as `2026-12-02T00:06:36Z`. nil for none, and nil for
+  # a malformed time: the Card then gets no "No CI started" text, and the read of the pull request does not fail.
+  defp unix(at) when is_binary(at) do
+    :calendar.rfc3339_to_system_time(String.to_charlist(at), unit: :second)
+  catch
+    # Erlang's parser raises a match or function clause error on a malformed time.
+    :error, _malformed -> nil
+  end
 
   defp unix(_at), do: nil
 
