@@ -58,7 +58,7 @@ defmodule ConductorWeb.ProgressLive do
       socket
       |> assign(page_title: gettext("Progress"), scope: Authenticator.page_scope())
       |> assign(menu_open: menu_open?(params))
-      |> assign(data: Progress.empty(), error: false, top: nil, asked: nil)
+      |> assign(data: Progress.empty(), error: false, top: nil, asked: nil, loaded: false)
 
     # The first render shows the frame at once; the connected page loads its snapshot in the background.
     if connected?(socket) do
@@ -103,7 +103,7 @@ defmodule ConductorWeb.ProgressLive do
   defp loaded(socket, {:ok, {:ok, data}}) do
     data = ProgressRows.with_layouts(data, socket.assigns.data)
     top = top(data, socket.assigns.top || socket.assigns.asked)
-    assign(socket, data: data, error: false, top: top)
+    assign(socket, data: data, error: false, top: top, loaded: true)
   end
 
   # A failed Query, `{:ok, {:error, reason}}`, or a load that crashed, `{:exit, reason}`, whose task logs the crash: the
@@ -121,7 +121,7 @@ defmodule ConductorWeb.ProgressLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current={:progress} menu_open={@menu_open}>
-      <.page data={@data} error={@error} top={@top} />
+      <.page data={@data} error={@error} top={@top} loaded={@loaded} />
     </Layouts.app>
     """
   end
@@ -131,6 +131,11 @@ defmodule ConductorWeb.ProgressLive do
   attr :data, :map, required: true
   attr :error, :boolean, default: false
   attr :top, :string, default: nil
+
+  attr :loaded, :boolean,
+    default: true,
+    doc:
+      "a load of the data ended; before it, the page shows its frame, and the motion hook moves nothing"
 
   defp page(assigns) do
     ~H"""
@@ -142,7 +147,12 @@ defmodule ConductorWeb.ProgressLive do
         )}
       </.notice>
     </div>
-    <div id="progress-motion" phx-hook="ProgressMotion" class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+    <div
+      id="progress-motion"
+      phx-hook="ProgressMotion"
+      data-loaded={@loaded}
+      class="flex flex-col gap-4 px-4 pb-10 sm:px-6"
+    >
       <div class="grid gap-4 lg:grid-cols-2">
         <.to_do_list
           id="owner-to-do"

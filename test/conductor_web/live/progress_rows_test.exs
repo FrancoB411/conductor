@@ -425,6 +425,7 @@ defmodule ConductorWeb.ProgressRowsTest do
         data: data,
         error: error,
         top: data.lanes |> Enum.map(& &1.card) |> List.first(),
+        loaded: true,
         menu_open: false,
         __changed__: nil
       }

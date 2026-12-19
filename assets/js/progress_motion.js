@@ -6,7 +6,9 @@
 //
 // - The hook `ProgressMotion`, on the page block, keeps the page before each patch (`beforeUpdate`) and moves what the
 //   patch changed (`updated`): the Lane cards in front of a new or a merged card slide (FLIP), a merged card stays
-//   under them until every slide ends, each changed `data-roll` text rolls, and each new Delay glows once.
+//   under them until every slide ends, each changed `data-roll` text rolls, and each new Delay glows once. The patch
+//   that brings the first data (conductor#603: the page renders its frame first, with no `data-loaded`) moves nothing,
+//   as a page load moves nothing.
 // - One listener of `click` rolls a milestone drawer open and up, and lets the tray link roll its drawer open while
 //   the page scrolls to it.
 // - `measure/2` and `slide/4` are the FLIP of assets/js/lane_stack.js too: a press glides its card to the top.
@@ -132,9 +134,12 @@ export const ProgressMotion = {
     this.texts = texts(this.el)
     this.rows = rows(this.el)
     this.timings = timings(this.el)
+    this.loaded = this.el.hasAttribute("data-loaded")
   },
 
   updated() {
+    // The first data: each row and card of it is old, as at a page load.
+    if (!this.loaded) return
     this.lanes()
     for (const el of this.el.querySelectorAll("[data-roll][id]")) {
       const was = this.texts.get(el.id)
