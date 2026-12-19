@@ -122,6 +122,10 @@ defmodule Conductor.Features.Conductor121Test do
       hook(engineer, "stop", %{stop | "last_assistant_message" => text, "background_tasks" => []})
 
     assert reply == %{"checked" => true}
+
+    # The Board Poller reads the Card after the idle hook: before that read, the Engineer may have opened a pull
+    # request, so the Card waits on no person yet (conductor#542).
+    :ok = BoardActions.reconcile()
     StopsPass.run(later(10))
     {:ok, %{text: text}}
   end
