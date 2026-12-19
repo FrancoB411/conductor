@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor499Test do
   import Conductor.BoardActions, only: [start_board: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Inputs.Sensors.GitHost, as: GitHostSensor
@@ -218,6 +219,7 @@ defmodule Conductor.Features.Conductor499Test do
 
   defp page(conn) do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     LazyHTML.from_fragment(render(view))
   end
 

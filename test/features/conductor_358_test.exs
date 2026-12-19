@@ -10,6 +10,7 @@ defmodule Conductor.Features.Conductor358Test do
 
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.BoardActions
   alias Conductor.Core.Facts.DeployFailed
@@ -58,6 +59,7 @@ defmodule Conductor.Features.Conductor358Test do
 
   defthen ~r/^the page loads\z/, _, %{opened: opened} do
     assert {:ok, view, _html} = opened
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 

@@ -10,6 +10,7 @@ defmodule Conductor.Features.Conductor535Test do
 
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Core.Events.LimitChanged
   alias Conductor.Core.Facts.Engineer
@@ -35,6 +36,7 @@ defmodule Conductor.Features.Conductor535Test do
 
   defwhen ~r/^the Owner opens \/controls\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 
@@ -50,6 +52,7 @@ defmodule Conductor.Features.Conductor535Test do
 
   defgiven ~r/^the Controls page is open\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     assert has_element?(view, "#engineer-limit", "6")
     {:ok, %{view: view}}
   end
@@ -97,6 +100,7 @@ defmodule Conductor.Features.Conductor535Test do
 
   defwhen ~r/^the page reads the controls Query\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 

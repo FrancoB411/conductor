@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor359Test do
   import Conductor.Test.APIRequests, only: [save_settings: 2]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
@@ -86,6 +87,7 @@ defmodule Conductor.Features.Conductor359Test do
     # The TechLead's to-do list on the Progress page shows the words of the Stop.
     pass(3 * 60)
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#tech-lead-to-do-#{dom(second)}", "Waiting for an Engineer")
     :ok
   end
@@ -101,6 +103,7 @@ defmodule Conductor.Features.Conductor359Test do
     assert Flow.alerts(second) == []
 
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     refute has_element?(view, "#owner-to-do-#{dom(second)}")
     assert has_element?(view, "#tech-lead-to-do-#{dom(second)}", "Waiting for an Engineer")
     :ok
@@ -173,6 +176,7 @@ defmodule Conductor.Features.Conductor359Test do
           _,
           %{conn: conn, d: d, a: a, b: b, c: c} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, lane(d) <> "[data-top]")
     assert strips(view) == Enum.map([d, a, b, c], &dom/1)
 
@@ -240,6 +244,7 @@ defmodule Conductor.Features.Conductor359Test do
     c: c
   } do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert strips(view) == Enum.map([d, c, a, b], &dom/1)
     :ok
   end

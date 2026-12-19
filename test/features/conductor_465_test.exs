@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor465Test do
   import Conductor.BoardActions, only: [drag_into_build: 1]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -192,6 +193,7 @@ defmodule Conductor.Features.Conductor465Test do
     # (NoBlockers), so only a link made later gives both Cards a Lane.
     link = fn -> Fake.link_blocker("conductor#4650", @picked) end
     {:ok, view, _html} = live(conn, run(["conductor#4650", @picked], link))
+    _html = loaded(view)
 
     # The Lane card with the lowest Card is on top first; a press on the other one's strip brings it to the top.
     first = LazyHTML.from_fragment(render(view))
@@ -231,6 +233,7 @@ defmodule Conductor.Features.Conductor465Test do
   # Engineers run on `cards`, the GitHost Sensor reads the dependencies, and Franco opens the Progress page.
   defp open(conn, cards) do
     {:ok, view, _html} = live(conn, run(cards))
+    _html = loaded(view)
     LazyHTML.from_fragment(render(view))
   end
 

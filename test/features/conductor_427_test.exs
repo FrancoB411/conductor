@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor427Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -79,6 +80,7 @@ defmodule Conductor.Features.Conductor427Test do
 
   defwhen ~r/^the Owner opens the Progress page at 390 px wide\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     doc = LazyHTML.from_fragment(render(view))
 
     # The page as the browser gets it, with the app's stylesheet, opened at 390 px with its drawer open by
@@ -171,6 +173,7 @@ defmodule Conductor.Features.Conductor427Test do
 
   defwhen ~r/^the Owner opens the Progress page\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 
@@ -231,6 +234,7 @@ defmodule Conductor.Features.Conductor427Test do
            %{conn: conn} do
     run(["conductor#430", "conductor#431"])
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert view |> render() |> LazyHTML.from_fragment() |> top() == "lanes-stack-conductor-430"
     {:ok, %{view: view}}
   end

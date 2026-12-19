@@ -34,13 +34,17 @@ defmodule ConductorWeb.ProgressLive do
 
   It is a Display: it subscribes to the EventBus first, then loads its snapshot through the Queries
   (`ConductorWeb.Progress`), and loads it again at each Event, such as a `StopChanged` Event, so the Owner sees the new
-  state with no reload. It reads with the Owner's Scope of the pages (`Authenticator.page_scope/0`): the page is local
-  only and needs no login, and it sends no Command. When a Query fails, it keeps the last state it read and says so.
+  state with no reload. It loads in the background, one load at a time, and one more load for a burst of Events
+  (`ConductorWeb.LoadInBackground`, conductor#603): the first render shows the frame at once, and a slow read never
+  holds a press of the Owner. It reads with the Owner's Scope of the pages (`Authenticator.page_scope/0`): the page is
+  local only and needs no login, and it sends no Command. When a Query fails, it keeps the last state it read and says
+  so.
   """
 
   use ConductorWeb, :live_view
 
   import ConductorWeb.LaneComponents
+  import ConductorWeb.LoadInBackground
   import ConductorWeb.ScreenComponents
 
   alias Conductor.Inputs.API.Authenticator
@@ -50,23 +54,35 @@ defmodule ConductorWeb.ProgressLive do
 
   @impl true
   def mount(params, _session, socket) do
-    if connected?(socket), do: :ok = EventBus.subscribe()
+    socket =
+      socket
+      |> assign(page_title: gettext("Progress"), scope: Authenticator.page_scope())
+      |> assign(menu_open: menu_open?(params))
+      |> assign(data: Progress.empty(), error: false, top: nil, asked: nil)
 
-    {:ok,
-     socket
-     |> assign(page_title: gettext("Progress"), scope: Authenticator.page_scope())
-     |> assign(menu_open: menu_open?(params))
-     |> assign(data: Progress.empty(), error: false, top: nil)
-     |> load()}
+    # The first render shows the frame at once; the connected page loads its snapshot in the background.
+    if connected?(socket) do
+      :ok = EventBus.subscribe()
+      {:ok, load(socket)}
+    else
+      {:ok, socket}
+    end
   end
 
-  # The card on top comes from the URL, `?top=<card>`, while its Engineer runs.
+  # The card on top comes from the URL, `?top=<card>`, while its Engineer runs. The page keeps the asked Card, so the
+  # first load, which ends after this, still puts it on top.
   @impl true
   def handle_params(params, _uri, socket),
-    do: {:noreply, assign(socket, top: top(socket.assigns.data, params["top"]))}
+    do:
+      {:noreply,
+       assign(socket, asked: params["top"], top: top(socket.assigns.data, params["top"]))}
 
   @impl true
   def handle_info({:event, _event}, socket), do: {:noreply, load(socket)}
+
+  @impl true
+  def handle_async(:load, result, socket),
+    do: {:noreply, socket |> loaded(result) |> load_ended(&load/1)}
 
   # A press on the strip of a Lane card: the event names the card by its element id. The page puts the Card into its
   # URL, with no new entry in the browser's history, so a reconnect or a reload keeps it on top.
@@ -78,16 +94,21 @@ defmodule ConductorWeb.ProgressLive do
     end
   end
 
+  # One load at a time, in the background (`ConductorWeb.LoadInBackground`).
   defp load(socket) do
-    case Progress.load(socket.assigns.scope) do
-      {:ok, data} ->
-        data = ProgressRows.with_layouts(data, socket.assigns.data)
-        assign(socket, data: data, error: false, top: top(data, socket.assigns.top))
-
-      {:error, _reason} ->
-        assign(socket, error: true)
-    end
+    scope = socket.assigns.scope
+    load_in_background(socket, fn -> Progress.load(scope) end)
   end
+
+  defp loaded(socket, {:ok, {:ok, data}}) do
+    data = ProgressRows.with_layouts(data, socket.assigns.data)
+    top = top(data, socket.assigns.top || socket.assigns.asked)
+    assign(socket, data: data, error: false, top: top)
+  end
+
+  # A failed Query, `{:ok, {:error, reason}}`, or a load that crashed, `{:exit, reason}`, whose task logs the crash: the
+  # page keeps the state it read last.
+  defp loaded(socket, _failed), do: assign(socket, error: true)
 
   # The Card on top stays on top while it has a lane; else the first lane comes to the top: the running Card of the
   # lowest number, or the head of the build queue (conductor#575).

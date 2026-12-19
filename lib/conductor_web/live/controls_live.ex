@@ -12,13 +12,15 @@ defmodule ConductorWeb.ControlsLive do
   `test/visual/designs/controls.html`, without its form; `test/visual/controls.spec.mjs` keeps its look.
 
   It reads the controls Query of the API (`Queries.Controls`, conductor#535) when it mounts, and again at each Event of
-  the EventBus, as the Progress page does (guides/architecture/boundary.md, rule 7). The StateKeeper sets the Build
-  queue in the call that publishes the `BuildQueue` Event, so the read after a `BuildQueue` or `LimitChanged` Event
-  shows the new counts, a saved Setting and a move of the limit within one Poller pass.
+  the EventBus, as the Progress page does (guides/architecture/boundary.md, rule 7). It reads in the background, one
+  read at a time, and one more read for a burst of Events (`ConductorWeb.LoadInBackground`, conductor#603). The
+  StateKeeper sets the Build queue in the call that publishes the `BuildQueue` Event, so the read after a `BuildQueue`
+  or `LimitChanged` Event shows the new counts, a saved Setting and a move of the limit within one Poller pass.
   """
 
   use ConductorWeb, :live_view
 
+  import ConductorWeb.LoadInBackground
   import ConductorWeb.ScreenComponents
 
   alias Conductor.Inputs.API.Authenticator
@@ -27,23 +29,41 @@ defmodule ConductorWeb.ControlsLive do
 
   @impl true
   def mount(params, _session, socket) do
-    if connected?(socket), do: :ok = EventBus.subscribe()
+    socket =
+      assign(socket,
+        page_title: gettext("Controls"),
+        menu_open: menu_open?(params),
+        controls: nil,
+        error?: false
+      )
 
-    {:ok,
-     socket
-     |> assign(page_title: gettext("Controls"), menu_open: menu_open?(params))
-     |> read()}
+    # The first render shows the frame at once; the connected page reads in the background.
+    if connected?(socket) do
+      :ok = EventBus.subscribe()
+      {:ok, read(socket)}
+    else
+      {:ok, socket}
+    end
   end
 
   @impl true
   def handle_info({:event, _event}, socket), do: {:noreply, read(socket)}
 
+  @impl true
+  def handle_async(:load, result, socket),
+    do: {:noreply, socket |> shown(result) |> load_ended(&read/1)}
+
+  # One read at a time, in the background (`ConductorWeb.LoadInBackground`).
   defp read(socket) do
-    case Controls.run(Authenticator.page_scope()) do
-      {:ok, controls} -> assign(socket, controls: controls, error?: false)
-      {:error, _reason} -> assign(socket, controls: nil, error?: true)
-    end
+    scope = Authenticator.page_scope()
+    load_in_background(socket, fn -> Controls.run(scope) end)
   end
+
+  defp shown(socket, {:ok, {:ok, controls}}),
+    do: assign(socket, controls: controls, error?: false)
+
+  # A failed Query, `{:ok, {:error, reason}}`, or a read that crashed, `{:exit, reason}`, whose task logs the crash.
+  defp shown(socket, _failed), do: assign(socket, controls: nil, error?: true)
 
   @impl true
   def render(assigns) do

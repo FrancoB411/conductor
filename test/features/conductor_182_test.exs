@@ -20,6 +20,7 @@ defmodule Conductor.Features.Conductor182Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
@@ -72,6 +73,7 @@ defmodule Conductor.Features.Conductor182Test do
 
   defwhen ~r/^the Owner opens \/progress\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 
