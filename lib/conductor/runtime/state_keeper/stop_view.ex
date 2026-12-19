@@ -299,15 +299,16 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   @doc """
   The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122),
-  else nil: the commit that `StateKeeper.StopRecorder` keys the time since by.
+  and no job of it runs, as a job that needs other jobs has no status until they end (conductor#527), else nil: the
+  commit that `StateKeeper.StopRecorder` keys the time since by.
   """
   @spec unreported_commit(map()) :: binary() | nil
   def unreported_commit(%{
         required_checks: %{commit: head, required: required, reported: reported},
-        pull_request: %{head: head, merged: false}
+        pull_request: %{head: head, merged: false, ci: ci}
       })
       when is_binary(head) do
-    if required -- reported == [], do: nil, else: head
+    if required -- reported == [] or ci == "pending", do: nil, else: head
   end
 
   def unreported_commit(_facts), do: nil

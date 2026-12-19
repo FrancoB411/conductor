@@ -3,6 +3,9 @@ defmodule Conductor.Runtime.NoCIStartedTest do
   conductor#122: the StateKeeper times each Card in Build whose newest commit has a required check with no status. Once
   "No CI started after" passes for that commit, the Card's `ci-running` Stop names each such check. The test drives
   the real Gitea Adapter through the Gitea twin, which holds the repo's CI file at the base of the pull request and no status.
+
+  conductor#527: while a job of the newest commit runs, the StateKeeper times no commit. A job that needs other jobs of
+  the same run, such as `e2e` of `pr-qa.yml`, has no status until those jobs end, and that wait is no "No CI started".
   """
 
   # Not async: the test names the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper and the
@@ -34,6 +37,21 @@ defmodule Conductor.Runtime.NoCIStartedTest do
       runs-on: ubuntu-latest
   """
 
+  # The shape of `.gitea/workflows/pr-qa.yml`: `e2e` needs the two parts of the end-to-end tests, so Gitea gives it no
+  # status until both parts end.
+  @needs_ci_file """
+  name: PR QA
+  on: pull_request
+  jobs:
+    e2e-1:
+      runs-on: ubuntu-latest
+    e2e-2:
+      runs-on: ubuntu-latest
+    e2e:
+      runs-on: ubuntu-latest
+      needs: [e2e-1, e2e-2]
+  """
+
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
@@ -42,6 +60,7 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     :ok
   end
 
+  # Scenario: No job of the commit runs
   test "a required check with no status past No CI started after is named on the ci-running Stop" do
     card = Twin.add_card()
     Twin.write_card(card, CardText.valid())
@@ -74,6 +93,40 @@ defmodule Conductor.Runtime.NoCIStartedTest do
     assert text ==
              "No CI started on commit c0ffee1 in time: these required checks have no status: " <>
                "PR QA / test (pull_request)."
+  end
+
+  # Scenario: A job waits on other jobs of the same run
+  test "a job that needs a pending job of the same run gives no No CI started past No CI started after" do
+    card = Twin.add_card()
+    Twin.write_card(card, CardText.valid())
+    Twin.move(card, "Build")
+    tick(card)
+
+    Twin.open_pull_request(card, "c0ffee1")
+    [%{merge_base: base}] = Twin.pulls("conductor")
+    Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @needs_ci_file})
+
+    # The Gitea Actions job e2e-1 runs: Gitea reports it as pending. e2e-2 and e2e have no status yet.
+    org = Application.fetch_env!(:conductor, Gitea)[:org]
+
+    Twin.post_status(
+      card,
+      "PR QA / e2e-1 (pull_request)",
+      "pending",
+      "/#{org}/conductor/actions/runs/7/jobs/1"
+    )
+
+    tick(card)
+
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
+    StopsPass.run(DateTime.add(@t0, 10))
+    assert [%Stop{cause: "ci-running", text: "Pushed."}] = stops(card)
+
+    # Past No CI started after, the Stop still waits on CI with the Engineer's words.
+    StopsPass.run(DateTime.add(@t0, 10 + @no_ci_started_after + 5))
+
+    assert [%Stop{cause: "ci-running", ended_at: nil, text: text}] = stops(card)
+    refute String.starts_with?(text, "No CI started")
   end
 
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
