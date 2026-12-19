@@ -124,6 +124,28 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
     assert third.milestones["Platform runs alone"].closed_at == ~U[2026-12-18 18:00:00Z]
   end
 
+  # The GitHost can give a closed milestone with no time of its close, or with a text that is no time. The reader then
+  # gives no close, and the page sorts it last (conductor#499). The read of every other milestone goes on.
+  for close <- [nil, "not a time"] do
+    test "a closed milestone with the close #{inspect(close)}: the Fact holds it closed with no close, and reads it once" do
+      Fake.close(@other)
+      Fake.close_milestone_at("Dendral-Platform", 10, unquote(close))
+
+      first = DependencyReader.read(%{})
+
+      assert %{state: "closed", closed_at: nil, open: 0, closed: 1} =
+               first.milestones["Platform runs alone"]
+
+      assert %{state: "open"} = first.milestones[@title]
+
+      cards = Fake.reads(:milestone_cards)
+      second = DependencyReader.read(kept(first))
+
+      assert Fake.reads(:milestone_cards) - cards == 1, "only the open milestone's Cards"
+      assert second.members == first.members
+    end
+  end
+
   # The roadmap that the StateKeeper keeps of `fact` (`StateKeeper.roadmap/0`), as the GitHost Sensor passes it.
   defp kept(fact),
     do: %{milestones: fact.milestones, graphs: fact.members, other_blockers: fact.other_blockers}

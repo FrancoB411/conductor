@@ -613,8 +613,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end)
   end
 
-  @doc "The Owner closes the milestone `id` of `repo` at `at`, as Gitea stamps the time of a close (conductor#499)."
-  @spec close_milestone_at(String.t(), pos_integer(), DateTime.t()) :: :ok
+  @doc """
+  The Owner closes the milestone `id` of `repo` at `at`, as Gitea stamps the time of a close (conductor#499). An `at` of
+  nil or a text gives a closed milestone with that close, as Gitea gives it, so a test can give a close that is no time.
+  """
+  @spec close_milestone_at(String.t(), pos_integer(), DateTime.t() | String.t() | nil) :: :ok
   def close_milestone_at(repo, id, at), do: Agent.update(__MODULE__, &closed(&1, repo, id, at))
 
   defp closed(state, repo, id, at),
@@ -622,8 +625,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
       update_in(
         state,
         [:milestones, {repo, id}],
-        &Map.merge(&1, %{state: "closed", closed_at: DateTime.to_iso8601(at)})
+        &Map.merge(&1, %{state: "closed", closed_at: close_text(at)})
       )
+
+  defp close_text(%DateTime{} = at), do: DateTime.to_iso8601(at)
+  defp close_text(text), do: text
 
   # A commit of the test GitHost holds no file (conductor#198), unless a test puts files in it (conductor#300). A
   # failed read of files (`fail_files/1`) fails the archive too.

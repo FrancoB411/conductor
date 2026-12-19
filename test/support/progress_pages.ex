@@ -267,9 +267,8 @@ defmodule ConductorWeb.ProgressPages do
     }
   end
 
-  # The closed milestones of the Shipped panel (conductor#499), shaped like Gitea's data of 2026-12-16: "See all
-  # commands in dendral CLI" holds 19 Cards in four layers, and "Franco reaches everything from anywhere" 5 Cards in a
-  # chain. The empty state has none.
+  # The closed milestones of the Shipped panel (conductor#499), with the titles of the Card's scenarios: the first holds
+  # 19 Cards in four layers, and the second 5 Cards in a chain. The empty state has none.
   @shipped [
     {"See all commands in dendral CLI", 9, ~U[2026-12-16 18:00:00Z], ~D[2026-12-16],
      [{1, []}] ++

@@ -32,16 +32,16 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
 
   **Bound:** on each run it reads one list of the repos of the organization. It reads one list of the milestones of
   each of those repos in every state, one page for each 50 milestones. Over every repo of the organization, it reads
-  one list of Cards for each of these milestone titles: each open title, each title that holds an open Card of the
-  Board, and each closed title that the kept roadmap does not hold with the same close. It reads one dependency list
-  for each open Card of the Board, each open Card of the roadmap milestone and each Card of those milestones, each
-  Card only once. So a closed milestone costs its Cards' reads once after each restart and each new close
-  (conductor#499). It reads one
-  repo's milestone for each milestone title that holds an open Card of the Board or of the roadmap milestone, the
-  roadmap milestone only once (the Open Question of conductor#73 set the first bound; conductor#465 widens it to the
-  Board, conductor#476 to the whole milestone of each Card of the Board, conductor#483 to every repo of that
-  milestone's title, conductor#485 to every open milestone, and conductor#499 to each closed milestone once). The other
-  lists of Cards are one list of the open Cards of the roadmap milestone and one list of each of the three columns.
+  one list of Cards for each open milestone title and for each title that holds an open Card of the Board. It also
+  reads one list of Cards for each closed title that the kept roadmap does not hold with the same close. It reads one
+  dependency list for each open Card of the Board and each open Card of the roadmap milestone. It also reads one
+  dependency list for each Card of those milestones, each Card only once. So a closed milestone costs the reads of its
+  Cards once after each restart and each new close (conductor#499). It reads one repo's milestone for each milestone
+  title that holds an open Card of the Board or of the roadmap milestone, the roadmap milestone only once (the Open
+  Question of conductor#73 set the first bound; conductor#465 widens it to the Board, conductor#476 to the whole
+  milestone of each Card of the Board, conductor#483 to every repo of that milestone's title, conductor#485 to every
+  open milestone, and conductor#499 to each closed milestone once). The other lists of Cards are one list of the open
+  Cards of the roadmap milestone and one list of each of the three columns.
   """
 
   alias Conductor.Adapters.GitHost
@@ -258,7 +258,9 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   defp joined(found) do
     case Enum.filter(found, &(&1.state == "open")) do
       [] ->
-        closed_at = found |> Enum.map(&time(&1.closed_at)) |> Enum.max(DateTime, fn -> nil end)
+        closed_at =
+          found |> Enum.flat_map(&time(&1.closed_at)) |> Enum.max(DateTime, fn -> nil end)
+
         found |> Enum.min_by(& &1.id) |> as_milestone("closed", closed_at)
 
       open ->
@@ -266,11 +268,17 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     end
   end
 
-  # The time of the close of a milestone, from the ISO 8601 text that the GitHost gives.
-  defp time(text) do
-    {:ok, time, _offset} = DateTime.from_iso8601(text)
-    time
+  # The time of the close of a milestone, from the ISO 8601 text that the GitHost gives: a list of one time, or an empty
+  # list when the GitHost gives no time or a text that is no time. An unknown close does not stop the read
+  # (conductor#499).
+  defp time(text) when is_binary(text) do
+    case DateTime.from_iso8601(text) do
+      {:ok, time, _offset} -> [time]
+      {:error, _reason} -> []
+    end
   end
+
+  defp time(_none), do: []
 
   defp as_milestone(found, state, closed_at),
     do: %{
