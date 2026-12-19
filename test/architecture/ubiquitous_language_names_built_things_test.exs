@@ -50,6 +50,8 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Owner approval" => "the Card's plan does not delete it",
     "Engineer folder" => "the Card's plan does not delete it",
     "Card text" => "card 57 adds it: the Notices read it, and NotifyEngineer names its sections",
+    "Card spec" =>
+      "card 199 adds it: the Check SpecValid validates it (conductor#522 adds it back)",
     "Comment" => "card 57 adds it: the GitHost Sensor reads it as the Comments Fact",
     "Card state" => "card 57 adds it: its Story names it",
     "Input" => "card 57 adds it: NotifyEngineer tells the Engineer of each one",
@@ -109,7 +111,6 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     {"Next Step", ~r/Next Step/},
     {"state line", ~r/state line/i},
     {"Sidebar", ~r/Sidebar/},
-    {"Card spec", ~r/Card spec/},
     {"Rules", ~r/\*\*Rules\b|config\/rules/},
     {"Webhook", ~r/\bWebhooks?\b/},
     {"Query", ~r/\bQuery\b|\bQueries\b/},

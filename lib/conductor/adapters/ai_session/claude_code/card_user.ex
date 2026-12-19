@@ -32,8 +32,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardUser do
   `claude` program (about 200 MB) and a few MB more (`ClaudeCode.CardHome`). After 1,000 Card runs, with 10 Cards at
   work, the homes hold about 4.5 GB (guides/architecture/capacity.md).
 
-  **Remover:** `delete/1`, at the Stop of the Engineer (`ClaudeCode.stop/1`). No remover deletes a home that stayed
-  for its work: the warning asks a person to push it, or to stop the Engineer again once it is pushed.
+  **Remover:** `delete/1`, at the Stop of the Engineer (`ClaudeCode.stop/1`), whatever the clone holds: the Card's
+  work lives in its pushed branch and its pull request (conductor#478). No home stays for its work.
   """
 
   alias Conductor.Adapters.AISession.ClaudeCode.Config

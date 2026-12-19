@@ -4,7 +4,7 @@
 
 > "We should have a clear sense of who's responsible for what." (the Owner, 2026-10-26)
 
-This guide defines the design of Conductor: every part, its single job, and the folder and module where it lives. Engineers move the codebase toward this design one Card at a time. Where the code differs from this design, the TechLead writes a Card that changes the code.
+This guide defines the design of Conductor: every part, its single job, and the folder and module where it lives. It names only the parts that exist ([About the guides](../README.md)). A Card that adds, moves or removes a part changes this guide in the same pull request.
 
 This design moves three goals forward:
 
@@ -14,7 +14,7 @@ This design moves three goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
-Conductor uses Hexagonal Architecture (ports and adapters) with a functional core and an imperative shell. `Conductor.Inputs`, `Conductor.Commands` and `ConductorWeb` face the roles, `Conductor.Adapters` face outside tools, `Conductor.Config` loads the lifecycle rules, `Conductor.Runtime` runs processes, and `Conductor.Core` calculates decisions. Each group is one folder under `lib/conductor/` and one Boundary part.
+Conductor uses Hexagonal Architecture (ports and adapters) with a functional core and an imperative shell. `Conductor.Inputs`, `Conductor.Commands` and `ConductorWeb` face the roles, `Conductor.Adapters` face outside tools, `Conductor.Config` is an empty Boundary part, `Conductor.Runtime` runs processes, and `Conductor.Core` calculates decisions. Each other group is one folder under `lib/conductor/` and one Boundary part.
 
 ---
 
@@ -29,8 +29,11 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **GitHost (`sensors/git_host/`):** Reads comments, pull requests, CI status, and the dependencies of the open Cards of the roadmap milestone with the milestone's count and the roadmap graph file on its own branch, `roadmap-graph`. Its `DependencyReader` also reads the open Cards on the Board, in any repo, each with its milestone and its dependencies, the open milestones of the organization, and every Card of each of these milestones, open and closed, with its dependencies, for the dependency tray and the Milestones panel (conductor#485). Its `MarkerReader` reads marker comments. A Card's pull request is the one that the Git host links to the Card, by the Git host's own rule.
    - **Board (`sensors/board.ex`):** Reads the Owner's moves on the Board.
    - **Clock (`sensors/clock.ex`):** Reads the system clock and emits each tick as a Fact. No other module reads time.
-   - **EngineerState (`sensors/engineer_state/`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
-   - **TokenCounter (`sensors/token_counter.ex`):** Reads model usage logs ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)).
+   - **EngineerState (`sensors/engineer_state.ex`):** A push Sensor only. It sits behind the API, and receives each webhook that an Engineer's AI Coding Tool sends. No other module calls it.
+   - **SessionEnd (`sensors/session_end.ex`):** A push Sensor that the API calls at the end of each Engineer session. It reads the tokens of the session through the AI Session Adapter, and sends one `SessionEnd` Fact ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)).
+   - **Engineers (`sensors/engineers.ex`):** Reads through the AI Session Adapter which Engineer sessions run, and whether the TechLead's session runs. It sends one `Engineers` Fact on each Poller pass.
+   - **EngineerFiles (`sensors/engineer_files.ex`):** Reads the facts of the files of a Card's Engineer that the tool policy needs, for the API ([Tool Policy](tool-policy.md)). It sends no Fact: the API judges one tool call with the answer.
+   - **Measures (`sensors/measures.ex`):** Reads on its own Poller what the Performance measures need from the OutsideWorld. It sends one `MeasureInputs` Fact for each due day or week ([section 6](#6-conductorruntime-libconductorruntime)).
    - **CILog (`sensors/ci_log.ex`):** Reads the log of each failed CI job of a Card's newest commit through the GitHost Adapter, when the API's query `ci_log` asks, and the API gives its answer to the caller. Each read runs in its own process with a time limit, and sends a `SensorRead` Fact, as each pull Sensor's read does: two failed reads in a row make the CILog Sensor unreachable.
 
 ---
@@ -50,10 +53,9 @@ One module per Command. A Command that writes a result posts it as a marker comm
 
 ---
 
-### 4. `Conductor.Config` (`lib/conductor/config/`)
+### 4. `Conductor.Config` (`lib/conductor/config.ex`)
 
-1. **Rules (`config/rules.ex`):** Loads the Stage, Transition and Check modules of the lifecycle (`core/lifecycle/stages/`, `core/lifecycle/transitions/`, `core/lifecycle/checks/`). No rules file is left.
-2. **Settings (`config/settings/`):** Holds the runtime values that the Owner saves on the Controls page, model profile defaults, and the target repositories.
+One module, `lib/conductor/config.ex`, declares the Config boundary, and holds no code. No rules file exists: the Transition and Check modules of `core/lifecycle/` are the lifecycle rules. The StateKeeper's helper `runtime/state_keeper/settings.ex` saves each Setting that the Owner sends ([UI and Operations](ui-and-operations.md#3-controls-and-token-tracking)).
 
 ---
 
@@ -62,9 +64,8 @@ One module per Command. A Command that writes a result posts it as a marker comm
 Modules in `Conductor.Core` contain only pure functions: no processes, no clock reads ([Boundary](boundary.md#the-rules) rule 8), no I/O, and no telemetry calls.
 
 1. **Lifecycle (`core/lifecycle/`):**
-   - **Stages (`lifecycle/stages/`):** Defines the four Stages of a Card: `Draft`, `Build`, `Review`, and `Done` ([Card Lifecycle](card-lifecycle.md#2-stages)). A Card has no separate conditions: what it waits on is the pass and fail list of its next Transition's Checks.
-   - **Transitions (`lifecycle/transitions/`):** Defines the three forward moves (`DraftToBuild`, `BuildToReview`, and `ReviewToDone`), with a list of Checks each. The StateKeeper walks them to find a Card's Stage ([Card Lifecycle](card-lifecycle.md#2-stages)).
-   - **Checks (`lifecycle/checks/`):** Each Check is one module in `core/lifecycle/checks/`. The module also names the Facts it reads, and its fix Command ([Card Lifecycle](card-lifecycle.md#4-fixes)). Only the StateKeeper calls a Check ([Boundary](boundary.md#the-rules) rule 13). One module per Check (such as `file_conflicts_clear.ex`). Each Check exposes one pure function: it takes the Facts from the StateKeeper, and gives one of the results of [Card Lifecycle](card-lifecycle.md#3-transitions-and-checks). Each Check module follows the Check template (`lifecycle/check_template.ex`): its pure `check/1`, the Facts it reads (`facts/0`), its fix Command (`fix/0`), and whether it waits on outside work (`outside_work?/0`). The walk runs the Checks that only read Facts before the Checks that wait on outside work, and keeps the order inside each group.
+   - **Transitions (`lifecycle/transitions/`, `lifecycle/transition.ex`):** Defines the three forward moves between the four Stages of a Card ([Card Lifecycle](card-lifecycle.md#2-stages)). The moves are `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Stages are `Draft`, `Build`, `Review` and `Done`. Each Transition names the Stage it leaves and its list of Checks. No module defines a Stage: the StateKeeper walks the Transitions to find a Card's Stage. A Card has no separate conditions: what it waits on is the pass and fail list of its next Transition's Checks.
+   - **Checks (`lifecycle/checks/`):** Each Check is one module in `core/lifecycle/checks/`. The module also names the Facts it reads, and its fix Command ([Card Lifecycle](card-lifecycle.md#4-fixes)). Only the StateKeeper calls a Check ([Boundary](boundary.md#the-rules) rule 13). One module per Check (such as `no_conflicts.ex`). Each Check exposes one pure function: it takes the Facts from the StateKeeper, and gives one of the results of [Card Lifecycle](card-lifecycle.md#3-transitions-and-checks). Each Check module follows the Check template (`lifecycle/check_template.ex`): its pure `check/1`, the Facts it reads (`facts/0`), its fix Command (`fix/0`), and whether it waits on outside work (`outside_work?/0`). The walk runs the Checks that only read Facts before the Checks that wait on outside work, and keeps the order inside each group.
      1. **A Check that only reads Facts:** Evaluates Facts that Sensors bring in (such as CI status). The StateKeeper reuses a saved result while its fingerprint stays the same ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)). Because `Clock` ticks are Facts, no Check polls.
      2. **A Check that waits on outside work:** Handles a check that needs outside work first, such as the code review or the merge. The `Check` module itself does not run the external work.
         - **While waiting for the result:** If the StateKeeper holds no Fact from that work yet, the `Check` does not pass. The CommandPicker selects the Command that runs the work. Conductor does not record a `Fail`.
@@ -79,7 +80,7 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
      4. **Not green:** When the Engineer finishes its turn with a Check still failing, the StateKeeper records a Delay.
      5. **No mid-turn prompts:** Conductor never sends a prompt during an active turn, so it never interrupts running work.
      6. **Inputs:** When the Card text of a Card in Build changes, or the Owner or the TechLead comments on the Card or its pull request, the CommandPicker picks NotifyEngineer once for that Input. NotifyEngineer types one short notice into the Engineer's session when the Engineer is between turns, by the `tell` of its AI Coding Tool.
-3. **Facts (`core/facts/`):** One module per kind of [Fact](../ubiquitous-language.md#messages). Open questions are also Facts (`facts/question.ex`).
+3. **Facts (`core/facts/`):** One module per kind of [Fact](../ubiquitous-language.md#messages).
 4. **Events (`core/events/`):** One module per kind of Event that the StateKeeper publishes ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)).
 5. **Fingerprinter (`core/fingerprinter.ex`):** Computes a SHA-256 hash (`v1:<hex>`) from the inputs that a Check evaluates. It changes Windows line endings (`CRLF`) to `LF` and removes trailing spaces, writes the named Facts as a canonical JSON array, and hashes the bytes with SHA-256. Identical inputs always produce the same fingerprint. The StateKeeper decides when fingerprints are compared; `Conductor.Core` decides how one is made. It also computes the fingerprint of each fix Command from the name of the Command and its input params. Each fix Command declares these input params, so the key holds every input of the fix. A param of context, such as the Card text, never enters the key ([conductor#574](https://git.dendral.net/dendral/conductor/issues/574)).
 6. **CodeReview (`core/code_review.ex`, `core/code_review/`):** Judges each code review of a pull request: the closed checklist, the citation check of each Fail row, the blocking set that can only shrink, the budget of fix tries, and the comment with its marker ([Validation and Review](validation-and-review.md#5-code-review)).
@@ -119,8 +120,7 @@ The only modules that communicate with external tools. Sensors read through Adap
    - **ClaudeCode (`ai_session/claude_code.ex`, files in `priv/adapters/claude_code/`):** Starts Claude Code in the Card's own clone, as the Card's own Linux user `card-<repo>-<n>` (conductor#107). Before each start, it makes that user with the root helper, and fills the user's home: the clone, the token, the Claude login, and Claude Code's settings with its one-time dialogs answered for the clone, so no Engineer waits on a dialog that nobody answers. At each change of the Claude login file of Conductor's user, `LoginWatch` copies the login to each running Engineer. For a Fresh Start, it types Escape, `/clear` and the first prompt into the Card's `tmux` session. For a red CI, it types only the prompt that names the red commit, so the Engineer keeps its session. Later Cards add its hook files, model CLI commands and login renewal. The TechLead runs as the Linux user of Conductor, in its own folder and the `tmux` session `tech-lead`, with Remote Control under that name. Its session gets the `conductor` MCP server, the API's `/api/mcp`, so the TechLead calls Conductor's Commands and queries as tools and its prompt names no route. Claude Code sends the TechLead token with its own header option, which the module builds in its code, so the model never sees the token (conductor#311). Each Engineer's session gets the same server, which sends the Engineer token of its Card, so an Engineer reads why its CI failed with the tool `ci_log` (conductor#341).
 3. **Shell (`adapters/shell.ex`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, `zellij`, and the Card user helper). Deploy is its first user. Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
 4. **Reviewer (`adapters/reviewer.ex`, `adapters/reviewer/`):** Runs the code review of a Card's pull request with an AI Coding Tool: one turn, no tools, and a time limit ([Validation and Review](validation-and-review.md#5-code-review)). It fills the reviewer prompt with the Card spec, the checklist and the diff, and the config names the module of the tool. **ClaudeCode (`reviewer/claude_code.ex`)** runs `claude` in print mode in an empty folder.
-5. **Coolify (`adapters/coolify/`):** Manages Deploys and application settings.
-6. **Activepieces (`adapters/activepieces.ex`):** Sends one message to the Owner through an Activepieces flow: a webhook post of a subject and a text. The flow sends the email, and the Owner names the address in the flow, not in Conductor. The ReportDelay Command sends one message for each Delay.
+5. **Activepieces (`adapters/activepieces.ex`):** Sends one message to the Owner through an Activepieces flow: a webhook post of a subject and a text. The flow sends the email, and the Owner names the address in the flow, not in Conductor. The ReportDelay Command sends one message for each Delay.
 
 ---
 
@@ -153,5 +153,5 @@ Any module in Conductor may call `Conductor.Prompts`. `Conductor.Prompts` calls 
 3. **`lib/mix/tasks/`:** CLI clients (`mix harness.call`) and Owner tools. All CLI tasks reach Conductor through the API (checked by review: no check reads what a Mix task calls).
 4. **`credo/checks/`:** Build-time code-shape rules enforced by Credo.
 5. **`test/architecture/`:** Fitness functions that check state leaks, marker posts, fingerprint lists, rule and term parity, timers, and public functions in `lib/` that only tests call.
-6. **`test/` and `features/`:** Unit tests and Gherkin scenarios for each Card.
+6. **`test/` and `test/features/`:** Unit tests, and the Gherkin scenarios of each Card.
 7. **`guides/`:** Source documentation files that build `/docs`.
