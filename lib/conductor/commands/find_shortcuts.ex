@@ -2,7 +2,9 @@ defmodule Conductor.Commands.FindShortcuts do
   @moduledoc """
   Searches the code for the shortcut tags that a Card fixes, and writes the result as one comment on the Card
   (conductor#198; guides/architecture/validation-and-review.md, section 6). It is the fix Command of the Check
-  `NoShortcuts`. The CommandPicker picks it once for each commit and list of tags, and ObanUniqueJob drops a repeat.
+  `NoShortcuts`. The CommandPicker picks it once for each commit and list of tags: it names both (`head`, `listed`),
+  and ObanUniqueJob drops a repeat of the same two (conductor#574). The search reads the list from the Card's newest
+  text, as the list may change while the job waits.
 
   It reads the Card's text and lists its tags with `Conductor.Core.Shortcuts`. It runs no search when the Card lists
   none, when a search of that commit and list exists already, or when the pull request has a newer commit: the search
@@ -16,7 +18,10 @@ defmodule Conductor.Commands.FindShortcuts do
   It asks the Authorizer first; only the system Scope and the Owner may run the search.
   """
 
-  use Conductor.Command, name: :find_shortcuts, params: [card: "card", head: "head"]
+  use Conductor.Command,
+    name: :find_shortcuts,
+    params: [card: "card", head: "head"],
+    optional: [listed: "listed"]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer

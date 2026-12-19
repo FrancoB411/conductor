@@ -52,6 +52,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Core.CommandNames
+  alias Conductor.Core.Fingerprinter
   alias Conductor.Runtime.CommandModules
   alias Conductor.Runtime.ObanUniqueJob.Log
   alias Conductor.Scope
@@ -72,11 +73,13 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   @doc """
   Keeps `command` as a job, with `reason`, the Reason of the Command (conductor#59): `:ok`. When a job of the same Card,
   Command and fingerprint is kept already, it drops `command` and gives `:dropped`, so the API can say that the request
-  did nothing.
+  did nothing. A fix Command gets its fingerprint here, from its name and params (`Fingerprinter.key/1`,
+  conductor#574): the CommandPicker cannot hash, as Lynx models no SHA-256.
   """
   @spec enqueue(command(), String.t()) :: :ok | :dropped
   def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command, reason)
       when is_binary(reason) do
+    command = %{command | fingerprint: Fingerprinter.key(command)}
     {:ok, job} = Oban.insert(new(put_in(command[:reason], reason)))
     if job.conflict?, do: :dropped, else: :ok
   end

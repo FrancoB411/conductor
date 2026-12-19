@@ -49,8 +49,8 @@ defmodule Conductor.Laws.CommandPickerTest do
   test "a copy of the CommandPicker with no code review in Build fails the law RunAgainRunsTheFix only" do
     assert {:error, failed} =
              Laws.verify_broken(
-               "stage: :build, fix: :review_code, fingerprint: head})",
-               "stage: :review, fix: :review_code, fingerprint: head})"
+               "stage: :build,\n         fix: :review_code,",
+               "stage: :review,\n         fix: :review_code,"
              )
 
     assert Map.keys(failed) == [:run_again_runs_the_fix]

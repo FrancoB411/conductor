@@ -113,7 +113,7 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :move_card, column: to}, %{column: from, head: head}),
     do: "Moved from #{from} to #{to}: #{checks_passed(from, to)}#{on_commit(head)}."
 
-  defp sentence(%{command: :tell_engineer, fingerprint: commit}, _changed),
+  defp sentence(%{command: :tell_engineer, commit: commit}, _changed),
     do: "Told the Engineer: CI failed on commit #{commit}."
 
   defp sentence(%{command: :fresh_start, review: commit}, _changed),
@@ -128,6 +128,10 @@ defmodule Conductor.Core.Reasons do
 
   defp sentence(%{command: :find_shortcuts, head: head}, _changed),
     do: "Searched commit #{head} for the shortcut tags that the Card fixes."
+
+  defp sentence(%{command: :update_branch, head: head, master: master}, _changed)
+       when is_binary(master),
+       do: "Updated the branch at commit #{head} from master #{master}: the branch is behind master."
 
   defp sentence(%{command: :update_branch, head: head}, _changed),
     do: "Updated the branch at commit #{head} from master: the branch is behind master."
