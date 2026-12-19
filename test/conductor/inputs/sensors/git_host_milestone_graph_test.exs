@@ -134,7 +134,11 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
       assert LazyHTML.text(node) =~ "Ship the graph"
 
       assert drawing |> LazyHTML.query("[data-graph-node]") |> Enum.count() == 9
-      assert drawing |> LazyHTML.query("[data-graph-node] > div.bg-base-200") |> Enum.count() == 3
+
+      assert drawing
+             |> LazyHTML.query(~s{[data-graph-node] > [data-state="done"]})
+             |> Enum.count() == 3
+
       assert drawing |> LazyHTML.query("[data-graph-edge]") |> Enum.count() == length(graph.edges)
     end
   end

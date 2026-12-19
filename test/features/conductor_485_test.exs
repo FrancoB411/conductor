@@ -223,10 +223,13 @@ defmodule Conductor.Features.Conductor485Test do
   defthen ~r/^the page scrolls to the drawer of milestone 2, opens it, and outlines that Card as picked\z/,
           _,
           %{link: link, doc: doc} do
-    # The link is an anchor of the drawer, so the browser scrolls to it, and its press opens the drawer.
+    # The link is an anchor of the drawer, and its press sends the pick. The script of the page rolls the drawer open
+    # while it scrolls to it (conductor#569, test/visual/progress_motion.spec.mjs): no sticky JS command opens it.
     assert LazyHTML.attribute(link, "href") == ["#milestone-2"]
     [click] = LazyHTML.attribute(link, "phx-click")
-    assert ["set_attr", %{"attr" => ["open", ""], "to" => "#milestone-2"}] in Jason.decode!(click)
+
+    assert [["push", %{"event" => "pick", "value" => %{"card" => "conductor-30"}}]] ==
+             Jason.decode!(click)
 
     # The drawer keeps the state that the browser gives it when the page draws again.
     [mounted] = doc |> LazyHTML.query("#milestone-2") |> LazyHTML.attribute("phx-mounted")
@@ -235,7 +238,9 @@ defmodule Conductor.Features.Conductor485Test do
     [drawer] = doc |> LazyHTML.query("#milestone-2") |> Enum.to_list()
 
     for drawing <- drawings(drawer) do
-      assert drawing |> LazyHTML.query("[data-picked]") |> LazyHTML.attribute("data-graph-node") ==
+      assert drawing
+             |> LazyHTML.query("[data-graph-node][data-picked]")
+             |> LazyHTML.attribute("data-graph-node") ==
                ["conductor#30"]
     end
 
@@ -324,7 +329,8 @@ defmodule Conductor.Features.Conductor485Test do
       "milestone_drawer" => ~w(closed open no_cards one_card all_done none_done long_name),
       "milestone_graph" => ~w(hotspot other_milestone no_milestone two_repos wide picked),
       "milestone_bar" => ~w(empty part all_done),
-      "graph_card" => ~w(working ci draft done picked hotspot other_milestone no_milestone),
+      "graph_card" =>
+        ~w(working ci draft pending done picked hotspot other_milestone no_milestone),
       "lane_stack" => ~w(trimmed long_title other_repo),
       "dependency_tray" => ~w(milestone_link no_milestone)
     }

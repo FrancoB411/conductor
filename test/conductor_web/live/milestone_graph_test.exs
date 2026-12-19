@@ -94,4 +94,36 @@ defmodule ConductorWeb.MilestoneGraphTest do
     assert MilestoneGraph.of(held, %{context | other_blockers: none}).nodes["conductor#483"].other ==
              nil
   end
+
+  # conductor#569: Draft and Pending Cards look different in each graph. The Sensor gives the Board column of each Card;
+  # the graph decides the state.
+  test "a closed Card is done, a running Card runs, an open Card in Build or Review is Pending, and any other is a Draft" do
+    held = %{
+      "conductor#1" => %{title: "Closed", open: false, blockers: [], column: nil},
+      "conductor#2" => %{title: "Runs", open: true, blockers: [], column: "Build"},
+      "conductor#3" => %{
+        title: "Waits for an Engineer",
+        open: true,
+        blockers: [],
+        column: "Build"
+      },
+      "conductor#4" => %{title: "In review", open: true, blockers: [], column: "Review"},
+      "conductor#5" => %{title: "Draft", open: true, blockers: [], column: "Draft"},
+      "conductor#6" => %{title: "Off the Board", open: true, blockers: [], column: nil},
+      "conductor#7" => %{title: "Read before the column", open: true, blockers: []}
+    }
+
+    nodes =
+      MilestoneGraph.of(held, %{@context | running: %{"conductor#2" => {"Working", :moving}}}).nodes
+
+    assert Map.new(nodes, fn {card, node} -> {card, {node.state, node.pill}} end) == %{
+             "conductor#1" => {:done, {"Done", :done}},
+             "conductor#2" => {:running, {"Working", :moving}},
+             "conductor#3" => {:pending, {"Pending", :open}},
+             "conductor#4" => {:pending, {"Pending", :open}},
+             "conductor#5" => {:draft, {"Draft", :idle}},
+             "conductor#6" => {:draft, {"Draft", :idle}},
+             "conductor#7" => {:draft, {"Draft", :idle}}
+           }
+  end
 end

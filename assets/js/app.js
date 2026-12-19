@@ -26,14 +26,16 @@ import {hooks as colocatedHooks} from "phoenix-colocated/conductor"
 import topbar from "../vendor/topbar"
 // The landing page's motion (conductor#46): the hero. On a page without it, it does nothing.
 import {HeroMotion} from "./landing/hero-motion.js"
-// A press on a Lane strip of the Progress page puts its card on top at once (conductor#497).
+// A press on a Lane strip of the Progress page glides its card to the top (conductor#497, conductor#569).
 import "./lane_stack.js"
+// The motion of the Progress page (conductor#569): the hook of the page, and the rolls of the milestone drawers.
+import {ProgressMotion} from "./progress_motion.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, HeroMotion},
+  hooks: {...colocatedHooks, HeroMotion, ProgressMotion},
 })
 
 // Show progress bar on live navigation and form submits
