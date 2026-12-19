@@ -108,6 +108,9 @@ config :conductor, Conductor.Inputs.API.Authenticator,
 # Deploy in the tests of conductor#40 and conductor#188: short waits, and stand-ins for the build, the migration and the
 # server of a copy (test/fixtures/shell/deploy/), so no test compiles, migrates or starts a real copy. The checkout is
 # the real one of config/config.exs. The tests set `home` and `copy`.
+# The login watch of a test joins the events of one write in 20 ms (conductor#564).
+config :conductor, Conductor.Runtime.LoginWatch, settle: 20
+
 config :conductor, Conductor.Runtime.Deploy,
   every: 100,
   take_every: 50,

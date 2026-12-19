@@ -1,0 +1,13 @@
+{
+  "note": "The StopFailure input that Claude Code 2.1.316 sends when the login of the session fails (conductor#564): a session with an out-of-date access token, run with `claude -p`. It sent UserPromptSubmit, then this hook, and no Stop. The paths and the session id are replaced.",
+  "input": {
+    "session_id": "928ab3d4-c799-4869-b163-27f4a07dd0d4",
+    "transcript_path": "/home/engineer/.claude/projects/-home-engineer-clone/928ab3d4-c799-4869-b163-27f4a07dd0d4.jsonl",
+    "cwd": "/home/engineer/clone",
+    "prompt_id": "c9bb4442-de8b-45c4-9b33-0452b80c427f",
+    "effort": {"level": "medium"},
+    "hook_event_name": "StopFailure",
+    "error": "authentication_failed",
+    "last_assistant_message": "Failed to authenticate. API Error: 401 OAuth access token is invalid."
+  }
+}

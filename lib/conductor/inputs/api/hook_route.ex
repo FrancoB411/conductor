@@ -77,8 +77,11 @@ defmodule Conductor.Inputs.API.HookRoute do
     do: Reply.refuse(conn, 422, "the hook pre_tool_use needs the field tool_name")
 
   defp route(conn, "user_prompt_submit", _opts), do: user_prompt_submit(conn, conn.assigns.scope)
-  # A notice of a session, the TechLead's or an Engineer's (conductor#121).
+
+  # A notice of a session, the TechLead's or an Engineer's (conductor#121), and the end of a turn on an error, such as a
+  # lost login (conductor#564).
   defp route(conn, "notification", _opts), do: SessionHooks.reply(conn)
+  defp route(conn, "stop_failure", _opts), do: SessionHooks.reply(conn)
   defp route(conn, "session_start", _opts), do: session_start(conn, conn.assigns.scope)
   defp route(conn, "subagent_start", _opts), do: subagent_start(conn, conn.assigns.scope)
 

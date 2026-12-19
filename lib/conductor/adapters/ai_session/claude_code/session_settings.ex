@@ -13,6 +13,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.SessionSettings do
   - `hooks.PreToolUse`: the hook that asks the API before each tool call, for every tool.
   - `hooks.PermissionDenied`, for an Engineer only: the hook that reports each refusal of Claude Code's auto mode
     classifier to the API, so the TechLead gets a Wait (conductor#222).
+  - `hooks.StopFailure`, for an Engineer only: the hook that sends each turn that ends on an error to the API, so a
+    lost login stops the Card with `logged-out` (conductor#564).
   - `hooks.UserPromptSubmit`: the hook that sends each prompt to the API, which starts a turn of the session
     (conductor#121). The TechLead's sends each line of its chat, so the Owner grants in plain words.
   - `hooks.Stop`, `hooks.PostToolUse` and `hooks.Notification`: the hooks that send the end of each turn, each tool

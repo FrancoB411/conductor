@@ -63,6 +63,11 @@ defmodule Conductor.Core.Reasons do
       "Started the Engineer: the Card was the top Card in Build that waited, and #{running} of the limit of " <>
         "#{limit} Engineers ran."
 
+  defp sentence(%{command: :restart_engineer}, %{cause: "logged-out"}),
+    do:
+      "Restarted the Engineer: its session lost the Claude login, so Conductor wrote the login again and " <>
+        "restarted it once."
+
   defp sentence(%{command: :restart_engineer} = command, %{role: role}),
     do:
       "Restarted the Engineer: the #{role(role)} asked through the API (model #{command[:model] || "as before"}, " <>

@@ -149,11 +149,14 @@ defmodule Conductor.Adapters.AISession do
 
   @doc """
   Renews the login of the AI coding tool of each running Engineer, when the tool keeps a copy of it for each Engineer
-  (conductor#107). A Poller calls it every `login_every` milliseconds.
+  (conductor#107). `Conductor.Runtime.LoginWatch` calls it at each change of a file of `login_files/0` (conductor#564).
   """
   @callback renew_logins() :: :ok
 
-  @optional_callbacks renew_logins: 0
+  @doc "The login files of the AI coding tool whose change renews the logins of the Engineers (conductor#564)."
+  @callback login_files() :: [Path.t()]
+
+  @optional_callbacks renew_logins: 0, login_files: 0
 
   @doc "True when an Engineer runs on `card`."
   @spec running?(card()) :: boolean()
@@ -288,6 +291,20 @@ defmodule Conductor.Adapters.AISession do
   @doc "The file facts of `path` for the Engineer of `card`: inside its clone, ignored by git, and its relative path."
   @spec file_facts(card(), String.t()) :: file_facts()
   def file_facts(card, path), do: engineer(card).file_facts(card, path)
+
+  @doc """
+  The login files of each tool that keeps a copy of the login for each Engineer: a change of one renews the logins
+  (`renew_logins/0`, conductor#564).
+  """
+  @spec login_files() :: [Path.t()]
+  def login_files do
+    for module <- modules(),
+        Code.ensure_loaded?(module),
+        function_exported?(module, :login_files, 0),
+        file <- module.login_files(),
+        uniq: true,
+        do: file
+  end
 
   @doc "Renews the login of each running Engineer of each tool that keeps a copy of the login for each Engineer."
   @spec renew_logins() :: :ok
