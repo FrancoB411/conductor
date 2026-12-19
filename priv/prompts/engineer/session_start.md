@@ -3,6 +3,6 @@ keep no step of your old transcript. Your task, as your first prompt gave it:
 
 {{first}}
 
-Follow this communication style guide in each reply, each comment and each document:
+Follow these guides in each reply, each comment and each document:
 
 {{guide}}
