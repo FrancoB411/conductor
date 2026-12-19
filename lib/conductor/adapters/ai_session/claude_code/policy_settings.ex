@@ -123,7 +123,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
     ]
 
   # An Engineer also reports each refusal of the AI Coding Tool's own guard, its auto mode classifier, which no setting
-  # of Conductor lifts (conductor#222).
+  # of Conductor lifts (conductor#222), and each turn that ends on an error, such as a lost login (conductor#564).
   # Each session start, also after a restart and a `/clear`, has the API write the settings with the live grants of the
   # Account and the locked files of its Card (conductor#126). Each prompt starts a turn of the session (conductor#121).
   defp hooks(:engineer),
@@ -133,6 +133,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.PolicySettings do
       {"SubagentStart", "subagent_start"},
       {"PermissionDenied", "permission_denied"},
       {"Stop", "stop"},
+      {"StopFailure", "stop_failure"},
       {"PostToolUse", "post_tool_use"},
       {"UserPromptSubmit", "user_prompt_submit"},
       {"Notification", "notification"}

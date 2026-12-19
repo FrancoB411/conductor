@@ -23,6 +23,10 @@ defmodule Conductor.Core.EngineerState do
     stuck on it, and the state keeps the refused call (`refused`, conductor#512). The end of the turn right after the
     refusal keeps it, and so does each idle notice after that end (`Conductor.Core.Stops.Known.stuck/2`). Each other
     hook moves past it, and the state drops it.
+  - A `StopFailure` with a login error (`authentication_failed` or `oauth_org_not_allowed`) ends the turn with a lost
+    login (conductor#564): the session is logged out, and the state holds the message of the session. Claude Code
+    sends it in place of `Stop` (`test/fixtures/hooks/stop_failure_login.json`). Only the next prompt clears it: each
+    other hook keeps it. A `StopFailure` of any other error changes no state.
   - Every other hook, such as a `PreToolUse` of another tool, a `PostToolUse` while no dialog is open, or a
     `Notification` of an idle prompt, changes no state. So a tool call never hides the sender of the prompt before it.
 
@@ -34,6 +38,9 @@ defmodule Conductor.Core.EngineerState do
   alias Conductor.Core.Stops.Known
 
   @asking ~w(Notification PreToolUse)
+
+  # The errors of a `StopFailure` that say the session lost its login (code.claude.com/docs/en/hooks, "StopFailure").
+  @login_errors ~w(authentication_failed oauth_org_not_allowed)
 
   # The tags that start a prompt that the AI Coding Tool typed, not a person.
   @typed_by_tool [
@@ -117,11 +124,16 @@ defmodule Conductor.Core.EngineerState do
         text: nil,
         from: hook.from,
         list: hook.list,
-        jobs: 0
+        jobs: 0,
+        logged_out: false
       )
 
   defp state(engineer, %EngineerHook{hook: "Stop"} = hook),
     do: put(engineer, hook, text: hook.text, jobs: hook.jobs || engineer.jobs)
+
+  defp state(engineer, %EngineerHook{hook: "StopFailure", error: error} = hook)
+       when error in @login_errors,
+       do: put(engineer, hook, text: hook.text, logged_out: true)
 
   defp state(
          engineer,
