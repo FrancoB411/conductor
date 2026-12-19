@@ -2,15 +2,18 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @moduledoc """
   The helper of the StateKeeper that records and reads how well Conductor works (conductor#94): the merge history of
   the Cards (`StateKeeper.MergeTable`), from which the merge budget comes (`Conductor.Core.Stops.merge_budget/1`), the
-  Punch list of the Stops (`Conductor.Core.PunchList`), and the Performance measures of each day and week
-  (`Conductor.Core.Measures`, saved by `StateKeeper.MeasureTable`). Only the StateKeeper's helpers call it, so the
-  StateKeeper stays the one owner of the tables (guides/architecture/boundary.md, rule 11). Each function takes the
-  time of the last Clock Fact from its caller. A failed read or write gives `:error`; its table logs it.
+  Punch list of the Stops (`Conductor.Core.PunchList`), and the six Performance measures (`Conductor.Core.Measures`,
+  conductor#581): today's by the hour, computed at each read from the newest today `MeasureInputs` Fact in memory, and
+  those of each due day and week, computed once and saved by `StateKeeper.MeasureTable`. Only the StateKeeper's helpers
+  call it, so the StateKeeper stays the one owner of the tables (guides/architecture/boundary.md, rule 11). Each
+  function takes the time of the last Clock Fact from its caller. A failed read or write gives `:error`; its table logs
+  it.
   """
 
   alias Conductor.Core.Measures
   alias Conductor.Core.PunchList
   alias Conductor.Core.Stops
+  alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.MergeTable
   alias Conductor.Runtime.StateKeeper.ProgressView
@@ -30,19 +33,6 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   @doc """
-  Marks the newest merge when `fact`, a `DeployFailed` Fact, names a failed commit other than the one of `kept`, the
-  Fact kept before (conductor#213): a failed Deploy follows the newest merge, for the change failure rate.
-  """
-  @spec deploy_failed(map() | nil, map()) :: :ok | :error
-  def deploy_failed(kept, fact) do
-    commit = Map.get(fact, :commit)
-
-    if commit != nil and commit != Map.get(kept || %{}, :commit),
-      do: MergeTable.mark_deploy_failed(),
-      else: :ok
-  end
-
-  @doc """
   The Punch list of every Stop that the table keeps at `now`: the time, and each Cause once, the most total time first.
   No Cause before the first Clock Fact (`now` nil).
   """
@@ -56,63 +46,89 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   @doc """
-  The periods whose measures are due at `now` (`Conductor.Core.Measures.due/1`) and not saved yet, each with the Cards
-  merged in it. None before the first Clock Fact (`now` nil).
+  Today until `now` (`Conductor.Core.Measures.today/1`), then each period whose measures are due at `now`
+  (`Conductor.Core.Measures.due/1`) and not saved yet: what the Measures Sensor reads. None before the first Clock Fact
+  (`now` nil).
   """
-  @spec measures_due(DateTime.t() | nil) :: {:ok, [map()]} | :error
+  @spec measures_due(DateTime.t() | nil) :: {:ok, [Measures.period()]} | :error
   def measures_due(nil), do: {:ok, []}
 
   def measures_due(now) do
-    Enum.reduce_while(Measures.due(now), {:ok, []}, fn period, {:ok, due} ->
-      case due(period) do
-        {:ok, nil} -> {:cont, {:ok, due}}
-        {:ok, period} -> {:cont, {:ok, due ++ [period]}}
+    Enum.reduce_while(Measures.due(now), {:ok, [Measures.today(now)]}, fn period, {:ok, due} ->
+      case MeasureTable.saved?(period.period) do
+        {:ok, true} -> {:cont, {:ok, due}}
+        {:ok, false} -> {:cont, {:ok, due ++ [period]}}
         :error -> {:halt, :error}
       end
     end)
   end
 
-  defp due(%{period: period, from: from, to: to} = due) do
-    with {:ok, false} <- MeasureTable.saved?(period),
-         {:ok, merges} <- MergeTable.merged_between(from, to) do
-      {:ok, Map.put(due, :cards, Enum.uniq(for merge <- merges, do: merge.card))}
-    else
-      {:ok, true} -> {:ok, nil}
-      :error -> :error
+  @doc """
+  Records `fact`, a `MeasureInputs` Fact, at `now`, with `today`, the today Fact kept before: `{result, today}`. A Fact
+  of a due period is computed and saved, and `today` stays. A Fact of today, which has not ended, becomes the new
+  today Fact. A Fact of no due period and not of today, such as one read just before midnight, is dropped. `:error`
+  before the first Clock Fact (`now` nil), or when the save fails.
+  """
+  @spec record_measures(struct() | nil, DateTime.t() | nil, struct()) ::
+          {:ok | :error, struct() | nil}
+  def record_measures(today, nil, _fact), do: {:error, today}
+
+  def record_measures(today, now, fact) do
+    period = %{period: fact.period, from: fact.from, to: fact.to}
+
+    cond do
+      period in Measures.due(now) -> {save(fact, now), today}
+      fact.period == Measures.today(now).period -> {:ok, fact}
+      true -> {:ok, today}
     end
   end
 
-  @doc """
-  Computes the measures of the period of `fact`, a `MeasureInputs` Fact, from `fact` and the StateKeeper's tables, and
-  saves them at `now`; `:error` before the first Clock Fact (`now` nil).
-  """
-  @spec save_measures(DateTime.t() | nil, struct()) :: :ok | :error
-  def save_measures(nil, _fact), do: :error
-
-  def save_measures(now, fact) do
-    with {:ok, inputs} <- inputs(fact),
+  defp save(fact, now) do
+    with {:ok, inputs} <- inputs(fact, fact.to),
          do: MeasureTable.save(fact.period, fact.from, Measures.compute(inputs), now)
   end
 
-  # The inputs of `Conductor.Core.Measures.compute/1`: the Fact, and what the StateKeeper's tables hold of its period.
-  defp inputs(%{from: from, to: to} = fact) do
-    with {:ok, merges} <- MergeTable.merged_between(from, to),
-         {:ok, recorded} <- recorded(from, to, merges),
-         do: {:ok, fact |> Map.from_struct() |> Map.merge(recorded)}
+  @doc """
+  Today's measures by the hour at `now`, from `today`, the today Fact kept: the period and each hour from the Owner's
+  midnight (`Conductor.Core.Measures.hourly/2`). The StateKeeper's tables add the starts of the merged Cards, their
+  Stops and the Delays up to `now`. No hour before the first Clock Fact, nor before the Measures Sensor read today.
+  """
+  @spec today(struct() | nil, DateTime.t() | nil) ::
+          {:ok, %{period: binary() | nil, hours: [Measures.point()]}} | :error
+  def today(_today, nil), do: {:ok, %{period: nil, hours: []}}
+
+  def today(today, now) do
+    period = Measures.today(now).period
+
+    case today do
+      %{period: ^period} ->
+        with {:ok, inputs} <- inputs(today, now),
+             do: {:ok, %{period: period, hours: Measures.hourly(inputs, now)}}
+
+      _none ->
+        {:ok, %{period: period, hours: []}}
+    end
   end
 
-  defp recorded(from, to, merges) do
-    with {:ok, later} <- MergeTable.merges(),
-         {:ok, stops} <- StopTable.ended_between(from, to),
-         {:ok, tokens} <- MeasureTable.tokens(Enum.map(merges, & &1.card)),
-         do:
-           {:ok,
-            %{
-              merges: Enum.map(merges, &Map.from_struct/1),
-              later: later,
-              stops: stops,
-              tokens: tokens
-            }}
+  # The inputs of `Conductor.Core.Measures`: the Fact, and what the StateKeeper's tables hold of its merged Cards and of
+  # the Delays from its start to `to`.
+  defp inputs(fact, to) do
+    cards = fact.merges |> Enum.map(& &1.card) |> Enum.uniq()
+
+    with {:ok, starts} <- ActionTable.starts(cards),
+         {:ok, stops} <- StopTable.of_cards(cards),
+         {:ok, delays} <- StopTable.delayed_between(fact.from, to) do
+      {:ok,
+       %{
+         from: fact.from,
+         to: to,
+         merges: fact.merges,
+         owner_messages: fact.owner_messages,
+         starts: starts,
+         stops: stops,
+         delays: delays
+       }}
+    end
   end
 
   @doc "The saved measures of `period`, or of the newest week for nil (`StateKeeper.MeasureTable.of/1`)."
@@ -126,7 +142,4 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
 
   @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.ProgressView.roadmap/1`)."
   defdelegate roadmap(dependencies), to: ProgressView
-
-  @doc "The ISO week `week` and the `count - 1` weeks before it, for the trend of the measures (conductor#182)."
-  defdelegate weeks(week, count), to: Measures
 end

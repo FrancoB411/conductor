@@ -29,7 +29,7 @@ defmodule ConductorWeb.ProgressRowsTest do
       assert count(page, "[data-tray]") == if(read.lanes == [], do: 0, else: 1), state
       assert count(page, "#progress-error") == if(error, do: 1, else: 0), state
       assert page |> LazyHTML.query("section[id]") |> LazyHTML.attribute("id") == @panels, state
-      assert count(page, ~s([id^="measure-"][id$="-goal"])) == 9, state
+      assert count(page, ~s([id^="measure-"][id$="-goal"])) == 6, state
     end
   end
 
@@ -334,27 +334,49 @@ defmodule ConductorWeb.ProgressRowsTest do
              ProgressRows.of(%{read() | now: nil, tech_lead: [item]})
   end
 
-  test "a measure with no value in the newest week shows it is not measured, and a time of hours shows hours" do
-    weeks = [
-      %{period: "2026-W48", measures: [measure("lead_time", %{"median" => 2 * 86_400})]},
-      %{
-        period: "2026-W49",
-        measures: [
-          measure("lead_time", "not measured"),
-          %{measure("owner_moves", "not measured") | target: 0},
-          measure("time_to_restore", %{"median" => 9000, "longest" => 9000})
-        ]
-      }
-    ]
+  # conductor#581: today's six measures, from the hours of the one Query of today.
+  test "a measure with no value at the newest hour is not measured, and its line holds only the hours with a value" do
+    today = %{
+      period: "2026-12-07",
+      hours: [
+        %{at: ~U[2026-12-07 14:00:00Z], measures: [measure("lead_time", 7200, 12_600)]},
+        %{
+          at: ~U[2026-12-07 15:00:00Z],
+          measures: [
+            measure("lead_time", :not_measured, 12_600),
+            measure("cards_merged", 2.0, 2),
+            measure("ci_wait", 1500, 1200),
+            measure("change_failure_rate", 0.1, 0.15),
+            measure("delays", 0, 0)
+          ]
+        }
+      ]
+    }
 
-    measures = Map.new(ProgressRows.of(%{read() | weeks: weeks}).measures, &{&1.dom_id, &1})
+    measures = Map.new(ProgressRows.of(%{read() | today: today}).measures, &{&1.dom_id, &1})
 
-    assert %{value: nil, measured: false, values: [172_800]} = measures["measure-lead_time"]
-    assert %{state: :idle, measured: false} = measures["measure-owner_moves"]
-    assert %{value: "2.5 h", measured: true} = measures["measure-time_to_restore"]
+    assert %{value: nil, measured: false, values: [7200], state: :idle} =
+             measures["measure-lead_time"]
 
-    assert %{detail: "not counted in 2026-W49", group: "Speed"} =
-             measures["measure-deploy_frequency"]
+    # "2 or more" meets 2; "under 20 min" misses 25 min; "under 15%" meets 10%; "0" meets 0.
+    assert %{value: "2", state: :success, detail: "goal 2 or more · today"} =
+             measures["measure-cards_merged"]
+
+    assert %{value: "25 min", state: :warning, detail: "goal under 20 min · today"} =
+             measures["measure-ci_wait"]
+
+    assert %{value: "10%", state: :success, detail: "goal under 15% · today"} =
+             measures["measure-change_failure_rate"]
+
+    assert %{value: "0", state: :success, detail: "goal 0 · today"} = measures["measure-delays"]
+
+    # A measure that the hour does not hold: no value, and its group from its name.
+    assert %{measured: false, detail: "today", group: "Reliability"} =
+             measures["measure-owner_messages_per_card"]
+
+    # Before the Measures Sensor read today: no hour.
+    assert %{detail: "not counted yet today", measured: false} =
+             Map.new(ProgressRows.of(read()).measures, &{&1.dom_id, &1})["measure-lead_time"]
   end
 
   # What the Queries read with nothing in it, at the time of the last Clock Fact.
@@ -372,7 +394,7 @@ defmodule ConductorWeb.ProgressRowsTest do
         cards: %{},
         draft: {"Draft", :not_running}
       },
-      weeks: []
+      today: %{period: nil, hours: []}
     }
 
   defp lane(n, cause, seconds, opts \\ []),
@@ -392,7 +414,8 @@ defmodule ConductorWeb.ProgressRowsTest do
       pr: if(cause, do: n)
     }
 
-  defp measure(name, value), do: %{name: name, goal: "Speed", target: nil, value: value}
+  defp measure(name, value, target),
+    do: %{name: name, goal: "Speed", target: target, value: value}
 
   # The page as the LiveView draws it.
   defp draw(data, error),

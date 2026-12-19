@@ -1,13 +1,15 @@
 defmodule Conductor.Core.Facts.MeasureInputs do
   @moduledoc """
-  A Fact that the Measures Sensor reads once for each period whose Performance measures are due (conductor#94;
-  `Conductor.Core.Measures`): what Conductor knows of the period only from the outside world. The StateKeeper adds what
-  it records itself (the merges, the Stops and the token counts), computes the measures, and saves them.
+  A Fact that the Measures Sensor reads at each pass for today, and once for each period whose Performance measures
+  are due (conductor#94, conductor#581; `Conductor.Core.Measures`): what Conductor knows of the period only from the
+  outside world. The StateKeeper adds what it records itself (the starts of the Cards, their Stops and the Delays),
+  and computes the measures: on read for today, and once for a due period, which it saves.
 
-  - `period`, `from`, `to`: the period, such as `2026-W49`, its start and its end.
-  - `histories`: for each Card merged in the period, the Owner's moves of it on the Board and whether the Owner merged
-    it, from the Git host's timeline.
-  - `owner_messages`: the count of the lines that the Owner typed in the TechLead chat log in the period, or
+  - `period`, `from`, `to`: the period, such as `2026-12-17` or `2026-W49`, its start and its end. Today ends at the
+    time of the read.
+  - `merges`: each pull request that Gitea merged in the period, with its Card, the time of its merge, and the combined
+    state of master's statuses on its merge commit (nil for none).
+  - `owner_messages`: the time of each line that the Owner typed in the TechLead chat log in the period, or
     `:not_measured` when the log could not be read.
   """
 
@@ -15,10 +17,10 @@ defmodule Conductor.Core.Facts.MeasureInputs do
           period: String.t(),
           from: DateTime.t(),
           to: DateTime.t(),
-          histories: %{String.t() => %{owner_moves: non_neg_integer(), owner_merged?: boolean()}},
-          owner_messages: non_neg_integer() | :not_measured
+          merges: [%{card: String.t(), merged_at: DateTime.t(), ci: String.t() | nil}],
+          owner_messages: [DateTime.t()] | :not_measured
         }
 
-  @enforce_keys [:period, :from, :to, :histories, :owner_messages]
-  defstruct [:period, :from, :to, :histories, :owner_messages]
+  @enforce_keys [:period, :from, :to, :merges, :owner_messages]
+  defstruct [:period, :from, :to, :merges, :owner_messages]
 end

@@ -1,89 +1,84 @@
 defmodule ConductorWeb.ProgressMeasures do
   @moduledoc """
-  The nine Performance measures of the Progress page (conductor#182) in the words and numbers of the `measure` part
-  of `ConductorWeb.ScreenComponents`: for each measure of `Conductor.Core.Measures`, its label, its goal (Speed or
-  Reliability), its newest value, its line over the weeks, and its target. It computes no measure: the values come from
-  the measures Query of each week (`Queries.Performance.weeks/2`).
+  Today's six Performance measures of the Progress page (conductor#182, conductor#581) in the words and numbers of the
+  `measure` part of `ConductorWeb.ScreenComponents`: for each measure of `Conductor.Core.Measures`, its label, its goal
+  (Speed or Reliability), its value at the hour of the read, its line over today's hours, the Owner's target and
+  whether the value meets it. It computes no measure: the values come from the one Query of today
+  (`Queries.Performance.today/1`).
   """
 
-  # The label of each measure of `Conductor.Core.Measures`, in its order.
+  # The label of each measure of `Conductor.Core.Measures`, in its order, its goal, and how its value meets the
+  # Owner's target: `:at_least`, `:at_most` or `:under`.
   @labels [
-    {"lead_time", "Lead time"},
-    {"deploy_frequency", "Deploy frequency"},
-    {"change_failure_rate", "Change failure rate"},
-    {"time_to_restore", "Time to restore"},
-    {"owner_touches_per_card", "Owner touches per card"},
-    {"tokens_per_card", "Tokens per card"},
-    {"owner_messages_per_card", "Owner messages per card"},
-    {"owner_moves", "Owner moves"},
-    {"owner_merges", "Owner merges"}
+    {"cards_merged", "Cards merged per hour", "Speed", :at_least},
+    {"lead_time", "Lead time", "Speed", :under},
+    {"ci_wait", "CI wait per Card (p90)", "Speed", :under},
+    {"delays", "Delays", "Reliability", :at_most},
+    {"change_failure_rate", "Change failure rate", "Reliability", :under},
+    {"owner_messages_per_card", "Owner messages per Card", "Reliability", :under}
   ]
 
   @doc """
-  The nine measures of `weeks`, the measures of each week, the oldest first: each with its newest value and its line
-  over the weeks. A measure with no value in the newest week is "not measured", and its line holds only the weeks with a
-  value.
+  The six measures of `today`, the Owner's day and its hours, the oldest first: each with its value at the newest hour
+  and its line over the hours. A measure with no value at the newest hour is "not measured", and its line holds only
+  the hours with a value.
   """
-  @spec of([%{period: String.t(), measures: [map()]}]) :: [map()]
-  def of(weeks) do
-    newest = List.last(weeks) || %{period: nil, measures: []}
+  @spec of(%{period: String.t() | nil, hours: [map()]}) :: [map()]
+  def of(%{hours: hours} = today) do
+    newest = List.last(hours) || %{measures: []}
 
-    for {name, label} <- @labels do
-      measure = Enum.find(newest.measures, &(&1.name == name))
-
-      %{
-        dom_id: "measure-" <> name,
-        label: label,
-        group: goal(name, measure),
-        value: measure && value(name, measure.value),
-        measured: measure != nil and number(measure.value) != nil,
-        detail: detail(measure, newest.period),
-        values: line(weeks, name),
-        state: on_target(measure)
-      }
-    end
+    for label <- @labels, do: measure(label, newest, today)
   end
 
-  # The numbers of `name` over `weeks`: one for each week with a value.
-  defp line(weeks, name),
+  # One measure of the tray, from its label and the newest hour.
+  defp measure({name, label, goal, meets}, newest, today) do
+    measure = Enum.find(newest.measures, &(&1.name == name))
+    number = measure && number(measure.value)
+
+    %{
+      dom_id: "measure-" <> name,
+      label: label,
+      group: goal,
+      value: shown(name, number),
+      measured: number != nil,
+      detail: detail(name, measure, meets, today),
+      values: line(today.hours, name),
+      state: on_target(number, measure, meets)
+    }
+  end
+
+  defp shown(_name, nil), do: nil
+  defp shown(name, number), do: value(name, number)
+
+  # The numbers of `name` over `hours`: one for each hour with a value.
+  defp line(hours, name),
     do:
-      for(week <- weeks, m <- week.measures, m.name == name, n = number(m.value), n != nil, do: n)
+      for(hour <- hours, m <- hour.measures, m.name == name, n = number(m.value), n != nil, do: n)
 
-  defp goal(_name, %{goal: goal}), do: goal
-  defp goal(name, nil) when name in ~w(lead_time deploy_frequency tokens_per_card), do: "Speed"
-  defp goal(_name, nil), do: "Reliability"
+  defp detail(_name, _measure, _meets, %{hours: []}), do: "not counted yet today"
+  defp detail(_name, nil, _meets, _today), do: "today"
 
-  defp detail(nil, nil), do: "no week counted yet"
-  defp detail(nil, period), do: "not counted in #{period}"
-  defp detail(%{target: nil}, period), do: period
-  defp detail(%{target: target}, period), do: "target #{target} · #{period}"
+  defp detail(name, %{target: target}, meets, _today),
+    do: "goal #{goal(meets, value(name, target))} · today"
 
-  defp on_target(%{target: target, value: value}) when is_integer(target) do
-    case number(value) do
-      nil -> :idle
-      n when n <= target -> :success
-      _n -> :warning
-    end
-  end
+  defp goal(:at_least, target), do: "#{target} or more"
+  defp goal(:at_most, target), do: target
+  defp goal(:under, target), do: "under #{target}"
 
-  defp on_target(_measure), do: :idle
+  defp on_target(nil, _measure, _meets), do: :idle
+  defp on_target(n, %{target: target}, :at_least), do: state(n >= target)
+  defp on_target(n, %{target: target}, :at_most), do: state(n <= target)
+  defp on_target(n, %{target: target}, :under), do: state(n < target)
 
-  # The number of a value on the line: the median of a time, the value of a number, nil for no data.
-  defp number(%{"median" => median}), do: median
+  defp state(true), do: :success
+  defp state(false), do: :warning
+
   defp number(value) when is_number(value), do: value
   defp number(_value), do: nil
 
-  defp value(name, value) when name in ~w(lead_time time_to_restore) do
-    case number(value) do
-      nil -> nil
-      seconds -> span(seconds)
-    end
-  end
-
-  defp value("deploy_frequency", n) when is_number(n), do: "#{decimal(n)} / day"
-  defp value("change_failure_rate", n) when is_number(n), do: "#{decimal(n * 100)}%"
-  defp value(_name, n) when is_number(n), do: decimal(n)
-  defp value(_name, _value), do: nil
+  defp value(name, seconds) when name in ~w(lead_time ci_wait), do: span(seconds)
+  defp value("change_failure_rate", n), do: "#{decimal(n * 100)}%"
+  defp value(_name, n), do: decimal(n)
 
   # A time as its largest unit: days, hours or minutes, with one decimal at most.
   defp span(seconds) when seconds >= 86_400, do: "#{decimal(seconds / 86_400)} d"

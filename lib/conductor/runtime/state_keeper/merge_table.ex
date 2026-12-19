@@ -64,54 +64,6 @@ defmodule Conductor.Runtime.StateKeeper.MergeTable do
     end)
   end
 
-  @doc """
-  Marks the newest merge as one whose Deploy failed (conductor#213): the Deploy that follows a merge deploys it, so a
-  failed Deploy is the one of the newest merge. `:ok`, or `:error` when the write fails.
-  """
-  @spec mark_deploy_failed() :: :ok | :error
-  def mark_deploy_failed do
-    newest =
-      from(row in MergeTime,
-        where: not is_nil(row.merged_at),
-        order_by: [desc: row.merged_at, desc: row.id],
-        limit: 1
-      )
-
-    Safely.run("mark the failed Deploy", fn ->
-      if row = Repo.one(newest), do: Repo.update!(Changeset.change(row, deploy_failed: true))
-    end)
-    |> case do
-      {:ok, _row} -> :ok
-      :error -> :error
-    end
-  end
-
-  @doc "The merges whose time falls in `from` (included) to `to` (excluded), the oldest first."
-  @spec merged_between(DateTime.t(), DateTime.t()) :: {:ok, [MergeTime.t()]} | :error
-  def merged_between(from, to) do
-    Safely.run("read the merges", fn ->
-      Repo.all(
-        from(row in MergeTime,
-          where: row.merged_at >= ^from and row.merged_at < ^to,
-          order_by: [row.merged_at, row.id]
-        )
-      )
-    end)
-  end
-
-  @doc "Every merge that the table keeps, with its title and time, for the reverts and fixes that follow a merge."
-  @spec merges() :: {:ok, [%{title: String.t() | nil, merged_at: DateTime.t()}]} | :error
-  def merges do
-    Safely.run("read the merges", fn ->
-      Repo.all(
-        from(row in MergeTime,
-          where: not is_nil(row.merged_at),
-          select: map(row, [:title, :merged_at])
-        )
-      )
-    end)
-  end
-
   # The open row of a Card at `now`: none, a new one, a change, a merge or a delete. It gives the open row as it
   # stands, or nil for none.
   defp change(nil, card, %{facts: facts, walk: walk}, now) do
@@ -138,8 +90,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeTable do
   # Records the merge of `row` at `now`, then deletes the older merges of its kind beyond the newest 100.
   defp merge!(row, facts, now) do
     reversible = not irreversible?(facts)
-    title = Map.get(pull(facts), :title)
-    Repo.update!(Changeset.change(row, merged_at: now, title: title, reversible: reversible))
+    Repo.update!(Changeset.change(row, merged_at: now, reversible: reversible))
 
     # The kind holds at most 101 merges here, so its ids are read whole.
     oldest =

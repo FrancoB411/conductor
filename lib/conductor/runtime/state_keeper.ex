@@ -117,7 +117,7 @@ defmodule Conductor.Runtime.StateKeeper do
 
   It serves what the Progress page shows and only it knows (conductor#182), through its helper
   `StateKeeper.StopRecorder` and that helper's `StateKeeper.ProgressView`: the lane of each active Engineer (`lanes/0`), the roadmap graph of the newest
-  `Dependencies` Fact (`roadmap/0`), and the weeks of the trend of the measures (`weeks/2`).
+  `Dependencies` Fact (`roadmap/0`), and today's Performance measures by the hour (`today/0`, conductor#581).
 
   It gives the Engineers their turns (conductor#203): it keeps the Cards of the Build column in Board order, in memory
   only. Only the newest `BuildOrder` Fact sets it (conductor#525): a Card that a webhook reads into Build waits for the
@@ -261,8 +261,8 @@ defmodule Conductor.Runtime.StateKeeper do
   def measures(period), do: read_stops({:measures, period})
 
   @doc """
-  The periods whose Performance measures are due and not saved yet, each with the Cards merged in it, for the Measures
-  Sensor (conductor#94). A failed read gives `{:error, reason}`, as `stops_of/1` does.
+  Today until the last Clock Fact, then each period whose Performance measures are due and not saved yet, for the
+  Measures Sensor (conductor#94, conductor#581). A failed read gives `{:error, reason}`, as `stops_of/1` does.
   """
   @spec measures_due() :: {:ok, [map()]} | {:error, term()}
   def measures_due, do: read_stops(:measures_due)
@@ -317,11 +317,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def roadmap, do: read_stops(:roadmap)
 
   @doc """
-  The ISO week `week` and the `count - 1` weeks before it, the oldest first (`Conductor.Core.Measures.weeks/2`), for
-  the trend of the measures on the Progress page (conductor#182).
+  Today's six Performance measures by the hour, computed at this read (conductor#581; `Conductor.Core.Measures`): the
+  Owner's day and each hour from the Owner's midnight to the last Clock Fact, from the newest today `MeasureInputs`
+  Fact and the StateKeeper's tables. No hour before the Measures Sensor read today. A failed read gives
+  `{:error, reason}`, as `stops_of/1` does.
   """
-  @spec weeks(binary(), pos_integer()) :: {:ok, [binary()]} | {:error, term()}
-  def weeks(week, count), do: read_stops({:weeks, week, count})
+  @spec today() :: {:ok, map()} | {:error, term()}
+  def today, do: read_stops(:today)
 
   # A read of the `stops` table in the StateKeeper's process: `{:error, :read_failed}` for a failed read, and
   # `{:error, {:exit, reason}}` for a StateKeeper that does not answer.
@@ -511,11 +513,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:update, %{card: _card, scores: _scores} = fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_scores(state.stops, fact)}}
 
-  # What the Measures Sensor read of one period: a Fact of no one Card (conductor#94). The StateKeeper computes the
-  # Performance measures of the period and saves them. It names the Fact by its field `owner_messages`, which no other
-  # Fact has.
-  def handle_call({:update, %{owner_messages: _count} = fact}, _from, state),
-    do: {:reply, StopRecorder.save_measures(state.stops, fact), state}
+  # What the Measures Sensor read of one period: a Fact of no one Card (conductor#94). The StateKeeper saves the
+  # Performance measures of a due period, and keeps the Fact of today in memory (conductor#581). It names the Fact by
+  # its field `owner_messages`, which no other Fact has.
+  def handle_call({:update, %{owner_messages: _messages} = fact}, _from, state) do
+    {result, stops} = StopRecorder.record_measures(state.stops, fact)
+    {:reply, result, %{state | stops: stops}}
+  end
 
   # A Column Fact also keeps the Board order of the Build column between two reconciles (conductor#203).
   # It names the Fact by its field `column`, which no other Fact has.
@@ -623,8 +627,8 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call(:roadmap, _from, state),
     do: {:reply, {:ok, StopRecorder.roadmap(state.dependencies)}, state}
 
-  def handle_call({:weeks, week, count}, _from, state),
-    do: {:reply, {:ok, StopRecorder.weeks(week, count)}, state}
+  def handle_call(:today, _from, state),
+    do: {:reply, StopRecorder.today(state.stops), state}
 
   # The newest refactor list, for refactor_list/0.
   def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}
@@ -695,10 +699,15 @@ defmodule Conductor.Runtime.StateKeeper do
       else: state
   end
 
-  # A `Card` Fact is a read of the Card by the GitHost Sensor: the Card's entry keeps the time of the last Clock Fact as
-  # `read_at` (conductor#542). A pull request that no read since the Engineer's newest hook names is unknown. It names
-  # the Fact by its field `label_ids`, which no other Fact has.
+  # A `Card` Fact and a `PullRequest` Fact are reads of the Card by the GitHost Sensor: the Card's entry keeps the time
+  # of the last Clock Fact as `read_at` (conductor#542). While a write of the Card is newer than `read_at`, each Fact of
+  # the Card is unknown to the Stops (conductor#600). It names each Fact by a field that no other Fact has: `label_ids`
+  # and `ci_commit`.
   defp read_at(cards, %{card: card, label_ids: _ids}, now), do: put_in(cards[card].read_at, now)
+
+  defp read_at(cards, %{card: card, ci_commit: _commit}, now),
+    do: put_in(cards[card].read_at, now)
+
   defp read_at(cards, _fact, _now), do: cards
 
   # Gives the Engineers their turns (StateKeeper.EngineerQueue, through CardMarks) with what the newest Engineers Fact

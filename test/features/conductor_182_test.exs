@@ -1,12 +1,12 @@
 defmodule Conductor.Features.Conductor182Test do
   # dendral/conductor#182: the Owner opens /progress and sees one lane for each active Engineer (its Card, its state,
   # its time in that state and the newest line of its Action log), the Owner's to-do list of Delays, the TechLead's
-  # list of Waits under budget, and the nine Performance measures with their trend over 4 weeks. Conductor writes no
+  # list of Waits under budget, and today's six Performance measures by the hour (conductor#581). Conductor writes no
   # `Now:` label and no `Delay` label on the Board any more; a Delay still sends one email.
   # The scenarios run as the tests of conductor#83 do: the board reconcile on the test GitHost
   # (test/support/adapters/git_host/fake.ex), the hooks of each Engineer (Conductor.Inputs.HookPass), and one Poller
-  # pass at a fixed time, then each Command it picked. The measures of card 94 are recorded data, as the StateKeeper
-  # writes them. The Owner opens the page through the real Endpoint
+  # pass at a fixed time, then each Command it picked. The measures come from the merges on the test GitHost, which
+  # the real Measures Sensor reads. The Owner opens the page through the real Endpoint
   # (Phoenix.LiveViewTest), and each Then step finds each value by its element id.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -25,9 +25,10 @@ defmodule Conductor.Features.Conductor182Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper.Stops
-  alias Conductor.Runtime.Storage.Measure
+  alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StoryPages
@@ -56,13 +57,14 @@ defmodule Conductor.Features.Conductor182Test do
     pass(later(@t0, -60))
 
     drag_into_build(working)
-    HookPass.send(working, "UserPromptSubmit", later(@t0, 60), %{"prompt" => "Go on."})
-
     drag_into_build(waiting)
     Fake.open_pull_request(waiting, "commit-1")
     Fake.set_ci(waiting, "pending")
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     ends_turn(waiting, @t0, "Pushed. CI runs.")
+    reconcile()
+
+    HookPass.send(working, "UserPromptSubmit", later(@t0, 60), %{"prompt" => "Go on."})
 
     pass(later(@t0, 5 * 60))
     assert [%Stop{cause: "ci-running", began_at: @t0, ended_at: nil}] = stops(waiting)
@@ -103,8 +105,9 @@ defmodule Conductor.Features.Conductor182Test do
     drag_into_build(waits)
     Fake.open_pull_request(waits, "commit-2")
     Fake.ci_failed(waits)
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     ends_turn(waits, later(@t0, 26 * 60), "I read the red CI log.")
+    reconcile()
 
     pass(later(@t0, 31 * 60))
     assert [%Stop{cause: "owner-decision", delayed_at: %DateTime{}}] = stops(delayed)
@@ -126,59 +129,53 @@ defmodule Conductor.Features.Conductor182Test do
 
   # Scenario: The Owner sees the Performance measures and their trend
 
-  # The measures of the ISO weeks 2026-W46 to 2026-W49, as the StateKeeper of card 94 saves them. Each week's lead time
-  # is one day shorter; no week counts tokens.
-  defgiven ~r/^the measures of card 94 for each of the last 4 weeks\z/, _, _context do
-    weeks =
-      [{"2026-W46", ~U[2026-11-09 00:00:00Z]}, {"2026-W47", ~U[2026-11-16 00:00:00Z]}] ++
-        [{"2026-W48", ~U[2026-11-23 00:00:00Z]}, {"2026-W49", ~U[2026-11-30 00:00:00Z]}]
+  # Today, Mon 2026-12-07: three Cards merged, at 8:10, 9:20 and 10:05 AM EST. Card A moved into Build at 7:10 AM, and
+  # the others have no start, so the lead time counts A only.
+  defgiven ~r/^the merges of today, read by the Measures Sensor at 10:30 AM\z/, _, _context do
+    [a, b, c] = for _n <- 1..3, do: "conductor##{System.unique_integer([:positive])}"
+    Fake.put_merge(a, ~U[2026-12-07 13:10:00Z], "merge-a", "success")
+    Fake.put_merge(b, ~U[2026-12-07 14:20:00Z], "merge-b", "success")
+    Fake.put_merge(c, ~U[2026-12-07 15:05:00Z], "merge-c", "success")
 
-    rows =
-      for {{period, from}, i} <- Enum.with_index(weeks),
-          {name, goal, target, value} <- measures(i) do
-        %{
-          period: period,
-          from: from,
-          name: name,
-          value: %{"v" => value},
-          goal: goal,
-          target: target,
-          saved_at: DateTime.add(from, 7, :day)
-        }
-      end
+    Repo.insert!(%Action{
+      card: a,
+      command: "move_into_build",
+      reason: "r",
+      result: "done",
+      at: ~U[2026-12-07 12:10:00Z]
+    })
 
-    {36, _rows} = Repo.insert_all(Measure, rows)
-
-    # The first Clock Fact of the week 2026-W50: the last 4 weeks are 2026-W46 to 2026-W49.
-    pass(~U[2026-12-07 01:00:00Z])
+    # The TechLead chat log cannot be read: the Owner messages per Card have no data.
+    Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:error, :eacces} end)
+    ExUnit.CaptureLog.capture_log(fn -> MeasuresPass.run(~U[2026-12-07 15:30:00Z]) end)
+    Oban.drain_queue(queue: :default)
     :ok
   end
 
-  defthen ~r/^the page shows each of the nine measures, its goal and its trend over the 4 weeks\z/,
+  defthen ~r/^the page shows each of the six measures, its goal and its line over today's hours\z/,
           _,
           %{view: view} do
-    for {name, goal, _target, _value} <- measures(0) do
+    for {name, goal} <- measures() do
       assert has_element?(view, "#measure-#{name}"), "the page shows #{name}"
       assert has_element?(view, "#measure-#{name}-goal", goal)
-
-      if name != "tokens_per_card" do
-        [points] = view |> element("#measure-#{name} polyline") |> render() |> points()
-        assert length(points) == 4, "#{name} has one point for each of the 4 weeks"
-      end
     end
 
-    # The lead time falls from 4 days to 1 day: the line goes from high to low.
+    # Each hour from midnight to 10 AM is one point of the Cards merged: 11 points.
+    [points] = view |> element("#measure-cards_merged polyline") |> render() |> points()
+    assert length(points) == 11
+    # The lead time has a point from 8 AM on, when A merged: 3 points, all 1 h.
     [points] = view |> element("#measure-lead_time polyline") |> render() |> points()
-    {_x1, y1} = hd(points)
-    {_x4, y4} = List.last(points)
-    assert y1 < y4
-    assert has_element?(view, "#measure-lead_time-value", "1 d")
+    assert length(points) == 3
+    assert has_element?(view, "#measure-lead_time-value", "1 h")
+    assert has_element?(view, "#performance", "today")
     :ok
   end
 
   defthen ~r/^a measure with no data shows "not measured"\z/, _, %{view: view} do
-    assert has_element?(view, "#measure-tokens_per_card-value", "not measured")
-    refute has_element?(view, "#measure-tokens_per_card polyline")
+    assert has_element?(view, "#measure-owner_messages_per_card-value", "not measured")
+    refute has_element?(view, "#measure-owner_messages_per_card polyline")
+    # A count of no Delay is a count, not "no data".
+    assert has_element?(view, "#measure-delays-value", "0")
     :ok
   end
 
@@ -259,8 +256,9 @@ defmodule Conductor.Features.Conductor182Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, "pending")
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     ends_turn(card, @t0, "Pushed. CI runs.")
+    reconcile()
     :ok
   end
 
@@ -293,23 +291,15 @@ defmodule Conductor.Features.Conductor182Test do
     :ok
   end
 
-  # The nine measures of `Conductor.Core.Measures`, in its order, for the week `i` of 0 to 3: each with its goal, its
-  # target, and its value as the measures table holds it.
-  defp measures(i),
+  # The six measures of `Conductor.Core.Measures`, in its order, with their goals.
+  defp measures,
     do: [
-      {"lead_time", "Speed", nil,
-       %{
-         "median" => (4 - i) * 86_400,
-         "slowest" => %{"card" => "conductor#9", "seconds" => 5 * 86_400}
-       }},
-      {"deploy_frequency", "Speed", nil, 3 + i},
-      {"change_failure_rate", "Reliability", nil, 0.2 - i * 0.05},
-      {"time_to_restore", "Reliability", nil, %{"median" => 2400 - i * 300, "longest" => 3600}},
-      {"owner_touches_per_card", "Reliability", nil, 2.5 - i * 0.5},
-      {"tokens_per_card", "Speed", nil, "not measured"},
-      {"owner_messages_per_card", "Reliability", 2, 4 - i},
-      {"owner_moves", "Reliability", 0, 3 - i},
-      {"owner_merges", "Reliability", 0, 1}
+      {"cards_merged", "Speed"},
+      {"lead_time", "Speed"},
+      {"ci_wait", "Speed"},
+      {"delays", "Reliability"},
+      {"change_failure_rate", "Reliability"},
+      {"owner_messages_per_card", "Reliability"}
     ]
 
   # The points of the polyline of `html`, as {x, y}.

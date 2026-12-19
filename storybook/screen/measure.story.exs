@@ -9,17 +9,17 @@ defmodule Storybook.Screen.Measure do
     [
       %Variation{
         id: :empty,
-        attributes: %{label: "Lead time", group: "Speed", detail: "no merge yet"}
+        attributes: %{label: "Lead time", group: "Speed", detail: "no merge yet today"}
       },
       %Variation{
         id: :on_goal,
         attributes: %{
-          label: "Deploy frequency",
+          label: "Cards merged per hour",
           group: "Speed",
-          value: "9 / day",
-          detail: "goal 5 a day · 4 weeks",
-          values: [3, 5, 7, 9],
-          band: {4, 6},
+          value: "3",
+          detail: "goal 2 or more · today",
+          values: [0, 1, 2, 3],
+          band: {2, 4},
           state: :success
         }
       },
@@ -28,20 +28,20 @@ defmodule Storybook.Screen.Measure do
         attributes: %{
           label: "Lead time",
           group: "Speed",
-          value: "1.4 d",
-          detail: "goal under 1 d · 4 weeks",
-          values: [0.8, 1.0, 1.2, 1.4],
-          band: {0.5, 1.0},
+          value: "4.2 h",
+          detail: "goal under 3.5 h · today",
+          values: [2.8, 3.2, 3.9, 4.2],
+          band: {0, 3.5},
           state: :warning
         }
       },
       %Variation{
         id: :not_measured,
         attributes: %{
-          label: "Tokens per card",
-          group: "Speed",
+          label: "Owner messages per Card",
+          group: "Reliability",
           measured: false,
-          detail: "until card 117 counts the tokens"
+          detail: "not counted yet today"
         }
       }
     ]

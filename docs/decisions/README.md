@@ -66,7 +66,8 @@ read a record for the why.
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |
-| A Command result and an unread Fact | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md) |  |
+| A Command result | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md) |  |
+| An unread Fact | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md) | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
@@ -123,4 +124,4 @@ read a record for the why.
 | The front door on port 4010, and the status command | [The front door follows the lock](20261207030405-the-front-door-follows-the-lock.md) | [0034](0034-tool-policy-build.md), [0028](0028-blue-green-deploy.md) |
 | A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |
-| The Performance measures, the merge history and the merge budget | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) | [0026](0026-record-stops-before-checks.md) |
+| The Performance measures, the merge history and the merge budget | [Today's measures on read](20261219180010-todays-measures-on-read.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md), [0026](0026-record-stops-before-checks.md) |

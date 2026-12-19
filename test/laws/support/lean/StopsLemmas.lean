@@ -4,14 +4,15 @@ public import Lynx
 public import Elixir.Conductor.Laws.Stops
 
 /-!
-The lemmas of the laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#531). Lynx checks this module after it translates
+The lemmas of the laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#531,
+conductor#600). Lynx checks this module after it translates
 `Conductor.Core.Stops.Known` and `test/laws/support/stops_laws.ex`, and before the laws, whose proofs use these lemmas.
 
 Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify/1` names the right laws when a lemma
 fails:
 - `StopsCommon`: the helpers of the laws module, and what `requires:` accepts. Every law of the Stops.
 - `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`, `AnUnreadCardKeepsItsOpenStop`,
-  `NoStateFallsToNoReason`, `ABackgroundJobIsNoPersonsDecision`, `NoCardIsStoppedByARefusalTheEngineerMovedPast`: one
+  `AnUnreadCardStartsNoStopFromItsFacts`, `NoStateFallsToNoReason`, `ABackgroundJobIsNoPersonsDecision`, `NoCardIsStoppedByARefusalTheEngineerMovedPast`: one
   law each.
 
 Each proof splits the inputs into their values: each Cause by its kind, each Stage, each boolean, and each value of the
@@ -153,6 +154,29 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
   rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 end AnUnreadCardKeepsItsOpenStop
+
+namespace AnUnreadCardStartsNoStopFromItsFacts
+open StopsCommon
+
+set_option maxHeartbeats 4000000 in
+/-- Each Cause of the Card's Facts by its kind, each Stage and each boolean (conductor#600): a view with
+`unread?: true` gives `:unknown`, also for a merge that Conductor ran in Review, whatever the Build queue and the
+required checks. A kind that is no Cause of the Facts breaks `of_facts?/1`. -/
+theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
+    (requires : «an_unread_card_starts_no_stop_from_its_facts:requires/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true) :
+    «an_unread_card_starts_no_stop_from_its_facts:ensures/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true := by
+  change Lynx.Except.andAlso («inputs?/2» kind (view stage merged ending waiting unreported))
+    («of_facts?/1» kind) true = _ at requires
+  obtain ⟨hi, hf⟩ := andAlso_true requires
+  obtain ⟨hk, hs, hm, he, _hw, _hu⟩ := inputs_facts hi
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  first
+    | (simp [«of_facts?/1»] at hf; done)
+    | (rcases hs with rfl | rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;> rcases he with rfl | rfl <;> rfl)
+
+end AnUnreadCardStartsNoStopFromItsFacts
 
 namespace NoStateFallsToNoReason
 open StopsCommon

@@ -11,6 +11,7 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.NoBlockers
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.SpecValid
@@ -515,17 +516,78 @@ defmodule Conductor.Core.StopsTest do
       end
     end
 
-    # conductor#542: the Engineer may have opened a pull request since the GitHost Sensor's newest read of the Card. The
-    # Card waits on no Owner's decision until the next read, and an open Stop stays.
+    # conductor#542, conductor#600: the Engineer may have opened a pull request since the GitHost Sensor's newest read
+    # of the Card. The Card waits on no Owner's decision until the next read, and an open Stop stays.
     test "An idle Engineer whose pull request no read names yet is not owner-decision" do
-      view = view(engineer: engineer("Stop"), pull: :unknown)
+      view = view(engineer: engineer("Stop"), pull: nil, unread?: true)
       assert Stops.changes(nil, view, @now) == []
       assert Stops.changes(open("owner-decision", @before), view, @now) == []
       assert Stops.changes(open("ci-running", @before), view, @now) == []
 
-      # An Engineer on a dialog waits on the Owner whatever its pull request.
-      asking = view(engineer: engineer("Notification"), pull: :unknown)
+      # An Engineer on a dialog waits on the Owner by its newest hook, which is no old Fact.
+      asking = view(engineer: engineer("Notification"), pull: nil, unread?: true)
       assert cause(asking, @now) == {"owner-decision", @before}
+    end
+
+    # conductor#600: a Card that the StateKeeper did not read since its newest write starts no Stop from its old Facts:
+    # the red CI of the old commit, the green CI of the old review, or the old pull request.
+    # conductor#600: Known reads the Cause of each Card's Fact as unknown while the Card is unread, whatever the
+    # Stage, the merge that Conductor ran, the Build queue and the required checks.
+    test "Known gives :unknown for each Cause of the Card's Facts while the Card is unread" do
+      for cause <-
+            ~w(ci-running ci-failed merge-not-run owner-decision pull-request-unlinked no-reason),
+          stage <- [:build, :review],
+          merged <- [false, true],
+          waiting <- [true, false, :unknown],
+          unreported <- [nil, :unknown] do
+        view = %{
+          stage: stage,
+          merged?: merged,
+          unread?: true,
+          waiting?: waiting,
+          unreported: unreported
+        }
+
+        assert Known.cause(cause, view) == :unknown, inspect({cause, view})
+      end
+
+      # A green Card behind master that the newest merge queue does not hold has an unknown place.
+      behind = {MasterCurrent, :fail}
+
+      assert Known.cause("no-reason", %{stage: :build, stopped_at: behind, queued: nil}) ==
+               :unknown
+
+      assert Known.cause("no-reason", %{stage: :build, stopped_at: behind, queued: 0}) ==
+               "no-reason"
+    end
+
+    # conductor#600: one rule for every unread Fact replaces the special case of conductor#542.
+    test "no code names unread_pull" do
+      for file <- Path.wildcard("lib/**/*.ex"),
+          do: refute(File.read!(file) =~ "unread_pull", file)
+    end
+
+    test "An unread Card starts no Stop from its Facts, and keeps its open Stop" do
+      idle = engineer("Stop")
+
+      for view <- [
+            view(engineer: idle, pull: 12, ci: "failure", unread?: true),
+            view(engineer: idle, pull: 12, ci: "pending", unread?: true),
+            view(engineer: idle, unlinked: %{card: "c#1", pull: 9}, unread?: true),
+            view(
+              stage: :review,
+              ci: "success",
+              green_since: DateTime.add(@now, -3600),
+              unread?: true
+            )
+          ] do
+        assert Stops.changes(nil, view, @now) == []
+        assert Stops.changes(open("ci-failed", @before), view, @now) == []
+      end
+
+      # The next read gives the true Stop.
+      assert cause(view(engineer: idle, pull: 12, ci: "failure", unread?: false), @now) ==
+               {"ci-failed", @before}
     end
 
     test "Boundaries: a pull request, CI, Review or no session keeps the earlier Causes" do
