@@ -438,8 +438,6 @@ defmodule Conductor.Core.CommandPicker do
   def with_card_text(commands, %{card: card, card_text: _text, epic: _epic, feature: _f} = event),
     do: with_card_text(commands, %{card_texts: %{card => event}})
 
-  def with_card_text(commands, _event), do: commands
-
   # The Card text, the Epic and the Feature of `card` in `texts`; nil for each of a Card that `texts` does not name.
   defp texts_of(texts, card) do
     case texts do
