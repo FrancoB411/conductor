@@ -149,7 +149,7 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
       .ok Lynx.Term.true := by
   change «inputs?/2» kind (view stage merged ending waiting unreported) = _ at requires
   obtain ⟨hk, _hs, _hm, _he, _hw, _hu⟩ := inputs_facts requires
-  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 end AnUnreadCardKeepsItsOpenStop
 
