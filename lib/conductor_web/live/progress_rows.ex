@@ -33,7 +33,7 @@ defmodule ConductorWeb.ProgressRows do
       owner: for(item <- read.owner, do: to_do(item, :owner, titles, read.now)),
       tech_lead: for(item <- read.tech_lead, do: to_do(item, :tech_lead, titles, read.now)),
       roadmap: read.roadmap,
-      measures: ProgressMeasures.of(read.weeks)
+      measures: ProgressMeasures.of(read.today)
     }
   end
 

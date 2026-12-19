@@ -98,7 +98,7 @@ defmodule ConductorWeb.ProgressPages do
       owner: [],
       tech_lead: [],
       roadmap: roadmap([], [], []),
-      weeks: []
+      today: %{period: nil, hours: []}
     }
 
   defp one,
@@ -110,7 +110,7 @@ defmodule ConductorWeb.ProgressPages do
         owner: [delay(117, "owner-decision", "waiting on the Owner", 130 * 60)],
         tech_lead: [wait(203, "ci-running", "waiting on CI", 5 * 60, 15 * 60)],
         roadmap: roadmap(["conductor#182"], [], []),
-        weeks: weeks(1)
+        today: today(1)
     }
 
   defp short,
@@ -134,7 +134,7 @@ defmodule ConductorWeb.ProgressPages do
           wait(216, "ci-failed", "CI failed", 26 * 60, 4 * 60)
         ],
         roadmap: roadmap(["conductor#182", "conductor#203"], ["conductor#46"], ["conductor#201"]),
-        weeks: weeks(4)
+        today: today(4)
     }
 
   # The long state: more of each than a screen holds. The Lane on top is the first Card of the roadmap, which 26 Cards
@@ -344,24 +344,26 @@ defmodule ConductorWeb.ProgressPages do
 
   defp key(card), do: card |> String.split("#") |> List.last() |> String.to_integer()
 
-  # `count` weeks of the nine measures, the newest last: each week a little better than the one before.
-  defp weeks(count),
-    do: for(i <- 1..count, do: %{period: "2026-W#{49 - count + i}", measures: week(i)})
+  # `count` hours of today's six measures, from the Owner's midnight, the newest last: each hour a little better than
+  # the one before (conductor#581). No Card merged in the first hour, so its lead time is not measured.
+  defp today(count),
+    do: %{
+      period: "2026-12-07",
+      hours:
+        for(
+          i <- 1..count,
+          do: %{at: DateTime.add(~U[2026-12-07 05:00:00Z], (i - 1) * 3600), measures: hour(i)}
+        )
+    }
 
-  defp week(i),
+  defp hour(i),
     do: [
-      measure("lead_time", "Speed", nil, %{"median" => 86_400 * (3 - i * 0.4), "slowest" => %{}}),
-      measure("deploy_frequency", "Speed", nil, 5 + i),
-      measure("change_failure_rate", "Reliability", nil, 0.2 - i * 0.02),
-      measure("time_to_restore", "Reliability", nil, %{
-        "median" => 3600 - i * 300,
-        "longest" => 7200
-      }),
-      measure("owner_touches_per_card", "Reliability", nil, 3.1 - i * 0.25),
-      measure("tokens_per_card", "Speed", nil, "not measured"),
-      measure("owner_messages_per_card", "Reliability", 2, 4.5 - i * 0.5),
-      measure("owner_moves", "Reliability", 0, 4 - i),
-      measure("owner_merges", "Reliability", 0, 1)
+      measure("cards_merged", "Speed", 2, rem(i, 3) * 1.0),
+      measure("lead_time", "Speed", 12_600, if(i == 1, do: :not_measured, else: 3600 * (5 - i))),
+      measure("ci_wait", "Speed", 1200, 1800 - i * 200),
+      measure("delays", "Reliability", 0, rem(i + 1, 2)),
+      measure("change_failure_rate", "Reliability", 0.15, 0.2 - i * 0.02),
+      measure("owner_messages_per_card", "Reliability", 1, 2.5 - i * 0.5)
     ]
 
   defp measure(name, goal, target, value),

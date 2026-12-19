@@ -1,11 +1,12 @@
 defmodule Conductor.Features.Conductor94Test do
   # dendral/conductor#94: the TechLead reads the Punch list of Stops through the API, Conductor sets the merge time
-  # budget from its own merge history, and Conductor computes its Performance measures each day and each week.
-  # The steps give recorded data to Conductor: rows of the `stops` and `merge_times` tables, as the StateKeeper writes
-  # them, the timeline of each Card on the test GitHost, and the Owner's lines of the TechLead chat log on the test
-  # Engineer. Then the real Measures Sensor runs at a fixed time, and each Then step reads the API with the TechLead
-  # token, as conductor#97 does. The merge budget scenarios drive one Card through the test GitHost and the Clock, as
-  # conductor#53 does.
+  # budget from its own merge history, and Conductor computes its Performance measures each day and each week. Since
+  # conductor#581 the week's scenarios count the six measures of that Card.
+  # The steps give recorded data to Conductor: rows of the `stops`, `actions` and `merge_times` tables, as the
+  # StateKeeper writes them, the merges and master's statuses on the test GitHost, and the Owner's lines of the TechLead
+  # chat log on the test Engineer. Then the real Measures Sensor runs at a fixed time, and each Then step reads the API
+  # with the TechLead token, as conductor#97 does. The merge budget scenarios drive one Card through the test GitHost
+  # and the Clock, as conductor#53 does.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-94.feature"
@@ -22,6 +23,7 @@ defmodule Conductor.Features.Conductor94Test do
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper.Stops
+  alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.MergeTime
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
@@ -38,9 +40,6 @@ defmodule Conductor.Features.Conductor94Test do
   @monday ~U[2026-11-30 05:00:00Z]
   # The first Clock Fact of the next week, 1:00 AM EST: the Measures Sensor saves the week before.
   @next_week ~U[2026-12-07 06:00:00Z]
-  # The Owner's Gitea login in config/test.exs, and the account that merges for Conductor.
-  @owner "the-owner"
-  @merger "dendral-conductor"
 
   # Tue 2026-12-01, 00:13 AM EST, for the merge budget.
   @t0 ~U[2026-12-01 05:13:00Z]
@@ -53,21 +52,29 @@ defmodule Conductor.Features.Conductor94Test do
 
   # Scenario: Conductor computes the six measures for a week
 
-  defgiven ~r/^a week with 3 merged Cards, one revert, and one Stop that the Owner ended after 40 minutes\z/,
-           _,
-           _context do
+  defgiven ~r/^a week with 3 merged Cards, one with a red master, and one Delay\z/, _, _context do
     [a, b, c] = cards(3)
 
-    # Card A: in Build Mon 10:00, merged Mon 12:10. Card B: Tue 09:00 to Tue 13:05. Card C reverts Card A: Wed 10:00 to
-    # Wed 10:35.
-    merged(a, at(0, 10, 0), at(0, 12, 10), "Feature A (#{a})")
-    merged(b, at(1, 9, 0), at(1, 13, 5), "Feature B (#{b})")
-    merged(c, at(2, 10, 0), at(2, 10, 35), ~s[Revert "Feature A (#{a})" (#{c})])
-    # The Owner moved each Card into Build, and Conductor merged each one.
-    for card <- [a, b, c], do: Fake.set_history(card, %{moves: [@owner], merged_by: @merger})
+    # Card A: in Build Mon 10:00, merged Mon 12:10. Card B: Tue 09:00 to Tue 13:05. Card C: Wed 10:00 to Wed 10:35, and
+    # master turned red on its merge commit.
+    merged(a, at(0, 10, 0), at(0, 12, 10), "success")
+    merged(b, at(1, 9, 0), at(1, 13, 5), "success")
+    merged(c, at(2, 10, 0), at(2, 10, 35), "failure")
 
-    # The Owner answered an owner-decision Stop of Card B after 40 minutes.
-    stop(b, "owner-decision", at(1, 10, 0), at(1, 10, 40), "owner")
+    # CI ran 10 minutes for A and 30 for B; C waited on no CI.
+    stop(a, "ci-running", at(0, 11, 0), at(0, 11, 10), "engineer")
+    stop(b, "ci-running", at(1, 12, 0), at(1, 12, 30), "engineer")
+
+    # An owner-decision Stop of Card B became a Delay on Tuesday.
+    Repo.insert!(%Stop{
+      card: b,
+      cause: "owner-decision",
+      began_at: at(1, 10, 0),
+      ended_at: at(1, 10, 40),
+      ended_by: "owner",
+      delayed_at: at(1, 10, 30)
+    })
+
     {:ok, %{cards: [a, b, c]}}
   end
 
@@ -76,30 +83,27 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  defthen ~r/^Conductor saves the lead time, deploy frequency, change failure rate, time to restore and Owner touches per card for that week\z/,
+  defthen ~r/^Conductor saves the Cards merged per hour, lead time, CI wait per Card, Delays, change failure rate and Owner messages per Card for that week\z/,
           _,
-          %{conn: conn, cards: [_a, b, _c]} do
+          %{conn: conn} do
     measures = measures(conn, @week)
 
-    # Hand count. Lead times: A 2 h 10 min, B 4 h 5 min, C 35 min; the median is A, the slowest B.
-    assert measures["lead_time"]["value"] == %{
-             "median" => 7800,
-             "slowest" => %{"card" => b, "seconds" => 14_700}
-           }
-
-    # 3 merges went live in 7 days.
-    assert measures["deploy_frequency"]["value"] == 0.43
-    # A revert follows Card A: 1 of 3 merges.
+    # Hand count. 3 Cards in the 168 hours of the week.
+    assert measures["cards_merged"]["value"] == 0.02
+    # Lead times: A 2 h 10 min, B 4 h 5 min, C 35 min; the median is A.
+    assert measures["lead_time"]["value"] == 7800
+    # CI waits 0, 10 and 30 minutes: the 90th percentile of 3 is the 3rd.
+    assert measures["ci_wait"]["value"] == 1800
+    assert measures["delays"]["value"] == 1
+    # Master turned red after 1 of 3 merges.
     assert measures["change_failure_rate"]["value"] == 0.33
-    # One Stop of 40 minutes.
-    assert measures["time_to_restore"]["value"] == %{"median" => 2400, "longest" => 2400}
-    # 1 Stop that the Owner ended and 3 Owner moves, over 3 merged Cards.
-    assert measures["owner_touches_per_card"]["value"] == 1.33
+    # The Owner typed no line in the week.
+    assert measures["owner_messages_per_card"]["value"] == 0.0
     {:ok, %{measures: measures}}
   end
 
   defthen ~r/^each measure names its goal, Speed or Reliability\z/, _, %{measures: measures} do
-    assert map_size(measures) == 9
+    assert map_size(measures) == 6
 
     for {_name, measure} <- measures,
         do: assert(measure["goal"] in ["Speed", "Reliability"])
@@ -125,10 +129,11 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  # Scenario: Tokens per card is not measured before card 117 is built
+  # Scenario: A measure with no data is not measured
 
-  defgiven ~r/^no token counts recorded for any Card\z/, _, _context do
-    assert Repo.aggregate(Conductor.Runtime.Storage.SessionEnd, :count) == 0
+  defgiven ~r/^no Card merged on a day\z/, _, _context do
+    # Sunday 2026-12-06, the day that @next_week saves: the test GitHost holds no merge.
+    assert {:ok, []} = Fake.merged_since("2026-12-06T05:00:00Z")
     :ok
   end
 
@@ -137,8 +142,11 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  defthen ~r/^tokens per card shows "not measured", not zero\z/, _, %{conn: conn} do
-    assert measures(conn, "2026-12-06")["tokens_per_card"]["value"] == "not measured"
+  defthen ~r/^lead time shows "not measured", not zero\z/, _, %{conn: conn} do
+    measures = measures(conn, "2026-12-06")
+    assert measures["lead_time"]["value"] == "not measured"
+    # A count of no merge is a count.
+    assert measures["cards_merged"]["value"] == 0.0
     :ok
   end
 
@@ -259,21 +267,13 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  # Scenario: Conductor counts Owner messages per merged Card and Owner moves of reversible Cards
+  # Scenario: Conductor counts Owner messages per merged Card
 
-  defgiven ~r/^a week with 4 merged reversible Cards, 8 Owner messages about them, 1 Owner move into Build and 0 Owner merges\z/,
-           _,
-           _context do
+  defgiven ~r/^a week with 4 merged Cards and 8 Owner messages about them\z/, _, _context do
     [a, b, c, d] = cards(4)
 
     for {card, day} <- Enum.with_index([a, b, c, d]),
-        do: merged(card, at(day, 9, 0), at(day, 15, 0), "Feature (#{card})")
-
-    # The Owner moved Card A into Build; the TechLead moved the others. Conductor merged each one.
-    Fake.set_history(a, %{moves: [@owner], merged_by: @merger})
-
-    for card <- [b, c, d],
-        do: Fake.set_history(card, %{moves: ["dendral-tech-lead"], merged_by: @merger})
+        do: merged(card, at(day, 9, 0), at(day, 15, 0), "success")
 
     # 8 lines that the Owner typed in the TechLead chat log during the week, and one of the week before. A prompt of
     # Conductor in the week is no line of the Owner (conductor#524).
@@ -286,31 +286,15 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  defthen ~r/^Owner messages per merged card is 2, with the goal about 2\z/, _, %{conn: conn} do
+  defthen ~r/^Owner messages per Card is 2, with the goal under 1\z/, _, %{conn: conn} do
     measures = measures(conn, @week)
 
     assert Map.take(measures["owner_messages_per_card"], ["value", "target"]) == %{
              "value" => 2.0,
-             "target" => 2
+             "target" => 1.0
            }
 
     {:ok, %{measures: measures}}
-  end
-
-  defthen ~r/^Owner moves of reversible Cards is 1, and Owner merges of reversible Cards is 0, each with the goal 0\z/,
-          _,
-          %{measures: measures} do
-    assert Map.take(measures["owner_moves"], ["value", "target"]) == %{
-             "value" => 1,
-             "target" => 0
-           }
-
-    assert Map.take(measures["owner_merges"], ["value", "target"]) == %{
-             "value" => 0,
-             "target" => 0
-           }
-
-    :ok
   end
 
   defthen ~r/^the API Query of the week returns these numbers, and no person typed a value\z/,
@@ -321,8 +305,7 @@ defmodule Conductor.Features.Conductor94Test do
     assert reply["period"] == @week
     by_name = Map.new(reply["measures"], &{&1["name"], &1})
     assert by_name["owner_messages_per_card"]["value"] == 2.0
-    assert by_name["owner_moves"]["value"] == 1
-    assert by_name["owner_merges"]["value"] == 0
+    assert by_name["cards_merged"]["value"] == 0.02
     # The Measures Sensor wrote each row; no tool of the API writes one.
     refute Enum.any?(
              Tools.list(Scope.for_account(LinuxUserHeader.owner(), :owner)),
@@ -338,17 +321,18 @@ defmodule Conductor.Features.Conductor94Test do
 
   defp cards(n), do: for(_n <- 1..n, do: "conductor##{System.unique_integer([:positive])}")
 
-  # A merge of a reversible pull request, as the StateKeeper records it: the Card went into Build at `build_at`, its CI
-  # turned green 5 minutes before `merged_at`, and Conductor merged it at `merged_at`.
-  defp merged(card, build_at, merged_at, title) do
-    Repo.insert!(%MergeTime{
+  # The TechLead moved the Card into Build at `build_at`, as the Action log records it, and Gitea merged its pull
+  # request at `merged_at`; master's statuses on its merge commit give `ci`.
+  defp merged(card, build_at, merged_at, ci) do
+    Repo.insert!(%Action{
       card: card,
-      title: title,
-      reversible: true,
-      build_at: build_at,
-      green_at: DateTime.add(merged_at, -300),
-      merged_at: merged_at
+      command: "move_into_build",
+      reason: "the TechLead's grant",
+      result: "done",
+      at: build_at
     })
+
+    Fake.put_merge(card, merged_at, "merge-of-#{card}", ci)
   end
 
   defp stop(card, cause, began_at, ended_at, ended_by),

@@ -1,161 +1,193 @@
 defmodule Conductor.Core.MeasuresTest do
-  # dendral/conductor#94: each measure has the value that a hand count of the same data gives.
+  # dendral/conductor#94, conductor#581: each of the six measures has the value that a hand count of the same data
+  # gives, a measure with no data is not measured, never zero, and each hour of today is the measures of its hour.
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Conductor.Core.Measures
 
   doctest Measures
 
-  @monday ~U[2026-11-30 00:00:00Z]
+  # Thu 2026-12-17, the Owner's midnight.
+  @from ~U[2026-12-17 05:00:00Z]
 
-  defp at(day, hour, minute \\ 0),
-    do: @monday |> DateTime.add(day, :day) |> DateTime.add(hour * 3600 + minute * 60)
+  defp at(hour, minute \\ 0), do: DateTime.add(@from, hour * 3600 + minute * 60)
 
-  defp merge(card, build_at, merged_at, opts \\ []),
+  defp merge(card, merged_at, ci \\ "success"), do: %{card: card, merged_at: merged_at, ci: ci}
+
+  defp ci_stop(card, began_at, minutes, cause \\ "ci-running"),
     do: %{
       card: card,
-      title: Keyword.get(opts, :title, "Feature (#{card})"),
-      build_at: build_at,
-      merged_at: merged_at,
-      reversible: Keyword.get(opts, :reversible, true),
-      deploy_failed: Keyword.get(opts, :deploy_failed, false)
-    }
-
-  defp stop(began_at, ended_at, ended_by),
-    do: %{
-      card: "c#9",
-      cause: "owner-decision",
+      cause: cause,
       began_at: began_at,
-      ended_at: ended_at,
-      ended_by: ended_by
+      ended_at: DateTime.add(began_at, minutes * 60)
     }
 
   defp inputs(fields),
     do:
       Map.merge(
         %{
-          period: "2026-W49",
-          from: @monday,
-          to: DateTime.add(@monday, 7, :day),
+          from: @from,
+          to: at(24),
           merges: [],
-          later: [],
+          starts: %{},
           stops: [],
-          tokens: %{},
-          histories: %{},
-          owner_messages: 0
+          delays: [],
+          owner_messages: []
         },
         fields
       )
 
   defp values(inputs), do: inputs |> Measures.compute() |> Map.new(&{&1.name, &1.value})
 
-  # A recorded week: 4 merges, one reverted, one fixed, one whose Deploy failed; 3 Stops; token counts of 2 Cards; the
-  # Owner's moves and one Owner merge; 6 lines of the Owner.
-  test "each measure of a recorded week has the value of a hand count" do
-    a = merge("c#1", at(0, 9), at(0, 11))
-    b = merge("c#2", at(1, 9), at(1, 15))
-    c = merge("c#3", at(2, 9), at(2, 10))
-    d = merge("c#4", at(3, 9), at(3, 17), deploy_failed: true, reversible: false)
-
-    later = [
-      # A revert of c#1 and a fix of c#3 merge later; a title that names c#30 names no Card here.
-      %{title: ~s[Revert "Feature (c#1)"], merged_at: at(4, 9)},
-      %{title: "Fix the button of c#3", merged_at: at(4, 10)},
-      %{title: "Fix c#30", merged_at: at(4, 11)},
-      # A fix that merged before c#2 does not follow it.
-      %{title: "Fix c#2", merged_at: at(1, 8)}
+  # A recorded day: 4 merges, one with a red master; the starts of 3 Cards; their CI waits; 2 Delays; 6 Owner lines.
+  test "each measure of a recorded day has the value of a hand count" do
+    merges = [
+      merge("c#1", at(10)),
+      merge("c#2", at(11), "failure"),
+      merge("c#3", at(12)),
+      # A merge commit whose CI still runs is not red.
+      merge("c#4", at(13), "pending")
     ]
+
+    # c#1 moved into Build 2 h before its merge, c#2 4 h, c#3 1 h; c#4 has no start and no lead time.
+    starts = %{"c#1" => at(8), "c#2" => at(7), "c#3" => at(11)}
 
     stops = [
-      stop(at(0, 10), at(0, 10, 30), "owner"),
-      stop(at(1, 10), at(1, 11), "engineer"),
-      stop(at(2, 10), at(2, 10, 10), "owner")
+      ci_stop("c#1", at(9), 10),
+      ci_stop("c#2", at(9), 20),
+      ci_stop("c#2", at(10), 30),
+      # A red CI is no wait on CI.
+      ci_stop("c#3", at(10), 40, "ci-failed"),
+      ci_stop("c#4", at(12), 5)
     ]
 
-    histories = %{
-      "c#1" => %{owner_moves: 1, owner_merged?: false},
-      "c#2" => %{owner_moves: 2, owner_merged?: true},
-      "c#4" => %{owner_moves: 1, owner_merged?: true}
-    }
+    # One Delay of yesterday does not count.
+    delays = [at(10, 15), at(14), DateTime.add(@from, -60)]
+    owner_messages = for minute <- 1..6, do: at(9, minute)
 
     values =
       values(
         inputs(%{
-          merges: [a, b, c, d],
-          later: later,
+          merges: merges,
+          starts: starts,
           stops: stops,
-          tokens: %{"c#1" => 1000, "c#3" => 3001},
-          histories: histories,
-          owner_messages: 6
+          delays: delays,
+          owner_messages: owner_messages
         })
       )
 
-    # Lead times 2 h, 6 h, 1 h, 8 h: the median of the two middle ones is 4 h; the slowest is c#4.
-    assert values["lead_time"] == %{median: 14_400, slowest: %{card: "c#4", seconds: 28_800}}
-    # 3 merges went live in 7 days.
-    assert values["deploy_frequency"] == 0.43
-    # c#1 reverted, c#3 fixed, c#4 failed its Deploy: 3 of 4.
-    assert values["change_failure_rate"] == 0.75
-    # Stops of 30, 60 and 10 minutes.
-    assert values["time_to_restore"] == %{median: 1800, longest: 3600}
-    # 2 Stops the Owner ended, 4 Owner moves, 2 Owner merges, over 4 Cards.
-    assert values["owner_touches_per_card"] == 2.0
-    # 4001 tokens over the 2 Cards with a recorded session.
-    assert values["tokens_per_card"] == 2000.5
-    # 6 lines over 3 reversible merges.
-    assert values["owner_messages_per_card"] == 2.0
-    # The reversible Cards c#1, c#2 and c#3: 3 Owner moves, and the Owner merged c#2.
-    assert values["owner_moves"] == 3
-    assert values["owner_merges"] == 1
+    # Hand count. 4 Cards in 24 hours.
+    assert values["cards_merged"] == 0.17
+    # Lead times 1, 2 and 4 h: the median is 2 h.
+    assert values["lead_time"] == 7200
+    # CI waits 0, 5, 10 and 50 minutes: the 90th percentile of 4 is the 4th.
+    assert values["ci_wait"] == 3000
+    assert values["delays"] == 2
+    assert values["change_failure_rate"] == 0.25
+    assert values["owner_messages_per_card"] == 1.5
   end
 
-  test "each measure names its goal, and the Owner's counts name their targets" do
-    measures = Map.new(Measures.compute(inputs(%{})), &{&1.name, &1})
-
-    assert for({name, %{goal: "Speed"}} <- measures, do: name) |> Enum.sort() ==
-             ["deploy_frequency", "lead_time", "tokens_per_card"]
-
-    assert map_size(measures) == 9
-    assert measures["owner_messages_per_card"].target == 2
-    assert measures["owner_moves"].target == 0
-    assert measures["owner_merges"].target == 0
-    assert measures["lead_time"].target == nil
+  test "each measure names its goal and the Owner's target, in the order of the tray" do
+    assert for(m <- Measures.compute(inputs(%{})), do: {m.name, m.goal, m.target}) == [
+             {"cards_merged", "Speed", 2},
+             {"lead_time", "Speed", 12_600},
+             {"ci_wait", "Speed", 1200},
+             {"delays", "Reliability", 0},
+             {"change_failure_rate", "Reliability", 0.15},
+             {"owner_messages_per_card", "Reliability", 1}
+           ]
   end
 
-  test "a measure with no data is not measured, and a count stays a count" do
+  # The Rule "A measure with no data is not measured, never zero" (conductor#581).
+  test "a measure with no data is not measured, never zero; a count of nothing is 0" do
     values = values(inputs(%{owner_messages: :not_measured}))
 
-    for name <-
-          ~w(lead_time change_failure_rate time_to_restore owner_touches_per_card tokens_per_card owner_messages_per_card),
-        do: assert(values[name] == :not_measured, name)
+    assert values["lead_time"] == :not_measured
+    assert values["ci_wait"] == :not_measured
+    assert values["change_failure_rate"] == :not_measured
+    assert values["owner_messages_per_card"] == :not_measured
+    assert values["cards_merged"] == 0.0
+    assert values["delays"] == 0
 
-    assert values["deploy_frequency"] == 0.0
-    assert values["owner_moves"] == 0
-    assert values["owner_merges"] == 0
+    # A merged Card with no start has no lead time; a chat log that was not read has no messages per Card.
+    values = values(inputs(%{merges: [merge("c#1", at(9))], owner_messages: :not_measured}))
+    assert values["lead_time"] == :not_measured
+    assert values["owner_messages_per_card"] == :not_measured
+    assert values["ci_wait"] == 0
   end
 
-  test "a day counts its merges per one day, and a lead time of one merge is its own median" do
-    day = inputs(%{from: at(0, 0), to: at(1, 0), merges: [merge("c#1", at(0, 9), at(0, 9, 30))]})
-    values = values(day)
-    assert values["deploy_frequency"] == 1.0
-    assert values["lead_time"] == %{median: 1800, slowest: %{card: "c#1", seconds: 1800}}
+  test "the hours of today start at the Owner's midnight and end at the hour of now" do
+    hours = Measures.hourly(inputs(%{}), at(10, 30))
+    assert Enum.map(hours, & &1.at) == for(hour <- 0..10, do: at(hour))
+    assert [%{at: @from}] = Measures.hourly(inputs(%{}), @from)
   end
 
-  test "the periods of a Monday are the Sunday before and the week before, in the Owner's time zone" do
-    # 00:00:05 EST on Monday 2027-01-04.
-    assert [%{period: "2027-01-03"}, %{period: "2026-W53"}] =
-             Measures.due(~U[2027-01-04 05:00:05Z])
+  property "each hour's point of the four others equals compute/1 of the inputs to that hour's end" do
+    check all(inputs <- day(), now <- minute()) do
+      for point <- Measures.hourly(inputs, now) do
+        since = Measures.compute(%{inputs | to: DateTime.add(point.at, 3600)})
+
+        for name <- ~w(lead_time ci_wait change_failure_rate owner_messages_per_card),
+            do: assert(value(point.measures, name) == value(since, name))
+      end
+    end
   end
 
-  test "a day at a summer-time switch lasts 23 or 25 hours, and counts its merges per one day" do
-    # Sun 2026-03-08 springs forward; Sun 2026-11-01 falls back.
-    [spring, _week] = Measures.due(~U[2026-03-09 12:00:00Z])
-    assert DateTime.diff(spring.to, spring.from, :hour) == 23
-    [fall, _week] = Measures.due(~U[2026-11-02 12:00:00Z])
-    assert DateTime.diff(fall.to, fall.from, :hour) == 25
+  property "each hour's count covers only that hour" do
+    check all(inputs <- day(), now <- minute()) do
+      for point <- Measures.hourly(inputs, now) do
+        ends = DateTime.add(point.at, 3600)
+        in_hour? = &(DateTime.compare(&1, point.at) != :lt and DateTime.compare(&1, ends) == :lt)
 
-    merge = merge("c#1", DateTime.add(spring.from, 3600), DateTime.add(spring.from, 7200))
-    values = values(inputs(%{from: spring.from, to: spring.to, merges: [merge]}))
-    assert values["deploy_frequency"] == 1.0
+        merged =
+          for merge <- inputs.merges, in_hour?.(merge.merged_at), uniq: true, do: merge.card
+
+        assert value(point.measures, "cards_merged") == length(merged)
+        assert value(point.measures, "delays") == Enum.count(inputs.delays, in_hour?)
+      end
+    end
+  end
+
+  defp value(measures, name), do: Enum.find(measures, &(&1.name == name)).value
+
+  defp minute, do: map(integer(0..(24 * 60 - 1)), &at(0, &1))
+
+  # A day of merges, starts, CI waits, Delays and Owner lines, at any minute.
+  defp day do
+    gen(
+      all(
+        {merges, starts, stops} <- tuple({list_of(merge()), starts(), list_of(wait())}),
+        {delays, messages} <- tuple({list_of(minute()), messages()})
+      ),
+      do: day(merges, starts, stops, delays, messages)
+    )
+  end
+
+  defp starts, do: map(list_of(tuple({card(), minute()})), &Map.new/1)
+  defp messages, do: one_of([constant(:not_measured), list_of(minute())])
+
+  defp day(merges, starts, stops, delays, messages),
+    do:
+      inputs(%{
+        merges: merges,
+        starts: starts,
+        stops: stops,
+        delays: delays,
+        owner_messages: messages
+      })
+
+  defp card, do: map(integer(1..6), &"c##{&1}")
+
+  defp merge do
+    gen(all(card <- card(), at <- minute(), ci <- member_of(["success", "failure", nil])),
+      do: merge(card, at, ci)
+    )
+  end
+
+  defp wait do
+    gen(all(card <- card(), at <- minute(), minutes <- integer(0..90)),
+      do: ci_stop(card, at, minutes)
+    )
   end
 end

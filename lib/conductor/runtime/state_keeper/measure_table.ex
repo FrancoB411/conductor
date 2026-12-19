@@ -1,10 +1,9 @@
 defmodule Conductor.Runtime.StateKeeper.MeasureTable do
   @moduledoc """
   The helper of the StateKeeper that reads and writes the `measures` table (conductor#94;
-  `Conductor.Runtime.Storage.Measure`), and reads the token counts of the `session_ends` table for the measures. Only
-  `StateKeeper.PerformanceRecorder` calls it, and `StateKeeper.EngineerQueue` and `StateKeeper.Settings` read the change
-  failure rate (conductor#203), so the StateKeeper stays the one owner of the tables (guides/architecture/boundary.md,
-  rule 11).
+  `Conductor.Runtime.Storage.Measure`). Only `StateKeeper.PerformanceRecorder` calls it, and `StateKeeper.EngineerQueue`
+  and `StateKeeper.Settings` read the change failure rate (conductor#203), so the StateKeeper stays the one owner of
+  the table (guides/architecture/boundary.md, rule 11).
 
   No function raises (`StateKeeper.Safely`): a failed read or write gives `:error` and one error line in the log, and
   the next pass of the Measures Sensor tries again.
@@ -15,7 +14,6 @@ defmodule Conductor.Runtime.StateKeeper.MeasureTable do
   alias Conductor.Runtime.StateKeeper.Safely
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
-  alias Conductor.Runtime.Storage.SessionEnd
 
   # The days that the table keeps the measures of a period.
   @keep_days 400
@@ -57,7 +55,7 @@ defmodule Conductor.Runtime.StateKeeper.MeasureTable do
       name: measure.name,
       value: %{"v" => stored(measure.value)},
       goal: measure.goal,
-      target: measure.target,
+      target: target(measure.target),
       saved_at: now
     }
 
@@ -112,22 +110,9 @@ defmodule Conductor.Runtime.StateKeeper.MeasureTable do
         )
       )
 
-  @doc "The tokens of each Card of `cards` that has a session with recorded token counts (conductor#117)."
-  @spec tokens([String.t()]) :: {:ok, %{String.t() => non_neg_integer()}} | :error
-  def tokens(cards) do
-    Safely.run("read the token counts", fn ->
-      from(row in SessionEnd,
-        where: row.card in ^cards and not is_nil(row.input_tokens),
-        group_by: row.card,
-        select:
-          {row.card,
-           sum(row.input_tokens) + sum(coalesce(row.cache_write_tokens, 0)) +
-             sum(coalesce(row.output_tokens, 0)) + sum(coalesce(row.cache_read_tokens, 0))}
-      )
-      |> Repo.all()
-      |> Map.new()
-    end)
-  end
+  # The column holds a float since the target of the change failure rate is a share (conductor#581). Each measure has
+  # a target.
+  defp target(target), do: target * 1.0
 
   defp stored(:not_measured), do: "not measured"
   defp stored(value), do: value

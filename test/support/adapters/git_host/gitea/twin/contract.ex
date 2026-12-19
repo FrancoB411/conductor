@@ -71,7 +71,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       ["title"],
       ["state"],
       ["milestone", "title"],
-      ["repository", "full_name"]
+      ["repository", "full_name"],
+      ["body"],
+      ["pull_request", "merged_at"]
     ],
     milestone: [
       ["id"],
@@ -245,6 +247,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:comments, _recorded, seed),
     do:
       post(repo_path(seed.repo, "/issues/1/comments"), %{body: "A change of an approved input."})
+
+  # The search of the org's merged pull requests (conductor#581): the twin merges the seed's pull request first.
+  defp send_call(:search_issues, _recorded, seed) do
+    Twin.owner_merges(seed.card)
+
+    get("/api/v1/repos/issues/search", %{"owner" => org(), "type" => "pulls", "state" => "closed"})
+  end
 
   defp send_call(:user, _recorded, _seed), do: get("/api/v1/user", %{})
 
