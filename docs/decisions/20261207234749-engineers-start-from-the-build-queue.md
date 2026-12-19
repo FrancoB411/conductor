@@ -1,7 +1,7 @@
 # Engineers Start From the Build Queue, Under the Engineer Limit
 
 **Status:** accepted. The Owner chose the Engineer limit and the rate rule in
-[card 203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order](http://127.0.0.1:3000/dendral/conductor/issues/203)
+[card 203: The Owner sets how many Engineers run at one time on the Controls page, and a Card in Build waits its turn in Board order](https://git.dendral.net/dendral/conductor/issues/203)
 (2026-12-04). The TechLead chose the read-only Controls page on 2026-12-07. The Engineer of card 203 decided the
 details below while it built the Card (2026-12-07). It replaces the rule of [0033](0033-engineer-from-the-build-stage.md)
 that each Event of a Card in Build picks the start of its Engineer.

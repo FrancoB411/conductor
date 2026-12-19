@@ -106,7 +106,7 @@ Processes that run `Conductor.Core` and manage system state:
 4. **Deploy (`runtime/deploy.ex`, `runtime/deploy/`):** Manages the `Blue` and `Green` copies, the lock, the smoke test, and the hand-over ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). Deploy reads the newest master commit itself. It is a boundary of its own, so Runtime itself calls no Adapter.
 5. **ObanUniqueJob (`runtime/oban_unique_job.ex`):** Runs each Command once. It keeps each Command as an Oban job, unique by Card, Command and fingerprint, so it drops a repeat.
 6. **Poller (`runtime/poller.ex`):** Runs one job again and again at an interval, and skips a tick while the last run still goes (the `Periodic` library). Every poll loop runs on it ([Signal Loop and State](loop-and-state.md#6-timers)). It also holds the shared wait. The Conductor uses it to read the Board: once when the Conductor starts, and then at an interval. Only the production copy of the Conductor reads the Board, so no other copy acts on a Card.
-7. **LoginWatch (`runtime/login_watch.ex`):** Watches the Claude login file of Conductor's user through inotify. At each change of the file, it copies the login to each running Engineer, with no timer. It runs only where the Pollers run ([conductor#564](http://127.0.0.1:3000/dendral/conductor/issues/564)) (kept by `test/conductor/runtime/login_watch_test.exs`).
+7. **LoginWatch (`runtime/login_watch.ex`):** Watches the Claude login file of Conductor's user through inotify. At each change of the file, it copies the login to each running Engineer, with no timer. It runs only where the Pollers run ([conductor#564](https://git.dendral.net/dendral/conductor/issues/564)) (kept by `test/conductor/runtime/login_watch_test.exs`).
 
 ---
 

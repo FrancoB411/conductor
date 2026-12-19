@@ -1,7 +1,7 @@
 # The Performance Measures Come From Recorded Data
 
 **Status:** accepted. The TechLead wrote the design in the Implementation Plan of
-[card 94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history](http://127.0.0.1:3000/dendral/conductor/issues/94)
+[card 94: The TechLead reads the Punch list of Stops through the API, and Conductor sets the merge time budget from its own merge history](https://git.dendral.net/dendral/conductor/issues/94)
 (2026-12-06). The Engineer of card 94 decided the details below while it built the Card (2026-12-07). It builds item 6
 of [0026](0026-record-stops-before-checks.md).
 

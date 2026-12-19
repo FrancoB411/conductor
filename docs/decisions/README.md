@@ -2,7 +2,7 @@
 
 This folder holds the decision log of Conductor. Each file records one decision.
 
-To find, write or replace a record, read [dendral/guides `decision-log.md`](http://127.0.0.1:3000/dendral/guides/src/branch/master/decision-log.md).
+To find, write or replace a record, read [dendral/guides `decision-log.md`](https://git.dendral.net/dendral/guides/src/branch/master/decision-log.md).
 Search this folder before you make a design choice. The rules below replace parts of that guide for Conductor
 ([the decision](20261205142109-guides-state-the-rule-and-link-the-log-once.md)).
 

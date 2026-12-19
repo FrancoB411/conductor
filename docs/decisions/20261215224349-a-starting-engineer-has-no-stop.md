@@ -1,7 +1,7 @@
 # A Starting Engineer Has No Stop, and a Start Budget Bounds It
 
 **Status:** accepted. The TechLead asked for it in
-[card 472: A Card whose Engineer is starting shows as starting, not stopped, so a stopped Card always needs someone](http://127.0.0.1:3000/dendral/conductor/issues/472).
+[card 472: A Card whose Engineer is starting shows as starting, not stopped, so a stopped Card always needs someone](https://git.dendral.net/dendral/conductor/issues/472).
 
 ## Context
 

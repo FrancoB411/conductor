@@ -1,7 +1,7 @@
 # The API Serves MCP Itself, With No MCP Library
 
 **Status:** accepted. The Engineer of
-[card 311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it](http://127.0.0.1:3000/dendral/conductor/issues/311)
+[card 311: The TechLead sends Conductor's Commands and Queries as MCP tools that the AI Session Adapter gives it](https://git.dendral.net/dendral/conductor/issues/311)
 chose it against the alternatives below. The Owner checks it at the pull request review.
 
 ## Context

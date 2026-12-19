@@ -1,7 +1,7 @@
 # Logger's File Handler Bounds the Server Log, and No Script Rotates It
 
 **Status:** accepted. The Owner approved the replacement of `rotate-log.sh` in
-[card 215: Conductor starts by itself when the workstation boots](http://127.0.0.1:3000/dendral/conductor/issues/215)
+[card 215: Conductor starts by itself when the workstation boots](https://git.dendral.net/dendral/conductor/issues/215)
 ("Add the replacement with shortcut tags now", 2026-12-05). The Engineer of card 215 chose items 2 and 3. The Owner
 checks them at the pull request review. This record replaces [The server log rotates](20261204153048-server-log-rotates.md).
 

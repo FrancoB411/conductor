@@ -1,7 +1,7 @@
 # Gitea Deletes a Pull Request's Branch at Each Merge, by a Repo Setting
 
 **Status:** accepted. The Owner chose the Gitea repo setting on Wed 2026-12-09, in
-[card 390: Conductor deletes a Card's branch when it merges the pull request, and the 154 branches already merged are gone from Gitea and GitHub](http://127.0.0.1:3000/dendral/conductor/issues/390).
+[card 390: Conductor deletes a Card's branch when it merges the pull request, and the 154 branches already merged are gone from Gitea and GitHub](https://git.dendral.net/dendral/conductor/issues/390).
 
 ## Context
 
