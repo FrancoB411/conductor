@@ -53,10 +53,6 @@ defmodule Conductor.Features.Conductor122Test do
   # and card 201 EpicTestMatchesFeature, so no row is left.
   @built_elsewhere %{}
 
-  # `PullRequestMerged` is "the merge" under the ReviewToDone table, not a row of it, and `Shipped` reads the merge
-  # commit after it (conductor#514): both stay last in the code.
-  @after_the_table %{ReviewToDone => ["PullRequestMerged", "Shipped"]}
-
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
@@ -125,9 +121,8 @@ defmodule Conductor.Features.Conductor122Test do
   defwhen ~r/^the Engineer reads the Checks of each Transition\z/, _, %{guide: guide} do
     pairs =
       for transition <- [DraftToBuild, BuildToReview, ReviewToDone] do
-        designed =
-          Enum.reject(table(guide, transition), &Map.has_key?(@built_elsewhere, &1)) ++
-            Map.get(@after_the_table, transition, [])
+        # Since conductor#522 the ReviewToDone table holds PullRequestMerged and Shipped as rows too.
+        designed = Enum.reject(table(guide, transition), &Map.has_key?(@built_elsewhere, &1))
 
         {transition, designed, Enum.map(transition.checks(), &name/1)}
       end

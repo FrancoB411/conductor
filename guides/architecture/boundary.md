@@ -63,4 +63,4 @@ Automated checks and system settings enforce each rule:
 - **One writer of the storage (rule 11).** The `boundary` compiler fails the build when any module other than the StateKeeper and Oban calls `Repo`. Displays update stored data only by sending a Command through the API.
 - **Outside code (rule 10).** The operating system restricts Conductor state files and database to the Conductor Linux user (see `ARCHITECTURE.md`, section 4.4). Conductor runs with no Erlang distribution, so external tools cannot connect over a remote shell or RPC: `rel/env.sh.eex` turns distribution off in the release that each copy runs. (kept by `test/release/no_distribution_test.exs`)
 
-Engineers add each new rule check in two steps: a warning for each crossing first, and a build failure later ([Changing Code](changing-code.md#choosing-the-check-tool-at-the-boundary)).
+Engineers add each new rule check in one of two ways ([Changing Code](changing-code.md#choosing-the-check-tool-at-the-boundary)). In one pull request, the rule fails the build at once on every crossing. When the change needs two Cards, the rule warns on each crossing first, and fails the build after the Contract Card.
