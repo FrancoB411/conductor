@@ -22,10 +22,11 @@ defmodule Conductor.Core.ReplyScan do
     title, when no earlier mention of the same reply named card `<n>` with its title. The Owner sees the title of each
     Card once per reply, so the reply can then call it `card <n>`. A Card of another repo with the same number counts
     as the same Card.
-  - `checked` (conductor#310): a reply that proposes a fix, as its prose holds a word of `@proposes`, starts with a line
-    `Checked: <item>; <item>`. Each item is `<repo>/<path>:<line> "<short quote>"`, read from the raw reply, since
-    the prose drops inline code. `cited/2` names the file of each item; the caller reads each at master and hands the
-    lines to `stop/5`, so this module stays pure. The rule refuses a proposal with no leading `Checked:` line, an item
+  - `checked` (conductor#310, conductor#539): a reply that proposes a fix, as its prose holds a word of `@proposes`,
+    ends with a line `Checked: <item>; <item>`, its last non-blank line, so the Owner reads the answer first. Each
+    item is `<repo>/<path>:<line> "<short quote>"`, read from the raw reply, since the prose drops inline code.
+    `cited/2` names the file of each item; the caller reads each at master and hands the lines to `stop/5`, so this
+    module stays pure. The rule refuses a proposal with no closing `Checked:` line, an item
     that is not a file of a repo (a vault note, a link), and an item whose quote is not in its line, with spaces
     folded. It proves that the cited line exists and holds the quote, not that the session understood it.
 
@@ -49,7 +50,7 @@ defmodule Conductor.Core.ReplyScan do
   # an Engineer fixed.
   @proposes ~r/\b(fix|propose|proposal|recommend|recommendation|suggest|suggestion)\b/i
 
-  # The leading Checked line, maybe in bold; and one item of it.
+  # The closing Checked line, maybe in bold; and one item of it.
   @checked ~r/\A[*_ ]*Checked:[*_]*[ \t]*(.*)\z/
   @item ~r/\A([\w.-]+)\/([^\s:"]+):(\d+)\s+"([^"]+)"\z/
 
@@ -89,9 +90,9 @@ defmodule Conductor.Core.ReplyScan do
 
   @doc ~S"""
   The files that the `checked` rule needs read for `reply`, a reply of a session of `role`, each `{repo, path}`: the
-  file of each item of the leading `Checked:` line of a TechLead reply that proposes a fix. None for any other reply.
+  file of each item of the closing `Checked:` line of a TechLead reply that proposes a fix. None for any other reply.
 
-      iex> Conductor.Core.ReplyScan.cited(~s(Checked: conductor/lib/x.ex:3 "def x"\nI propose a fix.), :tech_lead)
+      iex> Conductor.Core.ReplyScan.cited(~s(I propose a fix.\nChecked: conductor/lib/x.ex:3 "def x"), :tech_lead)
       [{"conductor", "lib/x.ex"}]
       iex> Conductor.Core.ReplyScan.cited("All done.", :tech_lead)
       []
@@ -173,7 +174,7 @@ defmodule Conductor.Core.ReplyScan do
 
       {word, :none} ->
         [
-          ~s(- checked: the reply proposes a fix and does not start with a Checked line. Make its first line ) <>
+          ~s(- checked: the reply proposes a fix and does not end with a Checked line. Make its last line ) <>
             ~s(`Checked: <repo>/<path>:<line> "<short quote>"`, with one item for each line of a file that you ) <>
             ~s(read, split by `;`. Found: "#{shown(word)}".)
         ]
@@ -192,9 +193,9 @@ defmodule Conductor.Core.ReplyScan do
     first(@proposes, prose)
   end
 
-  # The items of the first line of `reply`, when it is a Checked line: each as written, with no backticks.
+  # The items of the last non-blank line of `reply`, when it is a Checked line: each as written, with no backticks.
   defp checked_items(reply) do
-    [line | _rest] = reply |> String.trim_leading() |> String.split("\n", parts: 2)
+    line = reply |> String.trim_trailing() |> String.split("\n") |> List.last()
 
     case Regex.run(@checked, String.trim_trailing(line)) do
       [_line, items] ->

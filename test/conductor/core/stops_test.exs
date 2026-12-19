@@ -3,7 +3,9 @@ defmodule Conductor.Core.StopsTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
+  alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.OwnerTime
@@ -735,6 +737,31 @@ defmodule Conductor.Core.StopsTest do
 
         assert Stops.changes(open("owner-decision", @before), view(engineer: working), @now) ==
                  [{:end, @now, by}]
+      end
+    end
+
+    # conductor#524: Claude Code starts a turn at the end of a background job, with a prompt that no person typed.
+    test "An Engineer that wakes up at the end of its background job ends the Stop by the Engineer, not by the Owner" do
+      input =
+        "test/fixtures/hooks/wake_up.json"
+        |> File.read!()
+        |> Jason.decode!()
+        |> Map.fetch!("input")
+
+      woke =
+        EngineerState.next(
+          engineer("Stop", text: "Tests run."),
+          %EngineerHook{
+            session: "conductor#1",
+            hook: input["hook_event_name"],
+            at: @now,
+            from: EngineerState.from(input["hook_event_name"], input)
+          }
+        )
+
+      for cause <- ["owner-decision", "ci-running"] do
+        assert Stops.changes(open(cause, @before), view(engineer: woke), @now) ==
+                 [{:end, @now, "engineer"}]
       end
     end
 

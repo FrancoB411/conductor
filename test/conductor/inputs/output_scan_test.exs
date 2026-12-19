@@ -11,7 +11,7 @@ defmodule Conductor.Inputs.OutputScanTest do
   alias Conductor.Inputs.OutputScan
   alias Conductor.Scope
 
-  @reply ~s(Checked: conductor/lib/x.ex:2 "defp x"\n\nI propose a fix: one list of rules.)
+  @reply ~s(I propose a fix: one list of rules.\n\nChecked: conductor/lib/x.ex:2 "defp x")
 
   setup do
     start_supervised!(Fake)
