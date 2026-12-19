@@ -13,12 +13,14 @@ defmodule Conductor.Features.Conductor339Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
 
@@ -182,10 +184,12 @@ defmodule Conductor.Features.Conductor339Test do
 
   defp ticks(card, n), do: for(_n <- 1..n, do: tick(card))
 
-  # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
+  # One tick of the Poller for one Card: each Sensor reads it, the board reconcile gives the Build order, whose Build
+  # queue pass picks the update of a branch behind master (conductor#548), and ObanUniqueJob runs each Command picked.
   defp tick(card) do
     :ok = BoardActions.read_column(card)
     :ok = Sensors.GitHost.read(card)
+    :ok = StateKeeper.update(%BuildOrder{order: [card]})
     Oban.drain_queue(queue: :default)
   end
 end

@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor516Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
@@ -181,7 +182,9 @@ defmodule Conductor.Features.Conductor516Test do
     :ok
   end
 
-  defwhen ~r/^Conductor walks the Card\z/, _, _context do
+  defwhen ~r/^Conductor walks the Card\z/, _, %{card: card} do
+    # The board reconcile gives the Build order: its Build queue pass picks the update of the branch (conductor#548).
+    :ok = StateKeeper.update(%BuildOrder{order: [card]})
     Oban.drain_queue(queue: :default)
     :ok
   end

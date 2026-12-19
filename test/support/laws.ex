@@ -27,6 +27,7 @@ defmodule Conductor.Laws do
   @picker_laws [
     :merge_only_in_review_at_head,
     :at_most_one_command_of_each_kind,
+    :at_most_one_command_of_each_kind_per_repo,
     :move_carries_its_column,
     :later_follows_the_stage_order,
     :run_again_runs_the_fix
@@ -54,7 +55,10 @@ defmodule Conductor.Laws do
          "Common" => @picker_laws,
          "Picker" => @picker_laws,
          "MergeOnlyInReviewAtHead" => [:merge_only_in_review_at_head],
-         "AtMostOneCommandOfEachKind" => [:at_most_one_command_of_each_kind],
+         "AtMostOneCommandOfEachKind" => [
+           :at_most_one_command_of_each_kind,
+           :at_most_one_command_of_each_kind_per_repo
+         ],
          "MoveCarriesItsColumn" => [:move_carries_its_column],
          "LaterFollowsTheStageOrder" => [:later_follows_the_stage_order],
          "RunAgainRunsTheFix" => [:run_again_runs_the_fix]

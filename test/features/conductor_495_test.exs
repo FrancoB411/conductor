@@ -12,10 +12,12 @@ defmodule Conductor.Features.Conductor495Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
@@ -127,9 +129,12 @@ defmodule Conductor.Features.Conductor495Test do
     drain()
   end
 
+  # Each Sensor reads the Card, and the board reconcile gives the Build order, whose Build queue pass picks the update
+  # of a branch behind master (conductor#548).
   defp read(card) do
     :ok = BoardActions.read_column(card)
     :ok = Sensors.GitHost.read(card)
+    :ok = StateKeeper.update(%BuildOrder{order: [card]})
   end
 
   defp drain, do: Oban.drain_queue(queue: :default)

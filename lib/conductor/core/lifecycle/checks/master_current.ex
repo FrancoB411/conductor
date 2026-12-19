@@ -2,9 +2,11 @@ defmodule Conductor.Core.Lifecycle.Checks.MasterCurrent do
   @moduledoc """
   Passes when the branch of the Card's pull request has the newest commit of master (conductor#49): the GitHost names
   no master commit that the branch lacks (`behind`). Its fix Command updates the branch from master
-  (`:update_branch`), so a merge of another Card never stops this one. The walk keys the fix by the newest commit of
-  the pull request: an update gives a new commit, so the branch gets one update for each master commit it lacks, and a
-  conflict goes to the Engineer once for each commit.
+  (`:update_branch`), so a merge of another Card never stops this one. The merge queue gives the fix (conductor#548):
+  only the next green branch of each repo gets it, in its turn (`Conductor.Core.CommandPicker.admit/1`), and the stop
+  of the walk here names no fingerprint, so the Card's own Event updates nothing. The queue keys the update by the
+  newest commit of the pull request: an update gives a new commit, so the branch gets one update for each master
+  commit it lacks in its turn. A request to run this Check again updates the branch at once.
   """
 
   @behaviour Conductor.Core.Lifecycle.CheckTemplate
