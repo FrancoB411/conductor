@@ -7,8 +7,6 @@ defmodule Conductor.Features.Conductor488Test do
   use Cabbage.Feature, async: true, file: "conductor-488.feature"
 
   alias Conductor.Migrations
-  alias Conductor.Runtime.Storage.Repo
-  alias Ecto.Migrator
 
   @moduletag :tmp_dir
 
@@ -31,48 +29,17 @@ defmodule Conductor.Features.Conductor488Test do
   end
 
   setup %{tmp_dir: tmp} do
-    repo =
-      start_supervised!(
-        {Repo,
-         name: nil,
-         database: Path.join(tmp, "conductor.db"),
-         pool: DBConnection.ConnectionPool,
-         pool_size: 1}
-      )
-
-    [repo: repo]
+    [repo: Migrations.start_repo(tmp)]
   end
 
   defp migrate(%{repo: repo, migrations: migrations}, direction, opts),
-    do: Migrator.run(Repo, migrations, direction, [dynamic_repo: repo, log: false] ++ opts)
+    do: Migrations.run(repo, migrations, direction, opts)
 
-  defp query!(%{repo: repo}, sql) do
-    Repo.put_dynamic_repo(repo)
-    %{rows: rows} = Repo.query!(sql)
-    rows
-  end
+  defp table?(%{repo: repo}), do: Migrations.table?(repo, "burn_downs")
 
-  defp table?(context),
-    do:
-      query!(
-        context,
-        "select name from sqlite_master where type = 'table' and name = 'burn_downs'"
-      ) !=
-        []
+  defp columns(%{repo: repo}), do: Migrations.columns(repo, "burn_downs")
 
-  defp columns(context) do
-    for [_cid, name, type, notnull, _default, _pk] <-
-          query!(context, "pragma table_info(burn_downs)"),
-        do: {name, type, notnull}
-  end
-
-  # The unique indexes of burn_downs, each as the list of its columns.
-  defp unique_indexes(context) do
-    for [_seq, name, 1 = _unique, _origin, _partial] <-
-          query!(context, "pragma index_list(burn_downs)"),
-        do:
-          for([_seqno, _cid, column] <- query!(context, "pragma index_info(#{name})"), do: column)
-  end
+  defp unique_indexes(%{repo: repo}), do: Migrations.unique_indexes(repo, "burn_downs")
 
   # Scenario: The database migrates
 

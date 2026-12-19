@@ -34,6 +34,54 @@ defmodule Conductor.Migrations do
     |> Enum.max()
   end
 
+  @doc """
+  Starts a Repo on a new SQLite file in `dir`, under the supervisor of the test that calls it, and returns its pid. A
+  test runs the migrations on it through `run/4`, so the shared test database keeps its schema (conductor#488).
+  """
+  @spec start_repo(Path.t()) :: pid()
+  def start_repo(dir) do
+    ExUnit.Callbacks.start_supervised!(
+      {Repo,
+       name: nil,
+       database: Path.join(dir, "conductor.db"),
+       pool: DBConnection.ConnectionPool,
+       pool_size: 1}
+    )
+  end
+
+  @doc "Runs `migrations` in `direction` on the Repo `repo` of `start_repo/1`, and returns the versions that it ran."
+  @spec run(pid(), [{integer(), module()}], :up | :down, keyword()) :: [integer()]
+  def run(repo, migrations, direction, opts),
+    do: Migrator.run(Repo, migrations, direction, [dynamic_repo: repo, log: false] ++ opts)
+
+  @doc "The rows of `sql` on the Repo `repo` of `start_repo/1`."
+  @spec query!(pid(), String.t()) :: [list()]
+  def query!(repo, sql) do
+    Ecto.Adapters.SQL.query!(repo, sql).rows
+  end
+
+  @doc "Whether the database of `repo` holds the table `table`."
+  @spec table?(pid(), String.t()) :: boolean()
+  def table?(repo, table),
+    do:
+      query!(repo, "select name from sqlite_master where type = 'table' and name = '#{table}'") !=
+        []
+
+  @doc "The columns of `table`, in order, each as `{name, type, not null}`."
+  @spec columns(pid(), String.t()) :: [{String.t(), String.t(), 0 | 1}]
+  def columns(repo, table) do
+    for [_cid, name, type, notnull, _default, _pk] <- query!(repo, "pragma table_info(#{table})"),
+        do: {name, type, notnull}
+  end
+
+  @doc "The unique indexes of `table`, each as the list of its columns."
+  @spec unique_indexes(pid(), String.t()) :: [[String.t()]]
+  def unique_indexes(repo, table) do
+    for [_seq, name, 1 = _unique, _origin, _partial] <-
+          query!(repo, "pragma index_list(#{table})"),
+        do: for([_seqno, _cid, column] <- query!(repo, "pragma index_info(#{name})"), do: column)
+  end
+
   defp files, do: Path.wildcard(Path.join(Migrator.migrations_path(Repo), "*.exs"))
 
   defp load(file) do
