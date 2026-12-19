@@ -75,4 +75,43 @@ defmodule Conductor.Runtime.LoginWatchTest do
 
     assert log =~ "Conductor cannot watch the Claude login"
   end
+
+  test "Boundaries: the end of the watcher copies nothing", %{tmp_dir: tmp} do
+    watch = watch(Path.join(tmp, ".credentials.json"))
+    send(watch, {:file_event, self(), :stop})
+    refute_receive :copied, 100
+  end
+
+  test "Interfaces: inotify gives each write of the login file to the watch", %{tmp_dir: tmp} do
+    login = Path.join(tmp, ".credentials.json")
+    test = self()
+
+    start_supervised!({LoginWatch, path: login, run: fn -> send(test, :copied) end, settle: 20})
+
+    # inotifywait watches the folder only once it has started, and tells the watch nothing then: the test writes the
+    # login again until a copy comes, for at most 5 seconds.
+    copied? =
+      Enum.any?(1..25, fn n ->
+        File.write!(login, ~s({"claudeAiOauth": {"accessToken": "new #{n}"}}))
+
+        receive do
+          :copied -> true
+        after
+          200 -> false
+        end
+      end)
+
+    assert copied?
+  end
+
+  test "children/3: one watch of each login file while the Pollers run, and none while they do not" do
+    run = fn -> :ok end
+
+    assert [%{id: {LoginWatch, "/a/login.json"}, start: {LoginWatch, :start_link, [opts]}}] =
+             LoginWatch.children([enabled: true], ["/a/login.json"], run)
+
+    assert opts == [path: "/a/login.json", run: run]
+    assert LoginWatch.children([enabled: false], ["/a/login.json"], run) == []
+    assert LoginWatch.children([], ["/a/login.json"], run) == []
+  end
 end

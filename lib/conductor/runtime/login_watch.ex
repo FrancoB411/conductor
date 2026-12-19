@@ -24,6 +24,21 @@ defmodule Conductor.Runtime.LoginWatch do
   @default_settle 500
 
   @doc """
+  The children of the app's supervisor: one watch of each file of `files` whose change runs `run`, when `pollers`, the
+  config of the Pollers, enables them; else none. So a PR preview, dev and the tests copy no login.
+  """
+  @spec children(keyword(), [Path.t()], (-> term())) :: [Supervisor.child_spec()]
+  def children(pollers, files, run) do
+    if Keyword.get(pollers, :enabled, false),
+      do:
+        for(
+          path <- files,
+          do: Supervisor.child_spec({__MODULE__, path: path, run: run}, id: {__MODULE__, path})
+        ),
+      else: []
+  end
+
+  @doc """
   Starts the watch with `opts`: `path`, the login file; `run`, the copy (zero arity); `settle`, the wait in
   milliseconds that joins the events of one write; `watch`, which starts the watcher of a folder and subscribes the
   caller (`FileSystem` when not given).

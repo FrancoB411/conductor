@@ -909,6 +909,13 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
 
       assert Conductor.Adapters.AISession.renew_logins() == :ok
 
+      # The watch of the login reads the login file of each tool that keeps the logins (conductor#564).
+      assert Conductor.Adapters.AISession.login_files() == ClaudeCode.login_files()
+
+      assert ClaudeCode.login_files() == [
+               Application.fetch_env!(:conductor, ClaudeCode)[:claude_login]
+             ]
+
       config =
         Reader.read!("config/config.exs", env: :prod)[:conductor][Conductor.Runtime.Poller]
 

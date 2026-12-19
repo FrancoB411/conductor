@@ -66,23 +66,9 @@ defmodule Conductor.Application do
     pollers = Application.get_env(:conductor, Poller, [])
 
     [Conductor.Runtime.StateKeeper, Clock, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
-      SettingsJob.children() ++ PollerPass.children(pollers) ++ login_watch(pollers)
-  end
-
-  # Each Engineer runs as its Card's Linux user with a copy of the Claude login, so the watch of the login file copies
-  # it again at each change, while the Pollers of the Sensors run (conductor#107, conductor#564).
-  defp login_watch(pollers) do
-    if Keyword.get(pollers, :enabled, false),
-      do:
-        for(
-          path <- AISession.login_files(),
-          do:
-            Supervisor.child_spec(
-              {LoginWatch, path: path, run: &AISession.renew_logins/0},
-              id: {LoginWatch, path}
-            )
-        ),
-      else: []
+      SettingsJob.children() ++
+      PollerPass.children(pollers) ++
+      LoginWatch.children(pollers, AISession.login_files(), &AISession.renew_logins/0)
   end
 
   # Tell Phoenix to update the endpoint configuration
