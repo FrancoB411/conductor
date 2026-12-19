@@ -53,10 +53,10 @@ defmodule Conductor.Core.Stops do
      requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94). It counts from the later of the
      green CI and the StateKeeper's first Clock Fact (`known_from`, conductor#516): a restart forgets the merges that
      Conductor ran, so the GitHost Sensor gets a whole budget to read them.
-  10. The Card is in Build, the Build queue does not hold it, and Oban completed a start of its Engineer
-     (`start_engineer` or `restart_engineer`), while no `Engineers` Fact names the session yet or the session sent no
-     hook yet (`started`, conductor#472, conductor#533). Within the start budget (`start_budget`, 5 minutes) from the
-     insert time of the newest start job it is not stopped: the Engineer starts. Past it, the Card waits on the
+  10. The Card is in Build, the Build queue does not hold it, and its newest completed Command that moves it starts
+     its Engineer (`start_engineer` or `restart_engineer`), while no `Engineers` Fact names the session yet or the
+     session sent no hook yet (`started`, conductor#472, conductor#533). Within the start budget (`start_budget`, 5
+     minutes) from the insert time of that start job it is not stopped: the Engineer starts. Past it, the Card waits on the
      TechLead, who restarts the Engineer: `engineer-not-started`, from the end of the start budget. Oban's jobs table
      keeps that time, so a restart of Conductor keeps the end of the budget. A start that Oban still holds is Rule 6b.
   11. The Engineer works: not stopped.
@@ -240,8 +240,8 @@ defmodule Conductor.Core.Stops do
   whether the newest Build queue holds the Card, so it waits its turn for an Engineer (`waiting?`, `:unknown` before
   the first Build queue), the count of the Cards ahead of it in that queue (`place`, nil for none, conductor#575), the
   count of the Cards ahead of it in the merge queue of its repo (`queued`, nil for none,
-  conductor#548), and the time that Conductor queued the newest start of the Card's Engineer that Oban completed
-  (`started`, nil for none, conductor#533). Two Facts come from Conductor's own Commands (conductor#491): whether
+  conductor#548), and the time that Conductor queued the start of the Card's Engineer, when that start is the Card's
+  newest completed Command that moves it (`started`, nil for none, conductor#533). Two Facts come from Conductor's own Commands (conductor#491): whether
   Conductor merged the pull request (`merged?`), and whether the `stop_engineer` Command asked the session to end
   (`ending?`). `unreported` is `:unknown` when the required checks name an older commit than the pull request's head.
   Two more come from conductor#492: the Command of the Card in flight (`acting`, nil for none), and the end of the
@@ -598,8 +598,9 @@ defmodule Conductor.Core.Stops do
     if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"merge-not-run", over}
   end
 
-  # The Engineer of a Card in Build starts (conductor#472, conductor#533): Oban completed its newest start at `started`,
-  # and no Engineers Fact names its session yet, or the session sent no hook. A Card that the Build queue holds waits
+  # The Engineer of a Card in Build starts (conductor#472, conductor#533): its newest completed Command that moves it
+  # is the start that Conductor queued at `started`, and no Engineers Fact names its session yet, or the session sent
+  # no hook. A Card that the Build queue holds waits
   # its turn instead. The budget runs from the start job's insert time, so a restart keeps its end.
   defp rules(%{stage: :build, engineer: engineer, started: %DateTime{} = at} = view, now)
        when (engineer == nil or engineer.hook == nil) and
