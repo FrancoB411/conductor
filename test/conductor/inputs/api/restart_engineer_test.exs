@@ -148,8 +148,8 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
              json_response(post_json(tech_lead, path, %{}), 200)
 
     # conductor#311: the TechLead calls the Command as a tool, and its prompt names no route of the API.
-    assert text =~ "the tool\n`restart_engineer`"
+    # conductor#595: the text of the tool itself says how to use it, so the prompt names it once, with its choices.
     refute text =~ "/api/"
-    assert text =~ "The models: `opus`, `sonnet`. The tools: `fake`."
+    assert text =~ "The models of `restart_engineer`: `opus`, `sonnet`. Its tools: `fake`."
   end
 end
