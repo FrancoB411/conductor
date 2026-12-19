@@ -42,7 +42,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     ]
 
     Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:ok, prompts} end)
-    Mimic.stub(Fake, :merges, fn _from, _to -> {:ok, []} end)
+    Mimic.stub(Fake, :merged_since, fn _since -> {:ok, []} end)
 
     Mimic.stub(StateKeeper, :measures_due, fn ->
       {:ok, [%{period: "2026-12-17", from: @from, to: @to}]}
@@ -60,14 +60,19 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     assert messages == [DateTime.add(@from, 3600), DateTime.add(@from, 10_800)]
   end
 
-  test "the Measures Sensor reads each merge of the period and master's statuses on its merge commit" do
+  test "the Measures Sensor reads each merge of the period, the oldest first, and master's statuses on its merge commit" do
+    # Gitea gives each merged pull request updated since the period's start, with the time of its merge as it writes it.
     merges = [
-      %{card: "conductor#1", merged_at: DateTime.add(@from, 3600), merge_commit: "abc"},
       # A merge whose commit Gitea does not name has no statuses.
-      %{card: "conductor#2", merged_at: DateTime.add(@from, 7200), merge_commit: nil}
+      %{card: "conductor#2", merged_at: "2026-12-17T02:00:00-05:00", merge_commit: nil},
+      %{card: "conductor#1", merged_at: "2026-12-17T06:00:00.500Z", merge_commit: "abc"},
+      # A merge before the period, updated in it, and a merge at the period's end count in no measure of the period.
+      %{card: "conductor#3", merged_at: "2026-12-17T04:59:59Z", merge_commit: "def"},
+      %{card: "conductor#4", merged_at: "2026-12-18T05:00:00Z", merge_commit: "ghi"}
     ]
 
-    Mimic.stub(Fake, :merges, fn @from, @to -> {:ok, merges} end)
+    since = DateTime.to_iso8601(@from)
+    Mimic.stub(Fake, :merged_since, fn ^since -> {:ok, merges} end)
 
     Mimic.stub(Fake, :merge_statuses, fn "conductor#1", "abc" ->
       {:ok, %{ci: "failure", failed: ["smoke"]}}
@@ -96,7 +101,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
   end
 
   test "a failed read of the merges, or of master's statuses on a merge commit, sends no Fact" do
-    Mimic.stub(Fake, :merges, fn _from, _to -> {:error, :down} end)
+    Mimic.stub(Fake, :merged_since, fn _since -> {:error, :down} end)
 
     Mimic.stub(StateKeeper, :measures_due, fn ->
       {:ok, [%{period: "2026-12-17", from: @from, to: @to}]}
@@ -107,8 +112,8 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     assert capture_log(fn -> assert Measures.read() == :ok end) =~
              "could not read the merges of 2026-12-17: :down"
 
-    merge = %{card: "conductor#1", merged_at: DateTime.add(@from, 60), merge_commit: "abc"}
-    Mimic.stub(Fake, :merges, fn _from, _to -> {:ok, [merge]} end)
+    merge = %{card: "conductor#1", merged_at: "2026-12-17T05:01:00Z", merge_commit: "abc"}
+    Mimic.stub(Fake, :merged_since, fn _since -> {:ok, [merge]} end)
 
     Mimic.stub(Fake, :merge_statuses, fn _card, _commit ->
       {:error, :down}

@@ -51,7 +51,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @behaviour Conductor.Adapters.GitHost
 
   alias Conductor.Adapters.GitHost
-  alias Conductor.Adapters.GitHost.Gitea.MergedPulls
   alias Conductor.Adapters.GitHost.Gitea.Workflows
 
   # The folder of the CI files of a repo (conductor#122).
@@ -553,12 +552,16 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Each pull request of the org that Gitea merged from `from` (included) to `to` (excluded), the oldest merge first
-  (conductor#581). One search of the org's closed pull requests updated since `from`, as `milestone_cards/1` searches,
-  keeps each one whose `merged_at` falls in the period and whose body names a Card (`Gitea.MergedPulls`). Then one read
-  of each kept pull request gives its `merge_commit_sha`. Its spec is the callback's.
+  Each merged pull request of the org that Gitea updated from `since` on, with its Card, Gitea's `merged_at` and its
+  merge commit (conductor#581). One search of the org's closed pull requests updated since `since`, as
+  `milestone_cards/1` searches, keeps each merged one whose body names a Card on its first line. Then one read of each
+  kept pull request gives its `merge_commit_sha`. Its spec is the callback's.
+
+  The Card comes from the first line of the body. `Closes #<n>` names an issue of the pull request's own repo, the form
+  that links it in Gitea. `Closes <org>/<repo>#<n>` names an issue of any repo: a Card of the org is `<repo>#<n>`, and
+  a Card of another org keeps its org, `<org>/<repo>#<n>`.
   """
-  def merges(from, to) do
+  def merged_since(since) do
     org = setting(:org)
 
     with {:ok, pulls} <-
@@ -566,14 +569,47 @@ defmodule Conductor.Adapters.GitHost.Gitea do
              owner: org,
              state: "closed",
              type: "pulls",
-             since: MergedPulls.since(from)
+             since: since
            ) do
       pulls
-      |> Enum.flat_map(&MergedPulls.merge(&1, org, from, to))
-      |> Enum.sort_by(&MergedPulls.order/1)
+      |> Enum.flat_map(&merge_of(&1, org))
       |> Enum.reduce_while({:ok, []}, &with_merge_commit(org, &1, &2))
     end
   end
+
+  # The merge of `pull`, one item of the search, as a list of one; none when the pull request is of another org, is not
+  # merged, or names no Card on the first line of its body.
+  defp merge_of(pull, org) do
+    with %{"repository" => %{"full_name" => full_name}, "number" => number} <- pull,
+         [^org, repo] <- String.split(full_name, "/", parts: 2),
+         %{"merged" => true, "merged_at" => merged_at} when is_binary(merged_at) <-
+           pull["pull_request"],
+         card when is_binary(card) <- closed_card(pull["body"] || "", org, repo) do
+      [%{card: card, merged_at: merged_at, repo: repo, number: number}]
+    else
+      _other -> []
+    end
+  end
+
+  # The Card that the first line of a body closes: `Closes #<n>` or `Closes <org>/<repo>#<n>`, in any case; nil for a
+  # first line that names none.
+  defp closed_card(body, org, repo) do
+    with [word, ref | _rest] <- body |> String.split("\n", parts: 2) |> hd() |> String.split(),
+         "closes" <- String.downcase(word),
+         [owner_repo, digits] <- String.split(ref, "#", parts: 2),
+         [number | _rest] when number != "" <- String.split(digits, ~r/\D/, parts: 2) do
+      card_of(String.split(owner_repo, "/"), number, org, repo)
+    else
+      _other -> nil
+    end
+  end
+
+  # The Card of issue `number` of the repo that a `Closes` line names: the pull request's own repo, a repo of the org,
+  # or a repo of another org.
+  defp card_of([""], number, _org, repo), do: "#{repo}##{number}"
+  defp card_of([org, other], number, org, _repo), do: "#{other}##{number}"
+  defp card_of([owner, other], number, _org, _repo), do: "#{owner}/#{other}##{number}"
+  defp card_of(_names, _number, _org, _repo), do: nil
 
   # The merges read so far, with `merge` and the commit that its merge made on master; the first failed read stops.
   defp with_merge_commit(org, merge, {:ok, read}) do
@@ -733,11 +769,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
     response =
       case file do
-        nil ->
-          Req.post!(req(:read_token), url: url, json: json)
-
-        %{"sha" => sha} ->
-          Req.put!(req(:read_token), url: url, json: Enum.into(%{sha: sha}, json))
+        nil -> Req.post!(req(:read_token), url: url, json: json)
+        %{"sha" => sha} -> Req.put!(req(:read_token), url: url, json: Map.put(json, :sha, sha))
       end
 
     if response.status in [200, 201], do: :ok, else: {:error, why(response)}

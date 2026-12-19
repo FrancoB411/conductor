@@ -262,13 +262,23 @@ defmodule Conductor.Features.Conductor581Test do
           ~w(owner_touches_per_card owner_moves owner_merges time_to_restore tokens_per_card deploy_frequency),
         do: refute(has_element?(view, "#measure-#{name}"))
 
+    # No code of lib/ names an old measure, or an old read of the merge history (the Card's Success Criteria).
+    files = Path.wildcard("lib/**/*.{ex,exs,heex}")
+    assert length(files) > 100
+
+    old =
+      ~w(owner_touches_per_card owner_moves owner_merges time_to_restore tokens_per_card deploy_frequency) ++
+        ~w(GitHost.history MergeTable.merged_between MergeTable.mark_deploy_failed Performance.weeks)
+
+    assert for(file <- files, name <- old, File.read!(file) =~ name, do: {file, name}) == []
+
     :ok
   end
 
   # Scenario: A measure with no data is not measured
 
   defgiven ~r/^no Card merged today\z/, _, _context do
-    assert {:ok, []} = Fake.merges(@midnight, at(23, 0))
+    assert {:ok, []} = Fake.merged_since(DateTime.to_iso8601(@midnight))
     :ok
   end
 

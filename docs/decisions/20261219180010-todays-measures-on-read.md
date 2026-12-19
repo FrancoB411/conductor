@@ -1,5 +1,7 @@
 # Today's Six Measures Are Computed on Read, From Gitea, the Stops and the Action Log
 
+**Date:** Sat 2026-12-19
+
 **Status:** accepted. The Owner decided the six measures and their goals on 2026-12-18, with the mockup
 `test/visual/designs/progress-motion.html`, and on 2026-12-19 that the Engineer limit keeps following the real change
 failure rate. The TechLead wrote the design in

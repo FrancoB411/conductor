@@ -91,7 +91,7 @@ defmodule Conductor.Runtime.ProgressViewTest do
 
     # The Query reads the StateKeeper only: no read of the Git host in any process (conductor#581).
     Mimic.set_mimic_global()
-    Mimic.reject(&Fake.merges/2)
+    Mimic.reject(&Fake.merged_since/1)
     Mimic.reject(&Fake.merge_statuses/2)
     assert {:ok, %{period: "2026-12-07", hours: [_ | _]}} = Performance.today(owner())
 

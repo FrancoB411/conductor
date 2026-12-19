@@ -669,16 +669,18 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end
   end
 
-  # The merges of the period, as the test put them, the oldest first (conductor#581).
+  # The merges that the test put from `since` on, with the time of each as Gitea writes it (conductor#581). A merge
+  # updates its pull request, so Gitea's search of the pull requests updated since `since` finds each one.
   @impl true
-  def merges(from, to) do
+  def merged_since(since) do
+    {:ok, since, _offset} = DateTime.from_iso8601(since)
+
     merges =
       for merge <- Agent.get(__MODULE__, &Map.get(&1, :merges, [])),
-          DateTime.compare(merge.merged_at, from) != :lt,
-          DateTime.compare(merge.merged_at, to) == :lt,
-          do: merge
+          DateTime.compare(merge.merged_at, since) != :lt,
+          do: %{merge | merged_at: DateTime.to_iso8601(merge.merged_at)}
 
-    {:ok, Enum.sort_by(merges, & &1.merged_at, DateTime)}
+    {:ok, merges}
   end
 
   @doc """

@@ -53,10 +53,27 @@ defmodule Conductor.Inputs.Sensors.Measures do
     end
   end
 
-  # Each merge of the period, with the combined state of master's statuses on its merge commit.
+  # Each merge from `from` (included) to `to` (excluded), the oldest first, with the combined state of master's statuses
+  # on its merge commit. The Git host gives each merged pull request that it updated since `from`, with the time of the
+  # merge as it writes it, so the Sensor keeps those of the period.
   defp merges(from, to) do
-    with {:ok, merges} <- GitHost.merges(from, to),
-         do: Enum.reduce_while(merges, {:ok, []}, &with_ci/2)
+    with {:ok, merged} <- GitHost.merged_since(DateTime.to_iso8601(from)) do
+      merged
+      |> Enum.flat_map(&within(&1, from, to))
+      |> Enum.sort_by(& &1.merged_at, DateTime)
+      |> Enum.reduce_while({:ok, []}, &with_ci/2)
+    end
+  end
+
+  # The merge with its time, to the second, as a list of one; none when its time is not in the period or not a time.
+  defp within(merge, from, to) do
+    with {:ok, at, _offset} <- DateTime.from_iso8601(merge.merged_at),
+         at = DateTime.truncate(at, :second),
+         true <- DateTime.compare(at, from) != :lt and DateTime.compare(at, to) == :lt do
+      [%{merge | merged_at: at}]
+    else
+      _other -> []
+    end
   end
 
   # The merges read so far, with `merge` and its `ci`; the first failed read of statuses stops the reads.

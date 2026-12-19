@@ -133,7 +133,7 @@ defmodule Conductor.Features.Conductor94Test do
 
   defgiven ~r/^no Card merged on a day\z/, _, _context do
     # Sunday 2026-12-06, the day that @next_week saves: the test GitHost holds no merge.
-    assert {:ok, []} = Fake.merges(~U[2026-12-06 05:00:00Z], ~U[2026-12-07 05:00:00Z])
+    assert {:ok, []} = Fake.merged_since("2026-12-06T05:00:00Z")
     :ok
   end
 

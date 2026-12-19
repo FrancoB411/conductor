@@ -1662,6 +1662,56 @@
         },
         "status": 200
       }
+    },
+    {
+      "recorded_at": "2026-12-19T20:00:00Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/583"
+      },
+      "response": {
+        "body_json": {
+          "number": 583,
+          "state": "closed",
+          "merged": true,
+          "mergeable": true,
+          "draft": false,
+          "title": "The code review checks 17 more sections of Conductor's guides, and four marks name the build check that keeps their rule, instead of a review row (conductor#529)",
+          "created_at": "2026-12-19T13:18:26Z",
+          "updated_at": "2026-12-19T17:06:42Z",
+          "closed_at": "2026-12-19T17:06:42Z",
+          "merged_at": "2026-12-19T17:06:42Z",
+          "merge_commit_sha": "270fc6d4d023245404c4d0e13356e84096e79bbf",
+          "additions": 173,
+          "deletions": 11,
+          "changed_files": 16,
+          "comments": 0,
+          "merge_base": "20cdba54d540092a7c790e7c8926c864332f65f0",
+          "head": {
+            "ref": "refs/pull/583/head",
+            "sha": "02e171260a5a7cc4c06d301b726cbe1d08fe446f"
+          },
+          "base": {
+            "ref": "master",
+            "sha": "270fc6d4d023245404c4d0e13356e84096e79bbf"
+          }
+        },
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ]
+        },
+        "status": 200
+      }
     }
   ],
   "version": "2.0"

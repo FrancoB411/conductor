@@ -118,7 +118,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
       at: @t0
     })
 
-    Mimic.stub(Fake, :merges, fn _from, _to -> {:error, :down} end)
+    Mimic.stub(Fake, :merged_since, fn _since -> {:error, :down} end)
 
     log = capture_log(fn -> MeasuresPass.run(~U[2026-12-03 05:00:30Z]) end)
     assert log =~ "The Measures Sensor could not read the merges of 2026-12-02"
@@ -127,14 +127,9 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
     assert {:ok, %{measures: []}} = StateKeeper.measures("2026-12-02")
     assert {:ok, %{measures: []}} = StateKeeper.measures("2026-W48")
 
-    merge = %{card: "c#1", merged_at: later(60), merge_commit: "merge-1"}
-
-    Mimic.stub(Fake, :merges, fn from, to ->
-      in_period? =
-        DateTime.compare(from, later(60)) != :gt and DateTime.compare(later(60), to) == :lt
-
-      {:ok, if(in_period?, do: [merge], else: [])}
-    end)
+    # Gitea gives the merge to each read since a time before it; the Measures Sensor keeps it in each period it is in.
+    merge = %{card: "c#1", merged_at: DateTime.to_iso8601(later(60)), merge_commit: "merge-1"}
+    Mimic.stub(Fake, :merged_since, fn _since -> {:ok, [merge]} end)
 
     MeasuresPass.run(~U[2026-12-03 05:01:00Z])
     assert {:ok, %{period: "2026-12-02", measures: day}} = StateKeeper.measures("2026-12-02")

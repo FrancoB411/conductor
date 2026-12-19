@@ -301,18 +301,18 @@ defmodule Conductor.Adapters.GitHost do
   @callback column_since(card()) :: {:ok, place()} | {:error, term()}
 
   @typedoc """
-  One pull request that the Git host merged (conductor#581): the Card that its body closes, the time of the merge, and
-  the commit that the merge made on master (nil when the host names none).
+  One pull request that the Git host merged (conductor#581): the Card that its body closes, the time of the merge as
+  the Git host writes it (RFC 3339), and the commit that the merge made on master (nil when the host names none).
   """
-  @type merged :: %{card: card(), merged_at: DateTime.t(), merge_commit: String.t() | nil}
+  @type merged :: %{card: card(), merged_at: String.t(), merge_commit: String.t() | nil}
 
   @doc """
-  Each pull request of the org that the Git host merged from `from` (included) to `to` (excluded), the oldest merge
-  first (conductor#581): the Performance measures count the merges of today and of each due period. A pull request
-  whose body names no Card counts in no measure, so it is left out.
+  Each merged pull request of the org that the Git host updated from `since` on, an RFC 3339 time (conductor#581). A
+  merge updates its pull request, so each merge from `since` on is in the list. A pull request that the Git host merged
+  earlier and updated later is in it too. The Measures Sensor keeps the merges of its period. A pull request whose
+  body names no Card counts in no measure, so it is left out.
   """
-  @callback merges(from :: DateTime.t(), to :: DateTime.t()) ::
-              {:ok, [merged()]} | {:error, term()}
+  @callback merged_since(since :: String.t()) :: {:ok, [merged()]} | {:error, term()}
 
   @doc """
   The checks that the commit or branch `ref` of the repo `repo` requires of a pull request that changes `files`
@@ -394,9 +394,9 @@ defmodule Conductor.Adapters.GitHost do
   @spec column_since(card()) :: {:ok, place()} | {:error, term()}
   def column_since(card), do: host().column_since(card)
 
-  @doc "Each pull request of the org that the Git host merged in the period."
-  @spec merges(DateTime.t(), DateTime.t()) :: {:ok, [merged()]} | {:error, term()}
-  def merges(from, to), do: host().merges(from, to)
+  @doc "Each merged pull request of the org that the Git host updated from `since` on."
+  @spec merged_since(String.t()) :: {:ok, [merged()]} | {:error, term()}
+  def merged_since(since), do: host().merged_since(since)
 
   @doc "The checks that `ref` of `repo` requires of a pull request."
   @spec required_checks(String.t(), String.t(), [String.t()] | :unknown) ::
