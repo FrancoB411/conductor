@@ -269,9 +269,9 @@ defmodule Conductor.Core.ToDo do
   end
 
   @doc ~S"""
-  The text of `text/1` with the link of each Card's page after the Card, from `link`, a function of the Card
-  (conductor#505): the TechLead then gives the Owner a link that opens on any device. Only the first line of each
-  block names its Card, and no Stop text holds a blank line, so no line of a Stop text gets a link.
+  The text of `text/1`, with the link of each Card's page after the Card (conductor#505). The function `link` gives
+  the link of a Card. The TechLead then gives the Owner a link that opens on any device. Only the first line of each
+  block names its Card. No Stop text holds a blank line, so no line of a Stop text gets a link.
 
       iex> link = &("https://git.example.org/issues/" <> String.replace(&1, "conductor#", ""))
       iex> Conductor.Core.ToDo.with_links("1. NEW conductor#1 CI failed (ci-failed), 10 min left:\nconductor#9 x", link)

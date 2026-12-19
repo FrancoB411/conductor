@@ -6,8 +6,8 @@ defmodule Conductor.Commands.TellTechLead do
   `ci-running` within "No CI started after", types nothing (`Conductor.Core.Stops.needs_action?/1`, conductor#446,
   conductor#516). The AI Session Adapter fills the prompt
   `priv/prompts/tech_lead/to_do.md` with the fingerprint, the time, the count and the items, and types it. Each item
-  of a Card names the link of the Card's page that the Git host gives, the form that the Owner opens from any device
-  (`Conductor.Core.ToDo.with_links/2`, conductor#505).
+  of a Card names the link of the Card's page from the Git host (`Conductor.Core.ToDo.with_links/2`, conductor#505).
+  The Owner opens that link from any device.
 
   It never types during a turn: while the TechLead works on a turn, the Command waits 30 seconds and asks again (Oban's
   snooze). With no TechLead session, the typing fails, and Oban tries it again: the items wait for a read, so the

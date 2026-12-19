@@ -71,11 +71,30 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
 # The Git host, its Board and the Owner: identities, so they have no default in code. The tests and the laws keep the
 # stand-ins of config/test.exs, whatever the shell sets. A production start with one of them missing stops, below.
 if config_env() not in [:test, :laws] do
+  # The address that the Owner opens Gitea at, in each Gitea link that Conductor writes (conductor#505). With none,
+  # the links name GITEA_URL. A value with no scheme or no host gets a warning, and the links name GITEA_URL.
+  public_url =
+    with url when is_binary(url) <- setting.("GITEA_PUBLIC_URL"),
+         %URI{scheme: scheme, host: host}
+         when scheme in ["http", "https"] and host not in [nil, ""] <-
+           URI.parse(url) do
+      url
+    else
+      nil ->
+        nil
+
+      _not_full ->
+        IO.warn(
+          "GITEA_PUBLIC_URL is not a full address, such as https://git.example.org: the links name GITEA_URL",
+          []
+        )
+
+        nil
+    end
+
   config :conductor, Conductor.Adapters.GitHost.Gitea,
     url: setting.("GITEA_URL"),
-    # The address that the Owner opens Gitea at, in each Gitea link that Conductor writes (conductor#505). With none,
-    # the links name GITEA_URL.
-    public_url: setting.("GITEA_PUBLIC_URL"),
+    public_url: public_url,
     org: setting.("GITEA_ORG"),
     project: setting.("GITEA_PROJECT")
 

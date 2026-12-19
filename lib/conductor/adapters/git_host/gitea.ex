@@ -32,16 +32,20 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   A Card's pull request is the one that Gitea links to the Card (`pull_request/1`, conductor#160).
 
   Every Gitea link that Conductor writes names the public url of Gitea, so the Owner opens it from any device
-  (conductor#505): each request names the public host for the links of Gitea's answer (`public_host/0`), and
-  `card_link/1` and the address of a milestone start with it.
+  (conductor#505). Each request names the public host, so Gitea writes the links of its answer with it
+  (`public_host/0`). `card_link/1` and the address of a milestone also start with the public url.
 
-  Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url` (the address that Conductor calls),
-  `public_url` (the address that the Owner opens; `url` when it is not set), `org`, `project`, `read_token` (the reads,
-  the label, the move, the add, the comment, the write of the roadmap graph file and of a dependency),
-  `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
-  request to `Req.Test`, which replays the cassette of the test), `page_size` (the size of a page of a Gitea list,
-  50 when it is not set) and `archive_limit` (the most bytes that the files of one archive may hold, 100 MB when it is
-  not set).
+  Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`):
+
+  - `url`: the address that Conductor calls.
+  - `public_url`: the address that the Owner opens. With none, the links name `url`.
+  - `org` and `project`: the organization and the Board.
+  - `read_token`: the token of the reads, the label, the move, the add and the comment. It also writes the roadmap
+    graph file and each dependency.
+  - `merge_token`: the token of the merge. Only the reviewer and the Owner may merge.
+  - `req_options`: config/test.exs routes each request to `Req.Test`, which replays the cassette of the test.
+  - `page_size`: the size of a page of a Gitea list, 50 when it is not set.
+  - `archive_limit`: the most bytes that the files of one archive may hold, 100 MB when it is not set.
   """
 
   @behaviour Conductor.Adapters.GitHost
@@ -155,7 +159,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @impl true
   @doc """
   The address of the Card's issue page at the public url, such as
-  `https://git.dendral.net/dendral/conductor/issues/505` (conductor#505).
+  `https://git.example.org/<org>/<repo>/issues/<n>` (conductor#505).
   """
   @spec card_link(String.t()) :: String.t()
   def card_link(card) do
@@ -1276,9 +1280,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   # The public host of Gitea and its scheme, for each request (conductor#505). Conductor calls Gitea at `url`, which
-  # opens only on the workstation; Gitea, with `PUBLIC_URL_DETECTION=auto`, builds each link of its answer, such as
-  # `html_url`, from the request's `Host` and `X-Forwarded-Proto`. So those links name the public host. No header
-  # when config names no public url.
+  # opens only on the workstation. Gitea, with `PUBLIC_URL_DETECTION=auto`, builds each link of its answer from the
+  # request's `Host` and `X-Forwarded-Proto`. So each link, such as `html_url`, names the public host. With no public
+  # url in config, the request has no such header.
   defp public_host do
     case setting(:public_url) do
       nil ->
