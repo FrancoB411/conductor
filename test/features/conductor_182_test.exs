@@ -57,13 +57,14 @@ defmodule Conductor.Features.Conductor182Test do
     pass(later(@t0, -60))
 
     drag_into_build(working)
-    HookPass.send(working, "UserPromptSubmit", later(@t0, 60), %{"prompt" => "Go on."})
-
     drag_into_build(waiting)
     Fake.open_pull_request(waiting, "commit-1")
     Fake.set_ci(waiting, "pending")
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     ends_turn(waiting, @t0, "Pushed. CI runs.")
+    reconcile()
+
+    HookPass.send(working, "UserPromptSubmit", later(@t0, 60), %{"prompt" => "Go on."})
 
     pass(later(@t0, 5 * 60))
     assert [%Stop{cause: "ci-running", began_at: @t0, ended_at: nil}] = stops(waiting)
@@ -104,8 +105,9 @@ defmodule Conductor.Features.Conductor182Test do
     drag_into_build(waits)
     Fake.open_pull_request(waits, "commit-2")
     Fake.ci_failed(waits)
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     ends_turn(waits, later(@t0, 26 * 60), "I read the red CI log.")
+    reconcile()
 
     pass(later(@t0, 31 * 60))
     assert [%Stop{cause: "owner-decision", delayed_at: %DateTime{}}] = stops(delayed)
@@ -254,8 +256,9 @@ defmodule Conductor.Features.Conductor182Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, "pending")
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     ends_turn(card, @t0, "Pushed. CI runs.")
+    reconcile()
     :ok
   end
 

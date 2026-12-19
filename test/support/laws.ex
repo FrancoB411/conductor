@@ -37,6 +37,7 @@ defmodule Conductor.Laws do
     :no_stop_contradicts_a_finished_command,
     :unknown_fact_never_says_nothing_to_wait_on,
     :an_unread_card_keeps_its_open_stop,
+    :an_unread_card_starts_no_stop_from_its_facts,
     :no_state_falls_to_no_reason,
     :a_background_job_is_no_persons_decision,
     :no_card_is_stopped_by_a_refusal_the_engineer_moved_past
@@ -71,6 +72,7 @@ defmodule Conductor.Laws do
          "NoStopContradictsAFinishedCommand" => [:no_stop_contradicts_a_finished_command],
          "UnknownFactNeverSaysNothingToWaitOn" => [:unknown_fact_never_says_nothing_to_wait_on],
          "AnUnreadCardKeepsItsOpenStop" => [:an_unread_card_keeps_its_open_stop],
+         "AnUnreadCardStartsNoStopFromItsFacts" => [:an_unread_card_starts_no_stop_from_its_facts],
          "NoStateFallsToNoReason" => [:no_state_falls_to_no_reason],
          "ABackgroundJobIsNoPersonsDecision" => [:a_background_job_is_no_persons_decision],
          "NoCardIsStoppedByARefusalTheEngineerMovedPast" => [

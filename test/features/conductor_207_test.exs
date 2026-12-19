@@ -129,9 +129,9 @@ defmodule Conductor.Features.Conductor207Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, "pending")
-    reconcile()
-
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
+    reconcile()
 
     pass(later(@t0, 10))
     assert [%Stop{cause: "ci-running", began_at: @t0, delayed_at: nil}] = stops(card)
