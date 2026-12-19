@@ -11,8 +11,12 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.ValidSpec
+
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
 
   doctest CommandPicker, only: [later?: 2]
 
@@ -113,7 +117,12 @@ defmodule Conductor.Core.CommandPickerTest do
     merged = %PullRequest{card: "c#1", number: 1, head: "bad0001", ci: "failure", merged: true}
 
     for column <- ["Build", "Review"] do
-      {walk, _results} = ValidSpec.walk("c#1", %{column: column, pull_request: merged}, %{})
+      {walk, _results} =
+        ValidSpec.walk(
+          "c#1",
+          %{column: column, approved: @approved, pull_request: merged},
+          %{}
+        )
 
       event =
         struct!(
@@ -187,7 +196,11 @@ defmodule Conductor.Core.CommandPickerTest do
       }
 
       {walk, _results} =
-        ValidSpec.walk("c#1", %{column: "Build", pull_request: pull_request}, %{})
+        ValidSpec.walk(
+          "c#1",
+          %{column: "Build", approved: @approved, pull_request: pull_request},
+          %{}
+        )
 
       # A CardChanged holds no Check: the walk names it for the Reason of a move back only (conductor#59).
       event =

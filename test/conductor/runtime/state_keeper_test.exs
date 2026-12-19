@@ -171,11 +171,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
     # The first start after the Deploy of conductor#408 reads rows with no such key. Scenario 2 of the Card: the Check
     # fails closed for them, so the walk names no merge until the GitHost Sensor reads the required checks again.
     test "a row saved before conductor#408 reads no required checks, and its walk names no merge" do
-      facts = %{
-        column: "Review",
-        card: %Card{card: "c#1", body: CardText.valid(), labels: ["Building"]},
-        pull_request: @open
-      }
+      text = %Card{card: "c#1", body: CardText.valid(), labels: ["Building"]}
+      # The StateKeeper saved the Owner's approval with the Card in Review (conductor#560).
+      facts = %{column: "Review", card: text, approved: text, pull_request: @open}
 
       old = stored(CardState.new("c#1", facts))
       refute Map.has_key?(old.facts["card"], "required_checks")
@@ -212,6 +210,8 @@ defmodule Conductor.Runtime.StateKeeperTest do
   end
 
   test "a Card that reaches Done loses its row", %{card: card} do
+    # The Board Sensor sends the Card's text before its column, so the Owner's move approves the Card (conductor#560).
+    :ok = StateKeeper.update(%Card{card: card})
     :ok = StateKeeper.update(%Column{card: card, column: "Review"})
     assert Repo.get(CardState, card)
 
@@ -246,7 +246,11 @@ defmodule Conductor.Runtime.StateKeeperTest do
       card: card
     } do
       merged = %PullRequest{card: card, number: 7, head: "c1", ci: nil, merged: true}
-      Repo.insert!(CardState.new(card, %{column: "Build", pull_request: merged}))
+
+      Repo.insert!(
+        CardState.new(card, %{column: "Build", card: %Card{card: card}, pull_request: merged})
+      )
+
       restart()
       refute_received {:event, _event}
 
@@ -272,6 +276,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
   describe "the end of a Card's work (conductor#58)" do
     setup %{card: card} do
       :ok = StateKeeperReads.subscribe_to_events()
+
+      # The Board Sensor sends the Card's text before its column, so the Owner's move approves the Card (conductor#560).
+      :ok = StateKeeper.update(%Card{card: card})
       :ok = StateKeeper.update(%Column{card: card, column: "Review"})
       :ok
     end
