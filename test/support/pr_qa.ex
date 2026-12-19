@@ -66,7 +66,11 @@ defmodule Conductor.PrQa do
       )
 
     assert code == 0, out
+    read_outputs(output)
+  end
 
+  @doc "The outputs that a step wrote in the file `output`, as the runner's GITHUB_OUTPUT, as a map."
+  def read_outputs(output) do
     for line <- output |> File.read!() |> String.split("\n", trim: true), into: %{} do
       [key, value] = String.split(line, "=", parts: 2)
       {key, value}

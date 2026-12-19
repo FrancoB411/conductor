@@ -84,7 +84,7 @@ jobs:
         name: Start command check script
         run: scripts/test-start.sh
       # Each job reads master once, and each later step compares with the commit that it saved (conductor#368). This job
-      # has no Elixir, so the step runs the check in the Elixir image of the job suite, with plain elixir and no deps.
+      # has no Elixir, so the step runs the check in a plain Elixir image, with plain elixir and no deps.
       - if: steps.changes.outputs.code == 'true'
         name: Each job reads master once
         uses: docker://hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
@@ -100,23 +100,52 @@ jobs:
           entrypoint: elixir
           args: -e ExUnit.start -r test/architecture/deps_from_cache_test.exs
 
+  # The image of each job that runs Elixir (conductor#589). It is the stage ci of the Dockerfile. This job builds it in
+  # the runner's Docker only when its tag is new. The image docker:cli reaches that Docker. Each other job starts in the
+  # local image (force_pull false, Dendral-Platform scripts/setup-ci-runner.sh). Node runs the checkout.
+  image:
+    runs-on: ubuntu-latest
+    container:
+      image: docker:27-cli
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+    steps:
+      - run: apk add --no-cache nodejs
+      - uses: actions/checkout@v4
+      # The tag is the start of the sha256 of the Dockerfile. So a changed Dockerfile gives a new tag and a new build.
+      # The build context is an empty folder. The stage ci copies no file, so a COPY in it fails the build. Each build
+      # removes the unused CI images older than 7 days. A failed build is red, never a skip.
+      - id: build
+        run: |
+          tag="conductor-ci:$(sha256sum < Dockerfile | cut -c1-16)"
+          if docker image inspect "$tag" > /dev/null 2>&1; then
+            echo "image $tag: present, not built again"
+          else
+            echo "image $tag: not present, building the stage ci of the Dockerfile"
+            docker build --target ci -t "$tag" -f Dockerfile "$(mktemp -d)" || { echo "docker build of $tag failed"; exit 1; }
+            docker image prune -af --filter label=conductor.ci=1 --filter until=168h > /dev/null \
+              || echo "image prune failed: old CI images stay until the next build"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
   checks:
     # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks, e2e,
     # suite and laws run at the same time, and the gate job test passes only when all of them pass (conductor#416).
-    # Each runs in the builder image of the Dockerfile, so CI and prod use identical Elixir/OTP. (erlef/setup-beam does
-    # not work on this runner: it reports ImageOS=ubuntu20 for the ubuntu-latest label and installs an OTP build that
-    # needs libcrypto.so.1.1.)
+    # Each runs in the stage ci of the Dockerfile (conductor#589). That stage stands on the builder image of the release,
+    # so CI and prod use identical Elixir/OTP. (erlef/setup-beam does not work on this runner. It reports
+    # ImageOS=ubuntu20 for the ubuntu-latest label, and installs an OTP build that needs libcrypto.so.1.1.)
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
+    # never a skip (conductor#589).
+    needs: image
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     container:
-      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+      image: ${{ needs.image.outputs.tag }}
     env:
       MIX_ENV: test
     steps:
-      # Node runs the JS actions below; git and a compiler build the deps.
-      - run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git build-essential ca-certificates nodejs
-
+      - name: The image job gave this job its image
+        run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
       # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
       - uses: actions/checkout@v4
         with:
@@ -165,9 +194,9 @@ jobs:
             _build
             ~/.mix
             ~/.hex
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-
+            ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-
 
       - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
@@ -209,18 +238,19 @@ jobs:
   # container and network, so the parts share no folder, port or database file. Part 1 runs the slowest e2e test
   # files, part 2 every other test file, so each e2e test runs in exactly one part (test/support/e2e_parts.ex).
   e2e-1:
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
+    # never a skip (conductor#589).
+    needs: image
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     container:
-      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+      image: ${{ needs.image.outputs.tag }}
     env:
       MIX_ENV: test
       PART: "1"
     steps:
-      # Node runs the JS actions below; git and a compiler build the deps; curl installs Nix.
-      - run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs
-
+      - name: The image job gave this job its image
+        run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
       # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
       - uses: actions/checkout@v4
         with:
@@ -261,9 +291,9 @@ jobs:
             _build
             ~/.mix
             ~/.hex
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-
+            ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-
 
       - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
@@ -331,18 +361,19 @@ jobs:
           path: test/visual/out/pictures/
 
   e2e-2:
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
+    # never a skip (conductor#589).
+    needs: image
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     container:
-      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+      image: ${{ needs.image.outputs.tag }}
     env:
       MIX_ENV: test
       PART: "2"
     steps:
-      # Node runs the JS actions below; git and a compiler build the deps; curl installs Nix.
-      - run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs
-
+      - name: The image job gave this job its image
+        run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
       # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
       - uses: actions/checkout@v4
         with:
@@ -383,9 +414,9 @@ jobs:
             _build
             ~/.mix
             ~/.hex
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-
+            ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-
 
       - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
@@ -475,20 +506,18 @@ jobs:
 
   suite:
     # The test suite with its coverage, the full Secret Scan test and the changed-lines step.
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
+    # never a skip (conductor#589).
+    needs: image
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     container:
-      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+      image: ${{ needs.image.outputs.tag }}
     env:
       MIX_ENV: test
     steps:
-      # Node runs the JS actions below; git and a compiler build the deps; python3-pip installs diff-cover; curl installs
-      # Nix and runs the hook of the tool policy (priv/adapters/claude_code/api_hook.sh), which the scenarios of
-      # conductor#72 run. inotify-tools gives inotifywait, through which the watch of the Claude login reads each change
-      # of the file (Conductor.Runtime.LoginWatch, conductor#564).
-      - run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git build-essential ca-certificates curl nodejs python3-pip inotify-tools
-
+      - name: The image job gave this job its image
+        run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
       # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
       - uses: actions/checkout@v4
         with:
@@ -529,9 +558,9 @@ jobs:
             _build
             ~/.mix
             ~/.hex
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-
+            ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-
 
       - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
@@ -627,14 +656,14 @@ jobs:
   # and fails and names each part that did not pass: a failure, a cancel or a skip. It needs both parts of the browser
   # tests, so it names the part that failed, and the job e2e, their check (conductor#438).
   test:
-    needs: [checks, e2e-1, e2e-2, e2e, suite, laws]
+    needs: [image, checks, e2e-1, e2e-2, e2e, suite, laws]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every part passed
         run: |
           failed=""
-          for part in "checks ${{ needs.checks.result }}" "e2e-1 ${{ needs.e2e-1.result }}" "e2e-2 ${{ needs.e2e-2.result }}" "e2e ${{ needs.e2e.result }}" "suite ${{ needs.suite.result }}" "laws ${{ needs.laws.result }}"; do
+          for part in "image ${{ needs.image.result }}" "checks ${{ needs.checks.result }}" "e2e-1 ${{ needs.e2e-1.result }}" "e2e-2 ${{ needs.e2e-2.result }}" "e2e ${{ needs.e2e.result }}" "suite ${{ needs.suite.result }}" "laws ${{ needs.laws.result }}"; do
             result=${part#* }
             [ "$result" = success ] || failed="$failed ${part% *} ($result)"
           done
@@ -647,20 +676,21 @@ jobs:
   # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
   # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
   # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0023).
+  # It runs in the image of the jobs checks, e2e and suite, with Nix installed in it. The runner starts a container with
+  # /bin/sleep, and the nixos/nix image lacks it.
   laws:
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
+    # never a skip (conductor#589).
+    needs: image
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # The image of the jobs checks, e2e and suite, with Nix installed in it: the runner starts a container with
-    # /bin/sleep, which the nixos/nix image lacks.
     container:
-      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+      image: ${{ needs.image.outputs.tag }}
     env:
       MIX_ENV: laws
     steps:
-      # Node runs the JS actions below; curl and xz the Nix installer.
-      - run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git curl xz-utils ca-certificates nodejs
-
+      - name: The image job gave this job its image
+        run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
