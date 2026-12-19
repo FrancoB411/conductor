@@ -185,6 +185,30 @@
         },
         "status": 200
       }
+    },
+    {
+      "recorded_at": "2026-12-05T23:55:38.674534Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/issues/277/timeline"
+      },
+      "response": {
+        "body_json": [],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "x-total-count": [
+            "0"
+          ]
+        },
+        "status": 200
+      }
     }
   ],
   "version": "2.0"

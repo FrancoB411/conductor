@@ -16,6 +16,10 @@ defmodule Conductor.Core.Facts.PullRequest do
   `merge_ci` is the combined state of the statuses on that commit (`success`, `failure` or `pending`; nil for none), and
   `merge_failed` names each red status, such as a smoke test. The GitHost Sensor reads them only for a merged Card whose
   text names a smoke test (`Conductor.Core.CardSpec.smoke?/1`): the Check `Shipped` passes any other Card at once.
+
+  `pushed_at` is the time the Git host saw the newest push to the open pull request, in Unix seconds (conductor#533).
+  "No CI started after" runs from it, so a restart of Conductor keeps the end of that wait. It is nil for a merged
+  pull request, and in a Fact of a Git host that does not give it.
   """
 
   @type t :: %__MODULE__{
@@ -32,7 +36,8 @@ defmodule Conductor.Core.Facts.PullRequest do
           ci_commit: String.t() | nil,
           merge_commit: String.t() | nil,
           merge_ci: String.t() | nil,
-          merge_failed: [String.t()]
+          merge_failed: [String.t()],
+          pushed_at: integer() | nil
         }
 
   @enforce_keys [:card]
@@ -48,6 +53,7 @@ defmodule Conductor.Core.Facts.PullRequest do
     :ci_commit,
     :merge_commit,
     :merge_ci,
+    :pushed_at,
     merged: false,
     files: [],
     merge_failed: []

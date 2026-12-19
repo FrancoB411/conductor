@@ -24,10 +24,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   Clock Fact (`log_action/2`), and reads the log of a Card (`actions_of/1`). At each Clock Fact `StateKeeper.StopWrites`
   has the helper `StateKeeper.PerformanceRecorder` write the merge history of each Card (conductor#94): the move into
   Build, the green CI and the merge. The time since a green pull request waits in Review comes from that history, so a
-  restart keeps it, and the merge budget comes from the newest merges. The time since a Card in Build waits on a
-  required check with no status stays in memory only: a restart starts it again (conductor#122). Through the same
-  helper it serves the Punch list of the Stops and the Performance measures, and saves the measures of each due period.
-  It keeps the newest today `MeasureInputs` Fact in memory only, and computes today's measures from it at each read
+  restart keeps it, and the merge budget comes from the newest merges. The wait of a Card in Build on a required check
+  with no status runs from the Git host's push time (conductor#533). The start of an Engineer runs from the insert
+  time of its start job. Neither time lives in memory, so a restart keeps the end of each wait. Through the same helper
+  it serves the Punch list of the Stops and the Performance measures, and saves the measures of each due period. It
+  keeps the newest today `MeasureInputs` Fact in memory only, and computes today's measures from it at each read
   (conductor#581).
 
   It also keeps the failed reads in a row of each pull Sensor, from its `SensorRead` Facts, in memory only
@@ -88,10 +89,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:sensor) => atom(), required(:result) => atom()}
 
   @typedoc """
-  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the time
-  since each Card in Build waits on a required check with no status on its newest commit
-  (conductor#122), the time since each Engineer starts with no hook yet (conductor#472), the day of the last delete, the Card and the id of each open Stop that showed, the time of the
-  last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
+  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the day of
+  the last delete, the Card and the id of each open Stop that showed, the time of the last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
   failed reads in a row of each pull Sensor, what it knows of the TechLead's list in the TechLead's session, and the
   results of Conductor's own Commands by Card (conductor#491): the head that Conductor merged, and the ask to end the
   session; and the newest Command that moves each open Card (`acted`), and the time of its first Clock Fact
@@ -100,8 +99,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @type t :: %{
           engineers: list(),
           sessions: SessionStates.t(),
-          unreported: map(),
-          starting: map(),
           cleaned_on: term(),
           shown: StopWrites.shown(),
           now: DateTime.t() | nil,
@@ -124,8 +121,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     do: %{
       engineers: [],
       sessions: SessionStates.new(),
-      unreported: %{},
-      starting: %{},
       cleaned_on: nil,
       shown: StopWrites.none_shown(),
       now: nil,
@@ -297,7 +292,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   holds, that an Engineer runs on, or that has an open Stop, then deletes the old Stops once a day. Then records the
   Score rows that wait, and runs the weekly pass (`StateKeeper.ScoreRecorder.update/3`). `queue` is the newest
   `BuildQueue` Event of the StateKeeper (nil before the first one): each Card it holds waits its turn for an Engineer
-  (conductor#359), each Card of its merge queue with Cards ahead waits its turn to merge (conductor#548), and each Card whose start it names starts its Engineer (conductor#472). Gives the `StopChanged` Events of the Clock Fact, then the Events of the TechLead's list
+  (conductor#359), and each Card of its merge queue with Cards ahead waits its turn to merge (conductor#548). Gives the
+  `StopChanged` Events of the Clock Fact, then the Events of the TechLead's list
   (`StateKeeper.ToDoRecorder.clock/3`), for the StateKeeper to publish.
   """
   @spec update(
@@ -306,29 +302,20 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           map(),
           %{
             required(:waiting) => [binary()],
-            required(:starting) => [binary()],
             optional(:merging) => [BuildQueue.repo()]
           }
           | nil
         ) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards, queue) do
-    unreported = StopWrites.unreported_since(cards, stops.unreported, now)
     engineers = by_card(with_states(stops, stops.engineers))
-    starting = starting_since(stops.starting, queue, engineers, now)
     done = StopView.still_done(stops.done, cards, engineers)
     acted = StopView.still_acted(stops.acted, cards)
     known_from = stops.known_from || now
 
     times =
       with_queue(
-        %{
-          unreported: unreported,
-          starting: starting,
-          done: done,
-          acted: acted,
-          known_from: known_from
-        },
+        %{done: done, acted: acted, known_from: known_from},
         queue
       )
 
@@ -338,9 +325,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
     {%{
        stops
-       | unreported: unreported,
-         starting: starting,
-         done: done,
+       | done: done,
          acted: acted,
          known_from: known_from,
          cleaned_on: clean(stops.cleaned_on, now, open(cards)),
@@ -365,16 +350,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   defp not_acknowledged(stops, :owner), do: ToDoRecorder.owner_items(stops.to_do, stops.now)
   defp not_acknowledged(_stops, _role), do: []
-
-  # The time since each Engineer starts (conductor#472): a Card whose start the newest Build queue names, or whose
-  # running session sent no hook yet. It keeps the time of the last Clock Fact for a Card that still starts, else now.
-  # It lives in memory: a restart starts the start budget again.
-  defp starting_since(starting, queue, engineers, now) do
-    queued = if queue, do: queue.starting, else: []
-    hookless = for {card, %{hook: nil}} <- engineers, do: card
-
-    for card <- queued ++ hookless, into: %{}, do: {card, starting[card] || now}
-  end
 
   # `times` with what the newest Build queue tells the Stops: the Cards that it holds, and the place of each Card in the
   # merge queue and in the build queue (conductor#575).

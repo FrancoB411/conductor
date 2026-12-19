@@ -163,6 +163,32 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   end
 
   @doc """
+  The newest completed Command that moves each Card (`acting_run?/2`), by Card (conductor#533). It gives the Command's
+  name and the time that Conductor queued it, the insert time of its job. When that Command starts the Card's Engineer,
+  `StateKeeper.StopView` times the start budget from it. So a restart of Conductor keeps the end of that wait.
+  """
+  @spec newest_done() :: {:ok, %{binary() => {binary(), DateTime.t()}}} | :error
+  def newest_done do
+    commands = CommandModules.moves_card()
+
+    safely("read the newest Commands that ran", fn ->
+      from(job in "oban_jobs",
+        where: job.worker == @worker and job.state == "completed",
+        where: fragment("json_extract(?, '$.command')", job.args) in ^commands,
+        where: fragment("coalesce(json_extract(?, '$.label_only'), 0) = 0", job.args),
+        # The newest job wins: Map.new keeps the last value of each key.
+        order_by: [asc: job.inserted_at, asc: job.id],
+        select:
+          {fragment("json_extract(?, '$.card')", job.args),
+           fragment("json_extract(?, '$.command')", job.args),
+           type(job.inserted_at, :utc_datetime_usec)}
+      )
+      |> Repo.all()
+      |> Map.new(fn {card, command, at} -> {card, {command, DateTime.truncate(at, :second)}} end)
+    end)
+  end
+
+  @doc """
   The end of the newest Stop that ended of each Card, by Card (conductor#492): a new Stop of the Card never starts
   before it, so no two Stops of a Card overlap.
   """

@@ -39,7 +39,15 @@ defmodule Conductor.Runtime.Deploy.RollBackTest do
     :ok = Lock.take()
 
     assert DeployWorld.lock_status() == :released
-    refute DeployWorld.held?(world)
+
+    # The stop returns when Blue's group leader, `flock`, ends. Its child `sleep` holds the lock file a moment longer,
+    # so the test waits for that child to end.
+    DeployWorld.eventually(
+      fn -> not DeployWorld.held?(world) end,
+      "A process still holds the lock file after Blue exits"
+    )
+
+    assert DeployWorld.lock_status() == :released
     assert DeployWorld.lock_line(world) == "blue #{b}"
     refute File.exists?(Path.join(world.home, "deploy-failed"))
     refute_received {:stopped, _code}

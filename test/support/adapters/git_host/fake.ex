@@ -129,15 +129,25 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec labels(String.t()) :: [String.t()]
   def labels(card), do: Agent.get(__MODULE__, &Enum.reverse(&1[card].labels))
 
-  @doc "The Engineer opens a pull request for the Card, with `head` as its newest commit. CI has not reported yet."
-  @spec open_pull_request(String.t(), String.t()) :: :ok
-  def open_pull_request(card, head),
+  @doc """
+  The Engineer opens a pull request for the Card, with `head` as its newest commit. CI has not reported yet. `pushed_at`
+  is the time the Git host saw the push. "No CI started after" runs from it (conductor#533). nil gives none.
+  """
+  @spec open_pull_request(String.t(), String.t(), DateTime.t() | nil) :: :ok
+  def open_pull_request(card, head, pushed_at \\ nil),
     do:
       change(
         card,
         &%{
           &1
-          | pull_request: %{number: 1, head: head, ci: "pending", merged: false, unlinked: nil}
+          | pull_request: %{
+              number: 1,
+              head: head,
+              ci: "pending",
+              merged: false,
+              unlinked: nil,
+              pushed_at: pushed_at && DateTime.to_unix(pushed_at)
+            }
         }
       )
 
