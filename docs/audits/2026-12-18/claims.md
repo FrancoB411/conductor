@@ -69,6 +69,8 @@ Group P belongs to Dendral-Platform milestone 10 "Rebuild the server from backup
 
 The re-run on Fri 2026-12-25 uses these prompts unchanged. Paths in the prompts pointed at the workstation copy of conductor master; the re-run points them at the new master.
 
+The fresh scan read conductor commit `5cdb0c65`. Its lens text is in [fresh-scan.md](fresh-scan.md).
+
 ### SM: State-move audit, shared brief (verbatim)
 
 ```text
