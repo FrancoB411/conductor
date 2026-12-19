@@ -34,7 +34,8 @@ defmodule Conductor.Adapters.GitHost do
 
   `title`, `mergeable` (false on a merge conflict with master), `ci_commit` (the commit whose statuses gave `ci`),
   `base` (the newest commit of master) and `reported` (the names of the CI checks that reported a status on `head`)
-  serve the Checks of conductor#122. A Git host may leave them out.
+  serve the Checks of conductor#122. `pushed_at` is the time the Git host saw the newest push to an open pull request,
+  in Unix seconds. "No CI started after" runs from it (conductor#533). A Git host may leave them out.
   """
   @type pull_request :: %{
           required(:number) => pos_integer() | nil,
@@ -48,7 +49,8 @@ defmodule Conductor.Adapters.GitHost do
           optional(:ci_commit) => String.t() | nil,
           optional(:base) => String.t() | nil,
           optional(:reported) => [String.t()],
-          optional(:merge_commit) => String.t() | nil
+          optional(:merge_commit) => String.t() | nil,
+          optional(:pushed_at) => integer() | nil
         }
 
   @typedoc """

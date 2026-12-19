@@ -1,6 +1,7 @@
 # A Starting Engineer Has No Stop, and a Start Budget Bounds It
 
-**Status:** accepted. The TechLead asked for it in
+**Status:** superseded in part: [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md)
+replaces point 1. The TechLead asked for it in
 [card 472: A Card whose Engineer is starting shows as starting, not stopped, so a stopped Card always needs someone](https://git.dendral.net/dendral/conductor/issues/472).
 
 ## Context

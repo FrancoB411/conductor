@@ -151,8 +151,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   @doc """
   The state with a new open pull request of the Card, at `head`, that changes `files`. It has the next number. The
-  options: `body` (default `Closes #<n>` and one more line) and `branch` (default `feature/<n>-work`). The twin links it
-  to the Card by Gitea's rule (`link/3`).
+  options:
+
+  - `body`: default `Closes #<n>` and one more line.
+  - `branch`: default `feature/<n>-work`.
+  - `at`: the time Gitea saw it open (conductor#533). Default the time of the call, as Gitea stamps it.
+
+  The twin links it to the Card by Gitea's rule (`link/3`).
   """
   @spec open_pull(map(), String.t(), String.t(), [String.t()], keyword()) :: map()
   def open_pull(state, card, head, files \\ [], options \\ []) do
@@ -177,7 +182,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       merge_base: state.repos[repo].master,
       # The merge base that Gitea stores and answers, when it is older than the true `merge_base` (conductor#495).
       stored_base: nil,
-      conflict: false
+      conflict: false,
+      # The time Gitea saw the pull request open, and the time of each later push to its branch (conductor#533).
+      created_at: Keyword.get_lazy(options, :at, &now/0),
+      pushes: []
     }
 
     state
@@ -189,10 +197,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec put_diff(map(), String.t(), String.t()) :: map()
   def put_diff(state, card, diff), do: update_newest_pull(state, card, &%{&1 | diff: diff})
 
-  @doc "The state with `head` as the newest commit of the Card's newest pull request, whose diff is now `diff`."
-  @spec push(map(), String.t(), String.t(), String.t()) :: map()
-  def push(state, card, head, diff),
-    do: update_newest_pull(state, card, &%{&1 | head: head, diff: diff})
+  @doc """
+  The state with `head` as the newest commit of the Card's newest pull request, whose diff is now `diff`. Gitea writes
+  a `pull_push` item of the push at `at` (conductor#533).
+  """
+  @spec push(map(), String.t(), String.t(), String.t(), DateTime.t()) :: map()
+  def push(state, card, head, diff, at \\ now()),
+    do:
+      update_newest_pull(
+        state,
+        card,
+        &%{&1 | head: head, diff: diff, pushes: &1.pushes ++ [{head, at}]}
+      )
+
+  # Gitea stamps each pull request and each push with its own clock.
+  defp now, do: DateTime.truncate(DateTime.utc_now(), :second)
 
   @doc "The state with a comment `body` on the Card that the account `author` wrote."
   @spec put_comment(map(), String.t(), String.t(), String.t()) :: map()
@@ -301,7 +320,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     update_newest_pull(
       state,
       card,
-      &%{&1 | head: head, merge_base: master, stored_base: nil, conflict: false}
+      &%{
+        &1
+        | head: head,
+          merge_base: master,
+          stored_base: nil,
+          conflict: false,
+          pushes: &1.pushes ++ [{head, now()}]
+      }
     )
   end
 
@@ -821,17 +847,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   # Gitea's timeline of an issue: here the `project_board` item of its add to the Board and of each move
   # (conductor#122), then the `pull_ref` item of each pull request that names the Card, with the link that Gitea set
-  # (`ref_action`) and the pull request as `ref_issue`.
+  # (`ref_action`) and the pull request as `ref_issue`. A pull request is an issue too: its timeline holds a `pull_push`
+  # item of each push after its open (conductor#533).
   defp repo_answer(state, :timeline, repo, r, %{"number" => n} = params) do
-    with_item(state, r.issues, n, fn issue ->
-      pulls =
-        for pull <- pulls(state, repo),
-            pull.card == "#{repo}##{issue.number}",
-            pull.link != nil,
-            do: pull_ref_json(state, repo, pull)
-
-      {{200, page(project_board_json(issue) ++ pulls, params)}, state}
-    end)
+    case r.pulls[String.to_integer(n)] do
+      nil -> issue_timeline(state, repo, r, params)
+      pull -> {{200, page(pull_push_json(pull), params)}, state}
+    end
   end
 
   # Gitea's compare of two commits as `base...head` (conductor#495): `total_commits` counts the commits of `head` that
@@ -1340,6 +1362,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       # The commit that the merge made on master (conductor#514): the twin names it after the head; null before the
       # merge, as Gitea answers it.
       "merge_commit_sha" => merge_commit(pull),
+      # The time Gitea saw the pull request open (conductor#533).
+      "created_at" => DateTime.to_iso8601(pull.created_at),
       "body" => pull.body,
       "head" => %{"sha" => pull.head, "ref" => pull.ref, "label" => pull.ref},
       "base" => %{"sha" => state.repos[repo].master, "ref" => "master", "label" => "master"}
@@ -1357,6 +1381,32 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           "project_id" => @project_id
         }
   end
+
+  # The timeline of an issue that is no pull request.
+  defp issue_timeline(state, repo, r, %{"number" => n} = params) do
+    with_item(state, r.issues, n, fn issue ->
+      pulls =
+        for pull <- pulls(state, repo),
+            pull.card == "#{repo}##{issue.number}",
+            pull.link != nil,
+            do: pull_ref_json(state, repo, pull)
+
+      {{200, page(project_board_json(issue) ++ pulls, params)}, state}
+    end)
+  end
+
+  # Gitea writes a `pull_push` item at each push to the branch of an open pull request, and none for the commits that
+  # open it (conductor#533). Its body names the pushed commits.
+  defp pull_push_json(pull),
+    do:
+      for(
+        {head, at} <- pull.pushes,
+        do: %{
+          "type" => "pull_push",
+          "created_at" => DateTime.to_iso8601(at),
+          "body" => JSON.encode!(%{"is_force_push" => false, "commit_ids" => [head]})
+        }
+      )
 
   defp pull_ref_json(state, repo, pull),
     do: %{

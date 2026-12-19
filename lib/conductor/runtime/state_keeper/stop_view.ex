@@ -24,20 +24,23 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   alias Conductor.Core.Work
   alias Conductor.Runtime.StateKeeper.StopTable
 
+  # The Commands that start a session of the Card's Engineer (conductor#533).
+  @starts ~w(start_engineer restart_engineer)
+
   @typedoc "What the StateKeeper knows at a Clock Fact, for the view of each Card."
   @type known :: %{
           cards: map(),
           engineers: map(),
           green: map(),
-          unreported: map(),
           merge_budget: pos_integer(),
+          unreported: %{binary() => binary()},
           errors: %{binary() => FailedCommands.t()},
           acting: %{binary() => %{command: binary(), since: DateTime.t()}},
           ended: %{binary() => DateTime.t()},
           waiting: [binary()] | :unknown,
           queued: %{binary() => pos_integer()},
           places: %{binary() => non_neg_integer()},
-          starting: %{binary() => DateTime.t()},
+          started: %{binary() => DateTime.t()},
           done: %{binary() => done()},
           acted: %{binary() => acted()},
           known_from: DateTime.t() | nil
@@ -171,24 +174,30 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defdelegate put_read(reads, read), to: ToDo
 
   @doc """
-  The open Stops by Card, and what the StateKeeper knows at a Clock Fact: its Cards `cards`, the Engineers by Card
-  `engineers`, the time since each Card in Review has its pull request green, `times.green`, and the commit and the
-  time since each Card in Build waits on a required check with no status, `times.unreported` (conductor#122), and the
-  merge budget from the merge history, `times.merge_budget` (conductor#94), and the Cards that the newest Build queue
-  holds, `times.waiting` (conductor#359; `:unknown` before the first one, conductor#491), and the count of the Cards
-  ahead of each Card in the merge queue of its repo, `times.queued` (conductor#548), and in the build queue,
-  `times.places` (conductor#575), and the time since each
-  Engineer starts with no hook yet, `times.starting` (conductor#472), and the results of Conductor's own Commands by
-  Card, `times.done` (conductor#491), and the newest Command that moves each Card, `times.acted`, and the time of the
-  StateKeeper's first Clock Fact, `times.known_from` (conductor#496). It reads the Command in flight of each Card and the end of its newest ended Stop
-  (`StateKeeper.StopTable`, conductor#492).
+  The open Stops by Card, and what the StateKeeper knows at a Clock Fact. It takes its Cards `cards`, the Engineers by
+  Card `engineers`, and these `times`:
+
+  - `green`: the time since each Card in Review has its pull request green.
+  - `unreported`: the newest commit of each Card whose walk stops at a required check with no status (conductor#122).
+  - `merge_budget`: the merge budget from the merge history (conductor#94).
+  - `waiting`: the Cards that the newest Build queue holds (conductor#359). `:unknown` before the first one
+    (conductor#491).
+  - `queued` and `places`: the count of the Cards ahead of each Card in the merge queue of its repo (conductor#548),
+    and in the build queue (conductor#575).
+  - `done`: the results of Conductor's own Commands by Card (conductor#491).
+  - `acted`: the newest Command that moves each Card (conductor#496).
+  - `known_from`: the time of the StateKeeper's first Clock Fact (conductor#496).
+
+  It reads the Command in flight of each Card and the end of its newest ended Stop (`StateKeeper.StopTable`,
+  conductor#492). It also reads the time that Conductor queued the start of each Card's Engineer
+  (`StopTable.newest_done/0`, conductor#533). It keeps that time only when the start is the Card's newest completed
+  Command that moves it.
   """
   @spec known(map(), map(), %{
           green: map(),
-          unreported: map(),
+          unreported: %{binary() => binary()},
           merge_budget: pos_integer(),
           waiting: [binary()] | :unknown,
-          starting: %{binary() => DateTime.t()},
           done: %{binary() => done()},
           acted: %{binary() => acted()},
           known_from: DateTime.t() | nil
@@ -198,11 +207,18 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     with {:ok, open} <- StopTable.open(),
          {:ok, errors} <- StopTable.failed_cards(),
          {:ok, acting} <- StopTable.acting(),
+         {:ok, newest} <- StopTable.newest_done(),
          {:ok, ended} <- StopTable.ended() do
-      read = %{errors: errors, acting: acting, ended: ended}
+      read = %{errors: errors, acting: acting, started: started(newest), ended: ended}
       {:ok, open, known_of(cards, engineers, times, read)}
     end
   end
+
+  # The time that Conductor queued the start of each Card's Engineer (conductor#533). It holds a Card only when its
+  # newest completed Command that moves it starts the Engineer. Take a later Command, such as the move into Build after
+  # the Card went back to Draft. The Card then waits on that Command, as `keep_acted/3` keeps only the newest one.
+  defp started(newest),
+    do: for({card, {command, at}} <- newest, command in @starts, into: %{}, do: {card, at})
 
   # What the StateKeeper knows: its Cards and Engineers, the times of the StopRecorder, and the reads of the tables.
   defp known_of(cards, engineers, times, read),
@@ -216,7 +232,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         waiting: times.waiting,
         queued: Map.get(times, :queued, %{}),
         places: Map.get(times, :places, %{}),
-        starting: times.starting,
         done: times.done,
         acted: times.acted,
         known_from: times.known_from
@@ -252,7 +267,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       acting: known.acting[card],
       ended_at: known.ended[card],
       blockers: blockers(get_in(known.cards, [card, :facts])),
-      starting: known.starting[card]
+      started: known.started[card]
     }
     |> Map.merge(known_facts(card, known, pull_request))
   end
@@ -276,7 +291,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     entry = known.cards[card] || %{}
 
     %{
-      unreported: unreported(entry[:walk][:stage], entry[:facts], known.unreported[card]),
+      unreported: unreported(entry, known.unreported[card]),
       waiting?: waiting?(card, known.waiting),
       place: Map.get(known, :places, %{})[card],
       queued: Map.get(known, :queued, %{})[card],
@@ -312,29 +327,37 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   defp blockers(_facts), do: []
 
-  # The required checks with no status on the newest commit, and the time that "No CI started after" passes for it
-  # (conductor#122); nil when each one reported. The StopRecorder times the newest commit from the same Facts at the
-  # same Clock Fact (`known/3`), so the timed commit is the newest one.
-  # The required checks of a Card in Build that name an older commit than its pull request's head: the StateKeeper did
-  # not read the checks of the head yet (conductor#491).
+  # The required checks with no status on `commit`, and the time that "No CI started after" passes for it
+  # (conductor#122). `commit` is the newest commit of a Card whose walk stops at RequiredChecksReported
+  # (`Conductor.Core.Stops.unreported_head/1`). The time is the Git host's time of the newest push, `pushed_at`, plus
+  # that wait (conductor#533). So a restart keeps the end of the wait. nil when each one reported, or with no push
+  # time. The required checks of a Card in Build can name an older commit than its pull request's head. They are then
+  # unknown: the StateKeeper did not read the checks of the head yet (conductor#491).
   defp unreported(
-         :build,
-         %{required_checks: %{commit: commit}, pull_request: %{head: head, merged: false}},
+         %{
+           walk: %{stage: :build},
+           facts: %{
+             required_checks: %{commit: commit},
+             pull_request: %{head: head, merged: false}
+           }
+         },
          nil
        )
        when is_binary(head) and commit != head,
        do: :unknown
 
-  defp unreported(_stage, facts, timed), do: unreported(facts, timed)
+  defp unreported(
+         %{facts: %{required_checks: checks, pull_request: %{pushed_at: pushed_at}}},
+         commit
+       )
+       when is_binary(commit) and is_integer(pushed_at),
+       do: %{
+         commit: commit,
+         checks: checks.required -- checks.reported,
+         over: DateTime.add(DateTime.from_unix!(pushed_at), no_ci_started_after())
+       }
 
-  defp unreported(%{required_checks: checks}, {commit, since}),
-    do: %{
-      commit: commit,
-      checks: checks.required -- checks.reported,
-      over: DateTime.add(since, no_ci_started_after())
-    }
-
-  defp unreported(_facts, nil), do: nil
+  defp unreported(_entry, _commit), do: nil
 
   # The seconds after which a check that has no status names itself on the Card's Stop: the setting
   # `NO_CI_STARTED_AFTER` (config :conductor, :no_ci_started_after), 10 minutes when it is not set.
