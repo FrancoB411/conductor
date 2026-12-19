@@ -47,13 +47,13 @@
 #owner-to-do li::after {
   box-shadow:
     0 0 0 calc(var(--spacing) * 0.5) var(--color-error),
-    0 0 calc(var(--spacing) * 5.5) calc(var(--spacing) * 0.5) color-mix(in srgb, var(--color-error) 55%, transparent);
+    0 0 calc(var(--spacing) * 5.5) calc(var(--spacing) * 0.5) var(--color-glow-delay);
 }
 
 .progress-ring::after {
   box-shadow:
     0 0 0 calc(var(--spacing) * 0.5) var(--color-accent),
-    0 0 calc(var(--spacing) * 4.5) 0 color-mix(in srgb, var(--color-accent) 50%, transparent);
+    0 0 calc(var(--spacing) * 4.5) 0 var(--color-glow-pick);
 }
 
 /* A character of a time that rolls: the old one moves up and out, the new one comes up from below. */

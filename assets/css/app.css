@@ -158,6 +158,10 @@
   --color-graph-live: color-mix(in srgb, var(--color-success) 9%, var(--color-base-100));
   --stroke-width-dash: 3;
   --dash-draft: 3 5;
+  /* The glows of the Progress page's motion (conductor#569): the soft halo of a new Delay, on its row and its Lane
+     card, and of the Graph card that the tray link picks. */
+  --color-glow-delay: color-mix(in srgb, var(--color-error) 55%, transparent);
+  --color-glow-pick: color-mix(in srgb, var(--color-accent) 50%, transparent);
 }
 
 /* Add variants based on LiveView classes */
