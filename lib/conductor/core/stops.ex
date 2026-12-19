@@ -217,7 +217,7 @@ defmodule Conductor.Core.Stops do
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
   of), why its work is over (`over`, `Conductor.Core.Work.over/2`, the one rule that also makes the Poller pass stop
-  the Card's Engineer, conductor#464; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none), the open pull request on its branch that the Git host does not link
+  the Card's Engineer, conductor#464; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none, `:unknown` while the GitHost Sensor did not read the Card since the Engineer's newest hook, conductor#542), the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
   or stopped (nil for none), whether
@@ -242,7 +242,7 @@ defmodule Conductor.Core.Stops do
           required(:over) => atom() | nil,
           required(:ci) => String.t() | nil,
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
-          optional(:pull) => pos_integer() | nil,
+          optional(:pull) => pos_integer() | :unknown | nil,
           required(:engineer) => Engineer.t() | nil,
           required(:green_since) => DateTime.t() | nil,
           required(:conductor_error) => String.t() | nil,
@@ -612,7 +612,14 @@ defmodule Conductor.Core.Stops do
 
   # The Cause of an idle Engineer, or of a Card with no session: what the Card waits on, whatever the Engineer's words.
   # An Engineer that waits on its own background job waits on no person (conductor#492).
-  defp idle(engineer, view), do: Known.job(waits(engineer, view), jobs?(engineer))
+  defp idle(engineer, view),
+    do: engineer |> waits(view) |> Known.job(jobs?(engineer)) |> unread_pull(view)
+
+  # While no read of the Card came since the idle Engineer's newest hook, the Engineer may have opened a pull
+  # request, so its wait on a person is unknown (conductor#542). An Engineer on a dialog waits on the Owner whatever
+  # its pull request, so only the idle Engineer reads it.
+  defp unread_pull("owner-decision", %{pull: :unknown}), do: :unknown
+  defp unread_pull(cause, _view), do: cause
 
   defp jobs?(%Engineer{jobs: jobs}) when is_integer(jobs) and jobs > 0, do: true
   defp jobs?(_engineer), do: false
@@ -634,7 +641,9 @@ defmodule Conductor.Core.Stops do
   defp waits(_engineer, %{pull: pull, ci: nil}) when is_integer(pull), do: "ci-running"
 
   # An idle Engineer of a Card in Build with no pull request and no CI waits for a person (conductor#121).
-  defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: nil}), do: "owner-decision"
+  defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: pull}) when pull in [nil, :unknown],
+    do: "owner-decision"
+
   defp waits(_engineer, _view), do: "no-reason"
 
   defp start(nil, _at, _view), do: []

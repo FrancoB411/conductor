@@ -10,8 +10,9 @@ The lemmas of the laws of the Stops (conductor#491, conductor#492, conductor#512
 Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify/1` names the right laws when a lemma
 fails:
 - `StopsCommon`: the helpers of the laws module, and what `requires:` accepts. Every law of the Stops.
-- `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`, `NoStateFallsToNoReason`,
-  `ABackgroundJobIsNoPersonsDecision`, `NoCardIsStoppedByARefusalTheEngineerMovedPast`: one law each.
+- `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`, `AnUnreadCardKeepsItsOpenStop`,
+  `NoStateFallsToNoReason`, `ABackgroundJobIsNoPersonsDecision`, `NoCardIsStoppedByARefusalTheEngineerMovedPast`: one
+  law each.
 
 Each proof splits the inputs into their values: each Cause by its kind, each Stage, each boolean, and each value of the
 Build queue and of the required checks. Then Lean evaluates the translated `Known.cause/2` on each case (`rfl`). It
@@ -135,6 +136,22 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
         first | rfl | simp [Erlang.erlang.«==/2»] at hor)
 
 end UnknownFactNeverSaysNothingToWaitOn
+
+namespace AnUnreadCardKeepsItsOpenStop
+open StopsCommon
+
+/-- Each Cause by its kind (conductor#542): a view with `over: :not_open` gives `:unknown`, whatever the Stage, the
+booleans, the Build queue and the required checks, since the first clause of `Known.cause/2` reads only `over`. -/
+theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
+    (requires : «an_unread_card_keeps_its_open_stop:requires/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true) :
+    «an_unread_card_keeps_its_open_stop:ensures/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true := by
+  change «inputs?/2» kind (view stage merged ending waiting unreported) = _ at requires
+  obtain ⟨hk, _hs, _hm, _he, _hw, _hu⟩ := inputs_facts requires
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+end AnUnreadCardKeepsItsOpenStop
 
 namespace NoStateFallsToNoReason
 open StopsCommon

@@ -109,6 +109,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
       "last_assistant_message" => "Done."
     })
 
+    # The Board Poller reads the Card after the idle hook: before that read, the Engineer may have opened a pull
+    # request, so the Card waits on no person yet (conductor#542).
+    reconcile()
     StopsPass.run(DateTime.add(@t0, 610))
 
     assert [%Stop{ended_by: "owner"}, %Stop{cause: "owner-decision", ended_at: nil}] =
