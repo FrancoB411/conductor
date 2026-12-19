@@ -40,8 +40,9 @@ defmodule Conductor.Features.Conductor416Test do
   # it builds Lean in deps.
   @mix_parts ["checks", "e2e-1", "e2e-2", "suite"]
 
-  # The jobs that the gate needs: both parts of the browser tests, and the job e2e, their check (conductor#438).
-  @gate_needs ["checks", "e2e-1", "e2e-2", "e2e", "suite", "laws"]
+  # The jobs that the gate needs: both parts of the browser tests, and the job e2e, their check (conductor#438), and the
+  # image job, which builds the image of each part (conductor#589).
+  @gate_needs ["image", "checks", "e2e-1", "e2e-2", "e2e", "suite", "laws"]
 
   # e2e-2 runs the steps of e2e-1 with another PART (test/features/conductor_438_test.exs), so it runs its commands too.
   @twins %{"e2e-2" => "e2e-1"}
@@ -61,7 +62,7 @@ defmodule Conductor.Features.Conductor416Test do
           %{jobs: jobs} do
     for {part, commands} <- @parts do
       assert Map.has_key?(jobs, part), "#{@workflow}: no job #{part}"
-      refute jobs[part]["needs"], "#{@workflow}: the job #{part} waits on another job"
+      assert_waits_only_on_image(jobs, part)
 
       for command <- commands do
         assert runs(jobs[part]) =~ command,
@@ -126,7 +127,7 @@ defmodule Conductor.Features.Conductor416Test do
   defthen ~r/^the PR gives both wall times from push to the result of the job named test, and the new one is shorter\z/,
           _,
           %{jobs: jobs} do
-    for part <- Map.keys(@parts), do: refute(jobs[part]["needs"])
+    for part <- Map.keys(@parts), do: assert_waits_only_on_image(jobs, part)
     gate = jobs[@gate]
     refute gate["container"]
     assert [%{"run" => _run} = step] = gate["steps"]
@@ -192,4 +193,10 @@ defmodule Conductor.Features.Conductor416Test do
   defp jobs, do: @workflow |> YamlElixir.read_from_file!() |> Map.fetch!("jobs")
 
   defp runs(job), do: Enum.map_join(job["steps"], "\n", &(&1["run"] || ""))
+
+  # A part waits only on the image job, which builds its image once for the run (conductor#589).
+  defp assert_waits_only_on_image(jobs, part) do
+    assert List.wrap(jobs[part]["needs"]) == ["image"],
+           "#{@workflow}: the job #{part} waits on another job"
+  end
 end

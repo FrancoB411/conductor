@@ -23,16 +23,47 @@ env:
   ERL_FLAGS: "+S 3:3 +SDcpu 3:3 +sbwt none +sbwtdcpu none +sbwtdio none"
 
 jobs:
-  code-scan:
+  # The image of each job that runs Elixir (conductor#589): the stage ci of the Dockerfile, built in the runner's Docker
+  # only when its tag is new. docker:cli reaches that Docker, and each other job starts in the local image (force_pull
+  # false, Dendral-Platform scripts/setup-ci-runner.sh). Node runs the checkout.
+  image:
     runs-on: ubuntu-latest
     container:
-      image: hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+      image: docker:27-cli
+    outputs:
+      tag: ${{ steps.build.outputs.tag }}
+    steps:
+      - run: apk add --no-cache nodejs
+      - uses: actions/checkout@v4
+      # The tag is the start of the sha256 of the Dockerfile: a changed Dockerfile gives a new tag, so a new build. The
+      # build context is an empty folder: the stage ci copies no file, so a COPY in it fails the build. Each build
+      # removes the unused CI images older than 7 days. A failed build is red, never a skip.
+      - id: build
+        run: |
+          tag="conductor-ci:$(sha256sum < Dockerfile | cut -c1-16)"
+          if docker image inspect "$tag" > /dev/null 2>&1; then
+            echo "image $tag: present, not built again"
+          else
+            echo "image $tag: not present, building the stage ci of the Dockerfile"
+            docker build --target ci -t "$tag" -f Dockerfile "$(mktemp -d)" || { echo "docker build of $tag failed"; exit 1; }
+            docker image prune -af --filter label=conductor.ci=1 --filter until=168h > /dev/null \
+              || echo "image prune failed: old CI images stay until the next build"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  code-scan:
+    # It runs in the image of the image job, also when that job fails: its first step is then red, so its check is
+    # never a skip (conductor#589).
+    needs: image
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.image.outputs.tag }}
     env:
       MIX_ENV: test
     steps:
-      - run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git build-essential ca-certificates nodejs
+      - name: The image job gave this job its image
+        run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
       # fetch-depth: 0, so the step Code changed? finds the merge base of master and the PR.
       - uses: actions/checkout@v4
         with:
@@ -70,9 +101,9 @@ jobs:
             _build
             ~/.mix
             ~/.hex
-          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}
+          key: ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-${{ hashFiles('mix.lock') }}
           restore-keys: |
-            ${{ runner.os }}-mix-
+            ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-
       - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
       - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'

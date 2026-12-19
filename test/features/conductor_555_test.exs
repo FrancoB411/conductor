@@ -93,11 +93,17 @@ defmodule Conductor.Features.Conductor555Test do
              "#{@code_scan}: #{wanted} runs on a text-only push"
     end
 
-    # The job still reports, so its required check passes: no `paths-ignore` stops the workflow, and no job waits.
+    # The job still reports, so its required check passes: no `paths-ignore` stops the workflow, and a job waits only
+    # on the image job, and runs also when it fails (conductor#589).
     refute File.read!(@code_scan) =~ ~r/paths(-ignore)?:/
 
-    for {name, job} <- code_scan_jobs(),
-        do: refute(job["needs"], "#{@code_scan}: the job #{name} waits")
+    for {name, job} <- code_scan_jobs(), job["needs"] do
+      assert job["needs"] == "image",
+             "#{@code_scan}: the job #{name} waits on another job than image"
+
+      assert job["if"] == "#{@d}{{ !cancelled() }}",
+             "#{@code_scan}: the job #{name} skips when the image job fails"
+    end
   end
 
   test "each step of Code Scan after the step Code changed? runs only for a code change" do
