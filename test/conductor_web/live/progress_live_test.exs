@@ -183,6 +183,28 @@ defmodule ConductorWeb.ProgressLiveTest do
     assert Enum.all?(data.milestones ++ data.shipped, &(not Map.has_key?(&1, :layouts)))
   end
 
+  # conductor#603: the page draws the graph of an open drawer again when the graph changes, and of a closed one never.
+  test "after the Owner closes a drawer, a load of a changed graph draws no graph for it" do
+    MilestoneWorld.record([{1, "Franco runs", %{"conductor#9001" => {true, []}}}])
+    {:ok, view, _html} = live(build_conn(), "/progress")
+    _html = loaded(view)
+
+    render_hook(view, "draw_graph", %{"id" => "milestone-1"})
+    _html = loaded(view)
+    refute has_element?(view, "#milestone-1 [data-graph-pending]")
+
+    render_hook(view, "close_graph", %{"id" => "milestone-1"})
+
+    MilestoneWorld.record([
+      {1, "Franco runs",
+       %{"conductor#9001" => {true, []}, "conductor#9002" => {true, ["conductor#9001"]}}}
+    ])
+
+    :ok = EventBus.publish(%LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."})
+    _html = loaded(view)
+    assert has_element?(view, "#milestone-1 [data-graph-pending]")
+  end
+
   defp resume(name) do
     if pid = Process.whereis(name), do: :sys.resume(pid)
   end
