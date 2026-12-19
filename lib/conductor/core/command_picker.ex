@@ -341,10 +341,10 @@ defmodule Conductor.Core.CommandPicker do
     do: [%{command: @stop_engineer, card: card, fingerprint: card <> ":stop_engineer"}]
 
   @doc """
-  The Command for `event`, the end of the Engineer of a Card whose work goes on (conductor#202):
+  The Command for `event`, a Card whose work goes on with no running Engineer (conductor#202, conductor#538):
   `:stop_engineer` with `label_only: true`, which ends no Engineer and only removes the Card's `Building` label. Its
-  fingerprint is `<card>:engineer-ended:<end>`, with the end that the Event names, so ObanUniqueJob removes the label
-  once for each end of an Engineer. `pick/1` does not call it, so the laws of `pick/1` stay as they are. The Event goes by its
+  fingerprint is `<card>:engineer-ended:<end>`, where the end names a change of the Card's issue, so ObanUniqueJob
+  removes the label once for each change of the issue, and drops the repeats of the later Poller passes. `pick/1` does not call it, so the laws of `pick/1` stay as they are. The Event goes by its
   fields here, so the module stays within the limit of its dependencies.
   """
   @spec unlabel(%{card: binary(), ended: binary()}) :: [command()]

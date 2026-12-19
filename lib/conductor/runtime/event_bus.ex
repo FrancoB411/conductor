@@ -12,8 +12,8 @@ defmodule Conductor.Runtime.EventBus do
   that the Owner took off the Board, the EventBus first has ObanUniqueJob cancel the queued Commands of the Card, so no
   Command runs for a Card that the Owner removed.
 
-  An `EngineerEnded` Event goes to the subscribers and to the CommandPicker, which picks the removal of the Card's
-  `Building` label from it (conductor#202).
+  An `EngineerEnded` Event goes to the CommandPicker only, which picks the removal of the Card's `Building` label from
+  it (conductor#202). The StateKeeper publishes it again at each pass (conductor#538), so no page reloads for it.
 
   A `CheckRanAgain` Event follows a `CardChanged` whose walk stops at a Check that the Owner or the TechLead asked to
   run again (conductor#204). It holds only the fix Command that the CommandPicker picks from that `CardChanged`, with
@@ -159,11 +159,10 @@ defmodule Conductor.Runtime.EventBus do
   def publish(%{since: _since} = event),
     do: hand_all(CommandPicker.start_tech_lead(event), event)
 
-  # The EngineerEnded Event, named by its field `ended`, which no other Event has (conductor#202).
-  def publish(%{ended: _ended} = event) do
-    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
-    hand_all(CommandPicker.unlabel(event), event)
-  end
+  # The EngineerEnded Event, named by its field `ended`, which no other Event has (conductor#202): it goes to the
+  # CommandPicker only, as the StateKeeper publishes it again at each pass (conductor#538).
+  def publish(%{ended: _ended} = event),
+    do: hand_all(CommandPicker.unlabel(event), event)
 
   @doc """
   Hands one Command of the API to ObanUniqueJob, with the Reason that `asked` gives (`Conductor.Core.Reasons.of/2`):
