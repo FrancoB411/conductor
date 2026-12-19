@@ -10,13 +10,18 @@ defmodule ConductorWeb.MilestoneGraph do
   the milestone that no Card of the milestone waits on, so every Card has a path to the milestone node. A Card outside
   the milestone gets no such edge: it reaches the milestone through the Card that waits on it.
 
-  Each node has a state: `:running` (an Engineer works on it, so it shows the pill of its Lane), `:draft` (open, and no
-  Engineer works on it), `:done` (closed) or `:other` (a Card of another milestone, or of none). A Card of another open
+  Each node has a state: `:running` (an Engineer works on it, so it shows the pill of its Lane), `:pending` (open, in
+  Build or Review on the Board, and no Engineer works on it, such as a Card that waits for a free Engineer,
+  conductor#569), `:draft` (any other open Card that no Engineer works on), `:done` (closed) or `:other` (a Card of
+  another milestone, or of none). A Card of another open
   milestone names it by its place in the panel, "Milestone N"; a Card of no milestone names none. A Card that two or
   more Cards of the milestone wait on says how many: it holds up the most work.
   """
 
   use Gettext, backend: ConductorWeb.Gettext
+
+  # The columns of the Board whose open Cards wait for an Engineer, or for a review, with none at work.
+  @pending_columns ["Build", "Review"]
 
   @typedoc """
   What the graph needs besides the milestone's Cards: the milestone node (its name and its link), the pill of each
@@ -78,12 +83,14 @@ defmodule ConductorWeb.MilestoneGraph do
       for card <- cards, not MapSet.member?(waited_on, card), do: {card, :milestone}
   end
 
-  # A Card of the milestone: a closed Card is done, a running Card shows the pill of its Lane, any other is a Draft.
+  # A Card of the milestone: a closed Card is done, a running Card shows the pill of its Lane, an open Card in Build or
+  # Review is Pending, with its pill in the text color, and any other is a Draft.
   defp own_node(card, entry, context) do
     {state, pill} =
       cond do
         not entry.open -> {:done, context.done}
         context.running[card] -> {:running, context.running[card]}
+        entry[:column] in @pending_columns -> {:pending, {gettext("Pending"), :open}}
         true -> {:draft, context.draft}
       end
 

@@ -77,6 +77,8 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Display" => "card 182 adds it back: the Progress page is the first one",
     "Progress page" => "card 182 adds it: the Owner opens it at /progress",
     "Lane card" => "card 182 adds it: the Progress page shows one for each active Engineer",
+    "Pending" =>
+      "card 569 adds it: a Graph card of an open Card in Build or Review that no Engineer works on",
     "Setting" => "card 203 adds it back: the Owner saves each one through the API",
     "Engineer limit" =>
       "card 203 adds it: a Card in Build waits until fewer Engineers than it run",

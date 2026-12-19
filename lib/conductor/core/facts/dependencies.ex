@@ -36,8 +36,16 @@ defmodule Conductor.Core.Facts.Dependencies do
           blockers: [String.t()]
         }
 
-  @typedoc "A Card of a milestone graph: its title, whether it is open, and the Cards it waits on."
-  @type member :: %{title: String.t(), open: boolean(), blockers: [String.t()]}
+  @typedoc """
+  A Card of a milestone graph: its title, whether it is open, the Cards it waits on, and its column on the Board
+  (`"Draft"`, `"Build"` or `"Review"`; nil for a Card in no column that the Sensor reads, conductor#569).
+  """
+  @type member :: %{
+          required(:title) => String.t(),
+          required(:open) => boolean(),
+          required(:blockers) => [String.t()],
+          optional(:column) => String.t() | nil
+        }
 
   @type t :: %__MODULE__{
           cards: %{String.t() => Roadmap.card()},
