@@ -14,6 +14,8 @@ This design moves three goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
+(checked by review: a Stage that the code keeps anywhere, instead of computing it from recorded Facts)
+
 ---
 
 ## 2. Stages
@@ -26,6 +28,8 @@ The Conductor tracks each piece of work as a Card on the GitHost. Every Card has
 4. **Done:** The Stage of a Card after its pull request merged, by the Conductor or by a person.
 
 The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition with a Check that does not pass. A merged pull request ends the walk after `DraftToBuild` ([A merged pull request ends the walk](#a-merged-pull-request-ends-the-walk)); the walk then runs only `Shipped`, whose result does not change the Stage ([Shipped](#shipped)).
+
+(checked by review: a Card's Stage kept in a field, a table or a process, instead of computed from recorded Facts)
 
 ---
 
@@ -291,6 +295,8 @@ One rule bounds every fix:
 - **A Delay, not a count:** the Conductor counts no tries of a fix. When a Stop passes the Time budget of its Cause, the StateKeeper saves one Delay, and the Conductor alerts the Owner once.
 - **A Command runs at most 3 times, then stops with a Delay:** a Command that fails gets 3 tries, 5 and then 25 minutes apart, so all 3 end within 30 minutes of the first. After the 3rd failed try Oban discards its job and runs it no more. Its `conductor-error` Stop stays open, and becomes a Delay at the end of its Time budget. A new input that picks the Command again gives it 3 new tries ([conductor#309](https://git.dendral.net/dendral/conductor/issues/309)) (kept by `test/features/conductor_309_test.exs`).
 - **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits, and the code review counts its own reviews.
+
+(checked by review: a try counter on a fix, or a Stop for a cause that needs no decision of a person)
 
 ### Stop Causes
 

@@ -13,6 +13,8 @@ This design moves two goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
+(checked by review: a new store with no size limit or no remover)
+
 ---
 
 ### Why Every Store Needs a Bound

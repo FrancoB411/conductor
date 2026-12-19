@@ -16,6 +16,8 @@ The [decision log](../../docs/decisions/README.md) holds why each rule of this g
 
 Conductor uses Hexagonal Architecture (ports and adapters) with a functional core and an imperative shell. `Conductor.Inputs`, `Conductor.Commands` and `ConductorWeb` face the roles, `Conductor.Adapters` face outside tools, `Conductor.Config` is an empty Boundary part, `Conductor.Runtime` runs processes, and `Conductor.Core` calculates decisions. Each other group is one folder under `lib/conductor/` and one Boundary part.
 
+(checked by review: an impure call, such as a read of the clock, a file or the network, in `lib/conductor/core/`)
+
 ---
 
 ## The Parts
@@ -101,7 +103,7 @@ Processes that run `Conductor.Core` and manage system state:
 1. **StateKeeper (`runtime/state_keeper/`):** Records every Fact, answers every query, and runs the Stage walk. Only the StateKeeper calls `Repo`, except Oban for its own jobs table (Boundary rule 11).
    - **The TimeBudgetSetter and the Performance measures (`runtime/state_keeper/performance_recorder.ex`):** The StateKeeper's helper that records the merge history of each Card at each Clock Fact (the `merge_times` table), from which the merge budget comes, serves the Punch list, and saves the Performance measures of each due day and week (the `measures` table). The Measures Sensor (`inputs/sensors/measures.ex`) reads what only the outside world knows: who moved and merged each Card, from the Git host, and the prompts of the TechLead chat log, from the AI Session Adapter, of which it counts those that `Conductor.Core.EngineerState.from/2` names as the Owner's.
    - **The Progress page's view (`runtime/state_keeper/progress_view.ex`, `lane_parts.ex`, `roadmap_recorder.ex`):** The StateKeeper's helpers that give the lanes and the roadmap graph to the Progress page.
-   - Each query of the API takes the scope of its caller first (checked by review: the Credo check `ScopeFirst` fails a query that does not).
+   - Each query of the API takes the scope of its caller first (kept by `credo/checks/scope_first.ex`).
 2. **EventBus (`runtime/event_bus.ex`):** Delivers each Event from the StateKeeper to the CommandPicker. It also delivers each Event that a page shows to the Displays that subscribe. The `EpicMet`, `TechLeadMissing` and `EngineerEnded` Events go to the CommandPicker only. The StateKeeper publishes `EngineerEnded` again at each Poller pass, so no page reloads for it (kept by `test/features/conductor_202_test.exs`). It sends each Command that the CommandPicker picks to ObanUniqueJob.
 3. **The storage (`runtime/storage/`, migrations in `priv/repo/migrations/`):** Holds SQLite, `Repo`, table schemas (Card records, Waits, Delays, read durations, model call logs, Command drafts), and state files. The module that owns each store declares its size limit and remover beside the store (see [Capacity](capacity.md)).
 4. **Deploy (`runtime/deploy.ex`, `runtime/deploy/`):** Manages the `Blue` and `Green` copies, the lock, the smoke test, and the hand-over ([UI and Operations](ui-and-operations.md#4-blue-and-green-deploys-and-rollback)). Deploy reads the newest master commit itself. It is a boundary of its own, so Runtime itself calls no Adapter.

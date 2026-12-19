@@ -18,6 +18,8 @@ The [decision log](../../docs/decisions/README.md) holds why each rule of this g
 
 conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows from the Engineer's hooks if it is working, idle or asking, with no state file (the EngineerState Sensor)](https://git.dendral.net/dendral/conductor/issues/121) built section 5.
 
+(checked by review: a deny rule kept only in the hook, and not in the coding tool's own settings)
+
 ---
 
 ## 1. The Rule

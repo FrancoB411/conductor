@@ -7,7 +7,7 @@ defmodule Conductor.Test.OldSession do
   exits at once can close its port before `Port.info/2` reads it, and then the number is `nil` (conductor#445).
   """
 
-  import ExUnit.Assertions, only: [assert_receive: 1]
+  import ExUnit.Assertions, only: [assert_receive: 2]
 
   @doc "Starts the child, and gives its port and its process number, read while the child waits."
   @spec child_that_waits() :: {port(), non_neg_integer()}
@@ -23,11 +23,14 @@ defmodule Conductor.Test.OldSession do
     {port, pid}
   end
 
-  @doc "Sends the line, so the child exits, and waits until it exited 0."
+  # A loaded CI runner can take more than the default 100 ms to end `sh` (conductor#529).
+  @exit_wait_ms 5_000
+
+  @doc "Sends the line, so the child exits, and waits up to 5 seconds until it exited 0."
   @spec end_child(port()) :: :ok
   def end_child(port) do
     Port.command(port, "go\n")
-    assert_receive {^port, {:exit_status, 0}}
+    assert_receive {^port, {:exit_status, 0}}, @exit_wait_ms
     :ok
   end
 end
