@@ -1,5 +1,7 @@
 # The Tests Teach Each Gitea Rule to the Gitea Twin Only
 
+**Date:** Sat 2026-12-19
+
 **Status:** accepted. The Owner's rule, through the TechLead, in
 [card 607: The tests teach each Gitea rule to the Gitea twin only, and CI refuses a new rule in the old test GitHost](https://git.dendral.net/dendral/conductor/issues/607).
 It replaces item 9 of [0022](0022-gitea-twin.md).
@@ -15,8 +17,8 @@ tests that their Card does not touch, "and this is how you get bugs".
 ## Decision
 
 1. **The old test GitHost takes no new rule.** A pull request may delete lines of `fake.ex`, and may add none. The CI
-   step "The old test GitHost takes no new rule" of the job `checks` and one line of `mix precommit` run one script.
-   The script fails on an added line, and names the Gitea twin as the place for the rule.
+   step "The old test GitHost takes no new rule" of the job `checks` and one line of `mix precommit` run one shell
+   line. The shell line fails on an added line, and names the Gitea twin as the place for the rule.
 2. **Five Cards move the tests to the twin, one group each.** Card 607 moves the tests of `test/conductor/adapters/`.
    Then one Card each moves `test/conductor/inputs/`, `test/conductor/commands/`, and `test/conductor/runtime/` with
    `test/conductor_web/` and the support files. The last Card moves `test/features/`. It deletes `fake.ex`, its line

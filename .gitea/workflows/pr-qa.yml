@@ -174,7 +174,7 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
       # A pull request may delete lines of the old test GitHost and may add none: a new Gitea rule goes into the Gitea
-      # twin (conductor#607). The same script as the line of `mix precommit`, with the base of the step Code changed?.
+      # twin (conductor#607). The same shell line as the line of `mix precommit`, with the base of the step Code changed?.
       - if: steps.changes.outputs.code == 'true'
         name: The old test GitHost takes no new rule
         run: |

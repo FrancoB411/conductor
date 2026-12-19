@@ -43,7 +43,8 @@ changed.
    `Conductor.Adapters.GitHost.Gitea.Twin.Route`. It sends a request to the twin, except in a test that runs in
    `Conductor.Adapters.GitHost.Gitea.Cassette.with_gitea_stub/2`: that test's requests go to its `Req.Test` stub, at the real Gitea's url, which
    the cassette holds.
-9. **`Conductor.Adapters.GitHost.Fake` stays.** The tests that use it keep it. A later Card moves them to the twin and deletes it.
+9. **`Conductor.Adapters.GitHost.Fake` stays.** The tests that use it keep it. A later Card moves them to the twin and deletes it. Replaced by
+   [The tests teach each Gitea rule to the Gitea twin only](20261219211001-one-gitea-stand-in.md).
 
 ## Alternatives
 

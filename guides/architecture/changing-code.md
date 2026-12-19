@@ -84,8 +84,8 @@ gate from another step of CI).
   `test/features/conductor_415_test.exs` and `test/conductor/changed_lines_gate_test.exs`).
 - **The old test GitHost takes no new rule.** A pull request may delete lines of
   `test/support/adapters/git_host/fake.ex`, and may add none: a test of a new Gitea rule uses the stand-in of
-  `test/support/adapters/git_host/gitea/`. The step "The old test GitHost takes no new rule" of CI and one line of
-  `mix precommit` run one script that fails on an added line ([conductor#607](https://git.dendral.net/dendral/conductor/issues/607); the decision log, "The old test
+  `test/support/adapters/git_host/gitea/`. CI and `mix precommit` run the same shell line. It fails on an added line
+  ([conductor#607](https://git.dendral.net/dendral/conductor/issues/607); the decision log, "The old test
   GitHost") (kept by `.gitea/workflows/pr-qa.yml` and `mix.exs`).
 - **The README is a page of the Docs.** `mix docs` builds the README, `AGENTS.md` and `guides/` into
   `priv/static/docs`, and the Docs open on the README (kept by `test/architecture/readme_in_docs_test.exs`).

@@ -17,6 +17,7 @@ defmodule Conductor.Features.Conductor607Test do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Inputs.Sensors.GitHost, as: GitHostSensor
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
 
@@ -88,6 +89,10 @@ defmodule Conductor.Features.Conductor607Test do
     Twin.write_card(card, CardText.valid())
     Twin.move(card, "Build")
 
+    # The Poller read the Card in Build before its Engineer opened the pull request.
+    :ok = BoardActions.read_column(card)
+    :ok = GitHostSensor.read(card)
+
     # Master's CI file runs its job only on test/visual/**: the pull request changes the Makefile only, so a read of
     # its files would leave the job out.
     Twin.commit_file("conductor", ".gitea/workflows/visual-landing.yml", @workflow)
@@ -99,19 +104,28 @@ defmodule Conductor.Features.Conductor607Test do
   defwhen ~r/^the StateKeeper walks the Card\z/, _, %{card: card} do
     :ok = BoardActions.read_column(card)
     assert_raise MatchError, fn -> GitHostSensor.read(card) end
+
+    # The failed read sent no RequiredChecks Fact, so no Fact leaves out the job of visual-landing.yml.
+    refute Map.has_key?(StateKeeperReads.facts(card), :required_checks)
+
+    # The StateKeeper walks the Card with its open pull request and no Fact of its required checks.
+    pull = %PullRequest{
+      card: card,
+      number: Twin.pull_request(card).number,
+      head: "c0ffee1",
+      ci_commit: "c0ffee1"
+    }
+
+    :ok = StateKeeper.update(pull)
     :ok
   end
 
   defthen ~r/^RequiredChecksReported keeps every job of the pull request required\z/, _, %{
     card: card
   } do
-    # The failed read sent no RequiredChecks Fact, so no Fact leaves out the job of visual-landing.yml.
-    facts = StateKeeperReads.facts(card)
-    refute Map.has_key?(facts, :required_checks)
-
-    # With the open pull request and no Fact of its required checks, the Check waits on every job.
-    pull = %PullRequest{card: card, number: Twin.pull_request(card).number, head: "c0ffee1"}
-    assert RequiredChecksReported.check(Map.put(facts, :pull_request, pull)) == :wait
+    # The walk stops at RequiredChecksReported and waits on every job: no Fact names the required jobs of the head.
+    assert StateKeeperReads.walk(card).check == RequiredChecksReported
+    assert StateKeeperReads.results(card)[RequiredChecksReported].result == :wait
 
     # The 500 came once: the next read gives the Fact, from the files of the pull request.
     :ok = GitHostSensor.read(card)

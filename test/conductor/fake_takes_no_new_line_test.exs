@@ -1,13 +1,13 @@
 defmodule Conductor.FakeTakesNoNewLineTest do
   # conductor#607: the old test GitHost takes no new rule (docs/decisions/20261219211001-one-gitea-stand-in.md). CI and
-  # `mix precommit` run one script, each with its own base; test/features/conductor_607_test.exs runs it on a branch.
-  # These tests keep the two copies of the script equal, and keep the moved tests of test/conductor/adapters/ on the
+  # `mix precommit` run one shell line, each with its own base; test/features/conductor_607_test.exs runs it on a branch.
+  # These tests keep the two copies of the shell line equal, and keep the moved tests of test/conductor/adapters/ on the
   # Gitea twin.
   use ExUnit.Case, async: true
 
   @fake "test/support/adapters/git_host/fake.ex"
 
-  test "the CI step runs the script of the precommit line, with the base of the step Code changed?" do
+  test "the CI step runs the shell line of the precommit line, with the base of the step Code changed?" do
     line = Enum.find(Mix.Project.config()[:aliases][:precommit], &(&1 =~ @fake))
     assert ["cmd", "sh", "-c", script, name, "origin/master"] = OptionParser.split(line)
 
