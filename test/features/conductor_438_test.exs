@@ -36,7 +36,9 @@ defmodule Conductor.Features.Conductor438Test do
     for {name, number} <- @parts do
       job = jobs[name]
       assert job, "#{@workflow}: no job #{name}"
-      refute job["needs"], "#{@workflow}: the job #{name} waits on another job"
+
+      # Each part waits only on the image job, which builds its image once for the run (conductor#589).
+      assert job["needs"] == "image", "#{@workflow}: the job #{name} waits on another job"
 
       assert job["env"]["PART"] == to_string(number),
              "#{@workflow}: the job #{name} does not run part #{number}"

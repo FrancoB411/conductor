@@ -118,11 +118,10 @@ defmodule Conductor.Features.Conductor428Test do
   end
 
   test "Code Scan skips Hex and the deps on an exact hit" do
-    [job] =
+    job =
       ".gitea/workflows/code-scan.yml"
       |> YamlElixir.read_from_file!()
-      |> Map.fetch!("jobs")
-      |> Map.values()
+      |> get_in(["jobs", "code-scan"])
 
     for step <- ran(job, "true"), command <- @network do
       refute runs(step) =~ command,

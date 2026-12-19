@@ -282,6 +282,53 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
   end
 
+  # dendral/conductor#505: every Gitea link that Conductor writes names the public host of Gitea (`public_url` in
+  # config/test.exs: https://git.dendral.net). Conductor calls Gitea at `url`, which opens only on the workstation, so
+  # each request names the public host in `Host` and its scheme in `X-Forwarded-Proto`: Gitea, with
+  # `PUBLIC_URL_DETECTION=auto`, builds each link of its answer from them. A link that Conductor builds itself starts
+  # with the public url too.
+  describe "every Gitea link that Conductor writes names the public host" do
+    test "each request goes to the url of config, and names the public host for the links of Gitea's answer" do
+      test = self()
+
+      Test.stub(Gitea, fn conn ->
+        send(
+          test,
+          {:request, conn.host, conn.port, Conn.get_req_header(conn, "host"),
+           Conn.get_req_header(conn, "x-forwarded-proto")}
+        )
+
+        Test.json(conn, %{"number" => 505, "state" => "open", "body" => ""})
+      end)
+
+      assert {:ok, %{state: "open"}} = Route.cassette(fn -> Gitea.card("conductor#505") end)
+      assert_received {:request, "127.0.0.1", 3000, ["git.dendral.net"], ["https"]}
+    end
+
+    test "the link of a Card names the public host" do
+      assert Gitea.card_link("conductor#505") ==
+               "https://git.dendral.net/dendral/conductor/issues/505"
+    end
+
+    test "the address of a milestone page names the public host" do
+      Test.stub(Gitea, fn conn ->
+        body =
+          if conn.request_path =~ "/orgs/",
+            do: [%{"name" => "conductor"}],
+            else: [%{"id" => 4, "title" => "Usability", "open_issues" => 1, "closed_issues" => 2}]
+
+        Test.json(conn, if(conn.request_path =~ "/milestones/", do: hd(body), else: body))
+      end)
+
+      Route.cassette(fn ->
+        assert {:ok, %{url: url}} = Gitea.milestone("conductor", "4")
+        assert url == "https://git.dendral.net/dendral/conductor/milestone/4"
+
+        assert {:ok, [%{url: ^url}]} = Gitea.open_milestones()
+      end)
+    end
+  end
+
   # dendral/conductor#425: built by hand in the form of Gitea's answer to an edit of a milestone (200, with the
   # milestone), from the read of the milestone 4 "Usability": a recorded close would close the real milestone.
   test "closes a milestone" do

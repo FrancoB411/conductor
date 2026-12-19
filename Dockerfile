@@ -24,19 +24,33 @@ ARG DEBIAN_VERSION=trixie-20260918-slim
 ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}"
 ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}"
 
-FROM ${BUILDER_IMAGE} AS builder
+# The Elixir and Erlang of the builder image, with git, a compiler, Hex and rebar. The stages ci and builder stand on it.
+FROM ${BUILDER_IMAGE} AS base
 
 # install build dependencies
 RUN apt-get update \
   && apt-get install -y --no-install-recommends build-essential git \
   && rm -rf /var/lib/apt/lists/*
 
-# prepare build dir
-WORKDIR /app
-
 # install hex + rebar
 RUN mix local.hex --force \
   && mix local.rebar --force
+
+# The image of each Elixir job of PR QA and Code Scan (conductor#589). Their image job builds it in the CI runner's
+# Docker. The tag of the image is a hash of this file. This stage copies no file, so this file alone gives the tag.
+# Node runs the JS actions. Curl and xz-utils install Nix. The package python3-pip installs diff-cover. The package
+# inotify-tools gives inotifywait to the login watch. This stage comes before the stage builder, so a build of the
+# target ci never builds the release.
+FROM base AS ci
+LABEL conductor.ci=1
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates curl nodejs xz-utils python3-pip inotify-tools \
+  && rm -rf /var/lib/apt/lists/*
+
+FROM base AS builder
+
+# prepare build dir
+WORKDIR /app
 
 # set build ENV
 ENV MIX_ENV="prod"

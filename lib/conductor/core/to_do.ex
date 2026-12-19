@@ -268,6 +268,34 @@ defmodule Conductor.Core.ToDo do
     |> Enum.map_join("\n\n", fn {item, number} -> "#{number}. " <> new(item) <> block(item) end)
   end
 
+  @doc ~S"""
+  The text of `text/1`, with the link of each Card's page after the Card (conductor#505). The function `link` gives
+  the link of a Card. The TechLead then gives the Owner a link that opens on any device. Only the first line of each
+  block names its Card. No Stop text holds a blank line, so no line of a Stop text gets a link.
+
+      iex> link = &("https://git.example.org/issues/" <> String.replace(&1, "conductor#", ""))
+      iex> Conductor.Core.ToDo.with_links("1. NEW conductor#1 CI failed (ci-failed), 10 min left:\nconductor#9 x", link)
+      "1. NEW conductor#1 (https://git.example.org/issues/1) CI failed (ci-failed), 10 min left:\nconductor#9 x"
+      iex> Conductor.Core.ToDo.with_links("1. a failed Deploy of Conductor at commit abc, step build.", link)
+      "1. a failed Deploy of Conductor at commit abc, step build."
+  """
+  @spec with_links(String.t(), (String.t() -> String.t())) :: String.t()
+  def with_links(text, link) do
+    text
+    |> String.split("\n\n")
+    |> Enum.map_join("\n\n", &link_block(&1, link))
+  end
+
+  defp link_block(block, link) do
+    case Regex.run(~r/\A(\d+\. (?:NEW )?)([\w.-]+#\d+) /, block) do
+      [head, start, card] ->
+        start <> card <> " (#{link.(card)}) " <> String.replace_prefix(block, head, "")
+
+      nil ->
+        block
+    end
+  end
+
   defp new(%{new: true}), do: "NEW "
   defp new(_item), do: ""
 
