@@ -444,10 +444,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     }
 
   # The time of the close of a milestone that Gitea gives: nil while it is open (conductor#499).
-  defp closed_at(%{"state" => "closed", "closed_at" => at}) when is_binary(at) do
-    {:ok, time, _offset} = DateTime.from_iso8601(at)
-    time
-  end
+  defp closed_at(%{"state" => "closed", "closed_at" => at}) when is_binary(at),
+    do: GitHost.time(at)
 
   defp closed_at(_open), do: nil
 
@@ -732,7 +730,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     response =
       case file do
         nil -> Req.post!(req(:read_token), url: url, json: json)
-        %{"sha" => sha} -> Req.put!(req(:read_token), url: url, json: Enum.into([sha: sha], json))
+        %{"sha" => sha} -> Req.put!(req(:read_token), url: url, json: Map.put(json, :sha, sha))
       end
 
     if response.status in [200, 201], do: :ok, else: {:error, why(response)}

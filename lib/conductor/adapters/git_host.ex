@@ -491,5 +491,15 @@ defmodule Conductor.Adapters.GitHost do
   @spec add(card(), String.t()) :: :ok | {:error, term()}
   def add(card, column), do: host().add(card, column)
 
+  @doc """
+  The time that a Git host gives as ISO 8601 text, such as the close of a milestone (conductor#499). Each GitHost
+  module parses a time of its host with this one function.
+  """
+  @spec time(String.t()) :: DateTime.t()
+  def time(text) do
+    {:ok, time, _offset} = DateTime.from_iso8601(text)
+    time
+  end
+
   defp host, do: Application.fetch_env!(:conductor, :git_host)
 end
