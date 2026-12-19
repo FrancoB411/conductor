@@ -5,6 +5,11 @@ defmodule Conductor.Core.Facts.CodeReview do
   its round (1 for the first review of the Card), its blocking rows, and its verdict: `pass`, `fail` while fix tries
   are left, or `stop` when the third review still blocks. The StateKeeper keeps it as the Card's `:code_review` Fact.
 
+  `inputs` is the fingerprint of what the review read (`Conductor.Core.CodeReview.inputs/1`): the Card spec, the RULE
+  rows and the reviewable diff (conductor#590). ReviewCode carries a pass to a newer commit with the same `inputs`. A
+  marker that Conductor wrote before conductor#590 holds a fingerprint with the commit in it, which no later review
+  matches.
+
   A review that ran for a request to run `CodeReviewPassed` again names the time of that request (`again`, conductor#473):
   it answers the request. Any other review has none.
   """
@@ -15,13 +20,14 @@ defmodule Conductor.Core.Facts.CodeReview do
           round: pos_integer(),
           blocking: [String.t()],
           verdict: String.t(),
+          inputs: String.t() | nil,
           again: String.t() | nil
         }
 
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
 
   @enforce_keys [:card, :commit, :round, :verdict]
-  defstruct [:card, :commit, :round, :verdict, blocking: [], again: nil]
+  defstruct [:card, :commit, :round, :verdict, blocking: [], inputs: nil, again: nil]
 
   @doc """
   The requests to run a Check again, `run_again` (a time for each Check), less the request to run `CodeReviewPassed`
