@@ -145,6 +145,152 @@ defmodule Conductor.Features.Conductor359Test do
     :ok
   end
 
+  # conductor#575: the build queue gets the look of the merge queue. D runs; A, B and C wait in Board order.
+
+  defgiven ~r/^the Engineer limit is 1, the Engineer of Card D runs, and A, B and C wait in Build in that order\z/,
+           _,
+           %{conn: conn, card: d} do
+    _saved = save_settings(conn, %{"max_running_cards" => 1})
+    drag_into_build(d)
+    pass(0)
+    assert FakeAISession.running?(d)
+
+    [a, b, c] = [new_card(), new_card(), new_card()]
+    Enum.each([a, b, c], &drag_into_build/1)
+    Fake.set_order("Build", [d, a, b, c])
+    reconcile()
+    pass(30)
+    assert engineer_starts() == [d]
+    {:ok, %{d: d, a: a, b: b, c: c}}
+  end
+
+  defwhen ~r/^the StateKeeper gives the Build queue\z/, _, _context do
+    pass(60)
+    :ok
+  end
+
+  defthen ~r/^the Engineers panel shows D's Lane card on top, then the strips of A, B and C in that order\z/,
+          _,
+          %{conn: conn, d: d, a: a, b: b, c: c} do
+    {:ok, view, _html} = live(conn, "/progress")
+    assert has_element?(view, lane(d) <> "[data-top]")
+    assert strips(view) == Enum.map([d, a, b, c], &dom/1)
+
+    # The count of the panel counts only D as running.
+    assert has_element?(view, "#lanes header p", "1 running, 3 on deck")
+    {:ok, %{view: view}}
+  end
+
+  defthen ~r/^the pill of A, B and C shows "On deck"\z/, _, %{view: view, a: a, b: b, c: c} do
+    for card <- [a, b, c], do: assert(has_element?(view, lane(card) <> "-pill", "On deck"))
+    :ok
+  end
+
+  defthen ~r/^the Stop text of A says "next", of B "1 ahead in the build queue", and of C "2 ahead in the build queue"\z/,
+          _,
+          %{a: a, b: b, c: c} do
+    assert places([a, b, c]) == [
+             "next",
+             "1 ahead in the build queue",
+             "2 ahead in the build queue"
+           ]
+
+    :ok
+  end
+
+  defthen ~r/^no Stop of A, B or C is a Delay\z/, _, %{a: a, b: b, c: c} do
+    pass(30 * 60)
+
+    for card <- [a, b, c] do
+      assert [%Stop{cause: "engineer-waiting", ended_at: nil, delayed_at: nil}] = stops(card)
+      assert Flow.alerts(card) == []
+    end
+
+    :ok
+  end
+
+  defwhen ~r/^the Owner moves C to the top of the Build column\z/, _, %{d: d, a: a, b: b, c: c} do
+    pass(60)
+    ids = Enum.map([a, b, c], &(&1 |> stops() |> hd() |> Map.fetch!(:id)))
+    Fake.set_order("Build", [c, d, a, b])
+    reconcile()
+    pass(90)
+    {:ok, %{ids: ids}}
+  end
+
+  defthen ~r/^the Stop text of C says "next", of A "1 ahead in the build queue", and of B "2 ahead in the build queue"\z/,
+          _,
+          %{a: a, b: b, c: c, ids: ids} do
+    assert places([c, a, b]) == [
+             "next",
+             "1 ahead in the build queue",
+             "2 ahead in the build queue"
+           ]
+
+    # Each Stop keeps its id: the place changes its text, and starts no new Stop.
+    assert Enum.map([a, b, c], &(&1 |> stops() |> hd() |> Map.fetch!(:id))) == ids
+    :ok
+  end
+
+  defthen ~r/^the strips show C, A and B in that order\z/, _, %{
+    conn: conn,
+    d: d,
+    a: a,
+    b: b,
+    c: c
+  } do
+    {:ok, view, _html} = live(conn, "/progress")
+    assert strips(view) == Enum.map([d, c, a, b], &dom/1)
+    :ok
+  end
+
+  defwhen ~r/^the Engineer of D ends\z/, _, %{d: d} do
+    pass(60)
+    :ok = FakeAISession.stop(d)
+    pass(90)
+    pass(120)
+    :ok
+  end
+
+  defthen ~r/^Conductor starts the Engineer of A\z/, _, %{d: d, a: a} do
+    assert engineer_starts() == [d, a]
+    assert FakeAISession.running?(a)
+    :ok
+  end
+
+  defthen ~r/^the Stop text of B says "next", and of C "1 ahead in the build queue"\z/,
+          _,
+          %{b: b, c: c} do
+    assert places([b, c]) == ["next", "1 ahead in the build queue"]
+    :ok
+  end
+
+  # The Cards whose Engineer Conductor started, in order: the TechLead's session is no Engineer.
+  defp engineer_starts, do: FakeAISession.starts() -- [:tech_lead]
+
+  # The text of the open `engineer-waiting` Stop of each Card of `cards`.
+  defp places(cards) do
+    for card <- cards do
+      [%Stop{cause: "engineer-waiting", ended_at: nil, text: text}] = card |> stops() |> open()
+      text
+    end
+  end
+
+  defp open(stops), do: Enum.filter(stops, &is_nil(&1.ended_at))
+
+  # The Cards of the Lane cards of the Engineers panel, in page order, as the page names them.
+  defp strips(view) do
+    view
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("#lanes-stack > article")
+    |> LazyHTML.attribute("id")
+    |> Enum.map(&String.replace_prefix(&1, "lanes-stack-", ""))
+  end
+
+  # The Lane card of `card`, as the page names it: `conductor#12` gives `#lanes-stack-conductor-12`.
+  defp lane(card), do: "#lanes-stack-" <> dom(card)
+
   defp new_card do
     card = "conductor##{System.unique_integer([:positive])}"
     Fake.add_card(card)

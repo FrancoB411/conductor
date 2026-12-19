@@ -141,16 +141,17 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`) at the time of the last Clock Fact: each Card of
-  `cards` in Build or Review whose Engineer runs, by the newest `Engineers` Fact, with the state of its session, and its
-  title from `dependencies`, the newest `Dependencies` Fact or nil.
+  `cards` in Build or Review whose Engineer runs, by the newest `Engineers` Fact, with the state of its session, then
+  each Card of `waiting`, the build queue, in its order (conductor#575), and its title from `dependencies`, the newest
+  `Dependencies` Fact or nil.
   """
-  @spec lanes(t(), map(), map() | nil) ::
+  @spec lanes(t(), map(), [binary()], map() | nil) ::
           {:ok, %{now: DateTime.t() | nil, lanes: [lane()]}} | :error
-  def lanes(stops, cards, dependencies),
+  def lanes(stops, cards, waiting, dependencies),
     do:
       PerformanceRecorder.lanes(
         cards,
-        with_states(stops, stops.engineers),
+        {with_states(stops, stops.engineers), waiting},
         dependencies,
         stops.now
       )
@@ -312,15 +313,17 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     acted = StopView.still_acted(stops.acted, cards)
     known_from = stops.known_from || now
 
-    times = %{
-      unreported: unreported,
-      waiting: waiting(queue),
-      queued: queued(queue),
-      starting: starting,
-      done: done,
-      acted: acted,
-      known_from: known_from
-    }
+    times =
+      with_queue(
+        %{
+          unreported: unreported,
+          starting: starting,
+          done: done,
+          acted: acted,
+          known_from: known_from
+        },
+        queue
+      )
 
     events = StopWrites.record(cards, engineers, times, now)
     {events, shown} = StopWrites.once(events, stops.shown)
@@ -366,6 +369,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     for card <- queued ++ hookless, into: %{}, do: {card, starting[card] || now}
   end
 
+  # `times` with what the newest Build queue tells the Stops: the Cards that it holds, and the place of each Card in the
+  # merge queue and in the build queue (conductor#575).
+  defp with_queue(times, queue),
+    do:
+      for(
+        {key, value} <- times,
+        into: %{waiting: waiting(queue), queued: queued(queue), places: places(queue)},
+        do: {key, value}
+      )
+
   # The Cards that the newest Build queue holds: unknown before the first one (conductor#491).
   defp waiting(%{waiting: waiting}), do: waiting
   defp waiting(nil), do: :unknown
@@ -374,6 +387,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   # Build queue.
   defp queued(%{merging: merging}), do: BuildQueue.ahead(merging)
   defp queued(_queue), do: %{}
+
+  # The count of the Cards ahead of each Card in the build queue (conductor#575); none before the first Build queue.
+  defp places(%{waiting: waiting}), do: BuildQueue.places(waiting)
+  defp places(_queue), do: %{}
 
   defp by_card(engineers),
     do: for(engineer <- engineers, into: %{}, do: {engineer.card, engineer})

@@ -84,7 +84,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Setting" => "card 203 adds it back: the Owner saves each one through the API",
     "Engineer limit" =>
       "card 203 adds it: a Card in Build waits until fewer Engineers than it run",
-    "Merge queue" => "card 548 adds it: only its top Card of each repo gets an update from master"
+    "Merge queue" =>
+      "card 548 adds it: only its top Card of each repo gets an update from master",
+    "Build queue" => "card 575 adds it: each waiting Card shows On deck and its place in it"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.

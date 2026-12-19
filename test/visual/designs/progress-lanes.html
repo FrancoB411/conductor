@@ -30,7 +30,7 @@
         <tr><td><span class="pill s-working" style="width:var(--pill-w, auto)"><span class="dot" aria-hidden="true"></span>Working</span></td><td class="mono">(no Stop)</td><td>The Engineer is coding. Nothing waits.</td></tr>
         <tr><td><span class="pill s-ci" style="width:var(--pill-w, auto)"><span class="dot" aria-hidden="true"></span>CI</span></td><td class="mono">ci-running</td><td>Tests run on the pushed commit.</td></tr>
         <tr><td><span class="pill s-ci" style="width:var(--pill-w, auto)"><span class="dot" aria-hidden="true"></span>Merging</span></td><td class="mono">merge-not-run</td><td>Every check passed; Conductor merges next.</td></tr>
-        <tr><td><span class="pill s-ci" style="width:var(--pill-w, auto)"><span class="dot" aria-hidden="true"></span>Starting</span></td><td class="mono">engineer-waiting</td><td>In Build; an Engineer starts when a slot frees.</td></tr>
+        <tr><td><span class="pill s-ci" style="width:var(--pill-w, auto)"><span class="dot" aria-hidden="true"></span>On deck</span></td><td class="mono">engineer-waiting</td><td>In Build; waits its turn in the build queue: "next", or "2 ahead in the build queue".</td></tr>
         <tr><td><span class="pill s-blocked" style="width:var(--pill-w, auto)"><span class="dot" aria-hidden="true"></span>Owner</span></td><td class="mono">owner-decision</td><td>Needs your decision or approval.</td></tr>
         <tr><td><span class="pill s-blocked" style="width:var(--pill-w, auto)"><span class="dot" aria-hidden="true"></span>Blocked</span></td><td class="mono">blocked</td><td>Waits on another Card to merge first.</td></tr>
         <tr><td><span class="pill s-blocked" style="width:var(--pill-w, auto)"><span class="dot" aria-hidden="true"></span>No PR</span></td><td class="mono">pull-request-unlinked</td><td>The PR does not name its Card.</td></tr>
@@ -216,7 +216,7 @@ show("parity");
 
 // Every pill takes the width of the longest status word, measured once the font has loaded.
 function sizePills() {
-  const words = ["Working","CI","Merging","Starting","Owner","Blocked","No PR","Unseen","CI red","Guard","Spec","Error","Stopped","Ended","Draft","Done","Asking","Idle","Logged out"];
+  const words = ["Working","CI","Merging","On deck","Owner","Blocked","No PR","Unseen","CI red","Guard","Spec","Error","Stopped","Ended","Draft","Done","Asking","Idle","Logged out"];
   const probe = document.createElement("span");
   probe.className = "pill"; probe.style.cssText = "position:absolute;visibility:hidden;width:auto";
   document.body.appendChild(probe);

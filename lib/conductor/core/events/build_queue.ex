@@ -90,6 +90,16 @@ defmodule Conductor.Core.Events.BuildQueue do
   end
 
   @doc """
+  The count of the Cards ahead of each Card of `waiting`, the build queue, the top Card of the Build column first
+  (conductor#575): the CommandPicker starts the Engineers of `waiting` in this order.
+
+      iex> Conductor.Core.Events.BuildQueue.places(["c#3", "c#1", "c#2"])
+      %{"c#3" => 0, "c#1" => 1, "c#2" => 2}
+  """
+  @spec places([String.t()]) :: %{String.t() => non_neg_integer()}
+  def places(waiting), do: waiting |> Enum.with_index() |> Map.new()
+
+  @doc """
   The merge queue of each repo (conductor#548): the Cards whose walk in `cards` stops at MasterCurrent, by repo, each
   with the newest commit of its pull request, and whether a Card of the repo holds its turn, from `updates`, the kept
   `update_branch` of each Card. A Card of the `Review` column comes first, by name: it was next to merge when master

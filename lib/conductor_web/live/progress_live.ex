@@ -6,8 +6,9 @@ defmodule ConductorWeb.ProgressLive do
   approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
   `test/visual/designs/progress-lanes.html` (v39, conductor#427).
 
-  The Engineers panel (`ConductorWeb.LaneComponents.engineers_panel/1`) stacks one Lane card for each running Engineer.
-  The Card of the lowest number is on top when the page loads. A card behind the top one shows only its strip: its
+  The Engineers panel (`ConductorWeb.LaneComponents.engineers_panel/1`) stacks one Lane card for each running Engineer,
+  then one for each Card of the build queue, with the pill "On deck", in Board order (conductor#575). The running Card of
+  the lowest number is on top when the page loads; with no running Engineer, the head of the build queue is. A card behind the top one shows only its strip: its
   number, its time and its status, with no title, so only the top card shows its title. A press on the strip of a card
   brings it to the top in the browser at once, and sends `pick` to the page. The tray under the stack holds one link,
   "Milestone N: <name> ›", which opens the drawer of the Card's milestone, scrolls to it and sends `pick` too
@@ -85,7 +86,8 @@ defmodule ConductorWeb.ProgressLive do
     end
   end
 
-  # The Card on top stays on top while its Engineer runs; else the Card of the lowest number comes to the top.
+  # The Card on top stays on top while it has a lane; else the first lane comes to the top: the running Card of the
+  # lowest number, or the head of the build queue (conductor#575).
   defp top(%{lanes: lanes}, top) do
     cards = Enum.map(lanes, & &1.card)
     if top in cards, do: top, else: List.first(cards)

@@ -45,6 +45,7 @@ defmodule ConductorWeb.ProgressRows do
       title: lane.title || lane.card,
       pill: lane.pill,
       acting: lane[:acting] != nil,
+      on_deck: lane[:cause] == "engineer-waiting",
       time: clock(lane.total),
       eta: lane.eta,
       timing: if(lane.delayed?, do: :delayed, else: :on_time),

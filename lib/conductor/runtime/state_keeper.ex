@@ -611,7 +611,14 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # What the Progress page reads (conductor#182).
   def handle_call(:lanes, _from, state),
-    do: {:reply, StopRecorder.lanes(state.stops, state.cards, state.dependencies), state}
+    do:
+      {:reply,
+       StopRecorder.lanes(
+         state.stops,
+         state.cards,
+         waiting(state.turns.queue),
+         state.dependencies
+       ), state}
 
   def handle_call(:roadmap, _from, state),
     do: {:reply, {:ok, StopRecorder.roadmap(state.dependencies)}, state}
@@ -621,6 +628,11 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # The newest refactor list, for refactor_list/0.
   def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}
+
+  # The Cards of the build queue, the top Card of the Build column first: none before the first Build queue
+  # (conductor#575).
+  defp waiting(%{waiting: waiting}), do: waiting
+  defp waiting(_queue), do: []
 
   @impl true
   def handle_continue({:stops, fact}, state) do
