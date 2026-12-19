@@ -63,13 +63,12 @@ defmodule Conductor.Core.WorkTest do
       walk: %{stage: :build},
       results: %{},
       engineer?: false,
-      line_at: nil,
       behind?: false,
       jobs?: false
     }
 
     fact = %{engineers: [%Engineer{card: @card, session: "card-conductor-464", at: @at}]}
-    {_cards, events} = CardMarks.mark_engineers(%{@card => entry}, fact)
+    {_cards, events} = CardMarks.mark_engineers(%{@card => entry}, fact, %{})
 
     assert [%WorkEnded{card: @card, why: :closed, engineer?: true, found?: true} = event] = events
 
@@ -87,15 +86,14 @@ defmodule Conductor.Core.WorkTest do
       walk: %{stage: :build},
       results: %{},
       engineer?: true,
-      line_at: nil,
       behind?: false,
       jobs?: false
     }
 
     running = %{engineers: [%Engineer{card: @card, session: "card-conductor-464", at: @at}]}
-    {cards, first} = CardMarks.mark_engineers(%{@card => entry}, running)
-    {cards, second} = CardMarks.mark_engineers(cards, running)
-    {_cards, stopped} = CardMarks.mark_engineers(cards, %{engineers: []})
+    {cards, first} = CardMarks.mark_engineers(%{@card => entry}, running, %{})
+    {cards, second} = CardMarks.mark_engineers(cards, running, %{})
+    {_cards, stopped} = CardMarks.mark_engineers(cards, %{engineers: []}, %{})
 
     assert [%WorkEnded{why: :off_board}] = first
     assert first == second
@@ -104,6 +102,6 @@ defmodule Conductor.Core.WorkTest do
 
   test "a session whose name names no Card gets no Event" do
     fact = %{engineers: [%Engineer{card: nil, session: "card-odd", at: @at}]}
-    assert {%{}, []} = CardMarks.mark_engineers(%{}, fact)
+    assert {%{}, []} = CardMarks.mark_engineers(%{}, fact, %{})
   end
 end

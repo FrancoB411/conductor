@@ -53,7 +53,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         }
 
   @typedoc """
-  The newest run of a Command that moves a Card (`StateKeeper.StopTable.acting_command?/1`, conductor#496): its name,
+  The newest run of a Command that moves a Card (`StateKeeper.StopTable.acting_run?/2`, conductor#496): its name,
   the time of the Clock Fact before it, and whether it is done.
   """
   @type acted :: %{command: binary(), at: DateTime.t(), done?: boolean()}
@@ -124,13 +124,17 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   @doc """
   Keeps `action`, one run of a Command at `at`, as the newest Command of its Card in `acted` (conductor#496), when the
-  Command moves a Card (`StateKeeper.StopTable.acting_command?/1`), whatever its result. A run before the first Clock
+  Command moves a Card (`StateKeeper.StopTable.acting_run?/2`), whatever its result. A run before the first Clock
   Fact has no time, so it keeps nothing.
   """
   @spec keep_acted(%{binary() => acted()}, CommandResults.run(), DateTime.t() | nil) ::
           %{binary() => acted()}
-  def keep_acted(acted, %{card: card, command: command, result: result}, %DateTime{} = at) do
-    if StopTable.acting_command?(command),
+  def keep_acted(
+        acted,
+        %{card: card, command: command, result: result} = action,
+        %DateTime{} = at
+      ) do
+    if StopTable.acting_run?(command, Map.get(action, :args, %{})),
       do: Map.put(acted, card, %{command: command, at: at, done?: done?(result)}),
       else: acted
   end
@@ -298,16 +302,19 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp failed_text(failed), do: FailedCommands.text(failed)
 
   @doc """
-  The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122),
-  else nil: the commit that `StateKeeper.StopRecorder` keys the time since by.
+  The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122).
+  Else nil. `StateKeeper.StopRecorder` keys the time since by this commit.
+
+  It also gives nil while a job of the commit runs (conductor#527). A job that needs other jobs has no status until
+  they end.
   """
   @spec unreported_commit(map()) :: binary() | nil
   def unreported_commit(%{
         required_checks: %{commit: head, required: required, reported: reported},
-        pull_request: %{head: head, merged: false}
+        pull_request: %{head: head, merged: false, ci: ci}
       })
       when is_binary(head) do
-    if required -- reported == [], do: nil, else: head
+    if required -- reported == [] or ci == "pending", do: nil, else: head
   end
 
   def unreported_commit(_facts), do: nil

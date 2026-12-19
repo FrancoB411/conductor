@@ -79,7 +79,10 @@ defmodule Conductor.Core.ReplyScanTest do
       {"allowlist", "Then push:\n```\n$ git push origin fix/295-x\n```"},
       {"card-title", "Card 298 is ready."},
       {"card-title", "The Engineer fixed card conductor#64."},
-      {"card-title", "[card 136](http://127.0.0.1:3000/dendral/conductor/issues/136) is done."}
+      {"card-title", "[card 136](http://127.0.0.1:3000/dendral/conductor/issues/136) is done."},
+      {"sentence-length",
+       "The scan reads each line of the reply and counts the words of each sentence so that the Owner " <>
+         "reads a short reply fast and sees each wrong design early."}
     ]
 
     # A good reply: style is no mistake, and Eastern time, a titled Card and code are fine.
@@ -149,6 +152,54 @@ defmodule Conductor.Core.ReplyScanTest do
       reason = ReplyScan.stop(reply, :tech_lead, @paths, [])
       assert reason =~ "- cleanup: "
       refute reason =~ "ab12cd34"
+    end
+  end
+
+  describe "the sentence-length rule of the TechLead (conductor#540)" do
+    # n words of prose, with no full stop.
+    defp words(n), do: 1..n |> Enum.map_join(" ", &"w#{&1}")
+
+    defp scan_length(reply), do: ReplyScan.stop(reply, :tech_lead, @paths, [])
+
+    test "a prose sentence of 26 words is refused, also in a list item, and the reason quotes its start" do
+      for reply <- [
+            words(26) <> ".",
+            "Short first. " <> words(26) <> "? Short last.",
+            "## Status\n\n- the login card\n- " <> words(26) <> "\n- the backup card"
+          ] do
+        reason = scan_length(reply)
+        assert reason =~ "- sentence-length: ", reply
+        assert reason =~ ~s(Found: "w1 w2 w3), reply
+      end
+    end
+
+    test "a sentence of 25 words passes, and a line break or a full stop ends a sentence" do
+      for reply <- [
+            words(25) <> ".",
+            words(20) <> ". " <> words(20) <> "!",
+            "- " <> words(20) <> "\n- " <> words(20),
+            "## " <> words(20) <> "\n" <> words(20)
+          ] do
+        assert scan_length(reply) == nil, reply
+      end
+    end
+
+    test "code, inline code, table rows, links and URLs never count" do
+      for reply <- [
+            "Run this:\n```\n" <> words(40) <> "\n```",
+            "I ran `" <> words(40) <> "` and it passed.",
+            "| Step | Note |\n| --- | --- |\n| 1 | " <> words(40) <> " |",
+            words(20) <> " [" <> words(20) <> "](https://git.dendral.net/x) now.",
+            words(20) <>
+              " https://git.dendral.net/" <> String.replace(words(20), " ", "/") <> " now.",
+            words(23) <> " - - — 1."
+          ] do
+        assert scan_length(reply) == nil, reply
+      end
+    end
+
+    test "the rule holds for the TechLead only" do
+      assert ReplyScan.stop(words(30), :engineer, @paths, []) == nil
     end
   end
 

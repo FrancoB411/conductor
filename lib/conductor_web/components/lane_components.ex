@@ -19,7 +19,7 @@ defmodule ConductorWeb.LaneComponents do
     (the total time, such as `"48m"`), `:eta` or `:waits_on` (the line after the time), `:timing` (`:on_time`, `:late`
     past its ETA, `:delayed` once Conductor marks it Delayed), `:href`, `:pr` and `:pr_href`;
   - in a milestone graph, a node (`ConductorWeb.MilestoneGraph`): `:id`, `:number`, `:title`, `:pill`, `:state`
-    (`:running`, `:draft`, `:done` or `:other`), `:why` ("2 Cards wait on it", or nil) and `:other` ("Milestone 2", the
+    (`:running`, `:pending`, `:draft`, `:done` or `:other`), `:why` ("2 Cards wait on it", or nil) and `:other` ("Milestone 2", the
     milestone of a Card outside the drawer's, or nil).
   """
 
@@ -31,7 +31,7 @@ defmodule ConductorWeb.LaneComponents do
   alias ConductorWeb.MilestoneLayout
   alias Phoenix.LiveView.JS
 
-  @kinds [:moving, :machine, :person, :broke, :not_running]
+  @kinds [:moving, :machine, :person, :broke, :not_running, :open]
 
   @doc """
   A status pill: a dot and a short word in the color of its kind. `fixed` gives every pill the same width, so the
@@ -118,7 +118,8 @@ defmodule ConductorWeb.LaneComponents do
   end
 
   # The total time and the ETA: amber once the Card passes its ETA, red once Conductor marks it Delayed. On a phone the
-  # ETA hides, and the total time takes the color.
+  # ETA hides, and the total time takes the color. `data-roll` holds the text, so the hook `ProgressMotion` rolls each
+  # changed character from its old text (conductor#569).
   defp lane_time(assigns) do
     ~H"""
     <span
@@ -128,8 +129,17 @@ defmodule ConductorWeb.LaneComponents do
       ]}
       title={timing_title(@lane[:timing])}
     >
-      <b id={@dom_id} class="text-right font-semibold text-base-content">{@lane.time}</b>
-      <span :if={eta(@lane)} class="eta @max-lanes:hidden">· {eta(@lane)}</span>
+      <b id={@dom_id} data-roll={@lane.time} class="text-right font-semibold text-base-content">
+        {@lane.time}
+      </b>
+      <span
+        :if={eta(@lane)}
+        id={"#{@dom_id}-eta"}
+        data-roll={"· " <> eta(@lane)}
+        class="eta @max-lanes:hidden"
+      >
+        · {eta(@lane)}
+      </span>
     </span>
     """
   end
@@ -162,7 +172,9 @@ defmodule ConductorWeb.LaneComponents do
   @doc """
   The stack of Lane cards: one card per running Engineer, each a strip that overlaps the card below it. The top card
   opens: its title links to the Card, then the now line, the description and the pull request link. A press on a strip
-  brings its card to the top, in the browser. With `open` set, the top card's outline runs on into the tray below it.
+  brings its card to the top, in the browser, and the card glides there (`assets/js/lane_stack.js`, conductor#569).
+  With `open` set, the top card's outline runs on into the tray below it. Each card holds its `data-timing`, so the
+  hook `ProgressMotion` glows a card once when it becomes Delayed.
   """
   attr :id, :string, required: true
   attr :lanes, :list, required: true, doc: "the Lanes, from the bottom of the stack to the top"
@@ -183,8 +195,9 @@ defmodule ConductorWeb.LaneComponents do
         :for={lane <- @lanes}
         id={"#{@id}-#{lane.id}"}
         data-top={lane.id == @top}
+        data-timing={lane[:timing]}
         class={[
-          "group relative -mt-(--radius-box) rounded-box border border-line bg-base-100 shadow-seam",
+          "progress-glow group relative -mt-(--radius-box) rounded-box border border-line bg-base-100 shadow-seam",
           "data-top:z-20 data-top:order-last data-top:border-accent data-top:shadow-lift",
           @open && "data-top:rounded-b-none data-top:border-b-0"
         ]}
@@ -231,10 +244,12 @@ defmodule ConductorWeb.LaneComponents do
   @doc """
   A Graph card: a Card of a milestone graph (conductor#485), with its number, its pill, its title, and maybe why it
   holds up work (`:why`, "2 Cards wait on it") and the name of its milestone when it is not the drawer's (`:other`,
-  "Milestone 2"). Its state draws its look: a running Card in the color of its pill, a Draft greyed, a done Card on a
-  muted fill, a Card of another milestone or of none with a dashed border. The `picked` Card has the brand outline. A
-  Card with no reason line shows one line of title. It fills the box that the graph gives it
-  (`graph_card_height/1`).
+  "Milestone 2"). Its state draws its look, as the Owner approved it on 2026-12-18 (conductor#569): Live, a running
+  Card, has a green outline; Pending, an open Card in Build or Review that no Engineer works on, a solid outline in the
+  text color; a Draft an outline of short dashes and wide gaps, drawn by one SVG rect; Done, a closed Card, a solid dim
+  outline on a muted fill; a Card of another milestone or of none a dashed border. The `picked` Card has the brand
+  outline, and `data-picked`, so the tray link outlines it once (`assets/js/progress_motion.js`). A Card with no reason
+  line shows one line of title. It fills the box that the graph gives it (`graph_card_height/1`).
   """
   attr :card, :map, required: true
   attr :picked, :boolean, default: false
@@ -244,12 +259,29 @@ defmodule ConductorWeb.LaneComponents do
     assigns = assign(assigns, compact: assigns.card[:why] == nil)
 
     ~H"""
-    <div class={[
-      "relative box-border h-full min-w-0 overflow-hidden rounded-card",
-      if(@compact, do: "px-2.5 py-1.5", else: "px-3 py-2"),
-      if(@picked, do: "border-2 border-accent", else: "border"),
-      state_class(@card.state, @card.pill, @picked)
-    ]}>
+    <div
+      data-graph-card
+      data-state={@card.state}
+      data-picked={@picked}
+      class={[
+        "progress-ring relative box-border h-full min-w-0 rounded-card",
+        if(@compact, do: "px-2.5 py-1.5", else: "px-3 py-2"),
+        if(@picked, do: "border-2 border-accent", else: "border"),
+        state_class(@card.state, @card.pill, @picked)
+      ]}
+    >
+      <svg
+        :if={@card.state == :draft and not @picked}
+        data-draft-dash
+        class="pointer-events-none absolute inset-0 size-full"
+        aria-hidden="true"
+      >
+        <rect
+          width="100%"
+          height="100%"
+          class="fill-none stroke-base-content stroke-dash [rx:var(--radius-card)] [stroke-dasharray:var(--dash-draft)]"
+        />
+      </svg>
       <div class="flex items-center justify-between gap-x-2">
         <.card_ref number={@card.number} />
         <.status_pill word={elem(@card.pill, 0)} kind={elem(@card.pill, 1)} fixed={false} />
@@ -257,7 +289,7 @@ defmodule ConductorWeb.LaneComponents do
       <p class={[
         "m-0 text-note leading-card",
         if(@compact, do: "mt-0.5 line-clamp-1", else: "mt-1 line-clamp-2"),
-        @card.state == :running && "text-base-content"
+        @card.state in [:running, :pending] && "text-base-content"
       ]}>
         {@card.title}
       </p>
@@ -298,16 +330,22 @@ defmodule ConductorWeb.LaneComponents do
     {repo, "#" <> n}
   end
 
-  # The look of a Card's state, as the parts of the panel draw it: a running Card in its pill's color, a done Card as
-  # the graph drew a closed one, a Card of another milestone dashed, and a Draft greyed, as a Card no Engineer works on.
+  # The look of a Card's state, as the mockup of 2026-12-18 draws it (conductor#569): Live green, Pending in the text
+  # color, Done dim on a muted fill, a Card of another milestone dashed, and a Draft with a transparent border, as its
+  # dashes are the SVG rect of `graph_card/1`.
   defp state_class(_state, _pill, true), do: "bg-base-100"
 
-  defp state_class(:running, {_word, kind}, false),
-    do: ["border-current bg-base-100", kind_class(kind)]
+  defp state_class(:running, _pill, false),
+    do: "border-(length:--border-graph) border-success bg-graph-live [&_[data-own]]:text-success"
 
-  defp state_class(:done, _pill, false), do: "border-line bg-base-200 text-muted"
+  defp state_class(:pending, _pill, false),
+    do: "border-(length:--border-graph) border-base-content bg-base-100"
+
+  defp state_class(:done, _pill, false),
+    do: "border-idle/45 bg-graph-done text-idle [&_p]:opacity-80 [&_[data-card-ref]]:text-idle"
+
   defp state_class(:other, _pill, false), do: "border-dashed border-line bg-base-100 text-muted"
-  defp state_class(_draft, _pill, false), do: "border-line bg-base-100 text-muted"
+  defp state_class(_draft, _pill, false), do: "border-transparent bg-base-100 text-muted"
 
   @doc """
   The height of the box of a Graph card in a milestone graph, in px (conductor#485): one line of title, or two lines
@@ -322,8 +360,10 @@ defmodule ConductorWeb.LaneComponents do
 
   @doc """
   The dependency tray under the Engineer Card on top (conductor#485): one muted link, "Milestone N: <name> ›", that
-  opens the drawer of the Card's milestone in the Milestones panel, scrolls to it and sends the pick. The tray of a Card in
-  no open milestone is empty: no link and no text.
+  opens the drawer of the Card's milestone in the Milestones panel, scrolls to it and sends the pick. The script
+  `assets/js/progress_motion.js` stops the jump to the anchor: the drawer rolls open while the page scrolls smoothly to
+  it, then the picked Card gets one outline (conductor#569). The tray of a Card in no open milestone is empty: no link
+  and no text.
   """
   attr :card, :string, required: true, doc: "the element id of the Card's Lane"
 
@@ -346,18 +386,12 @@ defmodule ConductorWeb.LaneComponents do
         data-milestone-link
         class="font-normal text-muted no-underline hover:text-accent focus-visible:text-accent"
         href={"##{@milestone.drawer}"}
-        phx-click={open_drawer(@milestone.drawer, @card, @pick)}
+        phx-click={@pick && JS.push(@pick, value: %{card: @card})}
       >
         {gettext("Milestone %{place}: %{name}", place: @milestone.place, name: @milestone.name)}&nbsp;›
       </a>
     </div>
     """
-  end
-
-  # The press opens the drawer; the browser scrolls to it, as the link is its anchor, and the page hears of the pick.
-  defp open_drawer(drawer, card, pick) do
-    js = JS.set_attribute({"open", ""}, to: "##{drawer}")
-    if pick, do: JS.push(js, pick, value: %{card: card}), else: js
   end
 
   @doc """
@@ -525,7 +559,8 @@ defmodule ConductorWeb.LaneComponents do
   A milestone drawer of the Milestones panel (conductor#485): one row, closed by default, with an arrow, the
   milestone's place in the priority order, its full name, which wraps, its small bar and its done/total count. Open, it
   shows the milestone's graph (`milestone_graph/1`), with no scroll box of its own. The drawer keeps the state that the
-  browser gives it when the page draws again.
+  browser gives it when the page draws again. A press on its head rolls the graph down or up inside its clip, and the
+  drawers and panels below glide in step (`assets/js/progress_motion.js`, conductor#569).
   """
   attr :row, :map,
     required: true,
@@ -547,7 +582,7 @@ defmodule ConductorWeb.LaneComponents do
       <summary class="relative flex cursor-pointer list-none items-center gap-3 py-3 hover:bg-base-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent group-open/drawer:border-b group-open/drawer:border-line [&::-webkit-details-marker]:hidden">
         <svg
           data-disc
-          class="block size-2 flex-none fill-muted transition-transform group-open/drawer:rotate-90 motion-reduce:transition-none"
+          class="block size-2 flex-none fill-muted transition-transform duration-(--t-expand) ease-(--ease-settle) group-open/drawer:rotate-90 motion-reduce:transition-none"
           viewBox="0 0 10 10"
           aria-hidden="true"
         >
@@ -558,8 +593,10 @@ defmodule ConductorWeb.LaneComponents do
         <.milestone_bar milestone={@row} />
         <span data-count class="text-sm tabular-nums text-muted">{@row.closed}/{@row.total}</span>
       </summary>
-      <div data-drawer class="mx-auto max-w-4xl pt-6 pb-4">
-        <.milestone_graph {@row.graph} picked={@picked} layouts={@row[:layouts]} />
+      <div data-drawer-clip class="overflow-clip">
+        <div data-drawer class="mx-auto max-w-4xl pt-6 pb-4">
+          <.milestone_graph {@row.graph} picked={@picked} layouts={@row[:layouts]} />
+        </div>
       </div>
     </details>
     """
@@ -647,4 +684,5 @@ defmodule ConductorWeb.LaneComponents do
   defp kind_class(:person), do: "text-warning"
   defp kind_class(:broke), do: "text-error"
   defp kind_class(:not_running), do: "text-idle"
+  defp kind_class(:open), do: "text-base-content"
 end

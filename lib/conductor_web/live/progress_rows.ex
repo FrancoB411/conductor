@@ -89,12 +89,13 @@ defmodule ConductorWeb.ProgressRows do
         do: milestone_row({title, m, place}, Map.get(graphs, title, %{}), lanes, context)
   end
 
-  # What each milestone graph needs besides its Cards (`ConductorWeb.MilestoneGraph.context/0`), but its milestone.
+  # What each milestone graph needs besides its Cards (`ConductorWeb.MilestoneGraph.context/0`), but its milestone. A
+  # Draft shows its pill in the text color, as a Pending Card does (conductor#569).
   defp graph_context(roadmap, lanes, home, ordered),
     do: %{
       running: Map.new(lanes, &{&1.card, &1.pill}),
       number: &short(&1, home),
-      draft: roadmap.draft,
+      draft: {elem(roadmap.draft, 0), :open},
       done: roadmap[:done] || roadmap.draft,
       other_blockers: roadmap[:other_blockers] || %{},
       places:

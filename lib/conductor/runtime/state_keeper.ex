@@ -78,10 +78,10 @@ defmodule Conductor.Runtime.StateKeeper do
   first, as `cards_in/1` names it (conductor#541). So an end that Conductor missed, while it
   was down or a Sensor failed, still stops the Engineer at the next Poller pass; ObanUniqueJob drops the repeat.
 
-  It also keeps the time of the last hook of each running Engineer that changed its state. When a new `Engineers` Fact no longer names
-  the Engineer of a Card whose work goes on, it publishes an `EngineerEnded` Event (its helper
-  `StateKeeper.CardMarks`), from which the CommandPicker picks the removal of the `Building` label (conductor#202).
-  After a restart no Card's Engineer is marked, so an Engineer that ended while Conductor was down publishes no Event.
+  At each `Engineers` Fact it also publishes an `EngineerEnded` Event for each Card in Build or Review whose work goes
+  on, when no Engineer of the Card runs and no Command of it is in flight (its helper `StateKeeper.CardMarks`), from
+  which the CommandPicker picks the removal of the `Building` label (conductor#202, conductor#538). It is a level, not a
+  change, so an Engineer that ended while Conductor was down loses its label at the first Poller pass after the start.
 
   From each `Engineers` Fact it also marks whether the TechLead's session runs, in memory only (conductor#291). When a
   Fact first says that the session is missing, it publishes a `TechLeadMissing` Event, from which the CommandPicker
@@ -410,7 +410,6 @@ defmodule Conductor.Runtime.StateKeeper do
            walk: walk,
            results: results,
            engineer?: false,
-           line_at: nil,
            behind?: Events.behind?(facts, walk),
            jobs?: false,
            read_at: nil
@@ -554,9 +553,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # It also marks the TechLead's session, and publishes the Event of a TechLead that went missing (conductor#291).
   # Then it gives the Engineers their turns: the Events of the Engineer limit and of the Build queue (conductor#203).
   def handle_call({:update, %{engineers: engineers} = fact}, _from, state) do
-    # Each running Engineer with the state of its session, so a mark names the time of its last hook.
-    marked = %{fact | engineers: StopRecorder.with_states(state.stops, engineers)}
-    cards = state.cards |> CardMarks.delete_done_jobs() |> mark_engineers(marked)
+    cards = state.cards |> CardMarks.delete_done_jobs() |> mark_engineers(fact)
     {tech_lead, events} = CardMarks.mark_tech_lead(state.tech_lead, fact, clock(state.stops))
     publish_all(events)
 
@@ -642,7 +639,6 @@ defmodule Conductor.Runtime.StateKeeper do
           walk: nil,
           results: %{},
           engineer?: false,
-          line_at: nil,
           behind?: false,
           jobs?: false,
           read_at: nil
@@ -757,10 +753,10 @@ defmodule Conductor.Runtime.StateKeeper do
     events
   end
 
-  # Marks the Engineer of each Card from the Engineers Fact (StateKeeper.CardMarks), and publishes the Events of the
-  # marks.
+  # Marks the Engineer of each Card from the Engineers Fact (StateKeeper.CardMarks), with the Commands in flight
+  # (conductor#538), and publishes the Events of the marks.
   defp mark_engineers(cards, fact) do
-    {cards, events} = CardMarks.mark_engineers(cards, fact)
+    {cards, events} = CardMarks.mark_engineers(cards, fact, CardMarks.acting())
     publish_all(events)
     cards
   end
