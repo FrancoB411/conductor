@@ -14,6 +14,9 @@ defmodule Conductor.Core.CodeReviewTest do
   alias Conductor.Core.CodeReview.EnforcedRules
   alias Conductor.Core.Facts.CodeReview, as: Review
 
+  # `Checklist.section/2` cuts one section of a guide: the start text of each session uses it too (conductor#595).
+  doctest Checklist
+
   @spec_text """
   ### Story
   ```gherkin

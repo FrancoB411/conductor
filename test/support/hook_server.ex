@@ -79,6 +79,21 @@ defmodule Conductor.Test.HookServer do
   end
 
   @doc """
+  The context that the SessionStart hook of `session` gives with the hook input `source`, such as `clear` or `compact`,
+  as Claude Code reads it (conductor#81, conductor#595).
+  """
+  @spec start_text(%{settings: map(), dir: String.t()}, String.t()) :: String.t()
+  def start_text(session, source) do
+    input = %{"session_id" => "s-#{source}", "source" => source, "cwd" => session.dir}
+    {out, 0} = run_hook(session, input, "SessionStart")
+
+    %{"hookSpecificOutput" => %{"hookEventName" => "SessionStart", "additionalContext" => text}} =
+      Jason.decode!(out)
+
+    text
+  end
+
+  @doc """
   Runs the hook `event` of a session's settings (PreToolUse unless named), as Claude Code runs it: the command in a
   shell from the session's folder `dir`, the hook input `call` as JSON on stdin. It gives the output and the exit
   status.
