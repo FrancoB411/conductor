@@ -11,8 +11,12 @@ defmodule Conductor.Core.CommandPickerTest do
   alias Conductor.Core.Events.InputArrived
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.WorkEnded
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.ValidSpec
+
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
 
   doctest CommandPicker, only: [later?: 2]
 
@@ -87,6 +91,41 @@ defmodule Conductor.Core.CommandPickerTest do
     end
   end
 
+  describe "admit/1, the merge queue of each repo (conductor#548)" do
+    test "the head of each repo that no Card holds gets update_branch; a held repo and the Cards behind get none" do
+      queue = %BuildQueue{
+        waiting: [],
+        running: 0,
+        limit: 2,
+        merging: [
+          %{
+            repo: "c",
+            held: false,
+            order: [%{card: "c#2", head: "aa"}, %{card: "c#1", head: "bb"}]
+          },
+          %{repo: "d", held: true, order: [%{card: "d#1", head: "cc"}]},
+          %{repo: "e", held: false, order: [%{card: "e#4", head: "dd"}]}
+        ]
+      }
+
+      assert CommandPicker.admit(queue) == [
+               %{command: :update_branch, card: "c#2", fingerprint: "aa", head: "aa"},
+               %{command: :update_branch, card: "e#4", fingerprint: "dd", head: "dd"}
+             ]
+    end
+
+    test "the starts of the Engineers come first, and the limit does not bound the updates" do
+      queue = %BuildQueue{
+        waiting: ["c#9"],
+        running: 2,
+        limit: 2,
+        merging: [%{repo: "c", held: false, order: [%{card: "c#2", head: "aa"}]}]
+      }
+
+      assert [%{command: :update_branch, card: "c#2"}] = CommandPicker.admit(queue)
+    end
+  end
+
   test "a Stage later than the Card's column gives a move to the column of the Stage, never a move back" do
     review = %CardChanged{card: "c#1", stage: :review, column: "Build"}
 
@@ -113,7 +152,12 @@ defmodule Conductor.Core.CommandPickerTest do
     merged = %PullRequest{card: "c#1", number: 1, head: "bad0001", ci: "failure", merged: true}
 
     for column <- ["Build", "Review"] do
-      {walk, _results} = ValidSpec.walk("c#1", %{column: column, pull_request: merged}, %{})
+      {walk, _results} =
+        ValidSpec.walk(
+          "c#1",
+          %{column: column, approved: @approved, pull_request: merged},
+          %{}
+        )
 
       event =
         struct!(
@@ -187,7 +231,11 @@ defmodule Conductor.Core.CommandPickerTest do
       }
 
       {walk, _results} =
-        ValidSpec.walk("c#1", %{column: "Build", pull_request: pull_request}, %{})
+        ValidSpec.walk(
+          "c#1",
+          %{column: "Build", approved: @approved, pull_request: pull_request},
+          %{}
+        )
 
       # A CardChanged holds no Check: the walk names it for the Reason of a move back only (conductor#59).
       event =

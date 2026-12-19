@@ -16,6 +16,9 @@ defmodule Conductor.Core.NoShortcutsTest do
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
+
   @tag_ "conductor/sc-0f9566ea"
   @green %PullRequest{
     card: "c#1",
@@ -28,7 +31,13 @@ defmodule Conductor.Core.NoShortcutsTest do
 
   # The Facts of a reversible Card in Review, with green CI on c0ffee1, and `shortcuts`.
   defp facts(shortcuts),
-    do: %{column: "Review", card: %Card{card: "c#1"}, pull_request: @green, shortcuts: shortcuts}
+    do: %{
+      column: "Review",
+      approved: @approved,
+      card: %Card{card: "c#1"},
+      pull_request: @green,
+      shortcuts: shortcuts
+    }
 
   defp search(commit, listed, stays), do: %{commit: commit, listed: listed, stays: stays}
 

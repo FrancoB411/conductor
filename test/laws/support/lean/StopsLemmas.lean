@@ -10,8 +10,9 @@ The lemmas of the laws of the Stops (conductor#491, conductor#492, conductor#512
 Each namespace names the laws that rest on its lemmas, so `Conductor.Laws.verify/1` names the right laws when a lemma
 fails:
 - `StopsCommon`: the helpers of the laws module, and what `requires:` accepts. Every law of the Stops.
-- `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`, `NoStateFallsToNoReason`,
-  `ABackgroundJobIsNoPersonsDecision`, `NoCardIsStoppedByARefusalTheEngineerMovedPast`: one law each.
+- `NoStopContradictsAFinishedCommand`, `UnknownFactNeverSaysNothingToWaitOn`, `AnUnreadCardKeepsItsOpenStop`,
+  `NoStateFallsToNoReason`, `ABackgroundJobIsNoPersonsDecision`, `NoCardIsStoppedByARefusalTheEngineerMovedPast`: one
+  law each.
 
 Each proof splits the inputs into their values: each Cause by its kind, each Stage, each boolean, and each value of the
 Build queue and of the required checks. Then Lean evaluates the translated `Known.cause/2` on each case (`rfl`). It
@@ -56,7 +57,7 @@ theorem unreported_cases {t : Lynx.Term} (h : «unreported?/1» t = .ok Lynx.Ter
 theorem kind_cases {t : Lynx.Term} (h : «kind?/1» t = .ok Lynx.Term.true) :
     t = .atom "nil" ∨ t = .atom "owner_decision" ∨ t = .atom "guard_refused" ∨ t = .atom "blocked" ∨
     t = .atom "spec_invalid" ∨ t = .atom "pull_request_unlinked" ∨ t = .atom "ci_running" ∨
-    t = .atom "ci_failed" ∨ t = .atom "merge_not_run" ∨ t = .atom "session_not_ended" ∨
+    t = .atom "ci_failed" ∨ t = .atom "merge_not_run" ∨ t = .atom "merge_waiting" ∨ t = .atom "session_not_ended" ∨
     t = .atom "conductor_error" ∨ t = .atom "engineer_waiting" ∨ t = .atom "engineer_not_started" ∨
     t = .atom "no_reason" := by
   by_cases hn : t = .atom "nil"
@@ -105,7 +106,7 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
       .ok Lynx.Term.true := by
   change «inputs?/2» kind (view stage merged ending waiting unreported) = _ at requires
   obtain ⟨hk, hs, hm, he, hw, hu⟩ := inputs_facts requires
-  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases hs with rfl | rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;> rcases he with rfl | rfl <;>
   first
     | rfl
@@ -127,7 +128,7 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
       (Erlang.erlang.«==/2» unreported (.atom "unknown"))) true = _ at requires
   obtain ⟨hi, hor⟩ := andAlso_true requires
   obtain ⟨hk, hs, hm, he, hw, hu⟩ := inputs_facts hi
-  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases hs with rfl | rfl | rfl | rfl | rfl <;> rcases hm with rfl | rfl <;> rcases he with rfl | rfl <;>
   first
     | rfl
@@ -135,6 +136,22 @@ theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
         first | rfl | simp [Erlang.erlang.«==/2»] at hor)
 
 end UnknownFactNeverSaysNothingToWaitOn
+
+namespace AnUnreadCardKeepsItsOpenStop
+open StopsCommon
+
+/-- Each Cause by its kind (conductor#542): a view with `over: :not_open` gives `:unknown`, whatever the Stage, the
+booleans, the Build queue and the required checks, since the first clause of `Known.cause/2` reads only `over`. -/
+theorem proof (kind stage merged ending waiting unreported : Lynx.Term)
+    (requires : «an_unread_card_keeps_its_open_stop:requires/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true) :
+    «an_unread_card_keeps_its_open_stop:ensures/6» kind stage merged ending waiting unreported =
+      .ok Lynx.Term.true := by
+  change «inputs?/2» kind (view stage merged ending waiting unreported) = _ at requires
+  obtain ⟨hk, _hs, _hm, _he, _hw, _hu⟩ := inputs_facts requires
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+end AnUnreadCardKeepsItsOpenStop
 
 namespace NoStateFallsToNoReason
 open StopsCommon
@@ -175,7 +192,7 @@ theorem proof (kind over start known : Lynx.Term)
   have hc := began_not_before hs hk
   unfold «no_state_falls_to_no_reason:ensures/4»
   rw [hc]
-  rcases kind_cases hkind with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases kind_cases hkind with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases boolean_cases hb with rfl | rfl <;> rfl
 
 end NoStateFallsToNoReason
@@ -189,7 +206,7 @@ theorem proof (kind jobs : Lynx.Term)
     «a_background_job_is_no_persons_decision:ensures/2» kind jobs = .ok Lynx.Term.true := by
   change Lynx.Except.andAlso («kind?/1» kind) (Erlang.erlang.«is_boolean/1» jobs) true = _ at requires
   obtain ⟨hk, hb⟩ := andAlso_true requires
-  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases kind_cases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases boolean_cases hb with rfl | rfl <;> rfl
 
 end ABackgroundJobIsNoPersonsDecision

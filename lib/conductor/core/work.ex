@@ -8,8 +8,9 @@ defmodule Conductor.Core.Work do
   The work of a Card is over by one of four routes, in this order:
 
   1. `:not_open`: the StateKeeper holds no Facts of the Card. It deletes the row of a Card that steps into Done, so
-     after a restart such a Card is not open. Only the Stops read this route (card conductor#542): no Engineer ends by
-     it. The Board Sensor first reads the Card of a running Engineer from Gitea, and its Facts decide (conductor#541).
+     after a restart such a Card is not open. No Engineer ends by it, and no Stop: the Board Sensor first reads the
+     Card of a running Engineer (conductor#541) or of an open Stop (conductor#542) from Gitea, and its Facts decide.
+     The Stops read the route as an unknown Card (`Conductor.Core.Stops.Known.cause/2`).
   2. `:done`: the walk of the Card gives Done, or the Card is in the Done column with no merge: the Owner moved it
      there by hand, so the walk does not reach Done (Dendral-Platform#805).
   3. `:off_board`: the Board Sensor read no column for the Card: the Owner took it off the Board.

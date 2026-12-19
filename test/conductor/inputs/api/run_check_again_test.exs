@@ -6,11 +6,13 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
   use ExUnit.Case, async: false
   import Phoenix.ConnTest
   import Plug.Conn
-  import Conductor.Test.APIRequests, only: [as: 3, card_in: 1]
+  import Conductor.Test.APIRequests, only: [as: 3]
 
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.CardState
@@ -36,6 +38,15 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
     conn
     |> put_req_header("content-type", "application/json")
     |> post(path, Jason.encode!(params))
+  end
+
+  # A new Card with no text in `column`. The Board Sensor sends the Card's text before its column, so the Owner's move
+  # approves the Card, and its walk stops at SpecValid (conductor#560).
+  defp card_in(column) do
+    card = "conductor##{System.unique_integer([:positive])}"
+    :ok = StateKeeper.update(%Card{card: card})
+    :ok = StateKeeper.update(%Column{card: card, column: column})
+    card
   end
 
   defp run_again(conn, params), do: post_json(conn, "/api/commands/run_check_again", params)

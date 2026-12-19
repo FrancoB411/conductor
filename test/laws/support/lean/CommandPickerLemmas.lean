@@ -12,7 +12,8 @@ lemma fails:
 - `Common`: Lynx terms and the helpers of the laws module; no CommandPicker function. Every law.
 - `Picker`: CommandPicker functions that several laws read. Every law.
 - `MergeOnlyInReviewAtHead`, `AtMostOneCommandOfEachKind`, `MoveCarriesItsColumn`, `LaterFollowsTheStageOrder`
-  (conductor#525), `RunAgainRunsTheFix` (conductor#473): one law each.
+  (conductor#525), `RunAgainRunsTheFix` (conductor#473): one law each. `AtMostOneCommandOfEachKind` also holds the
+  proof of its law for the Build queue, `at_most_one_command_of_each_kind_per_repo` (conductor#548).
 
 Most proofs evaluate the translated code with `simp` after a case split on the inputs: the four Stages, the shape of
 the failed commits, and whether a fingerprint is `nil` or a binary.
@@ -25,12 +26,15 @@ open Elixir.Conductor.Laws.CommandPicker (
   «kind_in?/2» «merge?/3» «merges_right?/5» «names?/4»
   «merge_only_in_review_at_head:requires/7» «merge_only_in_review_at_head:ensures/7»
   «at_most_one_command_of_each_kind:requires/7» «at_most_one_command_of_each_kind:ensures/7»
+  «at_most_one_command_of_each_kind_per_repo:requires/4» «at_most_one_command_of_each_kind_per_repo:ensures/4»
+  «list?/1» «updates_of/1» «turns?/2» «head_first?/4»
   «move_carries_its_column:requires/3» «move_carries_its_column:ensures/3» «moves_carry?/2»
   «later_follows_the_stage_order:requires/2» «later_follows_the_stage_order:ensures/2» «place/1»
   «run_again_runs_the_fix:requires/7» «run_again_runs_the_fix:ensures/7» «stops?/2» «fix_commands/1» «runs?/2»
   «replaced?/1»)
 open Elixir.Conductor.Core.CommandPicker (
-  «pick/1» «fix/1» «fresh_start/1» «move/1» «later?/2» «stage_rank/1» «column_rank/1» «update/1»)
+  «pick/1» «fix/1» «fresh_start/1» «move/1» «later?/2» «stage_rank/1» «column_rank/1» «update/1» «admit/1»
+  «starts/2» «updates/1»)
 
 namespace Common
 
@@ -588,6 +592,118 @@ theorem proof (card stage fix fp column head failed : Lynx.Term)
        (try simp only [unique_kinds_cons _ _ _ hx, kind_in_cons _ _ _ _ hx]) <;>
        (try simp only [unique_kinds_cons _ _ _ hz, kind_in_cons _ _ _ _ hz]) <;>
        simp [unique_kinds_nil, kind_in_nil])
+
+/-- The text ":start_engineer" of the fingerprint of a start as one integer segment is a bitstring. -/
+theorem start_text : ∃ bytes last valid,
+    Lynx.Term.Bitstring.integerSegment (.integer 303494915524704649584815793353614706) (.integer 120) 1 false =
+      .ok (.bitstring bytes last valid) := ⟨_, _, _, rfl⟩
+
+/-- A list of starts of Engineers, as `starts/2` gives it: each Command is a `start_engineer`. -/
+def Starts : Lynx.Term → Prop
+  | .nil => True
+  | .cons m t => kind m "start_engineer" ∧ Starts t
+  | _ => False
+
+/-- `starts/2` of a list of Cards by name and any count gives a list of starts. -/
+theorem starts_shape (w : Lynx.Term) (hw : «binaries?/1» w = .ok Lynx.Term.true) :
+    ∀ n : Int, ∃ s, «starts/2» w (.integer n) = .ok s ∧ Starts s := by
+  induction w with
+  | nil => intro n; exact ⟨.nil, by simp [«starts/2»], trivial⟩
+  | cons c r _ ih =>
+    intro n
+    obtain ⟨hc, hr⟩ := binaries_cons hw
+    obtain ⟨bytes, rfl⟩ := binary_cases hc
+    obtain ⟨tb, tl, tv, ht⟩ := start_text
+    obtain ⟨s, hs, hS⟩ := ih hr (n - 1)
+    by_cases hn : 0 < n
+    · unfold «starts/2»
+      simp [hn, ht, hs, aligned, Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append,
+        Lynx.Term.Bitstring.bitSize, Lynx.Term.Bitstring.ofBits, Except.bind]
+      simp [Starts, kind, Lynx.Term.getMapKeys, hS]
+    · unfold «starts/2»
+      simp [hn]
+      simp [Starts]
+  | _ => simp [«binaries?/1»] at hw
+
+/-- The starts give no update: `updates_of/1` of the starts followed by `u` is `updates_of/1` of `u`. -/
+theorem starts_skip (s : Lynx.Term) (hS : Starts s) (u : Lynx.Term) :
+    ∃ x, Erlang.erlang.«++/2» s u = .ok x ∧ «updates_of/1» x = «updates_of/1» u := by
+  induction s with
+  | nil => exact ⟨u, by simp [Erlang.erlang.«++/2»], rfl⟩
+  | cons m t _ ih =>
+    obtain ⟨hm, ht⟩ := hS
+    obtain ⟨x, hx, hux⟩ := ih ht
+    refine ⟨.cons m x, by simp [Erlang.erlang.«++/2», hx], ?_⟩
+    unfold kind at hm
+    rw [← hux]
+    conv => lhs; unfold «updates_of/1»
+    simp [hm]
+  | _ => simp [Starts] at hS
+
+/-- The update of the head `c` at `h`, as `updates/1` gives it. -/
+def cmd (c h : Lynx.Term) : Lynx.Term :=
+  .map [(.atom "head", h), (.atom "fingerprint", h), (.atom "card", c), (.atom "command", .atom "update_branch")]
+
+/-- `updates/1` of a list of repos gives the updates that `turns?/2` expects of it: one for the head of each repo
+whose turn no Card holds, in the order of the repos, and nothing else. -/
+theorem updates_turns (m : Lynx.Term) (hm : «list?/1» m = .ok Lynx.Term.true) :
+    ∃ U, «updates/1» m = .ok U ∧ «updates_of/1» U = .ok U ∧ «turns?/2» U m = .ok Lynx.Term.true := by
+  induction m with
+  | nil =>
+    refine ⟨.nil, ?_, ?_, ?_⟩
+    · unfold «updates/1»; simp
+    · unfold «updates_of/1»; simp
+    · unfold «turns?/2»; simp
+  | cons x r _ ih =>
+    have hm' : «list?/1» r = .ok Lynx.Term.true := by
+      unfold «list?/1» at hm; simpa using hm
+    obtain ⟨U, hU, hof, ht⟩ := ih hm'
+    by_cases hp : ∃ y b c h, Lynx.Term.getMapKeys [.atom "held", .atom "order"] x = [.atom "false", .cons y b] ∧
+        Lynx.Term.getMapKeys [.atom "card", .atom "head"] y = [c, h]
+    · obtain ⟨y, b, c, h, hk, hy⟩ := hp
+      refine ⟨.cons (cmd c h) U, ?_, ?_, ?_⟩
+      · unfold «updates/1»; simp [hk, hy, hU, cmd]
+      · unfold «updates_of/1»; simp [cmd, Lynx.Term.getMapKeys, hof]
+      · unfold «turns?/2»; simp [hk, hy]
+        unfold «head_first?/4»
+        simp [cmd, Lynx.Term.getMapKeys, ht, Erlang.erlang.«and/2»]
+    · refine ⟨U, ?_, hof, ?_⟩
+      · unfold «updates/1»; simp
+        split
+        · split
+          · rename_i hk _ _ _ hy; exact absurd ⟨_, _, _, _, hk, hy⟩ hp
+          · simp [hU]
+        · simp [hU]
+      · unfold «turns?/2»; simp
+        split
+        · split
+          · rename_i hk _ _ _ hy; exact absurd ⟨_, _, _, _, hk, hy⟩ hp
+          · simp [ht]
+        · simp [ht]
+  | _ => simp [«list?/1»] at hm
+
+/-- An integer, as `is_integer/1` accepts it. -/
+theorem integer_cases {t : Lynx.Term} (h : Erlang.erlang.«is_integer/1» t = .ok Lynx.Term.true) :
+    ∃ n : Int, t = .integer n := by
+  cases t <;> simp [Erlang.erlang.«is_integer/1»] at h ⊢
+
+/-- The law for the Build queue (conductor#548): `admit/1` gives the starts of the Engineers, which hold no update,
+then the updates of `updates/1`. So its updates are one for the head of each repo whose turn no Card holds. -/
+theorem queue_proof (waiting running limit merging : Lynx.Term)
+    (requires : «at_most_one_command_of_each_kind_per_repo:requires/4» waiting running limit merging =
+      .ok Lynx.Term.true) :
+    «at_most_one_command_of_each_kind_per_repo:ensures/4» waiting running limit merging = .ok Lynx.Term.true := by
+  unfold «at_most_one_command_of_each_kind_per_repo:requires/4» at requires
+  obtain ⟨h3, hm⟩ := andAlso_true requires
+  obtain ⟨h2, hl⟩ := andAlso_true h3
+  obtain ⟨hw, hr⟩ := andAlso_true h2
+  obtain ⟨r, rfl⟩ := integer_cases hr
+  obtain ⟨l, rfl⟩ := integer_cases hl
+  obtain ⟨s, hs, hS⟩ := starts_shape waiting hw (l - r)
+  obtain ⟨U, hU, hof, ht⟩ := updates_turns merging hm
+  obtain ⟨x, hx, hux⟩ := starts_skip s hS U
+  unfold «at_most_one_command_of_each_kind_per_repo:ensures/4» «admit/1»
+  simp [Lynx.Term.getMapKeys, hs, hU, hx, hux, hof, ht]
 
 end AtMostOneCommandOfEachKind
 

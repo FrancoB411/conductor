@@ -8,13 +8,18 @@ defmodule Conductor.Core.MasterCurrentTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.ValidSpec
 
+  # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
+  @approved %Card{card: "c#1"}
+
   # A Card in Build whose pull request at abc passed CI, and lacks the master commit m2.
   @behind %{
     column: "Build",
+    approved: @approved,
     pull_request: %PullRequest{
       card: "c#1",
       number: 1,
@@ -32,13 +37,12 @@ defmodule Conductor.Core.MasterCurrentTest do
     refute MasterCurrent.outside_work?()
   end
 
-  test "the walk stops a green branch behind master at MasterCurrent, and keys the update by the newest commit" do
-    assert {%{stage: :build, fix: :update_branch, fingerprint: "abc"}, _results} =
+  test "the walk stops a green branch behind master at MasterCurrent, and the merge queue gives its update" do
+    # The stop names no fingerprint, so the Card's own Event updates no branch: the merge queue of the Build queue pass
+    # updates it in its turn, keyed by the newest commit (conductor#548).
+    assert {%{stage: :build, check: MasterCurrent, fix: :update_branch, fingerprint: nil},
+            _results} =
              ValidSpec.walk("c#1", @behind, %{})
-
-    # Master moves again before a push: the same commit gives the same fingerprint, so ObanUniqueJob drops the repeat.
-    assert {%{fingerprint: "abc"}, _results} =
-             ValidSpec.walk("c#1", put_in(@behind.pull_request.behind, "m3"), %{})
   end
 
   test "a red CI goes to the Engineer first: the walk stops at CIGreen, before MasterCurrent" do

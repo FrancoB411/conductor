@@ -25,6 +25,9 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   The same Event names each Card in Build whose start the newest `Engineers` Fact did not see yet (`starting`,
   conductor#472): its Engineer starts, so the Card has no Stop.
 
+  It also gives the merge queue of each repo (`merging`, conductor#548; `BuildQueue.merging/3`), from the kept
+  `update_branch` of each Card (`ObanUniqueJob.Remover.kept/1`).
+
   A failed read of a table gives no Event, so no Engineer starts in that pass, and the next pass tries again.
   """
 
@@ -64,11 +67,10 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
           {[BuildQueue.t() | LimitChanged.t()], turns()}
   def pass(cards, order, seen, turns, now) do
     with {:ok, saved} <- SettingTable.all(),
-         {:ok, starts} <-
-           Safely.run("read the starts of the Engineers", fn -> Remover.kept(:start_engineer) end) do
-      settings = EngineerLimit.settings(saved)
-      {limit, moves} = follow(settings, saved["limit_moved_in"], now)
-      queue = queue(cards, order, seen, starts, limit)
+         {:ok, starts} <- kept(:start_engineer, "read the starts of the Engineers"),
+         {:ok, updates} <- kept(:update_branch, "read the updates of the branches") do
+      {limit, moves} = follow(EngineerLimit.settings(saved), saved["limit_moved_in"], now)
+      queue = with_merging(queue(cards, order, seen, starts, limit), cards, order, updates)
       kept = MapSet.new(for {card, _state} <- starts, do: card)
 
       {moves ++ [queue],
@@ -77,6 +79,13 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
       :error -> {[], turns}
     end
   end
+
+  # `queue` with the merge queue of each repo (conductor#548).
+  defp with_merging(queue, cards, order, updates),
+    do: %{queue | merging: BuildQueue.merging(cards, order, updates)}
+
+  # The kept jobs of the Command `name` by Card, or `:error` when the read fails.
+  defp kept(name, what), do: Safely.run(what, fn -> Remover.kept(name) end)
 
   # The limit after the change failure rate of the newest week, and the Event of its move.
   defp follow(settings, moved_in, now) do

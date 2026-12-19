@@ -51,12 +51,12 @@ defmodule Conductor.Core.StopsTest do
 
   defp open(cause, began_at), do: %{cause: cause, began_at: began_at}
 
-  # A Card whose work is over (Done, off the Board, unknown to the StateKeeper, or its issue closed in any column) with
-  # no session, and any state that a later Rule reads.
+  # A Card whose work is over (Done, off the Board, or its issue closed in any column) with no session, and any state
+  # that a later Rule reads. A Card unknown to the StateKeeper is unknown, not over (conductor#542).
   defp closed_view do
     gen all(
           stage <- member_of([nil, :draft, :build, :review, :done]),
-          over <- member_of([:done, :off_board, :closed, :not_open]),
+          over <- member_of([:done, :off_board, :closed]),
           state <- later_state()
         ) do
       view([stage: stage, over: over] ++ Map.to_list(state))
@@ -197,9 +197,19 @@ defmodule Conductor.Core.StopsTest do
     test "One: a closed Card whose session runs is session-not-ended" do
       assert cause(view(stage: :done, engineer: engineer("Stop"), ending?: true), @now) ==
                {"session-not-ended", @now}
+    end
 
-      assert cause(view(stage: nil, engineer: engineer("Stop"), ending?: true), @now) ==
-               {"session-not-ended", @now}
+    # conductor#542: a Card that the StateKeeper holds no Facts of, such as after a start of Conductor, is unknown. Its
+    # open Stop keeps its id, whatever the Stop and the Engineer, and no Stop starts, until the Board Sensor reads it.
+    test "A Card with no Facts keeps its open Stop and starts none" do
+      for engineer <- [nil, engineer("Stop"), engineer("UserPromptSubmit")],
+          ending? <- [false, true],
+          open <- [nil | ~w(ci-failed owner-decision session-not-ended conductor-error)] do
+        view = view(stage: nil, engineer: engineer, ending?: ending?)
+
+        assert Stops.changes(open && open(open, @before), view, @now) == [],
+               inspect({engineer, open})
+      end
     end
 
     # conductor#171: a closed Card in Build or Review counts as closed too, and an Engineer with no hooks gets the
@@ -429,6 +439,40 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(stage: :review, waiting?: true), @now) == {"conductor-error", @past}
     end
 
+    # conductor#548: a green branch behind master with Cards ahead of it in the merge queue of its repo waits its turn.
+    # Its text names its place and changes with it, and the Cause has no budget, so it never becomes a Delay. The head
+    # of an order that no Card holds has none ahead: it waits on Conductor's update.
+    test "A green Card in Build with Cards ahead in the merge queue is merge-waiting, with its place and no budget" do
+      queued = view(ci: "success", pull: 12, queued: 2, engineer: engineer("Stop", text: "Done."))
+      assert cause(queued, @now) == {"merge-waiting", @before}
+      assert cause(%{queued | engineer: nil}, @now) == {"merge-waiting", @now}
+
+      assert [{:start, %{cause: "merge-waiting", text: "2 ahead in the queue"}}] =
+               Stops.changes(nil, queued, @now)
+
+      assert Stops.changes(
+               Map.put(open("merge-waiting", @before), :text, "3 ahead in the queue"),
+               queued,
+               @now
+             ) ==
+               [{:text, "2 ahead in the queue"}]
+
+      assert Stops.changes(
+               Map.put(open("merge-waiting", @before), :text, "2 ahead in the queue"),
+               queued,
+               @now
+             ) == []
+
+      assert Stops.words("merge-waiting") == "waiting to merge"
+      assert Stops.pill("merge-waiting") == {"Queued", :machine}
+      assert Stops.time_left(open("merge-waiting", @before), @now) == nil
+      assert Known.ender("merge-waiting", false) == "build-queue"
+      refute Stops.needs_action?(%{cause: "merge-waiting", text: "2 ahead in the queue"})
+
+      assert cause(%{queued | queued: nil}, @now) == {"conductor-error", @past}
+      assert cause(%{queued | stage: :review}, @now) != {"merge-waiting", @before}
+    end
+
     # conductor#121 (the bug of conductor#173): only a person moves such a Card on, whatever the Engineer's words.
     test "An idle Engineer of a Card in Build with no pull request and no CI is owner-decision" do
       blocked = "I'm blocked on this Card. A person must change AGENTS.md."
@@ -439,6 +483,19 @@ defmodule Conductor.Core.StopsTest do
         assert [{:start, %{cause: "owner-decision", began_at: @before, text: ^text}}] =
                  Stops.changes(nil, view(engineer: idle, pull: nil), @now)
       end
+    end
+
+    # conductor#542: the Engineer may have opened a pull request since the GitHost Sensor's newest read of the Card. The
+    # Card waits on no Owner's decision until the next read, and an open Stop stays.
+    test "An idle Engineer whose pull request no read names yet is not owner-decision" do
+      view = view(engineer: engineer("Stop"), pull: :unknown)
+      assert Stops.changes(nil, view, @now) == []
+      assert Stops.changes(open("owner-decision", @before), view, @now) == []
+      assert Stops.changes(open("ci-running", @before), view, @now) == []
+
+      # An Engineer on a dialog waits on the Owner whatever its pull request.
+      asking = view(engineer: engineer("Notification"), pull: :unknown)
+      assert cause(asking, @now) == {"owner-decision", @before}
     end
 
     test "Boundaries: a pull request, CI, Review or no session keeps the earlier Causes" do
@@ -1161,7 +1218,7 @@ defmodule Conductor.Core.StopsTest do
     test "has a pill for each Cause that has words" do
       for cause <-
             ~w(no-reason owner-decision guard-refused ci-running ci-failed conductor-error merge-not-run engineer-not-started
-                      session-not-ended spec-invalid blocked pull-request-unlinked engineer-waiting not-acknowledged) do
+                      session-not-ended spec-invalid blocked pull-request-unlinked engineer-waiting merge-waiting not-acknowledged) do
         assert {word, kind} = Stops.pill(cause)
         assert String.length(word) <= 10
         assert kind in [:moving, :machine, :person, :broke, :not_running]

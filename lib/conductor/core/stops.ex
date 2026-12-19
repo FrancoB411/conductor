@@ -60,6 +60,12 @@ defmodule Conductor.Core.Stops do
   13. The Card is in Build, no Engineer runs on it, and the Build queue holds it: it waits its turn while the Engineer
      limit is full (`Conductor.Core.Events.BuildQueue`, conductor#359): `engineer-waiting`. The Cause has no budget, so
      it is no Delay: the wait is the design of the Engineer limit, and no person must act.
+  13a. The Card is in Build, its Engineer is idle or ended, and it waits its turn in the merge queue of its repo: a green
+     branch behind master with other Cards ahead of it (`queued`, the count of those Cards; `merging` of
+     `Conductor.Core.Events.BuildQueue`, conductor#548): `merge-waiting`. Its text names its place, "2 ahead in the
+     queue", and changes when the place changes. The Cause has no budget, so it is no Delay: the merge queue ends it, and
+     no person must act. The head of the order has none ahead: Conductor updates its branch, so it waits on Conductor's
+     next Command (Rule 18).
   14. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
      not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
      links it, `Closes #<n>`.
@@ -99,8 +105,8 @@ defmodule Conductor.Core.Stops do
   `engineer-not-started` after the start budget.
 
   Each Cause has a time budget (`@budgets`, from config, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
-  the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop and an `engineer-waiting` Stop have no budget, so they never become
-  a Delay: only the TechLead's to-do list shows them. At each Clock Fact, `notices/3` tells what the Owner must see of a Card's open Stop:
+  the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop, an `engineer-waiting` Stop and a `merge-waiting` Stop have no budget, so
+  they never become a Delay: only the TechLead's to-do list shows them. At each Clock Fact, `notices/3` tells what the Owner must see of a Card's open Stop:
   it shows once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its end shows when
   it was shown or delayed. The Progress page shows the state of each Card (conductor#182), and `alert/1` gives the
   message of a Delay to the Owner, which quotes the text of a `conductor-error` Stop and of a `blocked` Stop, whose text names its blockers.
@@ -112,7 +118,7 @@ defmodule Conductor.Core.Stops do
   alias Conductor.Core.Refusals
   alias Conductor.Core.Stops.Known
 
-  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run session-not-ended conductor-error engineer-waiting engineer-not-started no-reason)
+  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run merge-waiting session-not-ended conductor-error engineer-waiting engineer-not-started no-reason)
 
   # The time budget of each Cause in seconds, or nil for none (`config :conductor, Conductor.Core.Stops, budgets:`).
   # merge-not-run starts once the merge budget after the green CI passed, so its own budget is 0: it is a Delay at once.
@@ -141,6 +147,7 @@ defmodule Conductor.Core.Stops do
     "ci-failed" => "CI failed",
     "conductor-error" => "Conductor error",
     "merge-not-run" => "waiting on the merge",
+    "merge-waiting" => "waiting to merge",
     "session-not-ended" => "session not ended",
     "spec-invalid" => "Card spec invalid",
     "blocked" => "waiting on a blocker",
@@ -160,6 +167,7 @@ defmodule Conductor.Core.Stops do
     {:working, "Working", :moving},
     {"ci-running", "CI", :machine},
     {"merge-not-run", "Merging", :machine},
+    {"merge-waiting", "Queued", :machine},
     {"engineer-waiting", "Starting", :machine},
     {"owner-decision", "Owner", :person},
     {"blocked", "Blocked", :person},
@@ -209,7 +217,7 @@ defmodule Conductor.Core.Stops do
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
   of), why its work is over (`over`, `Conductor.Core.Work.over/2`, the one rule that also makes the Poller pass stop
-  the Card's Engineer, conductor#464; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none), the open pull request on its branch that the Git host does not link
+  the Card's Engineer, conductor#464; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none, `:unknown` while the GitHost Sensor did not read the Card since the Engineer's newest hook, conductor#542), the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
   or stopped (nil for none), whether
@@ -220,7 +228,8 @@ defmodule Conductor.Core.Stops do
   for it (`unreported`, nil for none), whether the Card has the label `change/irreversible` (`irreversible?`), and the
   merge budget in seconds from the merge history (`merge_budget`, `merge_budget/1`; 10 minutes when it is missing),
   whether the newest Build queue holds the Card, so it waits its turn for an Engineer (`waiting?`, `:unknown` before
-  the first Build queue), and the time since Conductor starts the Card's Engineer while no hook of its session came
+  the first Build queue), the count of the Cards ahead of it in the merge queue of its repo (`queued`, nil for none,
+  conductor#548), and the time since Conductor starts the Card's Engineer while no hook of its session came
   (`starting`, nil for none, conductor#472). Two Facts come from Conductor's own Commands (conductor#491): whether
   Conductor merged the pull request (`merged?`), and whether the `stop_engineer` Command asked the session to end
   (`ending?`). `unreported` is `:unknown` when the required checks name an older commit than the pull request's head.
@@ -233,7 +242,7 @@ defmodule Conductor.Core.Stops do
           required(:over) => atom() | nil,
           required(:ci) => String.t() | nil,
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
-          optional(:pull) => pos_integer() | nil,
+          optional(:pull) => pos_integer() | :unknown | nil,
           required(:engineer) => Engineer.t() | nil,
           required(:green_since) => DateTime.t() | nil,
           required(:conductor_error) => String.t() | nil,
@@ -245,6 +254,7 @@ defmodule Conductor.Core.Stops do
           optional(:irreversible?) => boolean(),
           optional(:merge_budget) => pos_integer(),
           optional(:waiting?) => boolean() | :unknown,
+          optional(:queued) => pos_integer() | nil,
           optional(:merged?) => boolean(),
           optional(:ending?) => boolean(),
           optional(:starting) => DateTime.t() | nil,
@@ -602,7 +612,14 @@ defmodule Conductor.Core.Stops do
 
   # The Cause of an idle Engineer, or of a Card with no session: what the Card waits on, whatever the Engineer's words.
   # An Engineer that waits on its own background job waits on no person (conductor#492).
-  defp idle(engineer, view), do: Known.job(waits(engineer, view), jobs?(engineer))
+  defp idle(engineer, view),
+    do: engineer |> waits(view) |> Known.job(jobs?(engineer)) |> unread_pull(view)
+
+  # While no read of the Card came since the idle Engineer's newest hook, the Engineer may have opened a pull
+  # request, so its wait on a person is unknown (conductor#542). An Engineer on a dialog waits on the Owner whatever
+  # its pull request, so only the idle Engineer reads it.
+  defp unread_pull("owner-decision", %{pull: :unknown}), do: :unknown
+  defp unread_pull(cause, _view), do: cause
 
   defp jobs?(%Engineer{jobs: jobs}) when is_integer(jobs) and jobs > 0, do: true
   defp jobs?(_engineer), do: false
@@ -611,6 +628,11 @@ defmodule Conductor.Core.Stops do
   # (conductor#359).
   defp waits(nil, %{stage: :build, waiting?: true}), do: "engineer-waiting"
   defp waits(_engineer, %{stage: :build, unlinked: %{}}), do: "pull-request-unlinked"
+
+  # A green branch behind master waits its turn in the merge queue of its repo (conductor#548).
+  defp waits(_engineer, %{stage: :build, queued: ahead}) when is_integer(ahead) and ahead > 0,
+    do: "merge-waiting"
+
   defp waits(_engineer, %{stage: :build, unreported: %{}}), do: "ci-running"
   defp waits(_engineer, %{ci: "pending"}), do: "ci-running"
   defp waits(_engineer, %{ci: ci}) when ci in @ci_red, do: "ci-failed"
@@ -619,7 +641,9 @@ defmodule Conductor.Core.Stops do
   defp waits(_engineer, %{pull: pull, ci: nil}) when is_integer(pull), do: "ci-running"
 
   # An idle Engineer of a Card in Build with no pull request and no CI waits for a person (conductor#121).
-  defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: nil}), do: "owner-decision"
+  defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: pull}) when pull in [nil, :unknown],
+    do: "owner-decision"
+
   defp waits(_engineer, _view), do: "no-reason"
 
   defp start(nil, _at, _view), do: []
@@ -708,6 +732,8 @@ defmodule Conductor.Core.Stops do
       "This Card waits on Conductor's next Command, and Conductor ran none for " <>
         "#{div(@acting_budget, 60)} minutes" <> last_command(view) <> " Conductor has a bug."
 
+  defp text("merge-waiting", %{queued: ahead}), do: "#{ahead} ahead in the queue"
+
   defp text("pull-request-unlinked", %{unlinked: %{card: card, pull: pull}}) do
     [_repo, number] = String.split(card, "#", parts: 2)
 
@@ -727,9 +753,11 @@ defmodule Conductor.Core.Stops do
 
   defp last_command(_view), do: "."
 
-  # The new text of an open `conductor-error` Stop whose failed Command or error changed; no change for any other Stop.
-  defp new_text(%{cause: "conductor-error"} = open, view) do
-    text = text("conductor-error", view)
+  # The new text of an open `conductor-error` Stop whose failed Command or error changed, and of an open `merge-waiting`
+  # Stop whose place changed (conductor#548); no change for any other Stop.
+  defp new_text(%{cause: cause} = open, view)
+       when cause in ["conductor-error", "merge-waiting"] do
+    text = text(cause, view)
     if text == Map.get(open, :text), do: [], else: [{:text, text}]
   end
 
