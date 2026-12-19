@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor70Test do
   # (conductor#138).
   use Conductor.PendingFeature, file: "conductor-70.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/70
+  # Card: https://git.dendral.net/dendral/conductor/issues/70
   # Design: guides/architecture/validation-and-review.md#5-code-review (line 83), "Two kinds of row": a review Check
   # writes Pass/Fail rows, Score rows or both; guides/architecture/modules.md#5-conductorcore-libconductorcore
   # (line 63), "Reviews".
@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor70Test do
   @tag card: 70
   pending "The risk Check lists the risks"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/70
+  # Card: https://git.dendral.net/dendral/conductor/issues/70
   # Design: guides/architecture/validation-and-review.md#5-code-review (line 87), "Threshold": the module states when
   # a Score is a Fail; guides/architecture/card-lifecycle.md#the-owners-two-approvals (line 143) for the Owner's
   # approval of an irreversible step.
@@ -30,7 +30,7 @@ defmodule Conductor.Features.Conductor70Test do
   @tag card: 70
   pending "An unhandled high risk fails"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/70
+  # Card: https://git.dendral.net/dendral/conductor/issues/70
   # Design: guides/architecture/ui-and-operations.md#5-ci-checks-and-code-boundaries (line 75): the checks that run
   # before a merge; the check list per type label is the roadmap step "After" that this Card depends on.
   # Build: the Score picks the check list of the Card (the profiles of the roadmap step), so a text-only Card runs
@@ -41,7 +41,7 @@ defmodule Conductor.Features.Conductor70Test do
   @tag card: 70
   pending "A text-only Card gets the short check list"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/70
+  # Card: https://git.dendral.net/dendral/conductor/issues/70
   # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 20) is the nearest
   # section: the ranking is a Display or an API Query (the Card's open question 5).
   # Build: an estimate on each Card and hours saved per week for each metric, read from the Card text; a pure payback
@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor70Test do
   @tag card: 70
   pending "Ready Cards are ranked by payback"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/70
+  # Card: https://git.dendral.net/dendral/conductor/issues/70
   # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 20), as above.
   # Build: the same pure function puts a Card with no saving in hours last and names the gap.
   # Prove: given a Ready Card that names no saving in hours, when the Owner opens the ranking, then the Card is at the
@@ -62,7 +62,7 @@ defmodule Conductor.Features.Conductor70Test do
   @tag card: 70
   pending "A Card with no value in hours is named, not hidden"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/70
+  # Card: https://git.dendral.net/dendral/conductor/issues/70
   # Design: guides/architecture/ui-and-operations.md#2-displays-and-the-progress-page (line 20), as above.
   # Build: after a merge, the real hours of the Card (the lead time of card 94, or the Engineer sessions' time) show
   # next to the estimate.

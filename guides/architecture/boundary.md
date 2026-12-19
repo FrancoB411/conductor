@@ -14,6 +14,8 @@ This design moves three goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
+(checked by review: a way into or out of Conductor that skips the API, a pull Sensor or a Command)
+
 ---
 
 ## Why One Boundary

@@ -4,6 +4,10 @@ defmodule Conductor.Inputs.SessionStartTest do
   # GitHost gives no guide, or a guide too long, one line that names the guide takes its place.
   # dendral/conductor#81: the TechLead's text names its newest hand-off, and an Engineer's text and a subagent's text
   # keep the same limit and the same fallback.
+  # dendral/conductor#595: each start text holds three guide parts of dendral/guides, the communication style guide, the
+  # ubiquitous language guide and the section "Know the Why First" of how-we-work.md, then the line that links
+  # Conductor's term list, and stays under 9,500 characters. A part that the GitHost does not give becomes the line that
+  # names its file; reads that fail or a text too long give the line that names the three files.
   # dendral/conductor#362: no prompt of the TechLead tells it to restart before its context runs out, and the tool
   # `restart_tech_lead` is for a change of model or tool, a stuck session, or the Owner's word.
   # Not async: the tests name the GitHost Adapter and the hand-off folder in the app's config.
@@ -17,7 +21,34 @@ defmodule Conductor.Inputs.SessionStartTest do
   alias Conductor.BoardActions
   alias Conductor.Inputs.SessionStart
 
-  @no_guide "Conductor could not give you the communication style guide at this start."
+  @no_guide "Conductor could not give you the guides at this start."
+  @term_list "https://git.dendral.net/dendral/conductor/src/branch/master/guides/ubiquitous-language.md"
+  @files ~w(communication-style-guide.md ubiquitous-language.md how-we-work.md)
+
+  # Stand-ins of the guides, each longer than the guide at master on Sat 2026-12-19 (3,995, 1,459 and 453 characters),
+  # so the size test keeps a margin for their growth. Conductor keeps no copy of a shared guide.
+  @style String.duplicate("Lead with the main point. ", 166)
+  @terms String.duplicate("Use one word for each concept. ", 55)
+  @why "## Know the Why First, and Use It to Measure the How\n\n" <>
+         String.duplicate("Measure the how by the why. ", 20)
+  @how_we_work "# How We Work\n\nThe steps.\n\n" <>
+                 @why <> "\n\n## 1. The Order of Work\n\nAsk in order.\n"
+
+  defp commit_guides do
+    Twin.commit_file("guides", "communication-style-guide.md", @style)
+    Twin.commit_file("guides", "ubiquitous-language.md", @terms)
+    Twin.commit_file("guides", "how-we-work.md", @how_we_work)
+  end
+
+  # The start texts of the TechLead, of an Engineer and of a subagent.
+  defp texts,
+    do: [SessionStart.text(), SessionStart.engineer("conductor#81"), SessionStart.subagent()]
+
+  defp assert_files_named(text) do
+    for file <- @files, do: assert(text =~ "`#{file}`")
+    assert text =~ "`#know-the-why-first-and-use-it-to-measure-the-how`"
+    assert text =~ @term_list
+  end
 
   describe "with the guide on the Gitea twin" do
     setup do
@@ -25,44 +56,60 @@ defmodule Conductor.Inputs.SessionStartTest do
       BoardActions.use_git_host(Gitea)
     end
 
-    test "a guide of 4,600 characters fits, in full, under 9,500 characters" do
-      guide = String.duplicate("Lead with the main point. ", 177)
-      Twin.commit_file("guides", "communication-style-guide.md", guide)
-      text = SessionStart.text()
-      assert text =~ String.trim(guide)
-      assert String.length(text) < 9_500
+    test "each start text holds the three guide parts and the term list, under 9,500 characters" do
+      commit_guides()
+
+      for text <- texts() do
+        for part <- [@style, @terms, @why], do: assert(text =~ String.trim(part))
+        refute text =~ "The Order of Work"
+        assert text =~ @term_list
+        assert String.length(text) < 9_500
+      end
     end
 
-    test "a guide that makes the text reach 9,500 characters gives the line that names it" do
-      Twin.commit_file("guides", "communication-style-guide.md", String.duplicate("x", 9_500))
-      text = SessionStart.text()
-      assert text =~ @no_guide
-      refute text =~ "xxxx"
-      assert String.length(text) < 9_500
-    end
-
-    test "the Engineer's text and the subagent's text give the line when the guide is too long" do
+    test "a guide that makes the text reach 9,500 characters gives the line that names the three files" do
+      commit_guides()
       Twin.commit_file("guides", "communication-style-guide.md", String.duplicate("x", 9_500))
 
-      for text <- [SessionStart.engineer("conductor#81"), SessionStart.subagent()] do
+      for text <- texts() do
         assert text =~ @no_guide
+        assert_files_named(text)
         refute text =~ "xxxx"
+        refute text =~ "Measure the how"
         assert String.length(text) < 9_500
       end
 
       assert SessionStart.engineer("conductor#81") =~ AISession.first_prompt("conductor#81")
     end
 
-    test "a repo with no guide gives the line that names it" do
-      assert SessionStart.text() =~ @no_guide
+    test "a part that the repo lacks gives the line that names its file, and the other parts stay" do
+      Twin.commit_file("guides", "communication-style-guide.md", @style)
+      Twin.commit_file("guides", "how-we-work.md", "# How We Work\n\nNo section of the why.\n")
+      text = SessionStart.text()
+      assert text =~ String.trim(@style)
+      assert text =~ "Conductor could not give you `ubiquitous-language.md` at this start."
+
+      assert text =~
+               "Conductor could not give you the section `#know-the-why-first-and-use-it-to-measure-the-how` of " <>
+                 "`how-we-work.md` at this start."
+    end
+
+    test "a repo with no guide gives the line that names each file" do
+      text = SessionStart.text()
+
+      for file <- @files,
+          do: assert(text =~ "Conductor could not give you `#{file}`" or text =~ "of `#{file}`")
+
+      assert text =~ @term_list
     end
   end
 
-  test "a GitHost that fails gives the line that names the guide" do
+  test "a GitHost that fails gives the lines that name the three files" do
     start_supervised!(Fake)
     Fake.fail_files(:timeout)
     text = SessionStart.text()
-    assert text =~ @no_guide
+    assert_files_named(text)
+    refute text =~ "Lead with the main point."
     assert text =~ "run_check_again"
   end
 
@@ -73,19 +120,21 @@ defmodule Conductor.Inputs.SessionStartTest do
       :ok
     end
 
-    test "a read that raises gives the line that names the guide" do
+    test "a read that raises gives the lines that name the three files" do
       stub(Fake, :file, fn _repo, _branch, _path -> raise "Gitea does not answer" end)
-      assert SessionStart.text() =~ @no_guide
+      assert_files_named(SessionStart.text())
     end
 
-    test "a read that exits gives the line that names the guide" do
+    test "a read that exits gives the lines that name the three files" do
       stub(Fake, :file, fn _repo, _branch, _path -> exit(:noproc) end)
-      assert SessionStart.text() =~ @no_guide
+      assert_files_named(SessionStart.text())
     end
 
-    test "a read that does not answer in time gives the line that names the guide" do
+    test "a read that does not answer in time gives the line that names the three files" do
       stub(Fake, :file, fn _repo, _branch, _path -> Process.sleep(:infinity) end)
-      assert SessionStart.text() =~ @no_guide
+      text = SessionStart.text()
+      assert text =~ @no_guide
+      assert_files_named(text)
     end
   end
 

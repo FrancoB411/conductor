@@ -14,6 +14,8 @@ This design moves three goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
+(checked by review: a Stage that the code keeps anywhere, instead of computing it from recorded Facts)
+
 ---
 
 ## 2. Stages
@@ -26,6 +28,8 @@ The Conductor tracks each piece of work as a Card on the GitHost. Every Card has
 4. **Done:** The Stage of a Card after its pull request merged, by the Conductor or by a person.
 
 The StateKeeper never stores a separate copy of a Card's Stage. When a Fact of a Card changes, the Conductor runs the Checks of the three Transitions in order: `DraftToBuild`, `BuildToReview` and `ReviewToDone`. The Card's Stage is the Stage before the first Transition with a Check that does not pass. A merged pull request ends the walk after `DraftToBuild` ([A merged pull request ends the walk](#a-merged-pull-request-ends-the-walk)); the walk then runs only `Shipped`, whose result does not change the Stage ([Shipped](#shipped)).
+
+(checked by review: a Card's Stage kept in a field, a table or a process, instead of computed from recorded Facts)
 
 ---
 
@@ -292,12 +296,15 @@ One rule bounds every fix:
 - **A Command runs at most 3 times, then stops with a Delay:** a Command that fails gets 3 tries, 5 and then 25 minutes apart, so all 3 end within 30 minutes of the first. After the 3rd failed try Oban discards its job and runs it no more. Its `conductor-error` Stop stays open, and becomes a Delay at the end of its Time budget. A new input that picks the Command again gives it 3 new tries ([conductor#309](https://git.dendral.net/dendral/conductor/issues/309)) (kept by `test/features/conductor_309_test.exs`).
 - **Two built limits:** the [Fresh Start](#the-fresh-start) counts failed commits, and the code review counts its own reviews.
 
+(checked by review: a try counter on a fix, or a Stop for a cause that needs no decision of a person)
+
 ### Stop Causes
 
 Each Stop has one [Cause](../ubiquitous-language.md#stops). Some Causes also give the Stop a text, so the Owner and the TechLead see why the Card stops with no server log.
 
 "Each stopped state is true now and names someone who can end it". A Stop never starts before Conductor's start, since Conductor saw nothing before it. The merge budget counts from the later of the green CI and that start. So a restart that forgets a merge gives no false `merge-not-run`. Each Cause names who ends it. CI ends it only while CI can still start. The Build queue ends `engineer-waiting` and `merge-waiting`. Conductor ends `logged-out` until its one restart of the Engineer. The TechLead's to-do list ends each other Cause. So a `ci-running` Stop past "No CI started after" needs the TechLead ([conductor#516](https://git.dendral.net/dendral/conductor/issues/516)) (kept by `test/laws/support/stops_laws.ex`, `test/laws/stops_laws_test.exs` and `test/laws/support/lean/StopsLemmas.lean`).
 
+"A Stop's Cause matches the Check that stops the walk". The Stops read why a Card waits from the Check that stops its walk, and never from the raw Facts again. `RequiredChecksReported` and `CIEnded` give `ci-running`, and `CIGreen` gives `ci-failed`. `CodeReviewPassed` with Fail gives `owner-decision`. `NoBlockers` gives `blocked`, and `SpecValid` gives `spec-invalid`. So a branch behind master, which passes `RequiredChecksReported`, gets no `ci-running` Stop for a job that master added ([conductor#531](https://git.dendral.net/dendral/conductor/issues/531)) (kept by `test/laws/support/stops_laws.ex`, `test/laws/support/lean/StopsLemmas.lean` and `test/laws/stops_laws_test.exs`). "Given any Facts of a Card in Build or Review whose walk stops at a Check, when no Command of the Card is queued or runs past the acting budget, then the Card has an open Stop" (kept by `test/laws/stops_laws_test.exs`).
 
 - **`conductor-error`:** a Command of the Card failed, and Oban runs it again, or Oban stopped it after its 3 tries. The Stop ends when a newer job of the same Command of the Card completes ([conductor#309](https://git.dendral.net/dendral/conductor/issues/309)). The text names the Command, its tries and its last error, with each secret removed ([conductor#284](https://git.dendral.net/dendral/conductor/issues/284)). The Delay comment and the to-do lists quote the text. The text says whether Oban runs the Command again, and changes when the tries or the error change.
 - **`guard-refused`:** the AI Coding Tool's own guard refused a call that a line of the Card names, and the Engineer is stuck on it. The text quotes the refused call, the guard's reason and the Card's line ([conductor#222](https://git.dendral.net/dendral/conductor/issues/222)). The refusal is one of the Engineer's hooks, not a saved record. "No Card is stopped by a refusal that the Engineer moved past": the Engineer is stuck only while the refusal is its newest hook, or while it waits after the end of the turn right after the refusal. Each other later hook moves past it, so the Card shows its state from the current Facts, such as "No CI started on commit ... in time" ([conductor#512](https://git.dendral.net/dendral/conductor/issues/512)) (kept by `test/laws/stops_laws_test.exs` and `test/laws/support/lean/StopsLemmas.lean`).

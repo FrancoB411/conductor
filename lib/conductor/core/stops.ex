@@ -15,12 +15,12 @@ defmodule Conductor.Core.Stops do
      the check of the hooks, so an Engineer with no hooks gets it too (conductor#171). A Card whose work is over and
      that has no session is not stopped, in any column: no Rule below gives it a Cause, so such a Card ends its Stop,
      and the Progress page shows only Cards that can still move (conductor#382).
-  2. The Owner moved the Card into Build or Review, and it waits on an open blocker, so it stays in Draft
-     (`NoBlockers`, conductor#122): `blocked`. Its text names each blocker, its column and its days there, and says
+  2. The Owner moved the Card into Build or Review, and it waits on an open blocker, so it stays in Draft: its walk
+     stops at `NoBlockers` (conductor#122): `blocked`. Its text names each blocker, its column and its days there, and says
      "it waits on the Owner" for a blocker in Draft. It comes before `spec-invalid`, as `NoBlockers` comes before
      `SpecValid` in the walk.
-  3. The Owner moved the Card into Build or Review, and its text breaks a syntactic rule, so it stays in Draft
-     (`SpecValid`, conductor#199): `spec-invalid`. Its text names each broken rule. It waits on the TechLead, and
+  3. The Owner moved the Card into Build or Review, and its text breaks a syntactic rule, so it stays in Draft: its
+     walk stops at `SpecValid` (conductor#199): `spec-invalid`. Its text names each broken rule. It waits on the TechLead, and
      becomes a Delay past its budget, so the Owner sees a Card that waits too long (conductor#122).
   4. A Card in Draft is not stopped: it waits for the Owner's move into Build.
   5. The AI Coding Tool's own guard refused a call that the Card names, and the Engineer is stuck on it: the refusal is
@@ -42,8 +42,8 @@ defmodule Conductor.Core.Stops do
      until the Command's result comes. Past the acting budget (`acting_budget`, 10 minutes) the Command hangs:
      `conductor-error` from the end of the budget, whose text names the Command. A Card that moves keeps its own
      state and time, and an open dialog of the Engineer stays the Owner's `owner-decision`.
-  7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try:
-     `owner-decision` (conductor#165).
+  7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try: its walk
+     stops at `CodeReviewPassed` with Fail: `owner-decision` (conductor#165).
   8. The Card is in Review, its CI is green, and it has the label `change/irreversible`: `owner-decision` from the
      green CI. Only the Owner merges an irreversible Card, so it gets no merge budget (conductor#94).
   9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. A merge
@@ -76,12 +76,13 @@ defmodule Conductor.Core.Stops do
   14. The Card is in Build, the Engineer is idle, and the Card's branch has an open pull request that the Git host does
      not link to the Card: `pull-request-unlinked` (conductor#160). Its text names the pull request and the form that
      links it, `Closes #<n>`.
-  15. The Engineer is idle, and a check that master requires has no status on the newest commit (`unreported`,
-     `RequiredChecksReported`, conductor#122): `ci-running`. Once the time "No CI started after" passes, a new
+  15. The Engineer is idle, and its walk stops at `RequiredChecksReported`: a check that master requires has no
+     status on the newest commit (`unreported`, conductor#122): `ci-running`. Once the time "No CI started after" passes, a new
      `ci-running` Stop starts at that time, and its text names each check with no status. Past that time no CI ends
      the Stop, so it needs the TechLead (`needs_action?/1`, conductor#516).
-  16. The Engineer is idle, and CI runs: `ci-running`; CI is red: `ci-failed`. A pull request whose newest commit has
-     no CI status yet, such as the new commit of an `update_branch`, waits on CI too: `ci-running` (conductor#496).
+  16. The Engineer is idle, and its walk stops at `CIEnded`, as CI runs: `ci-running`; at `CIGreen`, as CI is red:
+     `ci-failed`. A pull request whose newest commit has no CI status yet, such as the new commit of an
+     `update_branch`, waits on CI too: `ci-running` (conductor#496).
   17. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
      (conductor#121). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm blocked: a person
      must change AGENTS.md". An idle Engineer whose own background job still runs (`jobs`, conductor#492) waits on that
@@ -99,7 +100,9 @@ defmodule Conductor.Core.Stops do
 
   `Conductor.Core.Stops.Known` holds the parts of Rules 1, 9, 17 and 18 that read the finished Commands, the unknown
   Facts and the background jobs, and that name the Card that no Rule names, so Lean proves their laws
-  (`test/laws/support/stops_laws.ex`).
+  (`test/laws/support/stops_laws.ex`). It also gives the Cause of the Check that stops the walk (`Known.waits_on/2`,
+  conductor#531), which Rules 2, 3, 7, 15 and 16 read: the walk names that Check, so no Rule works out the reason
+  again from the raw Facts.
 
   A new Stop never starts before the end of the Card's newest ended Stop (`ended_at`), so no two Stops of a Card
   overlap (conductor#492), and never before the StateKeeper's first Clock Fact (`known_from`,
@@ -223,7 +226,6 @@ defmodule Conductor.Core.Stops do
 
   @working ~w(UserPromptSubmit PostToolUse)
   @asking ~w(Notification PreToolUse)
-  @ci_red ~w(failure error)
 
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact: its Stage (nil for a Card that the StateKeeper has no Facts
@@ -231,8 +233,8 @@ defmodule Conductor.Core.Stops do
   the Card's Engineer, conductor#464; nil while it goes on), its CI result, the number of its pull request (`pull`, nil for none, `:unknown` while the GitHost Sensor did not read the Card since the Engineer's newest hook, conductor#542), the open pull request on its branch that the Git host does not link
   to it (the Card and the pull request's number, nil for none), the Engineer of its running session (nil for none),
   the time since its pull request is green in Review, the text of the failed Command of the Card that Oban runs again
-  or stopped (nil for none), whether
-  the code review of its newest commit spent its budget, the syntactic rules that the text of a Card in Build or
+  or stopped (nil for none), the Check that stops its walk and its result (`stopped_at`, nil for none, conductor#531),
+  the syntactic rules that the text of a Card in Build or
   Review breaks (`spec`, [] for none), the refusal of its AI Coding Tool's guard that its Engineer is stuck on, with
   the Card's line that names it (`refused`, nil for none, conductor#512), the open blockers of a Card in Build or Review (`blockers`, [] for none), and the required checks
   with no status on the newest commit of a Card in Build, with that commit and the time "No CI started after" passes
@@ -258,7 +260,7 @@ defmodule Conductor.Core.Stops do
           required(:engineer) => Engineer.t() | nil,
           required(:green_since) => DateTime.t() | nil,
           required(:conductor_error) => String.t() | nil,
-          optional(:review_spent?) => boolean(),
+          optional(:stopped_at) => {module(), :pass | :fail | :wait | nil} | nil,
           optional(:spec) => [String.t()],
           optional(:refused) => Refusal.t() | nil,
           optional(:blockers) => [blocker()],
@@ -409,6 +411,28 @@ defmodule Conductor.Core.Stops do
     max(Enum.at(newest, rank - 1), 1)
   end
 
+  @doc """
+  The head of the pull request of `entry`, a Card of the StateKeeper, while its walk stops at `RequiredChecksReported`
+  (`Known.unreported?/1`, conductor#122, conductor#531): a check that master requires has no status on the head.
+  Else nil. `StateKeeper.StopWrites.unreported_since/3` keys the time since by this commit. A branch behind master
+  passes that Check, so it is never timed.
+
+  It also gives nil while a job of the commit runs (conductor#527). A job that needs other jobs has no status until
+  they end.
+  """
+  @spec unreported_head(map() | nil) :: binary() | nil
+  def unreported_head(%{
+        walk: %{check: check},
+        facts: %{
+          required_checks: %{commit: head},
+          pull_request: %{head: head, merged: false, ci: ci}
+        }
+      })
+      when is_binary(head) and ci != "pending",
+      do: if(Known.unreported?(check), do: head)
+
+  def unreported_head(_entry), do: nil
+
   @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`, or of the state `:background`.)
   @spec words(String.t() | :background) :: String.t()
   def words(cause), do: Map.fetch!(@words, cause)
@@ -492,6 +516,7 @@ defmodule Conductor.Core.Stops do
   # with the time that the state began when the Card knows it, or nil. The Rules give the Cause, and
   # `Conductor.Core.Stops.Known` reads it against the finished Commands and the unread Facts (conductor#491).
   defp cause(view, now) do
+    view = Map.put(view, :waits_on, walk_cause(view))
     {cause, since} = rules(view, now)
 
     case Known.cause(cause, view) do
@@ -527,8 +552,11 @@ defmodule Conductor.Core.Stops do
 
   defp rules(%{over: over}, _now) when over != nil, do: {nil, nil}
 
-  defp rules(%{stage: :draft, blockers: [_ | _]}, _now), do: {"blocked", nil}
-  defp rules(%{stage: :draft, spec: [_ | _]}, _now), do: {"spec-invalid", nil}
+  # A Card in Draft that the Owner moved into Build waits on a blocker or on a broken text, by the Check that stops its
+  # walk (conductor#531). At any other Check it waits for the Owner's move: no Stop.
+  defp rules(%{stage: :draft, waits_on: cause}, _now) when cause in ["blocked", "spec-invalid"],
+    do: {cause, nil}
+
   defp rules(%{stage: stage}, _now) when stage not in [:build, :review], do: {nil, nil}
 
   defp rules(%{refused: %{at: at}}, _now) when is_integer(at),
@@ -550,7 +578,9 @@ defmodule Conductor.Core.Stops do
     end
   end
 
-  defp rules(%{stage: :review, review_spent?: true}, _now), do: {"owner-decision", nil}
+  # The code review of the newest commit still blocks after the last fix try: the walk stops at CodeReviewPassed with
+  # Fail (conductor#165, conductor#531).
+  defp rules(%{stage: :review, waits_on: "owner-decision"}, _now), do: {"owner-decision", nil}
 
   # Only the Owner merges an irreversible Card: it waits on the Owner from its green CI (conductor#94).
   defp rules(
@@ -656,18 +686,17 @@ defmodule Conductor.Core.Stops do
   defp waits(_engineer, %{stage: :build, queued: ahead}) when is_integer(ahead) and ahead > 0,
     do: "merge-waiting"
 
-  defp waits(_engineer, %{stage: :build, unreported: %{}}), do: "ci-running"
-  defp waits(_engineer, %{ci: "pending"}), do: "ci-running"
-  defp waits(_engineer, %{ci: ci}) when ci in @ci_red, do: "ci-failed"
-
-  # A pull request whose newest commit has no CI status yet waits on CI, such as after `update_branch` (conductor#496).
-  defp waits(_engineer, %{pull: pull, ci: nil}) when is_integer(pull), do: "ci-running"
-
   # An idle Engineer of a Card in Build with no pull request and no CI waits for a person (conductor#121).
   defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: pull}) when pull in [nil, :unknown],
     do: "owner-decision"
 
-  defp waits(_engineer, _view), do: "no-reason"
+  # Each other Card waits on what the Check that stops its walk names (conductor#531): CI while a required check has no
+  # status or CI runs, such as after `update_branch` (conductor#496), a red CI, or Conductor's next Command.
+  defp waits(_engineer, view), do: view.waits_on
+
+  # The Cause of the Check that stops the Card's walk, with its result (`Known.waits_on/2`, conductor#531).
+  defp walk_cause(%{stopped_at: {check, result}}), do: Known.waits_on(check, result)
+  defp walk_cause(_view), do: Known.waits_on(nil, nil)
 
   defp start(nil, _at, _view), do: []
   defp start(:unknown, _at, _view), do: []

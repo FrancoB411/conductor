@@ -4,7 +4,7 @@ defmodule Conductor.Features.Conductor78Test do
   # into a Cabbage test first, then builds until it passes (conductor#138).
   use Conductor.PendingFeature, file: "conductor-78.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/78
+  # Card: https://git.dendral.net/dendral/conductor/issues/78
   # Design: guides/architecture/tool-policy.md#2-the-adapter (line 56): the Adapter writes each session's settings and
   # hooks, where a reply hook would live; the rules are the shared communication style guide of dendral/guides. The
   # mechanism is the Owner's pick (the Card, "Candidate, not chosen").
@@ -16,7 +16,7 @@ defmodule Conductor.Features.Conductor78Test do
   @tag card: 78
   pending "The TechLead's reply follows the guide"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/78
+  # Card: https://git.dendral.net/dendral/conductor/issues/78
   # Design: guides/architecture/card-lifecycle.md#5-append-only-marker-comments-and-board-sync (line 281): the
   # Conductor writes its records as append-only comments on the Card; card 59 records each action and its reason.
   # Build: each Command that moves a Card or changes it writes one comment in plain words that says what Conductor did
@@ -27,7 +27,7 @@ defmodule Conductor.Features.Conductor78Test do
   @tag card: 78
   pending "Conductor records why it acts"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/78
+  # Card: https://git.dendral.net/dendral/conductor/issues/78
   # Design: guides/architecture/modules.md#9-conductorprompts-libconductorpromptsex-files-in-privprompts (line 130),
   # "Prompts point to AGENTS.md": the prompt tells the Engineer to read AGENTS.md for how to work and how to write.
   # Build: priv/prompts/engineer/first.md tells the Engineer to follow the design guides of guides/architecture/ and the

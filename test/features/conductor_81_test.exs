@@ -194,18 +194,5 @@ defmodule Conductor.Features.Conductor81Test do
   defp settings(dir),
     do: dir |> Path.join(".claude/settings.local.json") |> File.read!() |> Jason.decode!()
 
-  # The context of the SessionStart hook of `session` with `source`, as Claude Code reads it.
-  defp start(session, source) do
-    input = %{"session_id" => "s-#{source}", "source" => source, "cwd" => session.dir}
-    {out, 0} = HookServer.run_hook(session, input, "SessionStart")
-
-    assert %{
-             "hookSpecificOutput" => %{
-               "hookEventName" => "SessionStart",
-               "additionalContext" => text
-             }
-           } = Jason.decode!(out)
-
-    text
-  end
+  defp start(session, source), do: HookServer.start_text(session, source)
 end

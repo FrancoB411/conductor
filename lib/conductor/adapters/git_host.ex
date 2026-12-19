@@ -98,6 +98,9 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback card(card()) :: {:ok, card_text()} | {:error, term()}
 
+  @doc "The address of the Card's page, the form that the Owner opens from any device (conductor#505)."
+  @callback card_link(card()) :: String.t()
+
   @doc "The paths of the files that the pull request numbered `number` of the Card's repo changes."
   @callback changed_files(card(), number :: pos_integer()) ::
               {:ok, [String.t()]} | {:error, term()}
@@ -419,6 +422,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The text and the label names of the Card."
   @spec card(card()) :: {:ok, card_text()} | {:error, term()}
   def card(card), do: host().card(card)
+
+  @doc "The address of the Card's page, the form that the Owner opens from any device."
+  @spec card_link(card()) :: String.t()
+  def card_link(card), do: host().card_link(card)
 
   @doc "The paths of the files that pull request `number` of the Card's repo changes."
   @spec changed_files(card(), pos_integer()) :: {:ok, [String.t()]} | {:error, term()}

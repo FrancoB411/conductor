@@ -7,7 +7,7 @@ defmodule Conductor.PendingStubs do
   each Card from the Git host, so a stub never outlives its Card.
   """
 
-  @card_link "http://127.0.0.1:3000/dendral/conductor/issues/"
+  @card_link "https://git.dendral.net/dendral/conductor/issues/"
 
   defstruct [:file, :line, :card, :scenario, :link, :guide, instructions: []]
 

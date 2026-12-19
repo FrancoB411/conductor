@@ -228,7 +228,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   required checks name an older commit than the head of the Card's pull request, and `pull` for a Card with no pull
   request while the Engineer's newest hook came after the Card's newest read (`read_at`, conductor#542). The view also holds the Card's
   newest Command that moves it (`acted`) and the StateKeeper's first Clock Fact (`known_from`), from which the Rules
-  time a Card that waits on Conductor's next Command (conductor#496).
+  time a Card that waits on Conductor's next Command (conductor#496). It holds the Check that stops the Card's walk and
+  its result (`stopped_at`), from which the Rules read why the Card waits (conductor#531).
   """
   @spec of(binary(), known()) :: map()
   def of(card, known) do
@@ -245,7 +246,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       irreversible?: irreversible?(get_in(known.cards, [card, :facts, :card])),
       merge_budget: known.merge_budget,
       conductor_error: failed_text(known.errors[card]),
-      review_spent?: review_spent?(get_in(known.cards, [card, :facts])),
+      stopped_at: stopped_at(known.cards[card]),
       spec: spec(get_in(known.cards, [card, :facts])),
       refused: refused(known.engineers[card], get_in(known.cards, [card, :facts, :card])),
       acting: known.acting[card],
@@ -304,24 +305,6 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   # (conductor#284, conductor#309).
   defp failed_text(nil), do: nil
   defp failed_text(failed), do: FailedCommands.text(failed)
-
-  @doc """
-  The newest commit of the Card's pull request when a check that master requires has no status on it (conductor#122).
-  Else nil. `StateKeeper.StopRecorder` keys the time since by this commit.
-
-  It also gives nil while a job of the commit runs (conductor#527). A job that needs other jobs has no status until
-  they end.
-  """
-  @spec unreported_commit(map()) :: binary() | nil
-  def unreported_commit(%{
-        required_checks: %{commit: head, required: required, reported: reported},
-        pull_request: %{head: head, merged: false, ci: ci}
-      })
-      when is_binary(head) do
-    if required -- reported == [] or ci == "pending", do: nil, else: head
-  end
-
-  def unreported_commit(_facts), do: nil
 
   # The open blockers of a Card that the Owner moved into Build or Review (conductor#122).
   defp blockers(%{column: column, blockers: blockers}) when column in ["Build", "Review"],
@@ -386,14 +369,12 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   defp refused(_engineer, _card), do: nil
 
-  # True when the code review of the newest commit still blocks after the last fix try (conductor#165).
-  defp review_spent?(%{
-         code_review: %{commit: head, verdict: "stop"},
-         pull_request: %{head: head}
-       }),
-       do: true
+  # The Check that stops the Card's walk and its result, from the Card's saved results (conductor#531); nil for a walk
+  # that no Check stops, or a Card that the StateKeeper holds no walk of.
+  defp stopped_at(%{walk: %{check: check}} = entry),
+    do: {check, get_in(entry, [:results, check, :result])}
 
-  defp review_spent?(_facts), do: false
+  defp stopped_at(_entry), do: nil
 
   # The open pull request on the Card's branch that the Git host does not link to the Card, or nil (conductor#160).
   defp unlinked(card, %{unlinked: pull}) when is_integer(pull), do: %{card: card, pull: pull}
