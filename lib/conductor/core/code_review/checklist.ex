@@ -19,7 +19,7 @@ defmodule Conductor.Core.CodeReview.Checklist do
   @typedoc "A guide: its path in its repo, such as `testing.md`, and its Markdown text."
   @type guide :: {String.t(), String.t()}
 
-  @doc """
+  @doc ~S"""
   The RULE rows of `guides`, in order (conductor#300): one for each section that holds a line with
   `(checked by review:`, keyed `RULE <path>#<anchor>`, with the section's text. The section of a line is the one under
   the nearest heading above it. A line inside a code fence, a line before the first heading, and a mark in backticks
@@ -72,13 +72,26 @@ defmodule Conductor.Core.CodeReview.Checklist do
     |> elem(0)
   end
 
-  # The section of the Markdown `text` under the heading whose anchor is `anchor`, as Gitea makes an anchor: from the
-  # heading to the next heading of the same or a higher level. A line of a code fence is never a heading.
-  defp section(text, anchor) do
+  @doc ~S"""
+  The section of the Markdown `text` under the heading whose anchor is `anchor`, as Gitea makes an anchor: from the
+  heading to the next heading of the same or a higher level. A line of a code fence is never a heading. Nil when no
+  heading has the anchor. The start text of each session cuts a section of a guide with it too (conductor#595).
+
+      iex> Conductor.Core.CodeReview.Checklist.section("# A\n\n## Know the Why\n\nWhy.\n\n## Next\n\nNo.", "know-the-why")
+      "## Know the Why\n\nWhy."
+
+      iex> Conductor.Core.CodeReview.Checklist.section("# A\n\nNo heading.", "know-the-why")
+      nil
+  """
+  @spec section(String.t(), String.t()) :: String.t() | nil
+  def section(text, anchor) do
     case text |> lines() |> Enum.drop_while(&(not heading?(&1, anchor))) do
       [{heading, level, _fenced} | rest] ->
         body = for {line, _level, _fenced} <- Enum.take_while(rest, &below?(&1, level)), do: line
         [heading | body] |> Enum.join("\n") |> String.trim()
+
+      [] ->
+        nil
     end
   end
 

@@ -1,6 +1,6 @@
 defmodule Conductor.Laws.Stops do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542). Lynx states each law as a Lean theorem: for every input that `requires:`
+  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#531). Lynx states each law as a Lean theorem: for every input that `requires:`
   accepts, `expects:` returns `true`. Lean checks the proof of each theorem
   (`test/laws/support/lean/StopsLemmas.lean`). The laws job of CI verifies them with `Conductor.Laws.verify/0`.
 
@@ -24,6 +24,24 @@ defmodule Conductor.Laws.Stops do
 
   use Lynx.Laws
 
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommitMatches
+  alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
+  alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
+  alias Conductor.Core.Lifecycle.Checks.NoBlockers
+  alias Conductor.Core.Lifecycle.Checks.NoConflicts
+  alias Conductor.Core.Lifecycle.Checks.NoShortcuts
+  alias Conductor.Core.Lifecycle.Checks.NotDraft
+  alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
+  alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.Reversible
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
+  alias Conductor.Core.Lifecycle.Checks.Shipped
+  alias Conductor.Core.Lifecycle.Checks.SpecValid
   alias Conductor.Core.Stops.Known
 
   # No Stop contradicts a finished Command: a pull request that Conductor merged gives no Stop of a merge that waits,
@@ -72,15 +90,20 @@ defmodule Conductor.Laws.Stops do
   # it (conductor#516). A Card that no Rule names waits on Conductor's next Command, so whatever the Cause of the Rules
   # and whether its wait passed (`over`), the Cause is never no-reason. Its Stop names who ends it: CI only while its
   # wait runs, else the Build queue or the TechLead. A Stop that the Rules start at `start` starts no earlier than
-  # Conductor's start `known` (Unix seconds, nil for unknown).
-  law(no_state_falls_to_no_reason(kind, over, start, known),
-    requires: kind?(kind) and is_boolean(over) and is_integer(start) and integer_or_nil?(known),
+  # Conductor's start `known` (Unix seconds, nil for unknown). A Stop's Cause matches the Check that stops the walk
+  # (conductor#531): for each Check `check` and each result, `Known.waits_on/2` gives a Cause of CI only for a Check of
+  # CI.
+  law(no_state_falls_to_no_reason(kind, over, start, known, check, result),
+    requires:
+      kind?(kind) and is_boolean(over) and is_integer(start) and integer_or_nil?(known) and
+        check?(check) and result?(result),
     expects:
       Known.named(cause_of(kind), over) != "no-reason" and
         ends?(Known.named(cause_of(kind), over), over) and
-        not_before?(Known.began(start, known), known),
+        not_before?(Known.began(start, known), known) and
+        ci_check?(check, Known.waits_on(check, result)),
     proof: ~LEAN"""
-    exact NoStateFallsToNoReason.proof kind over start known requires
+    exact NoStateFallsToNoReason.proof kind over start known check result requires
     """
   )
 
@@ -121,6 +144,40 @@ defmodule Conductor.Laws.Stops do
   defp not_before?(began, from), do: began >= from
 
   defp integer_or_nil?(from), do: is_nil(from) or is_integer(from)
+
+  # True when `cause` names CI only for a Check of CI (conductor#531): `ci-running` for RequiredChecksReported or
+  # CIEnded, `ci-failed` for CIGreen.
+  defp ci_check?(check, "ci-running"), do: check == RequiredChecksReported or check == CIEnded
+  defp ci_check?(check, "ci-failed"), do: check == CIGreen
+  defp ci_check?(_check, _cause), do: true
+
+  # Each Check of the walk (`Conductor.Core.Lifecycle.checks/0`), or nil for a walk that no Check stops.
+  defp check?(check),
+    do:
+      check in [
+        nil,
+        MovedIntoBuild,
+        NoBlockers,
+        SpecValid,
+        PullRequestOpen,
+        NotDraft,
+        CommitMatches,
+        NoConflicts,
+        ReviewNotFailed,
+        EpicTestMatchesFeature,
+        RequiredChecksReported,
+        CIEnded,
+        CIGreen,
+        MasterCurrent,
+        NoShortcuts,
+        CodeReviewPassed,
+        Reversible,
+        PullRequestMerged,
+        Shipped
+      ]
+
+  # Each result of a Check, or nil for a walk that no Check stops.
+  defp result?(result), do: result in [nil, :pass, :fail, :wait]
 
   # True when `result` waits on no person while a job runs, and is `cause` itself with no job.
   defp waits_right?(result, _cause, true),

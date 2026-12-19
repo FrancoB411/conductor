@@ -8,6 +8,12 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.FailedCommands
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.NoBlockers
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.SpecValid
   alias Conductor.Core.OwnerTime
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
@@ -31,19 +37,43 @@ defmodule Conductor.Core.StopsTest do
     fields = Map.new(fields)
     stage = Map.get(fields, :stage, :build)
 
-    Map.merge(
-      %{
-        stage: stage,
-        over: over(stage),
-        ci: nil,
-        engineer: nil,
-        green_since: nil,
-        conductor_error: nil,
-        known_from: @before
-      },
-      fields
-    )
+    %{
+      stage: stage,
+      over: over(stage),
+      ci: nil,
+      engineer: nil,
+      green_since: nil,
+      conductor_error: nil,
+      known_from: @before
+    }
+    |> Map.merge(fields)
+    |> then(&Map.put(&1, :stopped_at, stopped_at(&1)))
+    |> Map.delete(:review_spent?)
   end
+
+  # The Check that stops the walk of a Card with the Facts of `fields`, and its result (conductor#531), unless the
+  # fields name it: `Conductor.Core.Lifecycle.walk/3` stops at the first Check that does not pass, in this order. A
+  # spent code review (`review_spent?`) is a review of the newest commit that still blocks after its last fix try.
+  defp stopped_at(%{stopped_at: at}), do: at
+
+  defp stopped_at(%{stage: :draft} = fields) do
+    cond do
+      Map.get(fields, :blockers, []) != [] -> {NoBlockers, :fail}
+      Map.get(fields, :spec, []) != [] -> {SpecValid, :fail}
+      true -> nil
+    end
+  end
+
+  defp stopped_at(%{stage: :build, unreported: %{}}), do: {RequiredChecksReported, :wait}
+  defp stopped_at(%{stage: :build, ci: "pending"}), do: {CIEnded, :wait}
+
+  defp stopped_at(%{stage: :build, ci: nil, pull: pull}) when is_integer(pull),
+    do: {CIEnded, :wait}
+
+  defp stopped_at(%{stage: :build, ci: ci}) when ci in ["failure", "error"], do: {CIGreen, :fail}
+
+  defp stopped_at(%{stage: :review, review_spent?: true}), do: {CodeReviewPassed, :fail}
+  defp stopped_at(_fields), do: nil
 
   defp over(nil), do: :not_open
   defp over(:done), do: :done
@@ -543,7 +573,7 @@ defmodule Conductor.Core.StopsTest do
                Stops.changes(open("merge-not-run", @before), merged, @now)
 
       # Zero: a merged Card in Review gets no owner-decision and no no-reason either; a guard refusal stays.
-      assert cause(Map.put(merged, :review_spent?, true), @now) == nil
+      assert cause(Map.put(merged, :stopped_at, {CodeReviewPassed, :fail}), @now) == nil
       assert cause(Map.put(merged, :green_since, nil), @now) == nil
       failed = Map.put(merged, :conductor_error, "The Command `merge_pull_request` failed.")
       assert cause(failed, @now) == {"conductor-error", @now}
@@ -980,10 +1010,11 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "a pull request whose newest commit has no CI status waits on CI" do
-      # Dendral-Platform#891: Conductor updated the branch of a Card in Review, and CI has not reported yet.
+      # Dendral-Platform#891: Conductor updated the branch of a Card in Review, and CI has not reported yet. The walk
+      # stops at CIEnded, a Check of BuildToReview, so its Stage is Build (conductor#531).
       update = acted("update_branch", 120)
 
-      assert cause(view(stage: :review, pull: 12, ci: nil, acted: update), @now) ==
+      assert cause(view(stage: :build, pull: 12, ci: nil, acted: update), @now) ==
                {"ci-running", @now}
 
       idle = engineer("Stop")

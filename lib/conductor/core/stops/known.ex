@@ -29,9 +29,21 @@ defmodule Conductor.Core.Stops.Known do
     while CI may still start, the Build queue for a Card that waits its turn, Conductor for a lost login until its one
     restart of the Engineer (conductor#564), and else the TechLead, whose to-do list holds it. So a `ci-running` Stop past "No CI started after" waits on the TechLead, not on CI.
 
+  - **A Stop's Cause matches the Check that stops the walk** (`waits_on/2`, conductor#531). The walk already names the
+    Check that stops the Card (`Conductor.Core.Lifecycle.walk/3`), so the Rules read why a Card waits on CI, on a red
+    CI, on a spent code review, on a blocker or on a broken Card text from that Check, and never from the raw Facts
+    again. So a branch behind master, which passes `RequiredChecksReported`, never waits on a CI job that master added.
+
   The functions are pure and small, so Lynx translates them, and Lean proves its laws for every input
   (`test/laws/support/stops_laws.ex`).
   """
+
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.NoBlockers
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.SpecValid
 
   @typedoc """
   The fields of a Stop view (`t:Conductor.Core.Stops.view/0`) that this step reads: the Stage, whether Conductor merged
@@ -64,6 +76,31 @@ defmodule Conductor.Core.Stops.Known do
   def cause("no-reason", %{waiting?: :unknown}), do: :unknown
   def cause("no-reason", %{unreported: :unknown}), do: :unknown
   def cause(cause, _view), do: cause
+
+  @doc """
+  The Cause of a Card whose walk stops at `check` with `result` (conductor#531): `ci-running` while a required check
+  has no status (`RequiredChecksReported`) or CI runs (`CIEnded`), `ci-failed` for a red CI (`CIGreen`),
+  `owner-decision` for a code review that still blocks after its last fix try (`CodeReviewPassed` with Fail),
+  `blocked` for an open blocker (`NoBlockers`), and `spec-invalid` for a broken Card text (`SpecValid`). Each other
+  Check, and a walk that no Check stops (nil), gives `no-reason`: the other Rules name what the Card waits on.
+  """
+  @spec waits_on(module() | nil, :pass | :fail | :wait | nil) :: String.t()
+  def waits_on(RequiredChecksReported, _result), do: "ci-running"
+  def waits_on(CIEnded, _result), do: "ci-running"
+  def waits_on(CIGreen, _result), do: "ci-failed"
+  def waits_on(CodeReviewPassed, :fail), do: "owner-decision"
+  def waits_on(NoBlockers, _result), do: "blocked"
+  def waits_on(SpecValid, _result), do: "spec-invalid"
+  def waits_on(_check, _result), do: "no-reason"
+
+  @doc """
+  True when a walk that stops at `check` waits on a required check with no status (`RequiredChecksReported`,
+  conductor#531): only then does "No CI started after" time the Card's newest commit. A branch behind master passes
+  that Check, so it is never timed.
+  """
+  @spec unreported?(module() | nil) :: boolean()
+  def unreported?(RequiredChecksReported), do: true
+  def unreported?(_check), do: false
 
   @doc """
   The Cause of an idle Engineer's Card from `cause`, the Cause of the Rules, when `jobs?` tells whether a background
