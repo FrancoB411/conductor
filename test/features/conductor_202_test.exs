@@ -17,6 +17,7 @@ defmodule Conductor.Features.Conductor202Test do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
@@ -103,13 +104,17 @@ defmodule Conductor.Features.Conductor202Test do
   defwhen ~r/^Conductor restarts and the Engineers Sensor reads the sessions\z/, _, %{card: card} do
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     refute FakeAISession.running?(card)
+    :ok = EventBus.subscribe()
     pass(later(20))
     :ok
   end
 
+  # The EngineerEnded Event goes to the CommandPicker only: the StateKeeper publishes it again at each pass, so no page
+  # gets it (guides/architecture/modules.md, the EventBus).
   defthen ~r/^Conductor removes the Building label of the Card\z/, _, %{card: card} do
     assert Fake.labels(card) == []
     assert unlabels(card) == 1
+    refute_received {:event, %{ended: _ended}}
     :ok
   end
 
