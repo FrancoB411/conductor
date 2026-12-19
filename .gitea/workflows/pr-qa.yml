@@ -173,6 +173,12 @@ jobs:
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
+      # A pull request may delete lines of the old test GitHost and may add none: a new Gitea rule goes into the Gitea
+      # twin (conductor#607). The same script as the line of `mix precommit`, with the base of the step Code changed?.
+      - if: steps.changes.outputs.code == 'true'
+        name: The old test GitHost takes no new rule
+        run: |
+          sh -c 'diff=$(git diff --numstat "$1"... -- test/support/adapters/git_host/fake.ex) || exit 1; added=${diff%%[!0-9]*}; [ "${added:-0}" -eq 0 ] || { echo "test/support/adapters/git_host/fake.ex takes no new line (docs/decisions/20261219211001-one-gitea-stand-in.md). Teach the rule to the Gitea twin, test/support/adapters/git_host/gitea/twin.ex."; exit 1; }' fake-takes-no-new-line "${{ steps.changes.outputs.base }}"
 
       # Only in dendral/app-template: fill the names as Gitea does for a new repo, so a broken template fails here. A repo made from it skips this step.
       - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true'

@@ -211,10 +211,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end)
   end
 
-  @doc "Each later read of the files that the Card's pull request changes answers `{:error, reason}` (conductor#449)."
-  @spec fail_changed_files(String.t(), term()) :: :ok
-  def fail_changed_files(card, reason), do: change(card, &Map.put(&1, :files_error, reason))
-
   @doc "The Card's pull request changes the files `files` (conductor#210)."
   @spec set_files(String.t(), [String.t()]) :: :ok
   def set_files(card, files), do: change(card, &Map.put(&1, :files, files))

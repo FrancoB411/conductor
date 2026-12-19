@@ -313,7 +313,10 @@ defmodule Conductor.MixProject do
         "cmd elixir scripts/changed-lines-covered.exs --compare-branch=origin/master",
         # Fails on a change of the decision core with no law in test/laws/, and names each core file: the gate of the
         # CI step "A core change has its law", with its base origin/master (conductor#474).
-        "cmd elixir scripts/core-change-has-law.exs --compare-branch=origin/master"
+        "cmd elixir scripts/core-change-has-law.exs --compare-branch=origin/master",
+        # Fails on a line that the branch adds to the old test GitHost: a new Gitea rule goes into the Gitea twin. The
+        # CI step "The old test GitHost takes no new rule" runs the same script, with its base (conductor#607).
+        "cmd sh -c 'diff=$(git diff --numstat \"$1\"... -- test/support/adapters/git_host/fake.ex) || exit 1; added=${diff%%[!0-9]*}; [ \"${added:-0}\" -eq 0 ] || { echo \"test/support/adapters/git_host/fake.ex takes no new line (docs/decisions/20261219211001-one-gitea-stand-in.md). Teach the rule to the Gitea twin, test/support/adapters/git_host/gitea/twin.ex.\"; exit 1; }' fake-takes-no-new-line origin/master"
       ]
     ]
   end
