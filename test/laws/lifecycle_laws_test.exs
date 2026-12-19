@@ -11,7 +11,10 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   - `BehindBranchReachesMasterCurrent` (conductor#516; card-lifecycle.md, `RequiredChecksReported`): a branch behind
     master never waits on a required job that only master's CI files name. `RequiredChecksReported` passes it, and a
     green branch then stops the walk at `MasterCurrent`, whose fix is `update_branch`. A branch whose own CI did not
-    end still waits at `CIEnded`, and the same branch, current with master, still waits on that job.
+    end still waits at `CIEnded`, and the same branch, current with master, still waits on that job. Since conductor#548
+    the green branch gets no update from its own Event: its stop at `MasterCurrent` has no fingerprint, so
+    `CommandPicker.update/1` picks nothing, and only the merge queue of the Build queue pass updates it in its turn.
+    A request to run `MasterCurrent` again still updates it at once.
   """
 
   use ExUnit.Case, async: true
@@ -19,8 +22,10 @@ defmodule Conductor.Laws.LifecycleLawsTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events
+  alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Facts
+  alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
@@ -115,6 +120,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   #     When the walk runs RequiredChecksReported
   #     Then it passes, and the walk stops at MasterCurrent with the fix update_branch once the branch's CI is green,
   #     and at CIEnded while it runs
+  #     And the green branch gets no update from its own Event (conductor#548)
   property "BehindBranchReachesMasterCurrent: a branch behind master never waits on a job of master's CI files" do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
@@ -131,9 +137,23 @@ defmodule Conductor.Laws.LifecycleLawsTest do
       if List.keymember?(ran, RequiredChecksReported, 0) do
         assert {RequiredChecksReported, :pass} in ran
 
-        if ci == "success",
-          do: assert(%{stage: :build, check: MasterCurrent, fix: :update_branch} = walk),
-          else: assert(%{stage: :build, check: CIEnded, fix: nil} = walk)
+        if ci == "success" do
+          assert %{stage: :build, check: MasterCurrent, fix: :update_branch} = walk
+
+          # With no request to run MasterCurrent again, the Card's own Event updates no branch (conductor#548). A
+          # request to run it again still updates the branch at once (conductor#204).
+          if Map.has_key?(walk, :again),
+            do: assert([%{command: :update_branch}] = own_updates(card, walk, head)),
+            else: assert(own_updates(card, walk, head) == [], inspect(walk))
+
+          again = Facts.put(behind, %RunAgain{card: card, check: MasterCurrent, at: "1766070000"})
+          {walk_again, _results} = Lifecycle.walk(card, again, saved)
+
+          if match?(%{check: MasterCurrent}, walk_again),
+            do: assert([%{command: :update_branch}] = own_updates(card, walk_again, head))
+        else
+          assert %{stage: :build, check: CIEnded, fix: nil} = walk
+        end
       end
 
       # The same branch, current with master, waits on the job: only the update to master ends that wait.
@@ -144,6 +164,18 @@ defmodule Conductor.Laws.LifecycleLawsTest do
       refute match?(%{check: MasterCurrent}, walk), inspect(walk)
     end
   end
+
+  # The Commands of the update of a branch that the Card's own Event of `walk` gives: `CommandPicker.update/1` of the
+  # `CardChanged` that the EventBus hands it.
+  defp own_updates(card, walk, head),
+    do:
+      CommandPicker.update(%CardChanged{
+        card: card,
+        stage: walk.stage,
+        fix: walk.fix,
+        fingerprint: walk.fingerprint,
+        head: head
+      })
 
   # `facts` with an open pull request whose CI on `head` is `ci`, `behind` master or not, and whose required checks of
   # `head` name a job that never reported, as when master's CI files add a job after the branch's base.

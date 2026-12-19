@@ -71,6 +71,31 @@ defmodule Conductor.Laws.CommandPicker do
     """
   )
 
+  # conductor#548, the law AtMostOneCommandOfEachKind for the Build queue: for any `BuildQueue` Event as the
+  # StateKeeper makes it (Cards by name, two counts, and a list of repos of any shape), `admit/1` gives at most one
+  # `update_branch` for each repo of its merge queue, only for the head of that repo's order, and none for a repo whose
+  # turn a Card holds. The updates come in the order of the repos, so `turns?/2` reads each repo once, and the starts
+  # of the Engineers give no update.
+  law(
+    at_most_one_command_of_each_kind_per_repo(waiting, running, limit, merging),
+    requires: binaries?(waiting) and is_integer(running) and is_integer(limit) and list?(merging),
+    expects:
+      turns?(
+        updates_of(
+          CommandPicker.admit(%{
+            waiting: waiting,
+            running: running,
+            limit: limit,
+            merging: merging
+          })
+        ),
+        merging
+      ),
+    proof: ~LEAN"""
+    exact AtMostOneCommandOfEachKind.queue_proof waiting running limit merging requires
+    """
+  )
+
   law(move_carries_its_column(card, stage, column),
     requires: is_binary(card) and stage?(stage) and column?(column),
     expects:
@@ -207,6 +232,29 @@ defmodule Conductor.Laws.CommandPicker do
   defp kind_in?(_kind, []), do: false
   defp kind_in?(kind, [%{command: kind} | _rest]), do: true
   defp kind_in?(kind, [_command | rest]), do: kind_in?(kind, rest)
+
+  # True when `term` is a proper list.
+  defp list?([]), do: true
+  defp list?([_head | tail]), do: list?(tail)
+  defp list?(_term), do: false
+
+  # The `update_branch` Commands of `commands`, in their order.
+  defp updates_of([]), do: []
+  defp updates_of([%{command: :update_branch} = update | rest]), do: [update | updates_of(rest)]
+  defp updates_of([_command | rest]), do: updates_of(rest)
+
+  # True when `updates` hold, in the order of the repos of `merging`, one update for the head of the order of each
+  # repo whose turn no Card holds, and nothing else: no update for a repo that a Card holds, for a repo with no Card,
+  # or for a Card behind the head.
+  defp turns?(updates, [%{order: [%{card: card, head: head} | _behind], held: false} | repos]),
+    do: head_first?(updates, card, head, repos)
+
+  defp turns?(updates, [_repo | repos]), do: turns?(updates, repos)
+  defp turns?([], []), do: true
+  defp turns?(_updates, _merging), do: false
+
+  defp head_first?([%{card: card, head: head} | rest], card, head, repos), do: turns?(rest, repos)
+  defp head_first?(_updates, _card, _head, _repos), do: false
 
   # True when each move_card Command of `commands` carries `column` as its own value.
   defp moves_carry?([], _column), do: true

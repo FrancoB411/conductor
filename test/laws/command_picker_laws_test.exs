@@ -64,6 +64,22 @@ defmodule Conductor.Laws.CommandPickerTest do
     assert Map.keys(failed) == [:later_follows_the_stage_order]
   end
 
+  # Unit: a copy of the CommandPicker whose merge queue also updates the head of a repo whose turn a Card holds
+  # (conductor#548). The lemmas of the law sit in the namespace AtMostOneCommandOfEachKind, so a failed lemma names the
+  # two laws of that namespace, and no other law.
+  test "a copy of the CommandPicker that updates a held repo fails the law of the merge queue" do
+    assert {:error, failed} =
+             Laws.verify_broken("held: false} | repos]),", "held: _held} | repos]),")
+
+    assert :at_most_one_command_of_each_kind_per_repo in Map.keys(failed)
+
+    assert Map.keys(failed) --
+             [
+               :at_most_one_command_of_each_kind,
+               :at_most_one_command_of_each_kind_per_repo
+             ] == []
+  end
+
   # conductor#525: "Events and the CommandPicker use one column order". Events marks a saved Card as behind exactly when
   # `later?/2` puts its Stage after its column, for any Stage and any column, a Board column or not.
   property "Events.behind?/2 gives what CommandPicker.later?/2 gives, for every Stage and column" do

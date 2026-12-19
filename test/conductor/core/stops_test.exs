@@ -427,6 +427,40 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(stage: :review, waiting?: true), @now) == {"conductor-error", @past}
     end
 
+    # conductor#548: a green branch behind master with Cards ahead of it in the merge queue of its repo waits its turn.
+    # Its text names its place and changes with it, and the Cause has no budget, so it never becomes a Delay. The head
+    # of an order that no Card holds has none ahead: it waits on Conductor's update.
+    test "A green Card in Build with Cards ahead in the merge queue is merge-waiting, with its place and no budget" do
+      queued = view(ci: "success", pull: 12, queued: 2, engineer: engineer("Stop", text: "Done."))
+      assert cause(queued, @now) == {"merge-waiting", @before}
+      assert cause(%{queued | engineer: nil}, @now) == {"merge-waiting", @now}
+
+      assert [{:start, %{cause: "merge-waiting", text: "2 ahead in the queue"}}] =
+               Stops.changes(nil, queued, @now)
+
+      assert Stops.changes(
+               Map.put(open("merge-waiting", @before), :text, "3 ahead in the queue"),
+               queued,
+               @now
+             ) ==
+               [{:text, "2 ahead in the queue"}]
+
+      assert Stops.changes(
+               Map.put(open("merge-waiting", @before), :text, "2 ahead in the queue"),
+               queued,
+               @now
+             ) == []
+
+      assert Stops.words("merge-waiting") == "waiting to merge"
+      assert Stops.pill("merge-waiting") == {"Queued", :machine}
+      assert Stops.time_left(open("merge-waiting", @before), @now) == nil
+      assert Known.ender("merge-waiting", false) == "build-queue"
+      refute Stops.needs_action?(%{cause: "merge-waiting", text: "2 ahead in the queue"})
+
+      assert cause(%{queued | queued: nil}, @now) == {"conductor-error", @past}
+      assert cause(%{queued | stage: :review}, @now) != {"merge-waiting", @before}
+    end
+
     # conductor#121 (the bug of conductor#173): only a person moves such a Card on, whatever the Engineer's words.
     test "An idle Engineer of a Card in Build with no pull request and no CI is owner-decision" do
       blocked = "I'm blocked on this Card. A person must change AGENTS.md."
@@ -1134,7 +1168,7 @@ defmodule Conductor.Core.StopsTest do
     test "has a pill for each Cause that has words" do
       for cause <-
             ~w(no-reason owner-decision guard-refused ci-running ci-failed conductor-error merge-not-run engineer-not-started
-                      session-not-ended spec-invalid blocked pull-request-unlinked engineer-waiting not-acknowledged) do
+                      session-not-ended spec-invalid blocked pull-request-unlinked engineer-waiting merge-waiting not-acknowledged) do
         assert {word, kind} = Stops.pill(cause)
         assert String.length(word) <= 10
         assert kind in [:moving, :machine, :person, :broke, :not_running]

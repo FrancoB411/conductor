@@ -131,6 +131,7 @@ config :conductor, Conductor.Core.Stops,
     "merge-not-run" => 0,
     "session-not-ended" => nil,
     "engineer-waiting" => nil,
+    "merge-waiting" => nil,
     "engineer-not-started" => 600,
     "blocked" => 1800,
     "spec-invalid" => 1800
