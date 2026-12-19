@@ -39,14 +39,20 @@ defmodule Conductor.Laws.StopsTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Conductor.Core.Approval
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Events.BuildQueue
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.Facts.RequiredChecks
+  alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
   alias Conductor.Laws
@@ -82,6 +88,7 @@ defmodule Conductor.Laws.StopsTest do
           head: "head-2",
           ci: "success",
           checks: "head-2",
+          behind?: true,
           hook: hook,
           waiting: []
       }
@@ -125,7 +132,15 @@ defmodule Conductor.Laws.StopsTest do
             max_runs: 2_000
           ) do
       waiting = List.insert_at(others, at, @card)
-      state = %{state | stage: :build, closed?: false, hook: :none, waiting: waiting}
+      # A branch behind master keeps the walk in Build, whatever its CI.
+      state = %{
+        state
+        | stage: :build,
+          closed?: false,
+          behind?: true,
+          hook: :none,
+          waiting: waiting
+      }
 
       view = StopView.of(@card, Map.put(known(state, %{}), :places, BuildQueue.places(waiting)))
       text = if at == 0, do: "next", else: "#{at} ahead in the build queue"
@@ -185,7 +200,7 @@ defmodule Conductor.Laws.StopsTest do
       started =
         for {:start, %{cause: cause}} <- Stops.changes(open_stop(open), view, @now), do: cause
 
-      if merged?(runs, state) and state.stage == :review and not restarted?,
+      if merged?(runs, state) and stage(state) == :review and not restarted?,
         do:
           assert(
             started -- ~w(merge-not-run owner-decision no-reason) == started,
@@ -266,6 +281,11 @@ defmodule Conductor.Laws.StopsTest do
       seen = inspect({state, jobs, acting, hook_age, acted, open, known_from, no_ci_for})
       refute "no-reason" in started, seen
 
+      # A Stop's Cause matches the Check that stops the walk (conductor#531): only a walk that stops at
+      # RequiredChecksReported, CIEnded or CIGreen gives a Stop of CI.
+      if entry(state).walk[:check] not in [RequiredChecksReported, CIEnded, CIGreen],
+        do: refute(Enum.any?(started, &(&1 in ~w(ci-running ci-failed))), seen)
+
       # Each stopped state is true now and names someone who can end it (conductor#516): it starts no earlier than
       # Conductor's start, and a wait past its time reaches the TechLead's to-do list.
       for stop <- starts do
@@ -288,7 +308,7 @@ defmodule Conductor.Laws.StopsTest do
 
       # A Command still running in Review gives no Stop of a merge or of Conductor within the acting budget
       # (conductor#516).
-      if state.stage == :review and not state.closed? and acting == :fresh,
+      if stage(state) == :review and not state.closed? and acting == :fresh,
         do: refute(Enum.any?(started, &(&1 in ~w(merge-not-run conductor-error no-reason))), seen)
 
       # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs.
@@ -309,6 +329,67 @@ defmodule Conductor.Laws.StopsTest do
       # A Card that has just moved into Build, with no pull request and no Engineer, waits on Conductor: no Stop.
       if just_moved?(state, acted) and acting != :hangs, do: assert(started == [], seen)
     end
+  end
+
+  #   Rule: A Card that the walk stops has an open Stop (conductor#531)
+  #     Given any Facts of a Card in Build or Review whose walk stops at a Check, and its Engineer idle, asking, logged
+  #     out or gone
+  #     When no Command of the Card is queued, or one runs past the acting budget, and each budget passed
+  #     Then the Card has an open Stop
+  #   An Engineer that works, or that sent no hook yet, moves the Card, so the property leaves it out.
+  property "a Card in Build or Review whose walk stops at a Check has an open Stop" do
+    check all(
+            state <- card_state(),
+            hook <- member_of([:none, "Stop", "Notification", "StopFailure"]),
+            acting <- member_of([nil, :hangs]),
+            open <- member_of([nil | @causes]),
+            max_runs: 2_000
+          ) do
+      # The Facts of an open Card on the Board that the Sensors read, in a column after Draft.
+      state = %{
+        state
+        | hook: hook,
+          closed?: false,
+          read?: true,
+          stage: if(state.stage in [:draft, :done], do: :build, else: state.stage),
+          waiting: if(state.waiting == :unknown, do: [], else: state.waiting)
+      }
+
+      walk = entry(state).walk
+
+      if walk.stage in [:build, :review] and walk[:check] != nil do
+        view =
+          @card
+          |> StopView.of(known(state, %{}))
+          |> Map.put(:acting, acting(acting))
+
+        # A day later, each budget passed.
+        changes = Stops.changes(open_stop(open), view, DateTime.add(@now, 24 * 3600))
+        seen = inspect({state, acting, open, changes})
+        refute open_after(open_stop(open), changes) == nil, seen
+      end
+    end
+  end
+
+  # Unit: the Lean law NoStateFallsToNoReason names each Check in its own list. This test reads the walk's list, so a
+  # new Check that gives a Cause of CI fails here too (conductor#531).
+  test "Known.waits_on/2 gives a Cause of CI only for a Check of CI, for each Check of the walk" do
+    for check <- [nil | Lifecycle.checks()], result <- [nil, :pass, :fail, :wait] do
+      cause = Known.waits_on(check, result)
+      seen = inspect({check, result, cause})
+      if cause == "ci-running", do: assert(check in [RequiredChecksReported, CIEnded], seen)
+      if cause == "ci-failed", do: assert(check == CIGreen, seen)
+      assert cause in @causes, seen
+    end
+  end
+
+  # The open Stop after `changes` to `open`.
+  defp open_after(open, changes) do
+    Enum.reduce(changes, open, fn
+      {:end, _at, _by}, _open -> nil
+      {:start, fields}, _open -> fields
+      {:text, _text}, open -> open
+    end)
   end
 
   #   Scenario: A new Stop never starts before the open Stop ends
@@ -512,9 +593,10 @@ defmodule Conductor.Laws.StopsTest do
   end
 
   # The time since the required checks of the Card's commit have no status, `age` seconds before @now: within
-  # "No CI started after" (10 minutes), or past it. It times the commit that `StopView.unreported_commit/1` gives.
+  # "No CI started after" (10 minutes), or past it. It times the commit that `Stops.unreported_head/1` gives for the
+  # Card's walk, as `StateKeeper.StopRecorder` does (conductor#531).
   defp no_ci(state, age) when is_integer(age) do
-    case StopView.unreported_commit(facts(state)) do
+    case Stops.unreported_head(entry(state)) do
       nil -> %{}
       commit -> %{@card => {commit, DateTime.add(@now, -age)}}
     end
@@ -579,7 +661,7 @@ defmodule Conductor.Laws.StopsTest do
   # A Card in Build or Review whose pull request's head has no CI status yet.
   defp no_ci_yet?(state),
     do:
-      state.stage in [:build, :review] and not state.closed? and state.head != nil and
+      stage(state) in [:build, :review] and not state.closed? and state.head != nil and
         state.ci == nil
 
   # A Card that has just moved into Build, with no Engineer, no pull request and no place in the Build queue.
@@ -590,7 +672,9 @@ defmodule Conductor.Laws.StopsTest do
 
   defp just_moved?(_state, _acted), do: false
 
-  defp open_build?(state), do: state.stage == :build and not state.closed?
+  # An open Card in the Build column whose walk stops in Build.
+  defp open_build?(state),
+    do: state.stage == :build and stage(state) == :build and not state.closed?
 
   # A Command in flight: none, one queued a minute ago, or one past the acting budget.
   defp acting(nil), do: nil
@@ -642,6 +726,21 @@ defmodule Conductor.Laws.StopsTest do
     assert Map.keys(failed) == [:no_state_falls_to_no_reason]
   end
 
+  # Unit: a copy of `Known.waits_on/2` that gives a Cause of CI to a Check that is not that Cause's Check fails the law
+  # NoStateFallsToNoReason only (conductor#531).
+  @tag :laws
+  @tag timeout: 600_000
+  test "a copy of the Stops whose Cause does not match the Check that stops the walk fails NoStateFallsToNoReason only" do
+    assert {:error, failed} =
+             Laws.verify_broken(
+               ~s[def waits_on(CIGreen, _result), do: "ci-failed"],
+               ~s[def waits_on(CIGreen, _result), do: "ci-running"],
+               "conductor/core/stops/known.ex"
+             )
+
+    assert Map.keys(failed) == [:no_state_falls_to_no_reason]
+  end
+
   # Unit: a copy of `Known.ender/2` that leaves a ci-running Stop to CI past "No CI started after", and a copy of
   # `Known.began/2` that starts a Stop before Conductor's start, each fail the law NoStateFallsToNoReason only
   # (conductor#516).
@@ -667,14 +766,19 @@ defmodule Conductor.Laws.StopsTest do
     assert Map.keys(failed) == [:no_state_falls_to_no_reason]
   end
 
-  # One Card state: its Stage, its pull request's head, CI and the commit of its required checks, its Engineer, the
-  # newest Build queue (`:unknown` before the first one), whether its work is over, and its green CI in Review.
+  # One Card state: its column (`stage`), its pull request's head, CI and the commit of its required checks, whether
+  # they reported, whether its branch is behind master, the verdict of the code review of its head, its Engineer, the
+  # newest Build queue (`:unknown` before the first one), whether its work is over, and its green CI in Review. The
+  # walk of its Facts gives its Stage (`stage/1`, conductor#531).
   defp card_state do
     fixed_map(%{
       stage: member_of([:draft, :build, :review, :done]),
       head: member_of([nil, "head-2"]),
       ci: member_of([nil, "pending", "success", "failure"]),
       checks: member_of([nil, "head-1", "head-2"]),
+      reported?: boolean(),
+      behind?: boolean(),
+      review: member_of([nil, "pass", "stop"]),
       hook: member_of([:none, nil, "Stop", "UserPromptSubmit", "Notification", "StopFailure"]),
       waiting: member_of([:unknown, [], [@card]]),
       closed?: boolean(),
@@ -710,9 +814,7 @@ defmodule Conductor.Laws.StopsTest do
   # What the StateKeeper knows at the Clock Fact, as `StateKeeper.StopRecorder` gives it to the view.
   defp known(state, done),
     do: %{
-      cards: %{
-        @card => %{facts: facts(state), walk: %{stage: state.stage}, read_at: read_at(state)}
-      },
+      cards: %{@card => entry(state)},
       engineers: engineers(state),
       green: if(state.green?, do: %{@card => @green}, else: %{}),
       unreported: %{},
@@ -732,6 +834,18 @@ defmodule Conductor.Laws.StopsTest do
   defp read_at(%{read?: true}), do: @now
   defp read_at(_state), do: nil
 
+  # The StateKeeper's entry of the Card: its Facts, and the walk of the Facts with its results (conductor#531).
+  defp entry(state) do
+    facts = facts(state)
+    {walk, results} = Lifecycle.walk(@card, facts, %{})
+    %{facts: facts, walk: walk, results: results, read_at: read_at(state)}
+  end
+
+  # The Stage of the Card, from the walk of its Facts.
+  defp stage(state), do: entry(state).walk.stage
+
+  # The Facts of the Card: the Owner's approval of a Card out of Draft (`Approval.approve/1`), a text that breaks no
+  # rule, its pull request, its required checks, and the code review of its head.
   defp facts(state) do
     column = %{draft: "Draft", build: "Build", review: "Review", done: "Done"}[state.stage]
 
@@ -741,21 +855,47 @@ defmodule Conductor.Laws.StopsTest do
       state: if(state.closed?, do: "closed", else: "open")
     }
 
-    facts = %{column: column, card: card}
-    facts = if state.head, do: Map.put(facts, :pull_request, pull_request(state)), else: facts
-
-    if state.checks,
-      do:
-        Map.put(facts, :required_checks, %RequiredChecks{
-          card: @card,
-          commit: state.checks,
-          required: ["ci"]
-        }),
-      else: facts
+    %{column: column, card: card, spec: []}
+    |> Approval.approve()
+    |> put_pull_request(state)
+    |> put_required_checks(state)
   end
 
+  # The pull request of a Card with a head, and the code review of that head when one exists.
+  defp put_pull_request(facts, %{head: nil}), do: facts
+
+  defp put_pull_request(facts, state) do
+    facts = Map.put(facts, :pull_request, pull_request(state))
+    if state.review, do: Map.put(facts, :code_review, review(state)), else: facts
+  end
+
+  # The required checks of the commit `state.checks`, which reported or not; none when no read of them came.
+  defp put_required_checks(facts, %{checks: nil}), do: facts
+
+  defp put_required_checks(facts, state),
+    do:
+      Map.put(facts, :required_checks, %RequiredChecks{
+        card: @card,
+        commit: state.checks,
+        required: ["ci"],
+        reported: if(state.reported?, do: ["ci"], else: [])
+      })
+
+  # The pull request: the CI result of its head, and the newest master when the branch lacks it.
   defp pull_request(state),
-    do: %PullRequest{card: @card, number: 12, head: state.head, ci: state.ci, merged: false}
+    do: %PullRequest{
+      card: @card,
+      number: 12,
+      head: state.head,
+      ci: state.ci,
+      ci_commit: state.head,
+      behind: if(state.behind?, do: "master-2"),
+      merged: false
+    }
+
+  # The third code review of the head: it passed, or it still blocks after its last fix try.
+  defp review(state),
+    do: %CodeReview{card: @card, commit: state.head, round: 3, verdict: state.review}
 
   defp engineers(%{hook: :none}), do: %{}
 
@@ -799,5 +939,5 @@ defmodule Conductor.Laws.StopsTest do
 
   # True when the required checks of a Card in Build name an older commit than its open pull request's head.
   defp stale?(state),
-    do: state.stage == :build and state.head != nil and state.checks not in [nil, state.head]
+    do: stage(state) == :build and state.head != nil and state.checks not in [nil, state.head]
 end
