@@ -129,8 +129,10 @@ defmodule Conductor.Features.Conductor485Test do
   defwhen ~r/^the Owner opens the drawer of that milestone\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
-    doc = LazyHTML.from_fragment(render(view))
-    # The drawer opens in the browser; its graph is in the page, closed or open.
+
+    # The drawer opens in the browser, and the hook `ProgressMotion` asks the page for its graph (conductor#603).
+    render_hook(view, "draw_graph", %{"id" => "milestone-3"})
+    doc = LazyHTML.from_fragment(loaded(view))
     [drawer] = doc |> LazyHTML.query("#milestone-3") |> Enum.to_list()
     assert text(drawer, "summary [data-name]") == @second
 

@@ -1,5 +1,6 @@
 defmodule Storybook.Screen.Panel do
-  # A panel of the Progress page, with no item, one item, a few and many.
+  # A panel of the Progress page, with no item, one item, a few and many; and its skeleton, marked "Loading", while
+  # the page loads (conductor#603).
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.ScreenComponents.panel/1
@@ -8,6 +9,16 @@ defmodule Storybook.Screen.Panel do
 
   def variations do
     [
+      %Variation{
+        id: :loading,
+        attributes: %{
+          id: "owner-to-do",
+          title: "Needs you",
+          count: "0 Delays",
+          empty: "Nothing needs you.",
+          loading: true
+        }
+      },
       %Variation{
         id: :empty,
         attributes: %{

@@ -100,7 +100,12 @@ defmodule Conductor.Features.Conductor499Test do
   defgiven ~r/^the Shipped panel\z/, _, %{conn: conn} do
     shipped()
     :ok = GitHostSensor.read_dependencies()
-    {:ok, %{doc: page(conn)}}
+    {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
+
+    # The drawer opens in the browser, and the hook `ProgressMotion` asks the page for its graph (conductor#603).
+    render_hook(view, "draw_graph", %{"id" => "shipped-1"})
+    {:ok, %{doc: LazyHTML.from_fragment(loaded(view))}}
   end
 
   defwhen ~r/^Franco presses the head of "(?<title>[^"]+)"\z/, %{title: @cli}, %{doc: doc} do

@@ -6,8 +6,25 @@ Feature: The Progress page stays live under any rate of Events
   Scenario: The Owner opens the Progress page
     Given the StateKeeper takes 10 seconds for each read
     When the Owner opens the Progress page
-    Then the page shows its frame within 1 second
-    And the page shows the data when the load ends
+    Then the page shows a skeleton of each panel, marked "Loading", within 1 second
+    And each panel replaces its skeleton with its data when the load ends
+
+  Scenario: The page draws a graph only when the Owner opens its drawer
+    Given the roadmap holds 12 open milestones and 30 shipped milestones
+    When the Owner opens the Progress page
+    Then the page shows every panel within 2 seconds, with no graph drawn
+
+  Scenario: Every page keeps its load work budget at full size
+    Given the StateKeeper holds the data of 1,000 Card runs
+    When CI mounts each page of Conductor
+    Then the mount makes no StateKeeper read and draws no graph
+    And the background load makes at most one read of each Query
+
+  Scenario: A drawer shows a skeleton until its graph arrives
+    Given the Owner sees the Progress page
+    When the Owner opens the drawer of one milestone
+    Then the drawer shows a skeleton, marked "Loading", at once
+    And the drawer shows the graph when the server sends it
 
   Scenario: A burst of Events arrives during a load
     Given the Progress page loads its data

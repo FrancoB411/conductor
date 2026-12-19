@@ -12,6 +12,7 @@ defmodule ConductorWeb.ProgressRowsTest do
   alias Conductor.Core.Facts.DeployFailed
   alias Conductor.Core.Facts.SensorRead
   alias Conductor.Core.ToDo
+  alias ConductorWeb.MilestoneDrawings
   alias ConductorWeb.ProgressPages
   alias ConductorWeb.ProgressRows
 
@@ -81,24 +82,34 @@ defmodule ConductorWeb.ProgressRowsTest do
     assert ProgressRows.tray(data, "conductor#999") == nil
   end
 
-  test "a new read lays out only the graphs that changed, and keeps the drawings of the others" do
+  # conductor#603: a read draws no graph; the page draws a graph in the background when the Owner opens it.
+  test "a read draws no graph, and a graph that stays the same keeps its drawings from one read to the next" do
     data = ProgressRows.of(%{read() | roadmap: roadmap(@three)})
-    drawn = ProgressRows.with_layouts(data, %{})
-    assert Enum.all?(drawn.milestones, &(length(&1.layouts) == 4))
+    none = MilestoneDrawings.new()
+    rows = MilestoneDrawings.put(data, none).milestones
+    assert Enum.map(rows, & &1.layouts) == [:pending, :pending, :pending]
 
-    # The same graphs keep the drawings that the last read made.
-    kept = Enum.map(drawn.milestones, &%{&1 | layouts: [:kept]})
+    # Only an open drawer, or the drawer of the tray, gets a drawing; a task draws each graph once.
+    [first | _rows] = rows
+    opened = MilestoneDrawings.open(none, first.id)
+    pending = MilestoneDrawings.put(data, opened)
+    assert {[^first], [key], drawing} = MilestoneDrawings.next(opened, pending, nil)
+    assert {[], [], _drawing} = MilestoneDrawings.next(drawing, pending, nil)
 
-    assert ProgressRows.with_layouts(data, %{drawn | milestones: kept}).milestones
-           |> Enum.map(& &1.layouts) ==
-             [[:kept], [:kept], [:kept]]
+    drawn = MilestoneDrawings.drawn(drawing, [key], {:ok, MilestoneDrawings.draw([first])})
 
-    # A graph that changed gets new drawings.
+    assert [[_, _, _, _], :pending, :pending] =
+             Enum.map(MilestoneDrawings.put(data, drawn).milestones, & &1.layouts)
+
+    # A graph that changed waits for its own drawing, and a new load keeps only the drawings of its graphs.
     changed =
       ProgressRows.of(%{read() | roadmap: roadmap([{1, "First", %{"conductor#10" => []}}])})
 
-    assert [%{layouts: [_, _, _, _]}] =
-             ProgressRows.with_layouts(changed, %{drawn | milestones: kept}).milestones
+    assert [%{layouts: :pending}] = MilestoneDrawings.put(changed, drawn).milestones
+    assert MilestoneDrawings.keep(drawn, changed).drawn == %{}
+    # A crashed drawing leaves its graph pending.
+    assert MilestoneDrawings.drawn(drawing, [key], {:exit, :crash}).drawn == %{}
+    assert MilestoneDrawings.close(opened, first.id) == none
   end
 
   # Rule: the milestones stand in dependency order across milestones (conductor#485).
@@ -167,9 +178,15 @@ defmodule ConductorWeb.ProgressRowsTest do
            ]
 
     # Each shipped drawer holds the graph of its milestone, and gets its drawings as an open one does.
-    [last, _first] = ProgressRows.with_layouts(data, %{}).shipped
+    [last, _first] = data.shipped
     assert Enum.sort(last.graph.order) == ["conductor#3", "conductor#4"]
-    assert length(last.layouts) == 4
+    shown = MilestoneDrawings.open(MilestoneDrawings.new(), last.id)
+
+    {[%{id: "shipped-1"}], keys, drawing} =
+      MilestoneDrawings.next(shown, MilestoneDrawings.put(data, shown), nil)
+
+    drawn = MilestoneDrawings.drawn(drawing, keys, {:ok, MilestoneDrawings.draw([last])})
+    assert [%{layouts: [_, _, _, _]}, _first] = MilestoneDrawings.put(data, drawn).shipped
 
     # The page draws the Shipped panel below the Milestones panel, one drawer for each closed milestone.
     page = draw(data, false)

@@ -4,10 +4,14 @@ defmodule Conductor.Features.Conductor603Test do
   #
   # A suspended StateKeeper (`:sys.suspend/1`) stands in for a StateKeeper that takes 10 seconds for each read: a read
   # waits until the test resumes it, well within the 5 seconds of a call. A stopped StateKeeper stands in for one that
-  # does not answer. `ConductorWeb.DisplayLoads` waits for each load and counts the loads with a call trace.
+  # does not answer. `ConductorWeb.DisplayLoads` waits for each load and counts the loads with a call trace. Mimic, in
+  # its global mode, holds the drawing of a graph and names the process of each read of the full-size scenarios: the
+  # page's process and the task of its load read.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
-  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and a call trace is global.
+  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, a call trace is global, and
+  # Mimic's global mode replaces each function for every process.
   use Cabbage.Feature, async: false, file: "conductor-603.feature"
+  use Mimic
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
   import ConductorWeb.DisplayLoads
@@ -17,10 +21,14 @@ defmodule Conductor.Features.Conductor603Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.Core.Events.LimitChanged
+  alias Conductor.Inputs.API.Queries
   alias Conductor.Inputs.API.Queries.Controls
   alias Conductor.Inputs.EngineerRuns
+  alias Conductor.MilestoneWorld
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.Storage.FullRuns
+  alias ConductorWeb.LaneComponents
   alias ConductorWeb.Progress
   alias ConductorWeb.ProgressRows
 
@@ -34,6 +42,13 @@ defmodule Conductor.Features.Conductor603Test do
   @second "conductor#60302"
 
   @event %LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."}
+
+  # The panels of the Progress page.
+  @panels ~w(owner-to-do tech-lead-to-do lanes milestones shipped performance)
+
+  @queries [Queries.Controls, Queries.Lanes, Queries.Performance, Queries.Roadmap, Queries.ToDo]
+
+  setup :set_mimic_global
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -54,24 +69,161 @@ defmodule Conductor.Features.Conductor603Test do
     :ok
   end
 
+  # The When of the first two scenarios.
   defwhen ~r/^the Owner opens the Progress page\z/, _, %{conn: conn} do
+    started = System.monotonic_time(:millisecond)
     {micros, {:ok, view, _html}} = :timer.tc(fn -> live(conn, "/progress") end)
-    {:ok, %{view: view, micros: micros}}
+    {:ok, %{view: view, micros: micros, started: started}}
   end
 
-  defthen ~r/^the page shows its frame within 1 second\z/, _, %{view: view, micros: micros} do
+  defthen ~r/^the page shows a skeleton of each panel, marked "Loading", within 1 second\z/,
+          _,
+          %{view: view, micros: micros} do
     assert micros < 1_000_000, "the frame took #{div(micros, 1000)} ms"
-    assert has_element?(view, "#lanes")
-    assert has_element?(view, "#performance")
+
+    for panel <- @panels do
+      assert has_element?(view, "##{panel}[aria-busy] [data-loading]", "Loading")
+      assert has_element?(view, "##{panel} [data-skeleton]")
+    end
+
     refute has_element?(view, lane(@first)), "no data before the load ends"
     :ok
   end
 
-  defthen ~r/^the page shows the data when the load ends\z/, _, %{view: view} do
+  defthen ~r/^each panel replaces its skeleton with its data when the load ends\z/, _, %{
+    view: view
+  } do
     :ok = :sys.resume(StateKeeper)
     _html = loaded(view)
+    refute has_element?(view, "section[aria-busy]")
+    refute has_element?(view, "[data-skeleton]")
     assert has_element?(view, lane(@first))
     assert has_element?(view, lane(@second))
+    :ok
+  end
+
+  # Scenario: The page draws a graph only when the Owner opens its drawer
+
+  defgiven ~r/^the roadmap holds 12 open milestones and 30 shipped milestones\z/, _, _ do
+    MilestoneWorld.record(MilestoneWorld.full_size(@t0))
+    reject(&LaneComponents.graph_layouts/1)
+    :ok
+  end
+
+  defthen ~r/^the page shows every panel within 2 seconds, with no graph drawn\z/,
+          _,
+          %{view: view, started: started} do
+    _html = loaded(view)
+    took = System.monotonic_time(:millisecond) - started
+    assert took < 2_000, "the page took #{took} ms to show its panels"
+
+    for panel <- @panels, do: assert(has_element?(view, "##{panel}"))
+    # No panel waits on its data; each closed drawer holds the skeleton of its graph.
+    refute has_element?(view, "section[aria-busy]")
+    for row <- 1..12, do: assert(has_element?(view, "#milestone-#{row} [data-graph-pending]"))
+    for row <- 1..30, do: assert(has_element?(view, "#shipped-#{row} [data-graph-pending]"))
+    # No drawing: `reject/1` fails each call of `graph_layouts/1`.
+    refute has_element?(view, "[data-columns]")
+    :ok
+  end
+
+  # Scenario: Every page keeps its load work budget at full size
+
+  defgiven ~r/^the StateKeeper holds the data of 1,000 Card runs\z/, _, _ do
+    MilestoneWorld.record(MilestoneWorld.full_size(@t0))
+    FullRuns.insert(@t0)
+    :ok
+  end
+
+  defwhen ~r/^CI mounts each page of Conductor\z/, _, _ do
+    test = self()
+    reject(&LaneComponents.graph_layouts/1)
+
+    for {f, a} <- StateKeeper.__info__(:functions),
+        a <= 3,
+        do: stub(StateKeeper, f, noting(test, StateKeeper, f, a))
+
+    for q <- @queries, {f, 1} <- q.__info__(:functions), do: stub(q, f, noting(test, q, f, 1))
+
+    loads =
+      for path <- page_routes() do
+        {:ok, view, _html} = live(build_conn(), path)
+        _html = loaded(view)
+        {path, [test, view.pid], drain([])}
+      end
+
+    {:ok, %{loads: loads}}
+  end
+
+  defthen ~r/^the mount makes no StateKeeper read and draws no graph\z/, _, %{loads: loads} do
+    assert "/progress" in Enum.map(loads, &elem(&1, 0))
+
+    for {path, mounts, calls} <- loads do
+      assert for({pid, read} <- calls, pid in mounts, do: read) == [], "the mount of #{path} read"
+    end
+
+    :ok
+  end
+
+  defthen ~r/^the background load makes at most one read of each Query\z/, _, %{loads: loads} do
+    for {path, mounts, calls} <- loads do
+      queries =
+        for {pid, {q, _f, _role} = read} <- calls, pid not in mounts, q in @queries, do: read
+
+      for {read, count} <- Enum.frequencies(queries),
+          do: assert(count == 1, "the load of #{path} read #{inspect(read)} #{count} times")
+    end
+
+    :ok
+  end
+
+  # Scenario: A drawer shows a skeleton until its graph arrives
+
+  defgiven ~r/^the Owner sees the Progress page\z/, _, %{conn: conn} do
+    MilestoneWorld.record(MilestoneWorld.full_size(@t0))
+    test = self()
+
+    # Each drawing waits until the test lets it go, so the test sees the drawer before the graph arrives.
+    stub(LaneComponents, :graph_layouts, fn graph ->
+      send(test, {:drawing, self()})
+
+      receive do
+        :draw -> call_original(LaneComponents, :graph_layouts, [graph])
+      end
+    end)
+
+    {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
+    {:ok, %{view: view}}
+  end
+
+  defwhen ~r/^the Owner opens the drawer of one milestone\z/, _, %{view: view} do
+    # The browser opens the drawer, and the hook `ProgressMotion` asks the page for its graph.
+    render_hook(view, "draw_graph", %{"id" => "milestone-1"})
+    :ok
+  end
+
+  defthen ~r/^the drawer shows a skeleton, marked "Loading", at once\z/, _, %{view: view} do
+    assert has_element?(view, "#milestone-1 [data-graph-pending] [data-loading]", "Loading")
+    assert_receive {:drawing, drawing}, 1_000
+    {:ok, %{drawing: drawing}}
+  end
+
+  defthen ~r/^the drawer shows the graph when the server sends it\z/,
+          _,
+          %{view: view, drawing: drawing} do
+    send(drawing, :draw)
+    _html = loaded(view)
+    refute has_element?(view, "#milestone-1 [data-graph-pending]")
+
+    assert view
+           |> render()
+           |> LazyHTML.from_fragment()
+           |> LazyHTML.query("#milestone-1 [data-columns]")
+           |> Enum.count() == 4
+
+    # Each other drawer waits for the Owner to open it.
+    assert has_element?(view, "#milestone-2 [data-graph-pending]")
     :ok
   end
 
@@ -193,6 +345,48 @@ defmodule Conductor.Features.Conductor603Test do
     :ok = EventBus.publish(@event)
     assert_receive {:trace, _pid, :call, {Progress, :load, _args}}, 1_000
     view
+  end
+
+  # The paths of the live routes of Conductor's pages, with no parameter.
+  defp page_routes,
+    do:
+      for(
+        %{
+          plug: Phoenix.LiveView.Plug,
+          path: path,
+          metadata: %{phoenix_live_view: {module, _, _, _}}
+        } <-
+          ConductorWeb.Router.__routes__(),
+        module |> inspect() |> String.starts_with?("ConductorWeb."),
+        not String.contains?(path, [":", "*"]),
+        do: path
+      )
+
+  # A stub of `module.function/arity` that tells the test its process and its read, then calls the real function.
+  defp noting(test, module, function, 0),
+    do: fn -> note(test, module, function, []) end
+
+  defp noting(test, module, function, 1),
+    do: fn a -> note(test, module, function, [a]) end
+
+  defp noting(test, module, function, 2),
+    do: fn a, b -> note(test, module, function, [a, b]) end
+
+  defp noting(test, module, function, 3),
+    do: fn a, b, c -> note(test, module, function, [a, b, c]) end
+
+  defp note(test, module, function, args) do
+    roles = for %Conductor.Scope{role: role} <- args, do: role
+    send(test, {:read, self(), {module, function, roles}})
+    call_original(module, function, args)
+  end
+
+  defp drain(reads) do
+    receive do
+      {:read, pid, read} -> drain([{pid, read} | reads])
+    after
+      0 -> Enum.reverse(reads)
+    end
   end
 
   # The Lane card of `card` in the stack of the Engineers panel.

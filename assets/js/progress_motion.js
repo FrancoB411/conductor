@@ -119,6 +119,20 @@ export const ProgressMotion = {
     // No row glows when the page loads: each row of the first render is old.
     this.rows = rows(this.el)
     this.timings = timings(this.el)
+    // The page draws the graph of a drawer when the Owner opens it (conductor#603). `toggle` does not bubble, so the
+    // hook listens in the capture phase; a roll, a tray link and reduced motion all set `open` and send it.
+    this.el.addEventListener("toggle", (event) => {
+      const drawer = event.target
+      if (drawer instanceof HTMLDetailsElement && drawer.querySelector(":scope > [data-drawer-clip]"))
+        this.pushEvent(drawer.open ? "draw_graph" : "close_graph", { id: drawer.id })
+    }, true)
+  },
+
+  // A new page process knows no open drawer: the browser keeps each drawer open over a reconnect, so the hook names
+  // each one again.
+  reconnected() {
+    for (const drawer of this.el.querySelectorAll("details[open]"))
+      if (drawer.querySelector(":scope > [data-drawer-clip]")) this.pushEvent("draw_graph", { id: drawer.id })
   },
 
   beforeUpdate() {

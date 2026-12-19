@@ -13,6 +13,7 @@ defmodule ConductorWeb.ProgressLiveTest do
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
+  use Mimic
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import ExUnit.CaptureLog, only: [capture_log: 1]
@@ -25,11 +26,14 @@ defmodule ConductorWeb.ProgressLiveTest do
   alias Conductor.Core.Events.LimitChanged
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Facts.MeasureInputs
+  alias Conductor.Inputs.API.Authenticator
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
+  alias Conductor.MilestoneWorld
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
+  alias ConductorWeb.LaneComponents
   alias ConductorWeb.Progress
 
   @endpoint ConductorWeb.Endpoint
@@ -167,6 +171,16 @@ defmodule ConductorWeb.ProgressLiveTest do
 
     assert [line] = Regex.scan(~r/The Progress page took \d+ ms to load: .*\./, log)
     assert hd(line) =~ ~r/lanes \d{4} ms, roadmap \d+ ms, to_do \d+ ms, today \d+ ms/
+  end
+
+  # conductor#603: the page draws a graph only when the Owner opens its drawer, in the background.
+  test "a load draws no milestone graph" do
+    MilestoneWorld.record(MilestoneWorld.full_size(@t0))
+    reject(&LaneComponents.graph_layouts/1)
+
+    assert {:ok, data} = Progress.load(Authenticator.page_scope())
+    assert length(data.milestones) == 12 and length(data.shipped) == 30
+    assert Enum.all?(data.milestones ++ data.shipped, &(not Map.has_key?(&1, :layouts)))
   end
 
   defp resume(name) do
