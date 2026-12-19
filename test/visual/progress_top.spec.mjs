@@ -19,10 +19,12 @@ test.beforeAll(() => expect(base, "START_URL names the start page that Conductor
 
 const main = (page) => page.locator("[data-phx-main]")
 
-// Opens the page and waits until LiveView connected it.
+// Opens the page and waits until LiveView connected it and its first load ended: the page shows a skeleton until then
+// (conductor#603).
 async function open(page, path) {
   await page.goto(new URL(path, base).href)
   await expect(main(page)).toHaveClass(/phx-connected/)
+  await expect(page.locator("#progress-motion[data-loaded]")).toHaveCount(1)
 }
 
 // The id of each card with `data-top`, and the text of the tray's link.

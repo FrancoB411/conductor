@@ -268,6 +268,9 @@ defmodule Conductor.Features.Conductor485Test do
   defwhen ~r/^the Owner opens its drawer at 390 px wide\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
+    # The drawer opens in the browser, and the hook `ProgressMotion` asks the page for its graph (conductor#603).
+    render_hook(view, "draw_graph", %{"id" => "milestone-1"})
+    _html = loaded(view)
     Mix.Task.rerun("tailwind", ["conductor"])
     file = ProgressPages.save_page("progress-485.html", render(view))
 
