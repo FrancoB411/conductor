@@ -78,12 +78,12 @@ defmodule Conductor.Features.Conductor525Test do
     for command <- moving do
       card = jobs[command]
       assert %{command: ^command} = acting[card], "#{command} is a Command in flight"
-      assert StopTable.acting_command?(command)
+      assert StopTable.acting_run?(command, %{})
     end
 
     for command <- still do
       refute Map.has_key?(acting, jobs[command]), "#{command} moves no Card"
-      refute StopTable.acting_command?(command)
+      refute StopTable.acting_run?(command, %{})
     end
 
     {:ok, %{moving: moving}}

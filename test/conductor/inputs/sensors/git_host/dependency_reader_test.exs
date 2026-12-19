@@ -76,6 +76,12 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
     assert fact.board[@monitor].milestone == @title
     assert fact.board[@conductor].milestone == @title
 
+    # Each Card of a milestone keeps its column on the Board (conductor#569): the Sensor maps it, and the graph decides
+    # what it shows. A Card off the Board has none.
+    assert fact.members[@title][@monitor].column == "Build"
+    assert fact.members[@title][@conductor].column == "Draft"
+    assert fact.members[@title][@platform].column == nil
+
     # The milestone counts its Cards over every repo: 2 open, 1 closed.
     assert %{open: 2, closed: 1} = fact.milestones[@title]
   end

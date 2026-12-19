@@ -1,0 +1,547 @@
+<!doctype html>
+<!-- The motion of the Progress page: the approved mockup of conductor#569 (README.md, "The motion of the Progress
+     page"). The Owner approved it on 2026-12-18 on the branch design/progress-motion: items 1 and 3 to 7, and reduced
+     motion. Its rules are in progress-motion.css, on the one theme of assets/css/app.css. Each numbered button replays
+     one change; the sliders tune the timings, which live on the body class. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Progress Page Polish</title>
+<link rel="stylesheet" href="out/designs.css">
+</head>
+<body class="motion-mockup">
+<div class="page">
+
+  <!-- Mockup controls -->
+  <section class="card tune" aria-label="Mockup controls">
+    <div class="tune-top">
+      <p><b class="ink">Progress page polish, mockup.</b> Each numbered button replays one change. Reduced motion shows what the page does today: values jump, the card jumps, the graph pops. Every motion moves only <span class="mono">transform</span> and <span class="mono">opacity</span>, and starts from an event.</p>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Theme"><button data-th="dark">Dark</button><button data-th="light">Light</button></div>
+        <div class="seg" role="group" aria-label="Motion"><button data-rm="0">Motion</button><button data-rm="1">Reduced motion</button></div>
+      </div>
+    </div>
+    <details class="sliders" open>
+      <summary>Timings (CSS variables on .motion-mockup in progress-motion.css)</summary>
+      <div class="slider-grid" id="sliders"></div>
+    </details>
+  </section>
+
+  <!-- 2: page head with the merged-today counter -->
+  <header class="page-head" data-sec>
+    <h1>Progress</h1>
+    <div class="merged" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
+      <span class="lbl">Merged today</span>
+      <span class="big" id="merged-count">27</span>
+      <span class="plus" id="merged-plus">+1</span>
+    </div>
+  </header>
+
+  <!-- Needs you (4) -->
+  <section class="card" data-sec id="needs">
+    <div class="sec-head"><h2 class="bad">Needs you</h2><p class="note">The Delays, the oldest first</p></div>
+    <div class="replays"><button class="btn" data-demo="delay"><span class="n">4</span>New Delay glows once</button><span class="hint">The new row and its Lane card glow one time, then stay still.</span></div>
+    <div class="todo" id="todo">
+      <div class="todo-row"><span class="num">#94</span><span class="what">Stopped past its budget: waits on the Owner's answer about the merge time budget</span><span class="when">since 1:48 PM</span></div>
+    </div>
+  </section>
+
+  <!-- Engineers (1, 2, 3, 5, 6, 7) -->
+  <section class="card panel" data-sec id="engineers">
+    <div class="sec-head"><h2>Engineers</h2><p class="note"><span id="running">6</span> running · Feature parity</p></div>
+    <div class="replays">
+      <button class="btn" data-demo="start"><span class="n">1</span>Engineer starts</button>
+      <button class="btn" data-demo="merge"><span class="n">2</span>Card merges</button>
+      <button class="btn" data-demo="tick"><span class="n">5</span>Times roll</button>
+      <span class="hint"><b>3</b>: press any strip; the card glides to the top.</span>
+    </div>
+    <div class="stack" id="stack"></div>
+    <div class="tray" id="tray"><a href="#" id="tray-link"></a></div>
+  </section>
+
+  <!-- Milestones (6, 7) -->
+  <section class="card" data-sec id="milestones">
+    <div class="sec-head"><h2>Milestones</h2><p class="note">in priority order</p></div>
+    <div class="replays"><button class="btn" data-demo="expand"><span class="n">6</span>Tray link opens its drawer</button><span class="hint">Or press the tray link under the top card, or a drawer head.</span></div>
+    <div class="ms-tools">
+      <span>Open style:</span>
+      <div class="seg" role="group" aria-label="Open style"><button data-xm="t" title="Only transform and opacity: the graph rolls down; the drawers below glide">Roll (rule)</button><button data-xm="g" title="Animates the row height: a layout animation the guide does not allow">Height (breaks rule)</button></div>
+      <span class="lead-gap"><b class="ink">7</b> Node colors:</span>
+      <span class="gcard" data-s="done"><span class="pill"><span class="dot"></span>Done</span> dim, solid</span>
+      <span class="gcard" data-s="draft"><span class="pill"><span class="dot"></span>Draft</span> open dots<svg class="dash" aria-hidden="true"><rect/></svg></span>
+      <span class="gcard" data-s="pending"><span class="pill"><span class="dot"></span>Pending</span> solid</span>
+      <span class="gcard" data-s="live"><span class="pill"><span class="dot"></span>Live</span> green</span>
+      <div class="seg" role="group" aria-label="Node colors"><button data-nc="new">New</button><button data-nc="old">Today</button></div>
+    </div>
+    <div class="drawers" id="drawers"></div>
+  </section>
+
+  <!-- Performance (8) -->
+  <section class="card" data-sec id="perf">
+    <div class="sec-head">
+      <h2>Performance</h2>
+      <p class="perf-legend">
+        <span><i class="sw"></i>normal range</span>
+        <span><i class="ld bg-ok"></i>fine</span>
+        <span><i class="ld bg-warn"></i>off goal</span>
+        <span><i class="ld bg-bad"></i>far off goal</span>
+        <span>line: each hour today · now at the right</span>
+      </p>
+    </div>
+    <div class="replays"><button class="btn" data-demo="perf"><span class="n">8</span>Replay: charts draw in</button><span class="hint">Fake data, 12 AM to now (4 PM). A merge (button 2) adds to the first chart.</span></div>
+    <div class="group"><div class="group-head"><h3>Speed</h3><span class="note">How fast Cards reach master</span></div><div class="tiles" id="speed"></div></div>
+    <div class="group"><div class="group-head"><h3>Reliability</h3><span class="note">How often a Card breaks, stops or needs the Owner</span></div><div class="tiles" id="rel"></div></div>
+  </section>
+</div>
+
+<script>
+(() => {
+const root = document.documentElement, page = document.body;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const reduced = () => page.classList.contains("rm");
+const ms = name => parseFloat(getComputedStyle(page).getPropertyValue(name)) || 0;
+const css = name => getComputedStyle(page).getPropertyValue(name).trim();
+const anim = (el, frames, opts) => reduced() ? null : el.animate(frames, { fill: "none", ...opts });
+
+/* ---------- Theme and motion switches ---------- */
+function theme(t) { root.dataset.theme = t; $$("[data-th]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.th === t))); requestAnimationFrame(wires); }
+theme(matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+$$("[data-th]").forEach(b => b.onclick = () => theme(b.dataset.th));
+function motion(rm) { page.classList.toggle("rm", rm); page.classList.toggle("motion-forced", !rm); $$("[data-rm]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.rm === "1") === rm))); }
+motion(matchMedia("(prefers-reduced-motion: reduce)").matches);
+$$("[data-rm]").forEach(b => b.onclick = () => motion(b.dataset.rm === "1"));
+
+/* ---------- Sliders ---------- */
+const SL = [
+  ["--t-lane-in", "1, 2 · Lane card slides", 150, 1200, 10, "ms"],
+  ["--lane-rise", "1, 2 · Slide distance (steps of --spacing)", 1, 20, 0.25, ""],
+  ["--t-count", "2 · Counter rolls", 100, 1000, 10, "ms"],
+  ["--t-glide", "3 · Card glides to top", 120, 1000, 10, "ms"],
+  ["--t-glow", "4 · Delay glow", 300, 4000, 50, "ms"],
+  ["--t-roll", "5 · Time rolls", 100, 900, 10, "ms"],
+  ["--t-expand", "6 · Drawer opens", 120, 1000, 10, "ms"],
+  ["--mark-opacity", "8 · Off-goal shade", 0, 0.6, 0.02, ""],
+];
+$("#sliders").innerHTML = SL.map(([v, l, mn, mx, st]) =>
+  `<label class="slider"><span class="row"><span class="muted">${l}</span><output data-o="${v}"></output></span><input type="range" min="${mn}" max="${mx}" step="${st}" data-v="${v}"></label>`).join("");
+SL.forEach(([v, , , , , u]) => {
+  const inp = $(`[data-v="${v}"]`), out = $(`[data-o="${v}"]`);
+  inp.value = parseFloat(css(v)); out.textContent = `${v} ${css(v)}`;
+  inp.oninput = () => { page.style.setProperty(v, inp.value + u); out.textContent = `${v} ${inp.value}${u}`; };
+});
+
+/* ---------- FLIP: smooth moves of elements whose place changes ---------- */
+function flip(els, mutate, dur = ms("--t-glide"), easing = css("--ease-out"), delay = 0) {
+  const before = new Map(els().map(e => [e, e.getBoundingClientRect().top]));
+  els().forEach(e => e.getAnimations().forEach(a => a.cancel()));
+  mutate();
+  if (reduced()) { wires(); return; }
+  for (const e of els()) {
+    if (!before.has(e)) continue;
+    const dy = before.get(e) - e.getBoundingClientRect().top;
+    if (Math.abs(dy) < 0.5) continue;
+    e.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: dur, easing, delay, fill: "backwards" });
+  }
+  wires();
+}
+const after = el => { const s = $$("[data-sec]"); return s.slice(s.indexOf(el) + 1); };
+
+/* ---------- Rolling text (5): changed characters roll up ---------- */
+function roll(el, text, dur = ms("--t-roll")) {
+  const old = el.dataset.v ?? el.textContent;
+  el.dataset.v = text;
+  if (old === text) return;
+  if (reduced()) { el.textContent = text; return; }
+  const n = Math.max(old.length, text.length), a = old.padStart(n), b = text.padStart(n);
+  el.textContent = "";
+  const easing = css("--ease-out"); let last;
+  for (let i = 0; i < n; i++) {
+    if (a[i] === b[i]) { el.append(b[i]); continue; }
+    const w = document.createElement("span"); w.className = "rc";
+    const o = document.createElement("span"), m = document.createElement("span");
+    o.textContent = a[i] === " " ? " " : a[i]; m.textContent = b[i];
+    w.append(o, m); el.append(w);
+    const delay = (n - 1 - i) * 35;
+    o.animate([{ transform: "translateY(0)", opacity: 1 }, { transform: "translateY(-100%)", opacity: 0 }], { duration: dur, delay, easing, fill: "both" });
+    last = m.animate([{ transform: "translateY(100%)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }], { duration: dur, delay, easing, fill: "both" });
+  }
+  if (last) last.onfinish = () => { if (el.dataset.v === text) el.textContent = text.trim(); };
+}
+
+/* ---------- Data ---------- */
+const PILL = { working: ["Working", "s-working"], ci: ["CI", "s-ci"], stopped: ["Stopped", "s-stopped"], starting: ["Starting", "s-working"], merging: ["Merging", "s-merging"] };
+const LANES0 = {
+  "conductor#212": { t: "The Owner or the TechLead restarts one Card's Engineer, or swaps its model or its AI Coding Tool, while the other Engineers keep running", s: "ci", min: 300, eta: "5:03 PM", now: "Waiting: CI on the pushed commit", since: "12m" },
+  "conductor#222": { t: "A refusal by the AI Coding Tool's own guard of a command that the Card names becomes a Wait for the TechLead", s: "working", min: 268, eta: "6:35 PM", now: "Working: writing the tests and the code", since: "1h 30m" },
+  "conductor#127": { t: "Every recorded cassette passes the secret filter, so no token or address reaches the repo", s: "working", min: 182, eta: "4:40 PM", now: "Fixing: CI failed twice on the same test", since: "40m" },
+  "conductor#302": { t: "The roadmap graph shows only the open Cards of the Feature parity milestone, with its count", s: "working", min: 12, eta: "4:22 PM", now: "Working: writing the tests and the code", since: "5m" },
+  "conductor#132": { t: "Conductor answers at one fixed address on port 4010, whichever copy works now (the front door)", s: "working", min: 47, eta: "5:10 PM", now: "Working: writing the tests and the code", since: "20m" },
+  "conductor#219": { t: "An agent reads each guide's Owner rule and current rule in the guide itself, and finds the current decision record in the decision log", s: "working", min: 95, eta: "5:35 PM", now: "Working: 16 Cards wait on this one", since: "1h 30m" },
+};
+const NEW_LANE = ["conductor#307", { t: "A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days", s: "starting", min: 0, eta: "6:10 PM", now: "Starting: reading the Card", since: "0m" }];
+// The open milestones, in priority order. Each card: [number, state, title]; edges [waited on, waiter].
+const MS = [
+  { id: "ms-1", place: 1, name: "Feature parity · conductor",
+    cards: [["#218", "done", "A new Command needs no Credo exception"], ["#217", "done", "Guides name only built modules"], ["#193", "done", "ReviewToDone is the five new Checks"],
+      ["#195", "pending", "A ubiquitous language of about 50 terms"], ["#219", "live", "Each guide holds its Owner rule and current rule"], ["#222", "live", "A guard refusal becomes a Wait for the TechLead"],
+      ["#212", "live", "One Engineer restarts while the others run"], ["#127", "live", "Every cassette passes the secret filter"], ["#226", "pending", "A reply never holds a session path"],
+      ["#215", "pending", "Conductor starts when the workstation boots"], ["#204", "draft", "Any Check runs again with one Command"], ["#210", "draft", "A weekly list of the lowest-scored code"]],
+    edges: [["#218", "#212"], ["#217", "#219"], ["#193", "#195"], ["#195", "#219"], ["#219", "#215"], ["#219", "#204"], ["#219", "#210"], ["#212", "#226"], ["#222", "#226"]] },
+  { id: "ms-2", place: 2, name: "Usability · conductor",
+    cards: [["#138", "done", "The Known breaks list"], ["#214", "done", "A newer master commit stops a running Deploy"], ["#312", "pending", "A Deploy goes live again"],
+      ["#302", "live", "The roadmap graph shows only open Cards"], ["#132", "live", "One fixed address on port 4010"], ["#307", "draft", "A merge job of a merged PR ends as a success"],
+      ["#46", "draft", "Port 4010 shows the landing page"], ["#308", "pending", "A refused merge updates the branch at once"], ["#309", "draft", "A Command that fails 3 times stops"]],
+    edges: [["#138", "#302"], ["#214", "#132"], ["#312", "#132"], ["#132", "#46"], ["#307", "#308"], ["#308", "#309"]] },
+  { id: "ms-3", place: 3, name: "Public site · conductor",
+    cards: [["#370", "done", "The Conductor wing favicon"], ["#388", "done", "The square avatar as SVG and PNG"], ["#377", "pending", "The favicons show in the live app"],
+      ["#375", "draft", "The repo builds the public site"], ["#389", "draft", "The README speaks to the public"]],
+    edges: [["#370", "#377"], ["#388", "#389"], ["#375", "#389"]] },
+  { id: "ms-4", place: 4, name: "Engineers as Linux users · Dendral-Platform",
+    cards: [["#97", "done", "One Linux user per Card"], ["#107", "pending", "No Engineer reads another Card's token"], ["#273", "draft", "The adapter leaves the Engineer folder"]],
+    edges: [["#97", "#107"], ["#107", "#273"]] },
+];
+let doneIds = new Set();
+let lanes, order, top, merged;
+const short = id => id.replace("conductor", "");
+const fmt = m => m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m` : `${m}m`;
+const pill = s => `<span class="pill ${PILL[s][1]}"><span class="dot" aria-hidden="true"></span><span class="pw">${PILL[s][0]}</span></span>`;
+
+function laneEl(id) {
+  const c = lanes[id], a = document.createElement("article");
+  a.className = "lane"; a.dataset.id = id;
+  const k = c.delayed ? "delayed" : c.late ? "late" : "";
+  a.innerHTML = `<button class="strip" aria-label="Bring ${short(id)} to the top"><span class="num">${short(id)}</span><span class="peek">${c.t}</span>
+    <span class="timer ${k}"><b data-r="time">${fmt(c.min)}</b><span class="eta"> · ETA <span data-r="eta">${c.eta}</span></span></span>${pill(c.s)}</button>
+    <div class="body"><h3 class="lane-title"><a href="#">${c.t}</a></h3><div class="links"><a href="#">Pull request ↗</a></div></div>
+    <span class="glow" aria-hidden="true"></span><span class="ring" aria-hidden="true"></span>`;
+  a.querySelector(".strip").onclick = () => bringToTop(id);
+  return a;
+}
+function layout() {
+  const st = $("#stack");
+  order.forEach((id, i) => {
+    let el = st.querySelector(`[data-id="${CSS.escape(id)}"]`) || laneEl(id);
+    const isTop = id === top;
+    el.classList.toggle("top", isTop);
+    el.style.zIndex = isTop ? 20 : i + 1;
+    el.querySelector(".strip").setAttribute("aria-disabled", String(isTop));
+    st.appendChild(el);
+  });
+  $$(".lane", st).forEach(el => { if (!order.includes(el.dataset.id)) el.remove(); });
+  $("#running").textContent = order.length;
+}
+function setTopOrder(id) { top = id; order = order.filter(x => x !== id).concat(id); }
+
+/* ---------- Milestones panel (6, 7): drawers with the graph of each milestone ---------- */
+const NODE = { done: "Done", draft: "Draft", pending: "Pending", live: "Live" };
+const msOf = id => MS.find(m => m.cards.some(c => c[0] === short(id)));
+const nodeState = ([n, s]) => doneIds.has("conductor" + n) ? "done" : order.includes("conductor" + n) ? "live" : s === "live" ? "pending" : s;
+const gcard = (c, picked) => { const s = nodeState(c); return `<div class="gcard ${picked ? "picked" : ""}" data-s="${s}" data-card="${c[0]}"><div class="row"><span class="num">${c[0]}</span><span class="pill"><span class="dot"></span>${NODE[s]}</span></div><p>${c[2]}</p><span class="ring" aria-hidden="true"></span><svg class="dash" aria-hidden="true"><rect/></svg></div>`; };
+function layers(m) {
+  const depth = {}; const d = n => depth[n] ??= Math.max(0, ...m.edges.filter(e => e[1] === n).map(e => d(e[0]) + 1));
+  const L = []; m.cards.forEach(c => (L[d(c[0])] ??= []).push(c)); return L;
+}
+function drawDrawers() {
+  $("#drawers").innerHTML = MS.map(m => {
+    const done = m.cards.filter(c => nodeState(c) === "done").length, run = m.cards.filter(c => nodeState(c) === "live").length, t = m.cards.length;
+    return `<div class="drawer" id="${m.id}"><button class="dhead" aria-expanded="false"><svg class="disc" viewBox="0 0 10 10" aria-hidden="true"><path d="M0,0 L10,5 L0,10 Z"/></svg>
+      <span class="dplace">${m.place}.</span><span class="dname">${m.name}</span><span class="mbar" aria-hidden="true"><i class="b-done" style="width:${100 * done / t}%"></i><i class="b-run" style="width:${100 * run / t}%"></i></span>
+      <span class="dcount">${done}/${t}</span></button><div class="dclip" hidden><div class="dinner"><div class="graph"></div></div></div></div>`;
+  }).join("");
+  $$(".drawer").forEach(d => $(".dhead", d).onclick = () => setDrawer(d, !d.classList.contains("open")));
+}
+function renderGraph(d) {
+  const m = MS.find(x => x.id === d.id), pick = short(top);
+  $(".graph", d).innerHTML = `<svg class="wires" aria-hidden="true"></svg>` + layers(m).map(l => `<div class="layer">${l.map(c => gcard(c, c[0] === pick)).join("")}</div>`).join("")
+    + `<div class="layer"><div class="gcard ms-node" data-card="ms">${m.name}</div></div>`;
+  const done = m.cards.filter(c => nodeState(c) === "done").length, run = m.cards.filter(c => nodeState(c) === "live").length, t = m.cards.length;
+  $(".dcount", d).textContent = `${done}/${t}`;
+  const [a, b] = $$(".mbar i", d); a.style.width = `${100 * done / t}%`; b.style.width = `${100 * run / t}%`;
+}
+function refreshGraphs() { $$(".drawer").forEach(d => d.classList.contains("open") ? renderGraph(d) : renderCount(d)); wires(); }
+function renderCount(d) { const m = MS.find(x => x.id === d.id), t = m.cards.length; const done = m.cards.filter(c => nodeState(c) === "done").length, run = m.cards.filter(c => nodeState(c) === "live").length;
+  $(".dcount", d).textContent = `${done}/${t}`; const [a, b] = $$(".mbar i", d); a.style.width = `${100 * done / t}%`; b.style.width = `${100 * run / t}%`; }
+// Squared lines: down from the waited-on Card, across, down into the waiter; each end of a chain runs into the milestone.
+function wires() {
+  $$(".drawer.open .graph").forEach(g => {
+    const m = MS.find(x => x.id === g.closest(".drawer").id), svg = $("svg.wires", g); if (!svg) return;
+    const R = g.getBoundingClientRect(); if (!R.height) return;
+    const box = n => { const el = $(`[data-card="${n}"]`, g); if (!el) return null; const r = el.getBoundingClientRect(); return { cx: (r.left + r.right) / 2 - R.left, t: r.top - R.top, b: r.bottom - R.top }; };
+    const ends = m.cards.map(c => c[0]).filter(n => !m.edges.some(e => e[0] === n));
+    const d = [...m.edges, ...ends.map(n => [n, "ms"])].map(([f, t]) => { const a = box(f), b = box(t); if (!a || !b) return ""; const y = b.t - 17; return `M${a.cx},${a.b} V${y} H${b.cx} V${b.t}`; });
+    svg.innerHTML = d.filter(Boolean).map(p => `<path d="${p}"/>`).join("");
+  });
+}
+addEventListener("resize", () => requestAnimationFrame(wires));
+function drawTray() { const m = msOf(top); $("#tray-link").innerHTML = m ? `Milestone ${m.place}: ${m.name}&nbsp;›` : ""; }
+
+/* ---------- Initial state ---------- */
+function reset() {
+  lanes = structuredClone(LANES0);
+  order = ["conductor#212", "conductor#222", "conductor#127", "conductor#302", "conductor#132", "conductor#219"];
+  top = "conductor#219"; merged = 27;
+  doneIds = new Set(); $("#stack").innerHTML = ""; layout(); drawTray(); drawDrawers();
+}
+reset();
+
+/* ---------- 3: a press on a strip glides that card to the top ---------- */
+const engEls = () => [...$$("#stack .lane"), $("#tray"), ...after($("#engineers"))];
+function bringToTop(id) {
+  if (id === top) return;
+  flip(engEls, () => { setTopOrder(id); layout(); drawTray(); refreshGraphs(); });
+  const el = $(`#stack [data-id="${CSS.escape(id)}"]`);
+  anim($(".body", el), [{ opacity: 0 }, { opacity: 1 }], { duration: ms("--t-glide"), delay: ms("--t-glide") * 0.35, easing: "ease-out", fill: "backwards" });
+  anim($("#tray-link"), [{ opacity: 0 }, { opacity: 1 }], { duration: ms("--t-glide"), delay: ms("--t-glide") * 0.35, easing: "ease-out", fill: "backwards" });
+}
+
+/* ---------- 1: an Engineer starts: its Lane card slides up, then an accent pop ---------- */
+// The pop starts at 75% of the slide and peaks as the card stops (1); a merge plays the same timeline backwards (2).
+// One beat: the flash starts as soon as the card shows, brightens for the whole move, peaks as the card stops,
+// then fades over --t-pop. A merge plays it backwards: the flash peaks as the slide starts and fades while it sinks.
+const LANE_EASE = "cubic-bezier(.42, 0, .58, 1)"; // ease-in-out: the same curve forwards (start) and backwards (merge)
+const popPlan = () => { const L = ms("--t-lane-in"), P = Math.max(ms("--t-pop"), 1); return { L, P }; };
+function pop(el, peak, delay, duration) {
+  const o = { duration, delay, easing: "linear", fill: "backwards" };
+  const k = (a, b) => [{ ...a, easing: "ease-in" }, { ...b, offset: peak, easing: "ease-out" }, a];
+  anim($(".ring", el), k({ opacity: 0 }, { opacity: 1 }), o);
+  anim($(".pill .dot", el), k({ transform: "scale(1)" }, { transform: "scale(1.9)" }), o);
+  return anim($(".pill", el), k({ transform: "scale(1)" }, { transform: "scale(1.08)" }), o);
+}
+function demoStart() {
+  const [id, c] = NEW_LANE;
+  if (order.includes(id)) { order = order.filter(x => x !== id); layout(); }
+  lanes[id] = structuredClone(c); doneIds.delete(id);
+  const { L, P } = popPlan();
+  // The new card is just there; only the cards in front of it move down to make room (one curve, one duration).
+  flip(engEls, () => { order.splice(order.length - 1, 0, id); layout(); }, L, LANE_EASE);
+  refreshGraphs();
+}
+
+/* ---------- 2: a Card merges: demo 1 in reverse. The pop, and the slide down into the stack starts at its peak ---------- */
+function demoMerge() {
+  let id = order.find(x => x !== top && lanes[x].s === "ci") || order.find(x => x !== top);
+  if (!id) return;
+  const el = $(`#stack [data-id="${CSS.escape(id)}"]`);
+  const pw = $(".pill", el); pw.className = "pill s-merging"; $(".pw", pw).textContent = "Merging";
+  const counted = () => {
+    merged += 1; doneIds.add(id); roll($("#merged-count"), String(merged), ms("--t-count"));
+    anim($("#merged-plus"), [{ transform: "translateY(calc(var(--spacing) * 1.5))", opacity: 0 }, { transform: "translateY(calc(var(--spacing) * -1))", opacity: 1, offset: 0.3 }, { transform: "translateY(calc(var(--spacing) * -3.5))", opacity: 0 }], { duration: ms("--t-count") * 2.2, easing: "ease-out" });
+    bumpMerges(); refreshGraphs();
+  };
+  const { L } = popPlan();
+  // The mirror of a start: the merged card stays where it is, under the others, with no fade. The cards in front of it
+  // slide up and cover it; then the page removes it.
+  // The counter rolls during the slide, so nothing new happens at its end. The page removes the hidden card only when
+  // every slide has finished (their own finish, not a timer), and it moves no other card, so the end has no jolt.
+  const top0 = el.offsetTop;
+  // The hidden card moves to the end of the stack, so the card after it gets its final overlap (the `.lane + .lane`
+  // margin) at once. Before, that margin changed only when the page removed the card: a 12 px jump at the end.
+  // The class .leaving lays it out of the flow (progress-motion.css); only its measured top stays inline.
+  flip(engEls, () => { order = order.filter(x => x !== id); el.classList.add("leaving"); el.style.zIndex = 0; el.style.top = `${top0}px`; $("#stack").appendChild(el); }, L, LANE_EASE);
+  counted();
+  const moving = engEls().flatMap(e => e.getAnimations());
+  Promise.all(moving.map(a => a.finished)).then(() => el.remove(), () => el.remove());
+}
+
+/* ---------- 4: a new Delay glows once ---------- */
+function demoDelay() {
+  const id = "conductor#127";
+  $$("#todo .todo-row[data-new]").forEach(r => r.remove());
+  const row = document.createElement("div");
+  row.className = "todo-row"; row.dataset.new = "";
+  row.innerHTML = `<span class="num">#127</span><span class="what">Stopped past its budget: CI failed twice on the same test</span><span class="when">since 4:02 PM</span><span class="glow" aria-hidden="true"></span>`;
+  flip(() => after($("#needs")), () => $("#todo").append(row), ms("--t-glide"));
+  anim(row, [{ transform: "translateY(calc(var(--spacing) * -1.5))", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: ms("--t-glide"), easing: css("--ease-out") });
+  const g = [{ opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 0 }];
+  anim($(".glow", row), g, { duration: ms("--t-glow"), easing: "ease-out" });
+  if (order.includes(id)) {
+    lanes[id].s = "stopped"; lanes[id].delayed = true;
+    const el = $(`#stack [data-id="${CSS.escape(id)}"]`);
+    const p = $(".pill", el); p.className = "pill s-stopped"; $(".pw", p).textContent = "Stopped";
+    $(".timer", el).className = "timer delayed";
+    anim($(".glow", el), g, { duration: ms("--t-glow"), easing: "ease-out" });
+  }
+}
+
+/* ---------- 5: times and ETAs roll ---------- */
+let tickN = 0;
+function demoTick() {
+  tickN++;
+  for (const id of order) {
+    const c = lanes[id]; c.min += 1;
+    if (id === "conductor#302" || id === "conductor#127") { const [h, rest] = c.eta.split(":"); const [m, ap] = rest.split(" "); let mm = +m + 5, hh = +h; if (mm >= 60) { mm -= 60; hh += 1; } c.eta = `${hh}:${String(mm).padStart(2, "0")} ${ap}`; }
+    const el = $(`#stack [data-id="${CSS.escape(id)}"]`); if (!el) continue;
+    roll($('[data-r="time"]', el), fmt(c.min));
+    roll($('[data-r="eta"]', el), c.eta);
+  }
+}
+
+/* ---------- 6: the tray link opens its drawer; a drawer scrolls open ---------- */
+let xmode = "t";
+$$("[data-xm]").forEach(b => b.onclick = () => { xmode = b.dataset.xm; $$("[data-xm]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
+$('[data-xm="t"]').setAttribute("aria-pressed", "true"); $('[data-xm="g"]').setAttribute("aria-pressed", "false");
+const belowDrawer = d => [...$$(".drawer", $("#drawers")).filter(x => d.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING), ...after($("#milestones"))];
+function setDrawer(d, open, then = () => {}, instant = false) {
+  const clip = $(".dclip", d), inner = $(".dinner", d), T = ms("--t-expand");
+  if (open) renderGraph(d);
+  d.classList.toggle("open", open); $(".dhead", d).setAttribute("aria-expanded", String(open));
+  inner.getAnimations().forEach(a => a.cancel());
+  belowDrawer(d).forEach(e => e.getAnimations().forEach(a => a.cancel()));
+  const still = instant || reduced();
+  // The roll-up mirrors the roll-down: same duration, the open curve played backwards.
+  const ease = css(open ? "--ease-out" : "--ease-out-mirror");
+  if (xmode === "g" && !still) {
+    clip.hidden = false; clip.classList.add("grid-mode"); clip.style.transitionTimingFunction = ease;
+    if (open) { clip.classList.add("shut"); clip.offsetHeight; clip.classList.remove("shut"); }
+    else clip.classList.add("shut");
+    anim(inner, open ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: T, easing: ease, fill: "forwards" });
+    clip.addEventListener("transitionend", () => { inner.getAnimations().forEach(a => a.cancel()); if (!open) clip.hidden = true; wires(); then(); }, { once: true });
+    return;
+  }
+  clip.classList.remove("grid-mode", "shut"); clip.style.transitionTimingFunction = "";
+  if (still) { clip.hidden = !open; wires(); then(); return; }
+  if (open) {
+    flip(() => belowDrawer(d), () => { clip.hidden = false; }, T, ease);
+    const a = anim(inner, [{ transform: "translateY(-100%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: T, easing: ease });
+    wires(); a.onfinish = () => { wires(); then(); };
+  } else {
+    const h = clip.getBoundingClientRect().height, o = { duration: T, easing: ease, fill: "forwards" };
+    const a = anim(inner, [{ transform: "none", opacity: 1 }, { transform: "translateY(-100%)", opacity: 0 }], o);
+    const below = belowDrawer(d);
+    below.forEach(e => e.animate([{ transform: "none" }, { transform: `translateY(${-h}px)` }], o));
+    a.onfinish = () => { clip.hidden = true; inner.getAnimations().forEach(x => x.cancel()); below.forEach(e => e.getAnimations().forEach(x => x.cancel())); then(); };
+  }
+}
+// Waits for a smooth scroll to end: the scrollend event, or a fallback when the browser sends none.
+function afterScroll(go) {
+  let done = false; const fire = () => { if (done) return; done = true; removeEventListener("scrollend", fire); go(); };
+  addEventListener("scrollend", fire, { once: true }); setTimeout(fire, 1200);
+}
+function openFromTray(e) {
+  e && e.preventDefault();
+  const m = msOf(top); if (!m) return;
+  const d = $("#" + m.id), num = short(top);
+  if (d.classList.contains("open")) setDrawer(d, false, undefined, true);
+  const outline = () => {
+    const node = $(`.gcard[data-card="${num}"]`, d); if (!node) return;
+    anim($(".ring", node), [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: ms("--t-pop") * 3, easing: "ease-out" });
+  };
+  if (reduced()) { d.scrollIntoView({ behavior: "auto", block: "start" }); setDrawer(d, true, outline); return; }
+  // The drawer rolls open while the page scrolls, so it arrives in frame already open. The outline plays when both end.
+  let left = 2; const both = () => { if (--left === 0) outline(); };
+  setDrawer(d, true, both);
+  const target = d.getBoundingClientRect().top + scrollY - 16, maxY = document.documentElement.scrollHeight - innerHeight;
+  if (Math.abs(Math.min(target, maxY) - scrollY) < 2) { both(); return; }
+  afterScroll(both);
+  d.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("#tray-link").onclick = openFromTray;
+// Replay: close each drawer at once, jump back to the tray, then press the link.
+function demoExpand() {
+  $$(".drawer.open").forEach(d => setDrawer(d, false, undefined, true));
+  const t = $("#tray"); scrollTo({ top: t.getBoundingClientRect().top + scrollY - innerHeight / 3, behavior: "auto" });
+  requestAnimationFrame(() => requestAnimationFrame(() => openFromTray()));
+}
+
+/* ---------- 7: node colors, new or today ---------- */
+function nodeColors(v) { page.classList.toggle("old-nodes", v === "old"); $$("[data-nc]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.nc === v))); }
+$$("[data-nc]").forEach(b => b.onclick = () => nodeColors(b.dataset.nc));
+nodeColors("new");
+
+/* ---------- 8: Performance charts, the Dashboard's style ---------- */
+// Hourly values from 12 AM to now (4 PM). state(v, hour) -> ok | warn | bad. band = the normal range.
+const NOW = 16;
+const M = [
+  { g: "speed", id: "merges", label: "Cards merged per hour", unit: "/h", band: [1, 3.5],
+    v: [0, 0, 1, 0, 0, 0, 0, 1, 2, 3, 2, 4, 3, 1, 3, 4, 3],
+    st: (v, h) => h >= 9 && v < 2 ? "warn" : "ok",
+    show: v => String(v), note: (v, a) => `${v} this hour · ${a.reduce((x, y) => x + y, 0)} today · goal 2+/h` },
+  { g: "speed", id: "lead", label: "Lead time (Build to merge)", unit: "h", band: [1.5, 3.2],
+    v: [3.1, 3.0, 2.8, 2.9, 3.0, 3.2, 3.1, 2.6, 2.2, 1.9, 2.1, 2.4, 2.8, 3.6, 4.2, 3.4, 2.7],
+    st: v => v > 5 ? "bad" : v > 3.5 ? "warn" : "ok",
+    show: v => v.toFixed(1), note: v => `${v.toFixed(1)} h median now · goal under 3.5 h` },
+  { g: "speed", id: "ci", label: "CI wait per Card (p90)", unit: "min", band: [5, 18],
+    v: [6, 5, 5, 4, 5, 6, 7, 9, 14, 18, 22, 17, 15, 19, 31, 21, 16],
+    st: v => v > 30 ? "bad" : v > 20 ? "warn" : "ok",
+    show: v => String(v), note: v => `${v} min p90 now · goal under 20 min` },
+  { g: "rel", id: "delays", label: "Delays (Stops past budget)", unit: "", band: [0, 1],
+    v: [0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1, 3, 1, 0],
+    st: v => v >= 3 ? "bad" : v >= 2 ? "warn" : "ok",
+    show: v => String(v), note: (v, a) => `${v} this hour · ${a.reduce((x, y) => x + y, 0)} today · goal 0` },
+  { g: "rel", id: "cfr", label: "Change failure rate", unit: "%", band: [0, 15],
+    v: [0, 0, 0, 0, 0, 0, 0, 0, 10, 8, 7, 12, 11, 10, 18, 13, 12],
+    st: v => v > 25 ? "bad" : v > 15 ? "warn" : "ok",
+    show: v => String(v), note: v => `${v}% of merges today · goal under 15%` },
+  { g: "rel", id: "owner", label: "Owner messages per Card", unit: "", band: [0, 1],
+    v: [0, 0, 0, 0, 0, 0, 0, 0.2, 0.6, 0.8, 0.5, 0.4, 0.9, 1.3, 0.7, 0.6, 0.5],
+    st: v => v > 2 ? "bad" : v > 1 ? "warn" : "ok",
+    show: v => v.toFixed(1), note: v => `${v.toFixed(1)} per Card now · goal under 1` },
+];
+const W = 300, H = 56, P = 5;
+const COLOR = { ok: "var(--color-success)", warn: "var(--color-warning)", bad: "var(--color-error)" };
+const hourLabel = h => h === 0 ? "12 AM" : h === 12 ? "12 PM" : h < 12 ? `${h} AM` : `${h - 12} PM`;
+function tile(m) {
+  const n = m.v.length, max = Math.max(...m.v, m.band[1]) * 1.18 || 1;
+  const x = i => (i / (n - 1)) * W, y = v => H - P - (v / max) * (H - 2 * P);
+  const pts = m.v.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+  const d = "M" + pts.join(" L");
+  const states = m.v.map((v, i) => m.st(v, i));
+  // Color each hour's step by the state at its end, as the Dashboard colors each stretch of a tile's 24 h line.
+  const segs = []; for (let i = 1; i < n; i++) { const s = states[i]; const L = segs.at(-1); if (L && L.s === s) L.b = i; else segs.push({ s, a: i - 1, b: i }); }
+  const uid = "c-" + m.id;
+  const clips = segs.map((s, k) => `<clipPath id="${uid}-${k}"><rect x="${x(s.a)}" y="-10" width="${x(s.b) - x(s.a) + 0.01}" height="${H + 20}"/></clipPath>`).join("");
+  const marks = segs.filter(s => s.s !== "ok").map(s => `<rect class="mark" x="${x(s.a)}" y="2" width="${x(s.b) - x(s.a)}" height="${H - 4}" fill="${COLOR[s.s]}"/>`).join("");
+  const lines = segs.map((s, k) => `<path class="seg-line" d="${d}" stroke="${COLOR[s.s]}" clip-path="url(#${uid}-${k})"/>`).join("");
+  const ticks = m.v.map((_, i) => `<line class="tick" x1="${x(i)}" x2="${x(i)}" y1="${H}" y2="${H + (i % 6 === 0 ? 5 : 2.5)}"/>`).join("");
+  const bandY = y(m.band[1]), bandH = y(m.band[0]) - y(m.band[1]);
+  const last = m.v[n - 1], ls = states[n - 1];
+  const axis = [0, 6, 12].map(h => `<span style="left:${(h / (n - 1)) * 100}%">${hourLabel(h)}</span>`).join("") + `<span style="left:100%">now</span>`;
+  return `<article class="tile" id="tile-${m.id}">
+    <p class="t-label">${m.label}</p>
+    <p class="t-value"><span class="ld bg-${ls}" aria-hidden="true"></span><span data-val>${m.show(last)}</span><small>${m.unit}</small></p>
+    <div class="chart" role="img" aria-label="${m.label}, each hour today">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs>${clips}<clipPath id="${uid}-reveal"><rect class="reveal" x="-2" y="-10" width="${W + 4}" height="${H + 20}"/></clipPath></defs>
+        <rect class="band" x="0" y="${bandY}" width="${W}" height="${bandH}"/>${marks}<g clip-path="url(#${uid}-reveal)">${lines}${ticks}</g></svg>
+      <span class="end bg-${ls}" style="top:${(y(last) / H) * 100}%"></span>
+    </div>
+    <div class="axis">${axis}</div>
+    <p class="t-note">${m.note(last, m.v)}</p>
+  </article>`;
+}
+function drawPerf() {
+  $("#speed").innerHTML = M.filter(m => m.g === "speed").map(tile).join("");
+  $("#rel").innerHTML = M.filter(m => m.g === "rel").map(tile).join("");
+}
+drawPerf();
+function bumpMerges() {
+  const m = M[0]; m.v[m.v.length - 1] += 1;
+  const t = $("#tile-merges"); const fresh = document.createElement("div"); fresh.innerHTML = tile(m);
+  const nt = fresh.firstElementChild;
+  $(".chart", t).replaceWith($(".chart", nt)); $(".t-note", t).replaceWith($(".t-note", nt));
+  roll($("[data-val]", t), m.show(m.v.at(-1)), ms("--t-count"));
+  anim($(".chart .end", t), [{ transform: "translateY(-50%) scale(1)" }, { transform: "translateY(-50%) scale(1.8)", offset: 0.4 }, { transform: "translateY(-50%) scale(1)" }], { duration: ms("--t-pop"), easing: css("--ease-pop") });
+}
+function demoPerf() {
+  $$(".tile").forEach((t, i) => {
+    const d0 = i * 90, D = 900, fade = { duration: 380, easing: "ease-out", fill: "backwards" };
+    // One clip rect grows from the left edge to the right: the line and the hour ticks appear left to right, and no part
+    // of the right side shows before the edge reaches it.
+    const r = $(".reveal", t); r.style.transformBox = "fill-box"; r.style.transformOrigin = "0 0";
+    anim(r, [{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: D, delay: d0 + 120, easing: "linear", fill: "backwards" });
+    // The band, off-goal boxes and labels fade in; the end dot appears as the edge reaches it.
+    [...$$(".band, .mark", t), $(".t-value", t), $(".axis", t), $(".t-note", t), $(".t-label", t)].forEach(el => anim(el, [{ opacity: 0 }, { opacity: el.classList.contains("mark") ? css("--mark-opacity") : 1 }], { ...fade, delay: d0 }));
+    anim($(".chart .end", t), [{ opacity: 0, transform: "translateY(-50%) scale(.4)" }, { opacity: 1, transform: "translateY(-50%) scale(1)" }], { duration: 260, delay: d0 + 120 + D - 80, easing: css("--ease-pop"), fill: "backwards" });
+  });
+}
+
+/* ---------- Replay buttons ---------- */
+const DEMO = { start: demoStart, merge: demoMerge, delay: demoDelay, tick: demoTick, expand: demoExpand, perf: demoPerf };
+$$("[data-demo]").forEach(b => b.onclick = () => DEMO[b.dataset.demo]());
+document.fonts && document.fonts.ready.then(wires);
+})();
+</script>
+</body>
+</html>

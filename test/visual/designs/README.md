@@ -126,7 +126,7 @@ in chat with the TechLead: "The PR looks good. You can merge it." The approval h
 | Status pill (`status_pill/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/status_pill.story.exs` | each_state, in_transition, arriving, broke_after_transition |
 | Lane strip (`lane_strip/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_strip.story.exs` | on_time, late, delayed |
 | Lane stack (`lane_stack/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_stack.story.exs` | trimmed, long_title, other_repo |
-| Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | working, ci, draft, done, picked, hotspot, other_milestone, no_milestone |
+| Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | working, ci, draft, pending, done, picked, hotspot, other_milestone, no_milestone |
 | Dependency tray (`dependency_tray/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/dependency_tray.story.exs` | milestone_link, no_milestone |
 | Engineers panel (`engineers_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/engineers_panel.story.exs` | empty, usability, parity |
 | Milestones panel (`milestones_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestones_panel.story.exs` | empty, few, picked |
@@ -155,6 +155,16 @@ tray is the page's only graph of the milestone, so the page has no Roadmap panel
 the Engineer's question on conductor#427). The old `status_badge/1` and `lane/1` and their stories are gone, so one idea
 has one component. `../progress.spec.mjs` compares the built page with `../baselines/progress-<state>-<width>.png`, and
 fails when the page scrolls sideways. The Owner approves the ten new pictures on the pull request of conductor#427.
+
+## The motion of the Progress page
+
+The mockup `progress-motion.html` shows each motion of the Progress page. Each numbered button replays one motion.
+The Owner approved the mockup on the branch `design/progress-motion`. The approval holds items 1 and 3 to 7, and reduced
+motion. Its rules are in `progress-motion.css`, on the one theme; `designs.css` imports them.
+
+| Design | Card | Approved |
+|---|---|---|
+| `progress-motion.html` | conductor#569 | Approved 2026-12-18: items 1 and 3 to 7, and reduced motion |
 
 ## The visual test
 
