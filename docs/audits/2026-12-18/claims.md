@@ -342,7 +342,7 @@ Claims that serve no clause: the CI and runner claims (I1-I7) and the Dendral-Pl
 | N19 | "Red checks" prompts for Conductor's own pending checks. | Already gone: conductor#470. | SM audit | 2026-12-18 |
 | N20 | Merge-not-run alerts from before conductor#491 and #492 (3 of 5). | Already gone with those Cards; the rest went to conductor#516. | SP audit | 2026-12-18 |
 | N21 | Terragrunt: a third plan failure. | None found; Dendral-Platform#925 already fixed on master. | TG audit | 2026-12-18 |
-| N22 | Runner capacity 3, WSL 16 threads, Engineer and Card limits. | The Owner's own settings: limits now 7 and 7; runner and WSL are Owner steps. | Owner | 2026-12-18 |
+| N22 | CI runner capacity 3, WSL 16 threads, Engineer and Card limits. | The Owner's own settings: limits now 7 and 7; runner and WSL are Owner steps. | Owner | 2026-12-18 |
 | N23 | The Measures Card keeps the saved `measures` table, and the Engineer limit follows the real change failure rate. | Waits on the Owner's six measure goals; not filed. | Owner (pending) | 2026-12-19 |
 
 ## Cards named in this file
