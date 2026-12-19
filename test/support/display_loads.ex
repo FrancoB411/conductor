@@ -163,8 +163,9 @@ defmodule ConductorWeb.DisplayLoads do
     parts = Enum.map(parts, &Atom.to_string/1)
     name = List.last(parts)
 
-    if name in @readers or "Queries" in parts or {name, fun} == {"Progress", :load},
-      do: ["#{Enum.join(parts, ".")}.#{fun}"],
-      else: []
+    if reader?(name, fun, parts), do: ["#{Enum.join(parts, ".")}.#{fun}"], else: []
   end
+
+  defp reader?("Progress", :load, _parts), do: true
+  defp reader?(name, _fun, parts), do: name in @readers or "Queries" in parts
 end
