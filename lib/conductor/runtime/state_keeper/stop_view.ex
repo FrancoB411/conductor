@@ -38,7 +38,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           acting: %{binary() => %{command: binary(), since: DateTime.t()}},
           ended: %{binary() => DateTime.t()},
           waiting: [binary()] | :unknown,
-          queued: %{binary() => pos_integer()},
+          queued: %{binary() => non_neg_integer()},
           places: %{binary() => non_neg_integer()},
           started: %{binary() => DateTime.t()},
           done: %{binary() => done()},
@@ -240,11 +240,13 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @doc """
   What the StateKeeper knows of `card` (`Conductor.Core.Stops.view/0`), from `known`. A Fact that the StateKeeper did
   not read yet is `:unknown` (conductor#491): `waiting?` before the first Build queue, `unreported` while the
-  required checks name an older commit than the head of the Card's pull request, and `pull` for a Card with no pull
-  request while the Engineer's newest hook came after the Card's newest read (`read_at`, conductor#542). The view also holds the Card's
-  newest Command that moves it (`acted`) and the StateKeeper's first Clock Fact (`known_from`), from which the Rules
-  time a Card that waits on Conductor's next Command (conductor#496). It holds the Check that stops the Card's walk and
-  its result (`stopped_at`), from which the Rules read why the Card waits (conductor#531).
+  required checks name an older commit than the head of the Card's pull request. `queued` is nil for a Card that the
+  newest merge queue does not hold, and 0 for the head of an order (conductor#600). The Card is `unread?` while its newest read
+  (`read_at`) is older than its newest write: the Engineer's newest hook, or the Card's newest done Command
+  (conductor#600). The view also holds the Card's newest Command that moves it (`acted`) and the StateKeeper's first
+  Clock Fact (`known_from`), from which the Rules time a Card that waits on Conductor's next Command (conductor#496). It
+  holds the Check that stops the Card's walk and its result (`stopped_at`), from which the Rules read why the Card waits
+  (conductor#531).
   """
   @spec of(binary(), known()) :: map()
   def of(card, known) do
@@ -254,7 +256,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       stage: get_in(known.cards, [card, :walk, :stage]),
       over: Work.over(get_in(known.cards, [card, :facts]), get_in(known.cards, [card, :walk])),
       ci: pull_request && pull_request.ci,
-      pull: pull(pull_request, known.engineers[card], known.cards[card]),
+      pull: pull_request && pull_request.number,
       unlinked: unlinked(card, pull_request),
       engineer: known.engineers[card],
       green_since: known.green[card],
@@ -272,15 +274,20 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     |> Map.merge(known_facts(card, known, pull_request))
   end
 
-  # The number of the Card's pull request; nil for none; `:unknown` for none while the Engineer's newest hook came after
-  # the GitHost Sensor's newest read of the Card, `read_at` (conductor#542): the Engineer may have opened one. Both are
-  # times of a Clock Fact, so a read at the time of the hook counts.
-  defp pull(%{number: number}, _engineer, _entry) when is_integer(number), do: number
+  # True while the Card's newest read, `read_at`, is older than its newest write (conductor#600): the Engineer's newest
+  # hook, or the Card's newest done Command, such as a push, the end of a code review or a merge. Each Fact of the Card
+  # may be old then. All are times of a Clock Fact, so a read at the time of the write counts.
+  defp unread?(entry, engineer, acted),
+    do: written?(entry, hook_at(engineer)) or written?(entry, done_at(acted))
 
-  defp pull(_pull_request, %{at: %DateTime{} = at}, entry),
-    do: if(read_since?(entry, at), do: nil, else: :unknown)
+  defp written?(_entry, nil), do: false
+  defp written?(entry, at), do: not read_since?(entry, at)
 
-  defp pull(_pull_request, _engineer, _entry), do: nil
+  defp hook_at(%{at: %DateTime{} = at}), do: at
+  defp hook_at(_engineer), do: nil
+
+  defp done_at(%{done?: true, at: %DateTime{} = at}), do: at
+  defp done_at(_acted), do: nil
 
   defp read_since?(%{read_at: %DateTime{} = read_at}, at), do: not DateTime.before?(read_at, at)
   defp read_since?(_entry, _at), do: false
@@ -289,6 +296,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp known_facts(card, known, pull_request) do
     done = Map.get(known.done, card, %{})
     entry = known.cards[card] || %{}
+    acted = Map.get(known, :acted, %{})[card]
 
     %{
       unreported: unreported(entry, known.unreported[card]),
@@ -297,8 +305,9 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       queued: Map.get(known, :queued, %{})[card],
       merged?: merged?(pull_request, done[:merged]),
       ending?: Map.get(done, :ending) == true,
-      acted: Map.get(known, :acted, %{})[card],
-      known_from: Map.get(known, :known_from)
+      acted: acted,
+      known_from: Map.get(known, :known_from),
+      unread?: unread?(entry, known.engineers[card], acted)
     }
   end
 

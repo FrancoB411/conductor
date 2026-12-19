@@ -13,6 +13,8 @@ defmodule Conductor.Laws.StopsTest do
   - An unread Card keeps its open Stop (conductor#542): a Card that the StateKeeper holds no Facts of keeps each open
     Stop, and the read of its Facts that gave that Stop keeps its id. An idle Engineer's Card whose pull request no read
     since the Engineer's newest hook names starts no `owner-decision` Stop; an Engineer on a dialog still does.
+  - An unread Card starts no Stop from its Facts (conductor#600): while the StateKeeper did not read the Card since the
+    Engineer's newest hook or the Card's newest done Command, no Stop of a Cause of the Card's Facts starts.
   - No Card state falls to `no-reason` (conductor#492): whatever the Card state, the Commands in flight, the
     Engineer's hook and background jobs, and the time, each Stop that starts has a named Cause.
   - A restart keeps the end of each wait (conductor#533). Take the same Facts and Oban jobs with a later start of
@@ -67,6 +69,9 @@ defmodule Conductor.Laws.StopsTest do
   @green ~U[2026-12-16 16:56:51Z]
   # Conductor's start after a restart, a minute before the Clock Fact (conductor#516).
   @restart ~U[2026-12-16 17:05:52Z]
+
+  # The Causes that the Card's Facts give (conductor#600).
+  @of_facts ~w(ci-running ci-failed merge-not-run owner-decision pull-request-unlinked no-reason)
 
   @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run merge-waiting session-not-ended conductor-error engineer-waiting engineer-not-started logged-out no-reason)
 
@@ -224,6 +229,39 @@ defmodule Conductor.Laws.StopsTest do
       # A pull request that no read since the idle Engineer's newest hook names is unknown (conductor#542).
       if not state.read? and state.head == nil and state.hook == "Stop",
         do: refute("owner-decision" in started, inspect({state, runs}))
+    end
+  end
+
+  #   Rule: A Fact that the StateKeeper did not read since the Card's newest write is unknown (conductor#600)
+  #     Given any Facts of a Card, and an Engineer's hook or a done Command of the Card after its newest read
+  #     When a Clock Fact comes, with any open Stop
+  #     Then no Stop of a Cause of the Card's Facts starts, but the owner-decision of an Engineer on a dialog
+  property "an unread Card starts no Stop from its Facts" do
+    check all(
+            state <- card_state(),
+            write <- member_of([:hook, :command]),
+            hook <- member_of(["Stop", "StopFailure", "Notification", "UserPromptSubmit", nil]),
+            open <- member_of([nil | @causes]),
+            max_runs: 2_000
+          ) do
+      {state, acted} =
+        case write do
+          :hook ->
+            {%{state | hook: hook, read?: false}, %{}}
+
+          :command ->
+            {%{state | read?: false},
+             %{@card => %{command: "review_code", at: @green, done?: true}}}
+        end
+
+      view = StopView.of(@card, %{known(state, %{}) | acted: acted})
+      changes = Stops.changes(open_stop(open), view, @now)
+      seen = inspect({state, write, open, changes})
+      assert view.unread?, seen
+
+      for {:start, %{cause: cause}} <- changes,
+          not (cause == "owner-decision" and state.hook == "Notification"),
+          do: refute(cause in @of_facts, seen)
     end
   end
 
@@ -750,6 +788,21 @@ defmodule Conductor.Laws.StopsTest do
     assert Map.keys(failed) == [:an_unread_card_keeps_its_open_stop]
   end
 
+  # Unit: a copy of `Known.cause/2` that gives a Cause of the Card's old Facts while the Card is unread fails the law
+  # AnUnreadCardStartsNoStopFromItsFacts only (conductor#600).
+  @tag :laws
+  @tag timeout: 600_000
+  test "a copy of the Stops that reads an old Fact of an unread Card fails AnUnreadCardStartsNoStopFromItsFacts only" do
+    assert {:error, failed} =
+             Laws.verify_broken(
+               ~s[def cause(cause, %{unread?: true}) when cause in @of_facts, do: :unknown],
+               ~s[def cause("no-reason", %{unread?: true}), do: :unknown],
+               "conductor/core/stops/known.ex"
+             )
+
+    assert Map.keys(failed) == [:an_unread_card_starts_no_stop_from_its_facts]
+  end
+
   # Unit: a copy of `Known.named/2` that keeps no-reason within the acting budget fails the law NoStateFallsToNoReason
   # only (conductor#492).
   @tag :laws
@@ -862,11 +915,17 @@ defmodule Conductor.Laws.StopsTest do
       acting: %{},
       ended: %{},
       waiting: state.waiting,
+      queued: queued(state),
       started: %{},
       done: done,
       acted: %{},
       known_from: @green
     }
+
+  # The merge queue by Card, as the newest Build queue gives it: none before the first one, and else one that holds the
+  # Card at its head, so a green Card behind master has a known place (conductor#600).
+  defp queued(%{waiting: :unknown}), do: %{}
+  defp queued(_state), do: %{@card => 0}
 
   # The time of the GitHost Sensor's newest read of the Card (conductor#542): after the Engineer's newest hook (@green),
   # or none since a start.

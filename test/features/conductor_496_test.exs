@@ -158,6 +158,9 @@ defmodule Conductor.Features.Conductor496Test do
     clock(later(@t0, 9 * 60 + 59))
     assert causes(card) == []
 
+    # The GitHost Sensor reads the same Card after the move, so its Facts are no longer old (conductor#600).
+    :ok = StateKeeper.update(StateKeeperReads.facts(card).card)
+
     clock(later(@t0, 10 * 60 + 5))
     over = later(@t0, 10 * 60)
     assert %Stop{cause: "conductor-error", began_at: ^over, text: text} = open_stop(card)

@@ -1,6 +1,7 @@
 defmodule Conductor.Laws.Stops do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#531). Lynx states each law as a Lean theorem: for every input that `requires:`
+  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#531,
+  conductor#600). Lynx states each law as a Lean theorem: for every input that `requires:`
   accepts, `expects:` returns `true`. Lean checks the proof of each theorem
   (`test/laws/support/lean/StopsLemmas.lean`). The laws job of CI verifies them with `Conductor.Laws.verify/0`.
 
@@ -83,6 +84,27 @@ defmodule Conductor.Laws.Stops do
       Known.cause(cause_of(kind), unread(stage, merged, ending, waiting, unreported)) == :unknown,
     proof: ~LEAN"""
     exact AnUnreadCardKeepsItsOpenStop.proof kind stage merged ending waiting unreported requires
+    """
+  )
+
+  # An unread Card starts no Stop from its Facts (conductor#600): while the StateKeeper did not read the Card since its
+  # newest write (`unread?`), each Cause that the Card's Facts give is `:unknown`, so
+  # `Conductor.Core.Stops.changes/3` keeps the open Stop and starts none. A merge is a write too, so a merged Card also
+  # keeps its open Stop until the next read.
+  law(
+    an_unread_card_starts_no_stop_from_its_facts(
+      kind,
+      stage,
+      merged,
+      ending,
+      waiting,
+      unreported
+    ),
+    requires: inputs?(kind, view(stage, merged, ending, waiting, unreported)) and of_facts?(kind),
+    expects:
+      Known.cause(cause_of(kind), written(stage, merged, ending, waiting, unreported)) == :unknown,
+    proof: ~LEAN"""
+    exact AnUnreadCardStartsNoStopFromItsFacts.proof kind stage merged ending waiting unreported requires
     """
   )
 
@@ -205,6 +227,26 @@ defmodule Conductor.Laws.Stops do
       unreported: unreported,
       over: :not_open
     }
+
+  # The view of a Card that the StateKeeper did not read since its newest write (conductor#600).
+  defp written(stage, merged, ending, waiting, unreported),
+    do: %{
+      stage: stage,
+      merged?: merged,
+      ending?: ending,
+      waiting?: waiting,
+      unreported: unreported,
+      unread?: true
+    }
+
+  # Each Cause that the Card's Facts give, by its kind (conductor#600): a read of the Card can change it.
+  defp of_facts?(:ci_running), do: true
+  defp of_facts?(:ci_failed), do: true
+  defp of_facts?(:merge_not_run), do: true
+  defp of_facts?(:owner_decision), do: true
+  defp of_facts?(:pull_request_unlinked), do: true
+  defp of_facts?(:no_reason), do: true
+  defp of_facts?(_kind), do: false
 
   defp inputs?(kind, %{
          stage: stage,
