@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor274Test do
   # dendral/conductor#274: the Fresh Start of red CI gives the first prompt and then the prompt of red CI, which names
-  # the newest red commit, each failed check and the address of its log. The Fresh Start waits for the end of the
-  # Engineer's turn. The steps drive the real Gitea Adapter through the Gitea twin
+  # the newest red commit and the tool ci_log, which reads its failed checks (conductor#526). The Fresh Start waits for
+  # the end of the Engineer's turn. The steps drive the real Gitea Adapter through the Gitea twin
   # (test/support/adapters/git_host/gitea/twin.ex), whose CI is one Gitea Actions job, and the test Engineer
   # (test/support/fake_ai_session.ex).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -27,9 +27,6 @@ defmodule Conductor.Features.Conductor274Test do
    end
   """
 
-  # The one CI job of the twin: its name. Its log is at `/<org>/<repo>/actions/runs/1/jobs/1` on the twin (log/1).
-  @check "PR QA / test (pull_request)"
-
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     Twin.new_org()
@@ -38,7 +35,7 @@ defmodule Conductor.Features.Conductor274Test do
     :ok
   end
 
-  # Scenario: A second red commit gives a Fresh Start that names the failed checks
+  # Scenario: A second red commit gives a Fresh Start that names the tool ci_log
 
   defgiven ~r/^a Card in Build whose pull request has one red commit\z/, _, _ do
     {:ok, %{card: one_red_commit()}}
@@ -57,14 +54,13 @@ defmodule Conductor.Features.Conductor274Test do
     {:ok, %{prompt: prompt}}
   end
 
-  defthen ~r/^then a prompt that names the second commit, each failed check and the address of its log\z/,
+  defthen ~r/^then a prompt that names the second commit and the tool ci_log\z/,
           _,
           %{card: card, prompt: prompt} do
     [first, red] = String.split(prompt, "CI ended red on commit ", parts: 2)
     assert first =~ "read AGENTS.md"
     assert red =~ ~r/\Ac0ffee2 /
-    assert red =~ @check
-    assert red =~ "`#{@check}` (log: #{log(card)})"
+    assert red =~ "call the tool ci_log with #{card}"
     :ok
   end
 
@@ -105,13 +101,6 @@ defmodule Conductor.Features.Conductor274Test do
     assert FakeAISession.prompts() == [{card, "c0ffee1"}]
     assert FakeAISession.fresh_starts() == []
     card
-  end
-
-  # The address of the log of the twin's CI job on the Card's repo, as the Engineer opens it on the Gitea of the tests.
-  defp log(card) do
-    config = Application.fetch_env!(:conductor, Gitea)
-    [repo, _number] = String.split(card, "#")
-    "#{config[:url]}/#{config[:org]}/#{repo}/actions/runs/1/jobs/1"
   end
 
   # The Engineer's hook `hook` writes its state line, as Claude Code's hooks do (conductor#53).

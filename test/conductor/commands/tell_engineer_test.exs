@@ -23,7 +23,9 @@ defmodule Conductor.Commands.TellEngineerTest do
     assert FakeAISession.fresh_starts() == []
   end
 
-  test "names each failed check of the red commit with the address of its log (conductor#274)" do
+  # guides/architecture/boundary.md, rule 4 (conductor#526): only a Sensor reads the OutsideWorld. The fake GitHost
+  # holds a red pull request, and the prompt names the tool ci_log in place of the failed checks.
+  test "names the tool ci_log, and reads no status, no Card and no milestone from the GitHost (conductor#274)" do
     Fake.add_card("conductor#7")
     Fake.open_pull_request("conductor#7", "c0ffee1")
     Fake.ci_failed("conductor#7")
@@ -31,7 +33,12 @@ defmodule Conductor.Commands.TellEngineerTest do
 
     assert TellEngineer.run(Scope.system(), %{card: "conductor#7", commit: "c0ffee1"}) == :ok
     assert [{:tell, "conductor#7", prompt}] = Enum.drop(FakeAISession.calls(), 1)
-    assert prompt =~ "The failed checks: `test` (log: http://git.test/actions/runs/1/jobs/1)."
+    assert prompt =~ "CI ended red on commit c0ffee1"
+    assert prompt =~ "call the tool ci_log with conductor#7"
+    refute prompt =~ "The failed checks"
+    refute function_exported?(Fake, :failed_checks, 2)
+    assert Fake.reads(:card) == 0
+    assert Fake.reads(:milestone) == 0
   end
 
   test "fails with no Engineer running on the Card, so ObanUniqueJob tries it again" do

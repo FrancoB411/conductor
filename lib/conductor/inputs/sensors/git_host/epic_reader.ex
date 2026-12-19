@@ -52,6 +52,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.EpicReader do
           card: card,
           epic: epic,
           open?: found.state == "open",
+          feature: gherkin,
           scenarios: scenarios,
           problems: problems,
           test: test(card, epic, head)

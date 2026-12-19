@@ -6,6 +6,11 @@ defmodule Conductor.Core.Events.BuildQueue do
   runs on it, and Conductor has not started one for it yet. From it the CommandPicker picks the start of the Engineer of
   each top waiting Card while fewer Engineers than the limit run (`Conductor.Core.CommandPicker.admit/1`).
 
+  `card_texts` holds the Card text and the Epic of each waiting Card, from its Facts
+  (`Conductor.Core.Facts.card_text_and_epic/1`, conductor#526): `CommandPicker.with_card_text/2` puts them into the
+  start of its Engineer, so the first prompt holds the text that the Checks passed, and StartEngineer reads no Card and
+  no milestone from the GitHost.
+
   `starting` holds each Card in Build whose Engineer Conductor starts, but that no `Engineers` Fact names yet: its start
   waits or runs in ObanUniqueJob, or ran after the newest `Engineers` Fact (conductor#472). Such a Card has no Stop
   while its Engineer starts (`Conductor.Core.Stops`).
@@ -25,6 +30,7 @@ defmodule Conductor.Core.Events.BuildQueue do
   again, or when it merges.
   """
 
+  alias Conductor.Core.Facts
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
@@ -43,11 +49,25 @@ defmodule Conductor.Core.Events.BuildQueue do
           running: non_neg_integer(),
           limit: pos_integer(),
           starting: [String.t()],
-          merging: [repo()]
+          merging: [repo()],
+          card_texts: %{String.t() => Facts.card_text_and_epic()}
         }
 
   @enforce_keys [:waiting, :running, :limit]
-  defstruct [:waiting, :running, :limit, starting: [], merging: []]
+  defstruct [:waiting, :running, :limit, starting: [], merging: [], card_texts: %{}]
+
+  @doc """
+  The Card text and the Epic of each Card of `waiting`, from its Facts in `cards`, the StateKeeper's Cards
+  (`Facts.card_text_and_epic/1`, conductor#526).
+  """
+  @spec card_texts(%{String.t() => map()}, [String.t()]) :: %{
+          String.t() => Facts.card_text_and_epic()
+        }
+  def card_texts(cards, waiting),
+    do:
+      Map.new(waiting, fn card ->
+        {card, Facts.card_text_and_epic(get_in(cards, [card, :facts]) || %{})}
+      end)
 
   @doc """
   The count of the Cards ahead of each Card that waits its turn in `merging` (conductor#548): the Cards before it in

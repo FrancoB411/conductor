@@ -65,7 +65,7 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
     case known(cards, engineers, times, now) do
       {:ok, open, known} ->
         for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
-            event <- record_card(card, open[card], StopView.of(card, known), now),
+            event <- record_card(card, open[card], StopView.of(card, known), now, cards[card]),
             do: event
 
       :error ->
@@ -80,22 +80,27 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
   end
 
   # Writes the changes of one Card, and the Delay of its open Stop, and gives the Events of its notices. A failed write
-  # gives no Event: the next Clock Fact tries again.
-  defp record_card(card, open, view, now) do
+  # gives no Event: the next Clock Fact tries again. `entry` is the StateKeeper's entry of the Card, or nil: its Facts
+  # give each Event the Card text and the Epic, for the restart of an Engineer that lost its login (conductor#526).
+  defp record_card(card, open, view, now, entry) do
     changes = Stops.changes(open, view, now)
     notices = Stops.notices(open, changes, now)
 
     with :ok <- StopTable.write(card, open, changes),
          :ok <- delay(open, notices, now) do
       for notice <- notices,
-          do: %StopChanged{
-            card: card,
-            stop: open.id,
-            change: notice,
-            comment: if(notice == :delayed, do: Stops.alert(for_alert(open, changes, view))),
-            cause: open.cause,
-            ender: Stops.ender(with_text(open, changes))
-          }
+          do:
+            StopChanged.with_card_text(
+              %StopChanged{
+                card: card,
+                stop: open.id,
+                change: notice,
+                comment: if(notice == :delayed, do: Stops.alert(for_alert(open, changes, view))),
+                cause: open.cause,
+                ender: Stops.ender(with_text(open, changes))
+              },
+              (entry || %{})[:facts] || %{}
+            )
     else
       :error -> []
     end

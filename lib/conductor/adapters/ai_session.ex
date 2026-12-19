@@ -11,12 +11,12 @@ defmodule Conductor.Adapters.AISession do
 
   The prompt of a start, of a Fresh Start and of a red CI belongs to no tool
   (docs/decisions/0008-prompts-in-one-folder.md), so this module fills `priv/prompts/engineer/first.md` and `priv/prompts/engineer/ci_red.md` with the Card, and the
-  prompt of red CI with the failed checks that the Command read from the GitHost (conductor#274); the
-  tool's module types the text it gets (conductor#103). The first prompt lists the lines of the Card's
-  `### Enforced Rules` as tasks, with `priv/prompts/engineer/enforced_rules.md` (conductor#260): the Command that
-  starts the Engineer reads them from the Card, since no Adapter reads the Card for another. The first prompt of an Engineer of a
-  Card of an Epic holds the Epic's Feature too, with `priv/prompts/engineer/epic.md` (conductor#201): that Command
-  reads it the same way. Only the delivery belongs to the tool: each tool's `tell/2`
+  prompt of red CI with the red commit; that prompt tells the Engineer to read the failed checks with the tool
+  `ci_log` (conductor#274, conductor#526). The tool's module types the text it gets (conductor#103). The first prompt
+  lists the lines of the Card's `### Enforced Rules` as tasks, with `priv/prompts/engineer/enforced_rules.md`
+  (conductor#260): the Command that starts the Engineer gets them from the Card text of its job, since no Adapter
+  reads the Card for another. The first prompt of an Engineer of a Card of an Epic holds the Epic's Feature too, with
+  `priv/prompts/engineer/epic.md` (conductor#201): that Command gets it from its job the same way (conductor#526). Only the delivery belongs to the tool: each tool's `tell/2`
   types a text its own way. Whether a session is between turns comes from its hooks, which reach the API
   (`Conductor.Turns`, conductor#121), so the notice of an Input waits for the end of a turn on any tool (conductor#57).
 
@@ -171,22 +171,15 @@ defmodule Conductor.Adapters.AISession do
     do: engineer(card).start(card, first_prompt(card, enforced_rules, epic))
 
   @typedoc """
-  The reason of a Fresh Start, whose prompt follows the first prompt: CI ended red on `commit` with the failed checks
-  `checks` (conductor#274), or the code review of `commit` failed (conductor#165). nil names no reason, so the first
-  prompt goes alone.
+  The reason of a Fresh Start, whose prompt follows the first prompt: CI ended red on `commit` (conductor#274), or the
+  code review of `commit` failed (conductor#165). nil names no reason, so the first prompt goes alone.
   """
-  @type reason ::
-          {:ci_red, commit :: String.t(), checks :: [failed_check()]}
-          | {:review, commit :: String.t()}
-          | nil
-
-  @typedoc "A CI check that failed on a commit: its name and the address of its log, as the GitHost reads it."
-  @type failed_check :: %{name: String.t(), log: String.t()}
+  @type reason :: {:ci_red, commit :: String.t()} | {:review, commit :: String.t()} | nil
 
   @doc """
   Clears the session of the Engineer of `card`, and gives it its first prompt again, which lists `enforced_rules` as
   tasks and holds the Feature of `epic`, as at the start. The prompt of the `reason` follows the first prompt: the
-  prompt of red CI, `priv/prompts/engineer/ci_red.md`, which names the red commit and each failed check with its log (conductor#274),
+  prompt of red CI, `priv/prompts/engineer/ci_red.md`, which names the red commit and the tool `ci_log` (conductor#274),
   or the prompt of a failed review, `priv/prompts/engineer/review_failed.md` (conductor#165).
   """
   @spec fresh_start(card(), reason(), enforced_rules(), epic()) :: :ok | {:error, term()}
@@ -202,34 +195,23 @@ defmodule Conductor.Adapters.AISession do
 
   defp reason_prompt(_card, nil), do: nil
 
-  defp reason_prompt(card, {:ci_red, commit, checks}), do: ci_red(card, commit, checks)
+  defp reason_prompt(card, {:ci_red, commit}), do: ci_red(card, commit)
 
   defp reason_prompt(card, {:review, commit}),
     do: Prompts.fill("engineer/review_failed", card: card, commit: commit)
 
   @doc """
-  Tells the Engineer of `card` that CI ended red on `commit` with the failed checks `checks`: the prompt
-  `priv/prompts/engineer/ci_red.md`.
+  Tells the Engineer of `card` that CI ended red on `commit`: the prompt `priv/prompts/engineer/ci_red.md`, which tells
+  it to read the failed checks with the tool `ci_log`.
   """
-  @spec tell_red_ci(card(), String.t(), [failed_check()]) :: :ok | {:error, term()}
-  def tell_red_ci(card, commit, checks), do: tell(card, ci_red(card, commit, checks))
+  @spec tell_red_ci(card(), String.t()) :: :ok | {:error, term()}
+  def tell_red_ci(card, commit), do: tell(card, ci_red(card, commit))
 
-  # The prompt of red CI: the red commit, and each failed check with the address of its log (conductor#274).
-  defp ci_red(card, commit, checks) do
+  # The prompt of red CI: the red commit, and the tool `ci_log` that reads its failed checks (conductor#274).
+  defp ci_red(card, commit) do
     [_repo, number] = String.split(card, "#", parts: 2)
-
-    Prompts.fill("engineer/ci_red",
-      card: card,
-      number: number,
-      commit: commit,
-      checks: checks_text(checks)
-    )
+    Prompts.fill("engineer/ci_red", card: card, number: number, commit: commit)
   end
-
-  defp checks_text([]), do: "none that Conductor can read; read the checks of the pull request"
-
-  defp checks_text(checks),
-    do: Enum.map_join(checks, "; ", fn %{name: name, log: log} -> "`#{name}` (log: #{log})" end)
 
   @doc """
   Tells the Engineer of `card` that the GitHost cannot update the branch at `commit` from master, with the GitHost's

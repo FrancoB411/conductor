@@ -70,7 +70,9 @@ defmodule Conductor.Core.CommandPicker do
           optional(:review) => binary(),
           optional(:ended) => boolean(),
           optional(:label_only) => true,
-          optional(:epic) => binary(),
+          optional(:epic) => binary() | nil,
+          optional(:card_text) => binary() | nil,
+          optional(:feature) => binary() | nil,
           optional(:checks) => [%{required(binary()) => binary()}],
           optional(:count) => pos_integer(),
           optional(:at) => binary(),
@@ -459,6 +461,61 @@ defmodule Conductor.Core.CommandPicker do
       do: [%{command: @restart_engineer, card: card, fingerprint: "#{card}:logged-out:#{stop}"}]
 
   def show(%StopChanged{}), do: []
+
+  @doc """
+  `commands` with the Card text and the Epic of their Card from `event`, which holds them from the Facts
+  (`Conductor.Core.Facts.card_text_and_epic/1`, conductor#526): a `CardChanged` or a `StopChanged` holds those of its
+  own Card, and a `BuildQueue` those of each waiting Card (`card_texts`). The EventBus calls it on the Commands of each
+  of them, and `CheckRanAgain` on its fix. So each Command reads the text that the Checks passed, and none reads the
+  Card or its milestone from the GitHost (guides/architecture/boundary.md, rule 4). Each Command gets only what it
+  reads:
+
+  - the start, the restart and the Fresh Start of an Engineer: the Card text and the Epic with its Feature, for the
+    first prompt;
+  - the code review and the search for shortcut tags: the Card text;
+  - the notice of a stale Epic test: the Epic.
+
+  A Card that `event` does not name gets nil for each. The values are context, not input of a fix: no Command module
+  declares them as its `input`, so no key of ObanUniqueJob holds them (conductor#574), and an edit of the Card text
+  runs no fix again. `pick/1` does not call it, so the laws of `pick/1` stay as they are.
+  """
+  @spec with_card_text([command()], map()) :: [command()]
+  def with_card_text(commands, %{card_texts: texts}),
+    do: for(%{card: card} = command <- commands, do: with_texts(command, texts_of(texts, card)))
+
+  def with_card_text(commands, %{card: card, card_text: _text, epic: _epic, feature: _f} = event),
+    do: with_card_text(commands, %{card_texts: %{card => event}})
+
+  # The Card text, the Epic and the Feature of `card` in `texts`; nil for each of a Card that `texts` does not name.
+  defp texts_of(texts, card) do
+    case texts do
+      %{^card => %{card_text: card_text, epic: epic, feature: feature}} ->
+        {card_text, epic, feature}
+
+      _none ->
+        {nil, nil, nil}
+    end
+  end
+
+  # `command` with the values of `texts` that it reads. The keys go in with a comprehension, so the module needs no
+  # Map to add them, and stays within the limit of its dependencies.
+  defp with_texts(%{command: name} = command, {card_text, epic, feature})
+       when name in [@start_engineer, @restart_engineer, @fresh_start],
+       do:
+         for(
+           pair <- [card_text: card_text, epic: epic, feature: feature],
+           into: command,
+           do: pair
+         )
+
+  defp with_texts(%{command: name} = command, {card_text, _epic, _feature})
+       when name in [@review_code, @find_shortcuts],
+       do: for(pair <- [card_text: card_text], into: command, do: pair)
+
+  defp with_texts(%{command: @notify_engineer, input: "epic_test"} = command, {_text, epic, _f}),
+    do: for(pair <- [epic: epic], into: command, do: pair)
+
+  defp with_texts(command, _texts), do: command
 
   # Each fix Command carries `fix: true` and every input it acts on as its params (conductor#574), so ObanUniqueJob keys
   # it by the hash of its name and input params (`Conductor.Core.Fingerprinter.key/2`) and runs it once for each input.

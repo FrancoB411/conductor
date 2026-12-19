@@ -18,6 +18,10 @@ defmodule Conductor.Inputs.API.CommandRoute do
   not list (422, with the listed values, `Conductor.Inputs.EngineerChoice`). The fingerprint holds the time of the
   Clock, so each request restarts once, and a second request in the same second gets 409.
 
+  The route puts the Card text and the Epic of the Card from the StateKeeper into `start_engineer` and
+  `restart_engineer` (`StateKeeper.with_card_text/1`, conductor#526), so the Command reads no Card and no milestone
+  from the GitHost.
+
   The Command `restart_tech_lead` (`{"handoff": ..., "model": ..., "tool": ...}`, conductor#291) restarts the
   TechLead from its hand-off, and may swap its model or its tool; each parameter may be left out. The route refuses a
   model or a tool that the config does not list (422), as for `restart_engineer`. The fingerprint holds the time of
@@ -113,13 +117,13 @@ defmodule Conductor.Inputs.API.CommandRoute do
          :ok <- has_engineer(card),
          :ok <- EngineerChoice.check(model, tool) do
       EventBus.hand(
-        %{
+        StateKeeper.with_card_text(%{
           command: :restart_engineer,
           card: card,
           model: model,
           tool: tool,
           fingerprint: "#{card}:restart_engineer:#{StateKeeper.now()}"
-        },
+        }),
         %{role: scope.role}
       )
     else
@@ -177,15 +181,21 @@ defmodule Conductor.Inputs.API.CommandRoute do
     end
   end
 
+  defp with_card_text(%{command: :start_engineer} = command),
+    do: StateKeeper.with_card_text(command)
+
+  defp with_card_text(command), do: command
+
   defp has_engineer(card),
     do: if(StateKeeper.column(card) in ["Build", "Review"], do: :ok, else: {:error, :no_engineer})
 
   # The fingerprint is the one of ADR 0005, item 2: a second start of the same Card is dropped.
+  # A start of an Engineer holds the Card text and the Epic of its Card (conductor#526).
   defp command(scope, name, %{"card" => card}) when is_binary(card),
     do:
       keep(
         scope,
-        %{command: name, card: card, fingerprint: "#{card}:#{name}"},
+        with_card_text(%{command: name, card: card, fingerprint: "#{card}:#{name}"}),
         "a #{name} of #{card} is kept already, so ObanUniqueJob dropped this one"
       )
 

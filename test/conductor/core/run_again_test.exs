@@ -170,12 +170,14 @@ defmodule Conductor.Core.RunAgainTest do
       events = Events.of_update("c#1", facts, again, before, walk)
       assert [%CardChanged{fix: :review_code}, %CheckRanAgain{commands: [command]}] = events
 
+      # The review reads the Card text of the Facts (conductor#526).
       assert command == %{
                command: :review_code,
                card: "c#1",
                fingerprint: walk.fingerprint <> ":again-1765837000",
                head: @head,
                again: "1765837000",
+               card_text: facts.card.body,
                fix: true
              }
 

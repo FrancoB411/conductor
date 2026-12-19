@@ -203,4 +203,37 @@ defmodule Conductor.Core.Facts do
   @spec head(t()) :: String.t() | nil
   def head(%{pull_request: %{head: head}}), do: head
   def head(_facts), do: nil
+
+  @typedoc """
+  The Card text (`card_text`, nil before the GitHost Sensor reads the Card), and the Epic of its milestone with the text of
+  its Feature (`epic` and `feature`, both nil for a Card of no Epic).
+  """
+  @type card_text_and_epic :: %{
+          card_text: String.t() | nil,
+          epic: String.t() | nil,
+          feature: String.t() | nil
+        }
+
+  @doc """
+  The Card text and the Epic of the Card, from its `Card` and `Epic` Facts, for each Command that the Card's Engineer
+  or its review reads them in (conductor#526). So the Command reads the text that the Checks passed, and reads no
+  Card and no milestone from the GitHost (guides/architecture/boundary.md, rule 4). An Epic whose Feature the Sensor
+  could not read gives no Epic, as a Card of no Epic.
+  """
+  @spec card_text_and_epic(t()) :: card_text_and_epic()
+  def card_text_and_epic(facts) do
+    {epic, feature} =
+      case facts do
+        %{epic: %{epic: epic, feature: feature}} when is_binary(epic) and is_binary(feature) ->
+          {epic, feature}
+
+        _none ->
+          {nil, nil}
+      end
+
+    %{card_text: card_text(facts), epic: epic, feature: feature}
+  end
+
+  defp card_text(%{card: %Card{body: body}}), do: body
+  defp card_text(_facts), do: nil
 end

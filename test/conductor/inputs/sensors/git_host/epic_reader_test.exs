@@ -63,6 +63,15 @@ defmodule Conductor.Inputs.Sensors.GitHost.EpicReaderTest do
            } = EpicReader.read("conductor#7", 7, nil)
   end
 
+  # conductor#526: the first prompt of an Engineer holds the Feature as the milestone writes it.
+  test "a well-formed milestone gives a Fact whose feature holds the text of the Feature" do
+    Fake.add_milestone("conductor", 7, "Dates.\n```gherkin\n" <> @feature <> "```\nNotes.\n", [
+      "conductor#7"
+    ])
+
+    assert %Epic{feature: @feature, problems: []} = EpicReader.read("conductor#7", 7, nil)
+  end
+
   test "the Epic test comes from the files named after the milestone, on the newest commit" do
     Fake.add_milestone("conductor", 7, "```gherkin\n" <> @feature <> "```\n", ["conductor#7"])
     Fake.put_file("conductor", "test/features/epic-conductor-m7.feature", @feature)

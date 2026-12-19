@@ -6,10 +6,10 @@ defmodule Conductor.Commands.TellEngineer do
   AI Session Adapter types the prompt into the Engineer's session and keeps the session, so a busy Engineer reads it
   after its turn.
 
-  It names the red commit (`commit`, conductor#574), and each failed check of the commit with the address of its log,
-  which it reads from the GitHost (conductor#274). ObanUniqueJob keys it by that commit, and a request to run CIGreen
-  again adds its time to the key (conductor#204). A job kept from before conductor#574 names no commit, so it tells
-  nothing.
+  It names the red commit (`commit`, conductor#574), and tells the Engineer to read the failed checks with the tool
+  `ci_log`, whose Query reads their logs (conductor#274, conductor#526). So it reads no status from the GitHost
+  (guides/architecture/boundary.md, rule 4). ObanUniqueJob keys it by that commit, and a request to run CIGreen again
+  adds its time to the key (conductor#204). A job kept from before conductor#574 names no commit, so it tells nothing.
 
   It asks the Authorizer first; only the system Scope and the Owner may tell an Engineer. With no Engineer running on
   the Card, it fails, and ObanUniqueJob tries it again, as the Fresh Start does.
@@ -22,7 +22,6 @@ defmodule Conductor.Commands.TellEngineer do
     input: [:commit]
 
   alias Conductor.Adapters.AISession
-  alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Scope
 
@@ -32,8 +31,7 @@ defmodule Conductor.Commands.TellEngineer do
   def run(%Scope{} = scope, %{card: card, commit: commit}) do
     with :ok <- Authorizer.authorize(scope, :tell_engineer, card),
          true <- AISession.running?(card) || {:error, :not_running},
-         {:ok, checks} <- GitHost.failed_checks(card, commit),
-         do: AISession.tell_red_ci(card, commit, checks)
+         do: AISession.tell_red_ci(card, commit)
   end
 
   # A job kept from before conductor#574 names the red commit only in its old key, so it tells nothing.
