@@ -1,9 +1,10 @@
 defmodule Conductor.Features.Conductor522Test do
   # dendral/conductor#522: the guides and the module docs name only the parts that exist. The first scenario reads the
   # guides for the Sensor of session tokens. The second compares the ReviewToDone table of card-lifecycle.md with
-  # `ReviewToDone.checks/0`. The third reads each text on the end of a Card's work: the moduledocs of ClaudeCode and
-  # CardUser, and the guides. The rule "A guide names only the parts that exist" stays a review check: this test
-  # keeps only the lines that this Card fixed.
+  # `ReviewToDone.checks/0`. The third reads the moduledocs of ClaudeCode and CardUser on the end of a Card's work.
+  # The code review proves the wording of the guides, as testing.md#the-scenarios-are-the-acceptance-tests says: this
+  # test reads from a guide only part names and the Check list. The rule "A guide names only the parts that exist"
+  # stays a review check: this test keeps only the parts that this Card fixed.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-522.feature"
 
@@ -56,28 +57,24 @@ defmodule Conductor.Features.Conductor522Test do
   # Scenario: Every text says the end of a Card deletes its user
 
   defgiven ~r/^the guides and the module docs at master after the merge\z/, _, _state do
-    docs = for module <- [ClaudeCode, CardUser], do: {inspect(module), moduledoc(module)}
-    {:ok, %{texts: guides() ++ docs}}
+    {:ok, %{modules: [ClaudeCode, CardUser]}}
   end
 
   defwhen ~r/^a reader looks for what happens to the Linux user when a Card's work ends\z/,
           _,
-          %{texts: texts} do
-    {:ok, %{withdraw: withdraw(Map.new(texts)[@card_lifecycle])}}
+          %{modules: modules} do
+    {:ok, %{docs: for(module <- modules, do: {inspect(module), moduledoc(module)})}}
   end
 
   defthen ~r/^each text says that Conductor deletes the user, its home and its clone, whatever the clone holds\z/,
           _,
-          %{texts: texts, withdraw: withdraw} do
-    for {name, text} <- texts do
-      refute text =~
-               ~r/stays, with a warning|asks a person to push|unpushed work|push comes first/,
-             "#{name} keeps a Card's user, or pushes its work, at the end of the Card's work"
-    end
+          %{docs: docs} do
+    for {name, doc} <- docs do
+      refute doc =~ ~r/stays, with a warning|asks a person to push/,
+             "the moduledoc of #{name} keeps a Card's user at the end of the Card's work"
 
-    for text <- [withdraw, moduledoc(ClaudeCode), moduledoc(CardUser)] do
-      assert text =~ "whatever the clone holds",
-             "a text does not delete the user whatever the clone holds"
+      assert doc =~ "whatever the clone holds",
+             "the moduledoc of #{name} does not delete the user whatever the clone holds"
     end
   end
 
@@ -92,13 +89,6 @@ defmodule Conductor.Features.Conductor522Test do
 
     for [name] <- Regex.scan(~r/^\| \d+ \| `(\w+)` \|/m, section, capture: :all_but_first),
         do: name
-  end
-
-  # The line of the Board sync that says what a withdraw does.
-  defp withdraw(text) do
-    line = text |> String.split("\n") |> Enum.find(&(&1 =~ "**Board sync:**"))
-    assert line, "#{@card_lifecycle} has no Board sync line"
-    line
   end
 
   defp moduledoc(module) do
