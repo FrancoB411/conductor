@@ -585,6 +585,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # Gitea's search of the issues of every repo of `owner`, oldest repo first and the newest issue first. `milestones`
   # keeps the issues of the milestones of that title in any repo; Gitea drops the filter for a title that no milestone
   # of any repo holds (conductor#483).
+  # With `type: pulls`, the search gives the pull requests instead, each with its merge time in `pull_request`
+  # (conductor#581). The twin keeps no time of an edit of a pull request, so it ignores `since`.
+  def answer(state, :search_issues, %{"owner" => owner, "type" => "pulls"} = params)
+      when owner == state.org,
+      do: {{200, page(searched_pulls(state, params), params)}, state}
+
   def answer(state, :search_issues, %{"owner" => owner} = params) when owner == state.org,
     do: {{200, page(searched(state, params), params)}, state}
 
@@ -1247,6 +1253,28 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         in_milestones?(r, issue, names),
         do: issue_json(state, repo, issue)
   end
+
+  defp searched_pulls(state, params) do
+    for {repo, r} <- Enum.sort(state.repos),
+        pull <- Enum.sort_by(Map.values(r.pulls), & &1.number, :desc),
+        in_state?(pull, Map.get(params, "state", "open")),
+        do: searched_pull_json(state, repo, pull)
+  end
+
+  # A pull request as Gitea's search of issues gives it. The twin merges each pull request on Tue 2026-12-01 at noon.
+  defp searched_pull_json(state, repo, pull),
+    do: %{
+      "number" => pull.number,
+      "title" => "The pull request of #{pull.card}",
+      "state" => pull.state,
+      "body" => pull.body,
+      "milestone" => nil,
+      "repository" => repository_json(state, repo),
+      "pull_request" => %{
+        "merged" => pull.merged,
+        "merged_at" => if(pull.merged, do: "2026-12-01T12:00:00Z")
+      }
+    }
 
   # The milestones that a search keeps: nil, for every issue, when no repo has a milestone that `names` gives.
   defp searched_milestones(_state, nil), do: nil

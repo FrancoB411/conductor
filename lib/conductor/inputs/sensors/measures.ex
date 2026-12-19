@@ -1,18 +1,16 @@
 defmodule Conductor.Inputs.Sensors.Measures do
   @moduledoc """
-  Reads what the Performance measures need from the outside world (conductor#94; `Conductor.Core.Measures`), on its own
-  Poller. At each read it asks the StateKeeper which periods are due and not saved yet: the UTC day before the last
-  Clock Fact, and the ISO week before its week. For each one it reads, through the GitHost Adapter, who moved each Card
-  merged in the period and who merged it, and through the AI Session Adapter, the prompts of the TechLead chat log in
-  the period, of which it counts those that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524).
-  It sends them as one `MeasureInputs` Fact, from which the StateKeeper computes the measures and saves them. It takes
-  the time from the StateKeeper, never from the system: the Clock is the one reader of the time (conductor#126).
+  Reads what the Performance measures need from the outside world (conductor#94, conductor#581;
+  `Conductor.Core.Measures`), on its own Poller. At each read it asks the StateKeeper for today, from the Owner's
+  midnight to the last Clock Fact, and for each due period that is not saved yet: the Owner's day before, and the ISO
+  week before. For each one it reads, through the GitHost Adapter, the pull requests that Gitea merged in the period
+  and the statuses of master on each merge commit; and through the AI Session Adapter, the prompts of the TechLead chat
+  log in the period, of which it keeps those that `Conductor.Core.EngineerState.from/2` names as the Owner's
+  (conductor#524). It sends them as one `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
+  system: the Clock is the one reader of the time (conductor#126).
 
-  The Owner's Gitea login (`config :conductor, Conductor.Inputs.Sensors.Measures, owner_login:`) tells the Owner's moves
-  and merges from those of the TechLead and Conductor.
-
-  A failed read of the Git host saves nothing: the next read tries the period again. A chat log that cannot be read
-  gives the Owner's messages as not measured, so the other measures of the period are saved.
+  A failed read of the Git host sends nothing: the next read tries the period again. A chat log that cannot be read
+  gives the Owner's messages as not measured, so the other measures of the period still count.
   """
 
   require Logger
@@ -23,7 +21,7 @@ defmodule Conductor.Inputs.Sensors.Measures do
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Runtime.StateKeeper
 
-  @doc "Reads and sends the inputs of each due period, once each. A failed read logs one line and sends nothing."
+  @doc "Reads and sends the inputs of today and of each due period. A failed read logs one line and sends nothing."
   @spec read() :: :ok
   def read do
     case StateKeeper.measures_due() do
@@ -35,14 +33,14 @@ defmodule Conductor.Inputs.Sensors.Measures do
     end
   end
 
-  defp read_period(%{period: period, from: from, to: to, cards: cards}) do
-    case histories(cards) do
-      {:ok, histories} ->
+  defp read_period(%{period: period, from: from, to: to}) do
+    case merges(from, to) do
+      {:ok, merges} ->
         fact = %MeasureInputs{
           period: period,
           from: from,
           to: to,
-          histories: histories,
+          merges: merges,
           owner_messages: owner_messages(from, to)
         }
 
@@ -50,30 +48,39 @@ defmodule Conductor.Inputs.Sensors.Measures do
 
       {:error, reason} ->
         Logger.error(
-          "The Measures Sensor could not read the Cards of #{period}: #{inspect(reason)}"
+          "The Measures Sensor could not read the merges of #{period}: #{inspect(reason)}"
         )
     end
   end
 
-  defp histories(cards) do
-    Enum.reduce_while(cards, {:ok, %{}}, fn card, {:ok, histories} ->
-      case GitHost.history(card) do
-        {:ok, history} -> {:cont, {:ok, Map.put(histories, card, of_owner(history))}}
-        {:error, reason} -> {:halt, {:error, {card, reason}}}
-      end
-    end)
+  # Each merge of the period, with the combined state of master's statuses on its merge commit.
+  defp merges(from, to) do
+    with {:ok, merges} <- GitHost.merges(from, to),
+         do: Enum.reduce_while(merges, {:ok, []}, &with_ci/2)
   end
 
-  defp of_owner(%{moves: moves, merged_by: merged_by}) do
-    owner = owner_login()
-    %{owner_moves: Enum.count(moves, &(&1 == owner)), owner_merged?: merged_by == owner}
+  # The merges read so far, with `merge` and its `ci`; the first failed read of statuses stops the reads.
+  defp with_ci(merge, {:ok, read}) do
+    case ci(merge) do
+      {:ok, ci} ->
+        {:cont, {:ok, read ++ [%{card: merge.card, merged_at: merge.merged_at, ci: ci}]}}
+
+      {:error, reason} ->
+        {:halt, {:error, {merge.card, reason}}}
+    end
   end
 
-  # The prompts of the Owner in the TechLead chat log from `from` (included) to `to` (excluded).
+  defp ci(%{merge_commit: nil}), do: {:ok, nil}
+
+  defp ci(%{card: card, merge_commit: commit}) do
+    with {:ok, %{ci: ci}} <- GitHost.merge_statuses(card, commit), do: {:ok, ci}
+  end
+
+  # The time of each prompt of the Owner in the TechLead chat log from `from` (included) to `to` (excluded).
   defp owner_messages(from, to) do
     case AISession.prompts(from, to) do
       {:ok, prompts} ->
-        Enum.count(prompts, &owner?(&1.text))
+        for prompt <- prompts, owner?(prompt.text), do: DateTime.from_unix!(prompt.at)
 
       {:error, reason} ->
         Logger.error(
@@ -85,7 +92,4 @@ defmodule Conductor.Inputs.Sensors.Measures do
   end
 
   defp owner?(text), do: EngineerState.from("UserPromptSubmit", %{"prompt" => text}) == "owner"
-
-  defp owner_login,
-    do: Application.fetch_env!(:conductor, __MODULE__) |> Keyword.fetch!(:owner_login)
 end

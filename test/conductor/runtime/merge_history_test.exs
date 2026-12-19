@@ -1,7 +1,8 @@
 defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
   # dendral/conductor#94: the StateKeeper records the merge history of each Card at its Clock Facts, from the Facts of
   # the test GitHost: the move into Build, the green CI and the merge. The green time lives in the table, so the merge
-  # budget holds over a restart. A failed Deploy marks the newest merge. The Measures Sensor saves each due period once.
+  # budget holds over a restart. The Measures Sensor saves each due period once, and the StateKeeper keeps today in
+  # memory and computes it at each read (conductor#581).
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
 
@@ -11,13 +12,14 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.DeployFailed
+  alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.Sensors.Measures
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.PerformanceRecorder
+  alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.MergeTime
   alias Conductor.Runtime.Storage.Repo
@@ -51,12 +53,8 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
 
     assert [%MergeTime{build_at: @t0, merged_at: merged, reversible: true}] = rows(card)
     assert merged == later(300)
-
-    # A failed Deploy of a new commit marks the newest merge, once.
-    :ok =
-      StateKeeper.update(%DeployFailed{commit: "abc", step: "build", error: "e", log_tail: ""})
-
-    assert [%MergeTime{deploy_failed: true}] = rows(card)
+    # conductor#581: the table no longer writes the title, and nothing marks a failed Deploy.
+    assert [%MergeTime{title: nil, deploy_failed: false}] = rows(card)
   end
 
   test "CI that is no longer green clears the green time, and a Card back in Draft loses its open row",
@@ -111,29 +109,74 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
   end
 
   test "the Measures Sensor saves each due period once, and a failed read of the Git host saves nothing" do
-    Repo.insert!(%MergeTime{card: "c#1", build_at: @t0, merged_at: later(60)})
-    Fake.set_history("c#1", %{moves: ["the-owner"], merged_by: "the-owner"})
-    Mimic.stub(Fake, :history, fn _card -> {:error, :down} end)
+    # Gitea merged c#1 one minute after its move into Build.
+    Repo.insert!(%Action{
+      card: "c#1",
+      command: "move_into_build",
+      reason: "r",
+      result: "done",
+      at: @t0
+    })
+
+    Mimic.stub(Fake, :merges, fn _from, _to -> {:error, :down} end)
 
     log = capture_log(fn -> MeasuresPass.run(~U[2026-12-03 05:00:30Z]) end)
-    assert log =~ "The Measures Sensor could not read the Cards of 2026-12-02"
+    assert log =~ "The Measures Sensor could not read the merges of 2026-12-02"
 
-    # The day waits for the next read; the week before, with no merge, needs no read of the Git host.
+    # The day and the week wait for the next read.
     assert {:ok, %{measures: []}} = StateKeeper.measures("2026-12-02")
+    assert {:ok, %{measures: []}} = StateKeeper.measures("2026-W48")
 
-    Mimic.stub(Fake, :history, fn _card ->
-      {:ok, %{moves: ["the-owner"], merged_by: "the-owner"}}
+    merge = %{card: "c#1", merged_at: later(60), merge_commit: "merge-1"}
+
+    Mimic.stub(Fake, :merges, fn from, to ->
+      in_period? =
+        DateTime.compare(from, later(60)) != :gt and DateTime.compare(later(60), to) == :lt
+
+      {:ok, if(in_period?, do: [merge], else: [])}
     end)
 
     MeasuresPass.run(~U[2026-12-03 05:01:00Z])
     assert {:ok, %{period: "2026-12-02", measures: day}} = StateKeeper.measures("2026-12-02")
-    assert %{value: 1, target: 0} = Enum.find(day, &(&1.name == "owner_merges"))
+    assert %{value: 60, target: 12_600.0} = Enum.find(day, &(&1.name == "lead_time"))
+    assert %{value: +0.0} = Enum.find(day, &(&1.name == "change_failure_rate"))
     assert {:ok, %{measures: [_ | _]}} = StateKeeper.measures("2026-W48")
 
     # A second pass saves nothing more.
     count = Repo.aggregate(Measure, :count)
     :ok = Measures.read()
     assert Repo.aggregate(Measure, :count) == count
+  end
+
+  # conductor#581: the StateKeeper keeps the newest Fact of today in memory and computes today's hours at each read.
+  test "a Fact of today stays in memory, a Fact of no due period is dropped, and yesterday's Fact is no today" do
+    StopsPass.run(~U[2026-12-03 15:00:00Z])
+    midnight = ~U[2026-12-03 05:00:00Z]
+
+    today = %MeasureInputs{
+      period: "2026-12-03",
+      from: midnight,
+      to: ~U[2026-12-03 15:00:00Z],
+      merges: [],
+      owner_messages: []
+    }
+
+    count = Repo.aggregate(Measure, :count)
+
+    assert StateKeeper.update(today) == :ok
+    assert {:ok, %{period: "2026-12-03", hours: hours}} = StateKeeper.today()
+    assert hd(hours).at == midnight
+    assert length(hours) == 10
+
+    # A Fact of a day that is neither due nor today, such as one read just before midnight, changes nothing.
+    stale = %{today | period: "2026-12-01", from: ~U[2026-12-01 05:00:00Z]}
+    assert StateKeeper.update(stale) == :ok
+    assert {:ok, %{period: "2026-12-03", hours: ^hours}} = StateKeeper.today()
+    assert Repo.aggregate(Measure, :count) == count
+
+    # The next day, the Fact of the day before is no today: no hour until the Measures Sensor reads the new day.
+    StopsPass.run(~U[2026-12-04 15:00:00Z])
+    assert {:ok, %{period: "2026-12-04", hours: []}} = StateKeeper.today()
   end
 
   test "a chat log that cannot be read gives the Owner's messages as not measured" do
@@ -159,7 +202,8 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
 
   test "no measure is due before the first Clock Fact, and none is saved without a Clock Fact" do
     assert {:ok, []} = PerformanceRecorder.measures_due(nil)
-    assert PerformanceRecorder.save_measures(nil, %{}) == :error
+    assert PerformanceRecorder.record_measures(nil, nil, %{}) == {:error, nil}
+    assert PerformanceRecorder.today(nil, nil) == {:ok, %{period: nil, hours: []}}
     assert {:ok, %{at: nil, causes: []}} = PerformanceRecorder.punch_list(nil)
   end
 end

@@ -95,7 +95,8 @@ defmodule Conductor.Adapters.GitHost.Fake do
   @spec merge_reads(String.t()) :: non_neg_integer()
   def merge_reads(card), do: reads({:merge_statuses, card})
 
-  # The statuses of the Card's merge commit, as `put_merge_commit/4` set them; none for another commit.
+  # The statuses of the Card's merge commit, as `put_merge_commit/4` or `put_merge/4` set them; none for another
+  # commit.
   @impl true
   def merge_statuses(card, commit) do
     Agent.get_and_update(__MODULE__, fn cards ->
@@ -103,6 +104,9 @@ defmodule Conductor.Adapters.GitHost.Fake do
       cards = Map.update(cards, key, 1, &(&1 + 1))
 
       case cards[card] do
+        _any when is_map_key(cards, {:merge_statuses, commit}) ->
+          {{:ok, cards[{:merge_statuses, commit}]}, cards}
+
         %{pull_request: %{merge_commit: ^commit}, merge_statuses: statuses} ->
           {{:ok, statuses}, cards}
 
@@ -665,15 +669,32 @@ defmodule Conductor.Adapters.GitHost.Fake do
     end
   end
 
-  # Who moved the Card and who merged it, as the test set it; nobody for a Card it did not set (conductor#94).
+  # The merges of the period, as the test put them, the oldest first (conductor#581).
   @impl true
-  def history(card),
-    do: {:ok, Agent.get(__MODULE__, &Map.get(&1, {:history, card}, %{moves: [], merged_by: nil}))}
+  def merges(from, to) do
+    merges =
+      for merge <- Agent.get(__MODULE__, &Map.get(&1, :merges, [])),
+          DateTime.compare(merge.merged_at, from) != :lt,
+          DateTime.compare(merge.merged_at, to) == :lt,
+          do: merge
 
-  @doc "Sets who moved `card` on the Board and who merged it, as a Git host's timeline tells (conductor#94)."
-  @spec set_history(String.t(), %{moves: [String.t()], merged_by: String.t() | nil}) :: :ok
-  def set_history(card, history),
-    do: Agent.update(__MODULE__, &Map.put(&1, {:history, card}, history))
+    {:ok, Enum.sort_by(merges, & &1.merged_at, DateTime)}
+  end
+
+  @doc """
+  Gitea merged the pull request of `card` at `merged_at`, with the merge commit `commit` on master, whose statuses give
+  the combined state `ci` (conductor#581). The Card need not be on the test Board: the merge may be of any repo.
+  """
+  @spec put_merge(String.t(), DateTime.t(), String.t(), String.t() | nil) :: :ok
+  def put_merge(card, merged_at, commit, ci),
+    do:
+      Agent.update(__MODULE__, fn state ->
+        merge = %{card: card, merged_at: merged_at, merge_commit: commit}
+
+        state
+        |> Map.update(:merges, [merge], &(&1 ++ [merge]))
+        |> Map.put({:merge_statuses, commit}, %{ci: ci, failed: []})
+      end)
 
   # A repo of the test GitHost has no CI files, so it requires no check (conductor#122).
   @impl true

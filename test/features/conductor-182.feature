@@ -10,9 +10,9 @@ Feature: The Progress page shows what each Card does
     Then the Owner's list shows the Delay only
 
   Scenario: The Owner sees the Performance measures and their trend
-    Given the measures of card 94 for each of the last 4 weeks
+    Given the merges of today, read by the Measures Sensor at 10:30 AM
     When the Owner opens /progress
-    Then the page shows each of the nine measures, its goal and its trend over the 4 weeks
+    Then the page shows each of the six measures, its goal and its line over today's hours
     And a measure with no data shows "not measured"
 
   @e2e

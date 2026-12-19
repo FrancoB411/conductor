@@ -51,6 +51,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @behaviour Conductor.Adapters.GitHost
 
   alias Conductor.Adapters.GitHost
+  alias Conductor.Adapters.GitHost.Gitea.MergedPulls
   alias Conductor.Adapters.GitHost.Gitea.Workflows
 
   # The folder of the CI files of a repo (conductor#122).
@@ -552,22 +553,37 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  Who moved the Card on the Board and who merged its pull request (conductor#94): the login of each `project_board`
-  item of its timeline, which Gitea writes when a person or a token adds the issue to a column or moves it, and the
-  `merged_by` of its merged pull request (`pull_request/1`'s link). A Card of another org gives none, with no call. Its
-  spec is the callback's.
+  Each pull request of the org that Gitea merged from `from` (included) to `to` (excluded), the oldest merge first
+  (conductor#581). One search of the org's closed pull requests updated since `from`, as `milestone_cards/1` searches,
+  keeps each one whose `merged_at` falls in the period and whose body names a Card (`Gitea.MergedPulls`). Then one read
+  of each kept pull request gives its `merge_commit_sha`. Its spec is the callback's.
   """
-  def history(card) do
-    if String.contains?(card, "/"),
-      do: {:ok, %{moves: [], merged_by: nil}},
-      else: read_history(card)
+  def merges(from, to) do
+    org = setting(:org)
+
+    with {:ok, pulls} <-
+           all("/api/v1/repos/issues/search",
+             owner: org,
+             state: "closed",
+             type: "pulls",
+             since: MergedPulls.since(from)
+           ) do
+      pulls
+      |> Enum.flat_map(&MergedPulls.merge(&1, org, from, to))
+      |> Enum.sort_by(&MergedPulls.order/1)
+      |> Enum.reduce_while({:ok, []}, &with_merge_commit(org, &1, &2))
+    end
   end
 
-  defp read_history(card) do
-    with {:ok, items} <- timeline(card),
-         {:ok, pull} <- find_pull(card) do
-      moves = for %{"type" => "project_board", "user" => %{"login" => login}} <- items, do: login
-      {:ok, %{moves: moves, merged_by: merged_by(pull)}}
+  # The merges read so far, with `merge` and the commit that its merge made on master; the first failed read stops.
+  defp with_merge_commit(org, merge, {:ok, read}) do
+    case get("/api/v1/repos/#{org}/#{merge.repo}/pulls/#{merge.number}", []) do
+      {:ok, pull} ->
+        merged = %{card: merge.card, merged_at: merge.merged_at, merge_commit: merge_commit(pull)}
+        {:cont, {:ok, read ++ [merged]}}
+
+      error ->
+        {:halt, error}
     end
   end
 
@@ -576,9 +592,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     {repo, number} = parse(card)
     all("/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/timeline")
   end
-
-  defp merged_by(%{"merged" => true, "merged_by" => %{"login" => login}}), do: login
-  defp merged_by(_pull), do: nil
 
   defp column_or_nil(card) do
     case column(card) do
@@ -720,8 +733,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
     response =
       case file do
-        nil -> Req.post!(req(:read_token), url: url, json: json)
-        %{"sha" => sha} -> Req.put!(req(:read_token), url: url, json: Map.put(json, :sha, sha))
+        nil ->
+          Req.post!(req(:read_token), url: url, json: json)
+
+        %{"sha" => sha} ->
+          Req.put!(req(:read_token), url: url, json: Enum.into(%{sha: sha}, json))
       end
 
     if response.status in [200, 201], do: :ok, else: {:error, why(response)}
