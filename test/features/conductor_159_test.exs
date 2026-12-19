@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor159Test do
   # passes (conductor#138, conductor#246).
   use Conductor.PendingFeature, file: "conductor-159.feature"
 
-  # Card: http://127.0.0.1:3000/dendral/conductor/issues/159
+  # Card: https://git.dendral.net/dendral/conductor/issues/159
   # Design: guides/architecture/modules.md#7-conductoradapters-libconductoradapters (line 105): each AI Coding Tool is
   # one module of the AI Session Adapter, and a new tool needs only a new module; guides/architecture/tool-policy.md
   # (line 71): the new module turns the same policy into that tool's settings and hook.

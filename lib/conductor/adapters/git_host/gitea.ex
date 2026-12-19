@@ -31,7 +31,12 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   A Card's pull request is the one that Gitea links to the Card (`pull_request/1`, conductor#160).
 
-  Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url`, `org`, `project`, `read_token` (the reads,
+  Every Gitea link that Conductor writes names the public url of Gitea, so the Owner opens it from any device
+  (conductor#505): each request names the public host for the links of Gitea's answer (`public_host/0`), and
+  `card_link/1` and the address of a milestone start with it.
+
+  Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`): `url` (the address that Conductor calls),
+  `public_url` (the address that the Owner opens; `url` when it is not set), `org`, `project`, `read_token` (the reads,
   the label, the move, the add, the comment, the write of the roadmap graph file and of a dependency),
   `merge_token` (the merge: only the reviewer and the Owner may merge), `req_options` (config/test.exs routes each
   request to `Req.Test`, which replays the cassette of the test), `page_size` (the size of a page of a Gitea list,
@@ -145,6 +150,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     path = "/api/v1/repos/#{setting(:org)}/#{repo}/issues/#{number}/labels/#{id}"
     response = Req.delete!(req(:read_token), url: path)
     if response.status == 204, do: :ok, else: {:error, why(response)}
+  end
+
+  @impl true
+  @doc """
+  The address of the Card's issue page at the public url, such as
+  `https://git.dendral.net/dendral/conductor/issues/505` (conductor#505).
+  """
+  @spec card_link(String.t()) :: String.t()
+  def card_link(card) do
+    {repo, number} = parse(card)
+    page("/#{setting(:org)}/#{repo}/issues/#{number}")
   end
 
   @impl true
@@ -374,7 +390,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
               title: found["title"],
               description: found["description"] || "",
               state: found["state"],
-              url: log("/#{setting(:org)}/#{repo}/milestone/#{found["id"]}"),
+              url: page("/#{setting(:org)}/#{repo}/milestone/#{found["id"]}"),
               open: found["open_issues"],
               closed: found["closed_issues"]
             }}
@@ -415,7 +431,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       repo: repo,
       id: m["id"],
       title: m["title"],
-      url: log("/#{org}/#{repo}/milestone/#{m["id"]}"),
+      url: page("/#{org}/#{repo}/milestone/#{m["id"]}"),
       open: m["open_issues"],
       closed: m["closed_issues"]
     }
@@ -907,9 +923,13 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # The address of a job's log: Gitea writes a path, such as `/<org>/<repo>/actions/runs/<n>/jobs/<n>`, which the url
-  # of config completes. A full address stays as it is.
-  defp log(url), do: setting(:url) |> URI.merge(url) |> URI.to_string()
+  # The address of a page of Gitea that `path` names, such as `/<org>/<repo>/milestone/<n>`: the public url completes
+  # it, so the Owner opens it from any device (conductor#505).
+  defp page(path), do: public_url() |> URI.merge(path) |> URI.to_string()
+
+  # The address that the Owner opens Gitea at: `public_url` of config, or `url` when config names none, as on a
+  # machine that reaches Gitea at one address.
+  defp public_url, do: setting(:public_url) || setting(:url)
 
   # The newest commit of master when the open pull request lacks it (conductor#49), or nil. Gitea stores the pull
   # request's `merge_base` some time after a push or an update, so a stored `merge_base` that is not the newest
@@ -1250,9 +1270,24 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp req(token) do
     headers = if key = setting(token), do: [authorization: "token #{key}"], else: []
 
-    [base_url: setting(:url), retry: false, headers: headers]
+    [base_url: setting(:url), retry: false, headers: headers ++ public_host()]
     |> Keyword.merge(setting(:req_options) || [])
     |> Req.new()
+  end
+
+  # The public host of Gitea and its scheme, for each request (conductor#505). Conductor calls Gitea at `url`, which
+  # opens only on the workstation; Gitea, with `PUBLIC_URL_DETECTION=auto`, builds each link of its answer, such as
+  # `html_url`, from the request's `Host` and `X-Forwarded-Proto`. So those links name the public host. No header
+  # when config names no public url.
+  defp public_host do
+    case setting(:public_url) do
+      nil ->
+        []
+
+      url ->
+        %URI{scheme: scheme, authority: authority} = URI.parse(url)
+        [{"host", authority}, {"x-forwarded-proto", scheme}]
+    end
   end
 
   defp page_size, do: setting(:page_size) || @limit

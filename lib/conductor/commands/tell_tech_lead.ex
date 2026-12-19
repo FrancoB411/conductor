@@ -5,7 +5,9 @@ defmodule Conductor.Commands.TellTechLead do
   TechLead to act while the TechLead's session was between turns (`Conductor.Core.ToDoReads`). A quiet item, such as
   `ci-running` within "No CI started after", types nothing (`Conductor.Core.Stops.needs_action?/1`, conductor#446,
   conductor#516). The AI Session Adapter fills the prompt
-  `priv/prompts/tech_lead/to_do.md` with the fingerprint, the time, the count and the items, and types it.
+  `priv/prompts/tech_lead/to_do.md` with the fingerprint, the time, the count and the items, and types it. Each item
+  of a Card names the link of the Card's page that the Git host gives, the form that the Owner opens from any device
+  (`Conductor.Core.ToDo.with_links/2`, conductor#505).
 
   It never types during a turn: while the TechLead works on a turn, the Command waits 30 seconds and asks again (Oban's
   snooze). With no TechLead session, the typing fails, and Oban tries it again: the items wait for a read, so the
@@ -21,7 +23,9 @@ defmodule Conductor.Commands.TellTechLead do
     params: [card: "card", fingerprint: "fingerprint", count: "count", text: "text", at: "at"]
 
   alias Conductor.Adapters.AISession
+  alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
+  alias Conductor.Core.ToDo
   alias Conductor.Scope
   alias Conductor.Turns
 
@@ -46,7 +50,12 @@ defmodule Conductor.Commands.TellTechLead do
           {:error, :no_tech_lead_session}
 
         Turns.between?(:tech_lead) ->
-          AISession.tell_to_do(%{fingerprint: fingerprint, count: count, text: text, at: at})
+          AISession.tell_to_do(%{
+            fingerprint: fingerprint,
+            count: count,
+            text: ToDo.with_links(text, &GitHost.card_link/1),
+            at: at
+          })
 
         true ->
           {:snooze, @wait}

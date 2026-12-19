@@ -73,6 +73,9 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
 if config_env() not in [:test, :laws] do
   config :conductor, Conductor.Adapters.GitHost.Gitea,
     url: setting.("GITEA_URL"),
+    # The address that the Owner opens Gitea at, in each Gitea link that Conductor writes (conductor#505). With none,
+    # the links name GITEA_URL.
+    public_url: setting.("GITEA_PUBLIC_URL"),
     org: setting.("GITEA_ORG"),
     project: setting.("GITEA_PROJECT")
 
