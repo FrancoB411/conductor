@@ -14,6 +14,8 @@ This design moves three goals forward:
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
+(checked by review: a Sensor that calls a Command, or state kept outside the StateKeeper)
+
 ---
 
 ## 2. The One-Way Signal Loop
@@ -34,6 +36,8 @@ The Conductor moves information in one direction. Information enters at the [Bou
 6. **ObanUniqueJob runs each Command.** ObanUniqueJob runs the Command on the OutsideWorld ([Boundary](boundary.md#the-rules) rule 5). One list holds the name of each Command. Each Command module also declares, in its own file, whether it moves a Card (`moves_card`), and StopTable reads that declaration to find the Command in flight of a Card, so no second list names those Commands ([conductor#525](https://git.dendral.net/dendral/conductor/issues/525)) (kept by `test/conductor/command_files_test.exs`). The CommandPicker picks only the names of that list, and ObanUniqueJob runs the Command module of each name.
 
 ObanUniqueJob reports the result of each run of a Command to the StateKeeper, which writes it into the Action log. A Command that is done is a Fact of its Card at once ([conductor#491](https://git.dendral.net/dendral/conductor/issues/491)), so no Stop and no column waits for the next read of a Sensor. [Section 4](#4-the-statekeeper) gives the rules. A Sensor still reads the OutsideWorld again, and its newer Fact replaces the Fact of the Command.
+
+(checked by review: a Sensor that calls a Command, or a path that skips the StateKeeper)
 
 ---
 
@@ -77,7 +81,7 @@ flowchart TB
 - **The Clock Sensor gives the time.** The Clock Sensor sends one `Clock` Fact to the StateKeeper each second, on its own Poller, with the time to the second. It never waits for the read of another Sensor. The API reads the time from the Clock Sensor when a request needs it, such as the time limit of a grant. No other Actor reads the system clock.
 - **The StateKeeper timestamps every Event.** The StateKeeper timestamps each Event and saves it in its database. When a Command reports a result, the StateKeeper timestamps the result Event and saves it. The Command posts its result on the Card.
 - **The EngineerState Sensor reads AI sessions.** The hooks of each AI session, an Engineer's or the TechLead's, send each hook input to the API with the session's token. The API hands each one to the EngineerState Sensor, which sends one `EngineerHook` Fact to the StateKeeper. No hook writes a state file. The StateKeeper gives each hook the next sequence number of its session, and keeps one state of each running session: working after a prompt, idle after the end of a turn, or asking while a dialog is open. The StateKeeper saves the state, so a restart keeps it, and the `SessionEnd` Fact removes it. The StateKeeper records each Wait and each Delay of the Engineer from that state: an idle or asking Engineer is Waiting while its Card has a Wait, and Delayed while its Card has a Delay. It never trusts a status that the Engineer reports about itself ([conductor#121](https://git.dendral.net/dendral/conductor/issues/121)).
-  - "The EngineerState Sensor takes the time from the Clock, never from the Engineer": the time of the last `Clock` Fact. (checked by review: the Credo check `OnlyClockReadsTime` fails any other read of the time)
+  - "The EngineerState Sensor takes the time from the Clock, never from the Engineer": the time of the last `Clock` Fact (kept by `credo/checks/only_clock_reads_time.ex`).
   - A dialog opens at a permission notice or at a question of the main agent, and closes only at the next prompt or at the main agent's next tool end. "A subagent's tool that ends never ends the asking state of its Engineer". (kept by `test/features/conductor_121_test.exs`)
   - The StateKeeper is one process, so "Two hooks of one session at the same time are both recorded, in order". (kept by `test/features/conductor_121_test.exs`)
   - "An Engineer that waits for a person is asking, whatever its words": an idle Engineer of a Card in Build with no pull request and no CI gets a Stop of the Cause `owner-decision`. (kept by `test/features/conductor_121_test.exs`)
@@ -148,6 +152,8 @@ flowchart TD
 - **The CommandPicker is a pure function.** It picks Commands from Events only ([Modules](modules.md#5-conductorcore-libconductorcore)).
 - **Fingerprints stop duplicate Commands.** The Fingerprinter creates a fingerprint by hashing a Check input. The Check only recomputes the input if the fingerprint changes. ObanUniqueJob saves each Command in SQLite, keyed by Card, Command and fingerprint. When the CommandPicker picks the same Command for the same fingerprint again, ObanUniqueJob drops the repeat.
 - **Commands are safe to run twice.** When the Conductor restarts while ObanUniqueJob runs a Command, the next active copy runs the Command again. Each Command first checks the target state, or writes a marker that is the same on a second run, so a second run does no harm.
+
+(checked by review: a Command that does harm when it runs twice)
 
 ---
 

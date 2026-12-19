@@ -6,6 +6,8 @@
 
 The [decision log](../../docs/decisions/README.md) holds why each rule of this guide is as it is.
 
+(checked by review: an option or an argument in `lib/` that only a test passes)
+
 ---
 
 ## How to Change Code
@@ -21,15 +23,19 @@ simple. In step 1, the audit compares the code with [Modules](modules.md) and [B
 
 The Owner reviews every pull request for its design. Three checks find code that makes the design harder to read, so the Owner does not have to find it by eye. `mix precommit` runs the three checks. CI runs them on each push.
 
-(checked by review: Conductor's code review checks each pull request against this section)
-
 ### Copied Code
 
 Credo's `DuplicatedCode` check finds a block of code that is the same in two places. A block counts when it has a mass of 20 or more. The mass is the number of nodes of code in the block. A copied 3-line function has a mass of about 21, so the check finds it. A copied one-line function has a mass of about 10, and the check does not find it. Copied code makes the design harder to read. The reader must compare the two copies, and a fix to one copy often misses the other. When the check finds a copy, the build fails and names both places. The Engineer moves the block into one function. Then both places call that function.
 
 ### A Module With Too Many Jobs
 
-Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It leaves out the 4 Phoenix modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex` and `lib/conductor_web/components/core_components.ex`. Their job is to use many modules. It also leaves out, by one pattern, each module whose only job is to hold a list of modules: its file name ends in `_modules.ex`. Such a module has one job, however long its list gets. For example, `Conductor.Core` lists what Core exports. So a new Command adds no exception to `.credo.exs` and no decision record. A module that does real work never takes a name that ends in `_modules.ex`, and the limit of 10 stays for it.
+Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It leaves out the 4 Phoenix modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex` and `lib/conductor_web/components/core_components.ex`. Their job is to use many modules. It also leaves out, by one pattern, each module whose only job is to hold a list of modules: its file name ends in `_modules.ex`. Such a module has one job, however long its list gets. For example, `Conductor.Core` lists what Core exports. So a new Command adds no exception to `.credo.exs` and no decision record.
+
+### A Module Named for Its List
+
+A module that does real work never takes a name that ends in `_modules.ex`, and the limit of 10 stays for it.
+
+(checked by review: the check reads only the file name, so only a reader sees that a `_modules.ex` file does real work)
 
 ### Code That Nothing Calls
 
@@ -119,6 +125,8 @@ marks its compatibility code with a shortcut tag, in the form that
 the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts` only after the Engineer
 removes the tag from the repo.
 
+(checked by review: a migration that removes, renames or changes the type of a column or a table)
+
 ---
 
 ## Applying Expand and Contract to New Checks
@@ -146,3 +154,5 @@ When the change needs two Cards, both tools follow
 [Expand and Contract for a New Check](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md#expand-and-contract-for-a-new-check).
 In Credo, the Expand Card sets `exit_status: 0`, so the rule only warns. After the Contract Card, the rule stays in
 the `boundary` file or in Credo, so a later crossing fails the build.
+
+(checked by review: a rule about calls between modules in Credo, or a new rule that only warns in a single Card)

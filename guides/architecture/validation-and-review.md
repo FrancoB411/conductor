@@ -105,3 +105,5 @@ GitHost runs the CI tests on the work of Conductor, and on saved outputs of the 
 
 - The exact instructions that Conductor builds for the AI Coding Tool.
 - How Conductor parses and routes saved responses from past runs.
+
+(checked by review: a test that calls a live AI Coding Tool)

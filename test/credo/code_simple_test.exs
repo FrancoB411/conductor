@@ -134,11 +134,18 @@ defmodule Conductor.CodeSimpleTest do
         do: refute(paragraph =~ file)
   end
 
+  # The section "A Module Named for Its List" holds the one rule that no check keeps, with its review mark
+  # (conductor#529).
   test "the guide section names the three checks" do
     section = guide_section("How Conductor Keeps the Code Simple", "##")
 
     titles = Regex.scan(~r/^### (.+)$/m, section, capture: :all_but_first) |> List.flatten()
 
-    assert titles == ["Copied Code", "A Module With Too Many Jobs", "Code That Nothing Calls"]
+    assert titles == [
+             "Copied Code",
+             "A Module With Too Many Jobs",
+             "A Module Named for Its List",
+             "Code That Nothing Calls"
+           ]
   end
 end

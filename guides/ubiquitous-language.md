@@ -12,6 +12,8 @@ When everyone uses the same words, people and AI agents avoid confusion.
 
 The [decision log](../docs/decisions/README.md) holds why each term is as it is.
 
+(checked by review: a new Actor or Thing name in the diff that is no term of this list)
+
 ---
 
 ## Rules
@@ -19,13 +21,17 @@ The [decision log](../docs/decisions/README.md) holds why each term is as it is.
 The rules for the ubiquitous language are in
 [dendral/guides `ubiquitous-language.md`](https://git.dendral.net/dendral/guides/src/branch/master/ubiquitous-language.md). This file lists the words Conductor uses.
 
+Never use "query" alone for an Ecto query.
+
+(checked by review: the word "query" alone for an Ecto query in a guide, doc or comment)
+
 ---
 
 ## Ubiquitous Language Terms
 
 - **Conductor** (Actor): The app that moves Cards from Draft to Done. It reads the OutsideWorld through its Sensors, takes Commands and webhooks through its API, and acts on the OutsideWorld with Commands.
 
-A standard computer-science term, such as webhook, query, storage, account, role or scope, needs no entry. Never use "query" alone for an Ecto query. The old decision records say "the reconcile"; reconcile (old records): the Poller pass.
+A standard computer-science term, such as webhook, query, storage, account, role or scope, needs no entry. The old decision records say "the reconcile"; reconcile (old records): the Poller pass.
 
 ### Outside world
 
