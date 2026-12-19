@@ -332,8 +332,8 @@ defmodule Conductor.Laws.StopsTest do
       if stage(state) == :review and not state.closed? and acting == :fresh,
         do: refute(Enum.any?(started, &(&1 in ~w(merge-not-run conductor-error no-reason))), seen)
 
-      # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs. A code review
-      # that spent its fix tries still waits on the Owner (Rule 7, conductor#165), whatever the Engineer runs.
+      # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs. A code
+      # review that spent its fix tries still waits on the Owner (Rule 7, conductor#165), whatever the Engineer runs.
       if jobs > 0 and state.hook == "Stop" and acting == nil and
            entry(state).walk[:check] != CodeReviewPassed,
          do: refute("owner-decision" in started, inspect({state, hook_age}))
