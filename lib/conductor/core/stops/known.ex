@@ -97,12 +97,14 @@ defmodule Conductor.Core.Stops.Known do
   @doc """
   Who can end a Stop of `cause`, when `past?` tells whether its wait passed (conductor#516): nil for no Stop. CI ends a
   `ci-running` Stop only while CI may still start: past "No CI started after", the TechLead must act. The Build queue
-  ends `engineer-waiting`: the Engineer limit bounds that wait. The TechLead ends each other Stop.
+  ends `engineer-waiting`, as the Engineer limit bounds that wait, and `merge-waiting`, as each merge or failed turn of
+  the repo moves the merge queue on (conductor#548). The TechLead ends each other Stop.
   """
   @spec ender(String.t() | nil, boolean()) :: ender() | nil
   def ender(nil, _past?), do: nil
   def ender("ci-running", false), do: "ci"
   def ender("engineer-waiting", _past?), do: "build-queue"
+  def ender("merge-waiting", _past?), do: "build-queue"
   def ender(_cause, _past?), do: "tech-lead"
 
   @typedoc """
