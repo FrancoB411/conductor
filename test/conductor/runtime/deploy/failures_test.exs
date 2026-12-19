@@ -175,8 +175,14 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
 
       pid = DeployWorld.copy_pid(world.home, "green")
 
+      # The stop sends KILL and returns: under CI load the kernel can end the standby a moment later, so the test waits
+      # for its end, as KILL cannot be ignored.
       stop_supervised!(Deploy.Supervisor)
-      refute Shell.alive?(pid)
+
+      DeployWorld.eventually(
+        fn -> not Shell.alive?(pid) end,
+        "the standby still runs after the stop"
+      )
     end
 
     test "a message that the check does not expect is logged, and the check goes on", %{
