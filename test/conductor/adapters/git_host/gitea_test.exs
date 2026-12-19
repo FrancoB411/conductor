@@ -324,7 +324,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
         assert {:ok, %{url: url}} = Gitea.milestone("conductor", "4")
         assert url == "https://git.dendral.net/dendral/conductor/milestone/4"
 
-        assert {:ok, [%{url: ^url}]} = Gitea.open_milestones()
+        assert {:ok, [%{url: ^url}]} = Gitea.milestones()
       end)
     end
   end

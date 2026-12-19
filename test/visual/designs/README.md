@@ -129,8 +129,8 @@ in chat with the TechLead: "The PR looks good. You can merge it." The approval h
 | Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | working, ci, draft, pending, done, picked, hotspot, other_milestone, no_milestone |
 | Dependency tray (`dependency_tray/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/dependency_tray.story.exs` | milestone_link, no_milestone |
 | Engineers panel (`engineers_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/engineers_panel.story.exs` | empty, usability, parity |
-| Milestones panel (`milestones_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestones_panel.story.exs` | empty, few, picked |
-| Milestone drawer (`milestone_drawer/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_drawer.story.exs` | closed, open, no_cards, one_card, all_done, none_done, long_name |
+| Milestones panel (`milestones_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestones_panel.story.exs` | empty, few, picked, shipped_empty, shipped |
+| Milestone drawer (`milestone_drawer/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_drawer.story.exs` | closed, open, no_cards, one_card, all_done, none_done, long_name, shipped |
 | Milestone graph (`milestone_graph/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_graph.story.exs` | hotspot, other_milestone, no_milestone, two_repos, wide, picked |
 | Milestone bar (`milestone_bar/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_bar.story.exs` | empty, part, all_done |
 
