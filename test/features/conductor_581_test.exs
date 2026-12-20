@@ -229,7 +229,7 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  # Scenario: The tray shows only the six measures
+  # Scenario: The tray shows only the seven measures
 
   defgiven ~r/^Gitea merged the pull requests of Cards A and B today\z/, _, _context do
     [a, b] = cards(2)
@@ -238,12 +238,12 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  defthen ~r/^the tray shows three measures of the group Speed and three of the group Reliability\z/,
+  defthen ~r/^the tray shows four measures of the group Speed and three of the group Reliability\z/,
           _,
           %{view: view} do
-    # The tray holds the sections Speed and Reliability (conductor#582).
+    # The tray holds the sections Speed and Reliability (conductor#582), and Speed holds the page load (conductor#611).
     for {section, names} <- [
-          {"speed", ~w(cards_merged lead_time ci_wait)},
+          {"speed", ~w(cards_merged lead_time ci_wait page_load)},
           {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
         ] do
       doc = LazyHTML.from_fragment(render(element(view, "#performance-#{section}")))

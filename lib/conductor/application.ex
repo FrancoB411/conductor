@@ -20,6 +20,7 @@ defmodule Conductor.Application do
 
   alias Conductor.Adapters.AISession
   alias Conductor.Inputs.API.SettingsJob
+  alias Conductor.Inputs.PageLoads
   alias Conductor.Inputs.PollerPass
   alias Conductor.Inputs.SensorReads
   alias Conductor.Inputs.Sensors.Clock
@@ -35,6 +36,8 @@ defmodule Conductor.Application do
     :ok = Tokens.write_tech_lead()
     # The end of each read of a pull Sensor becomes a SensorRead Fact (conductor#205).
     :ok = SensorReads.attach()
+    # The end of each page load goes to the store of today's page loads (conductor#611).
+    :ok = PageLoads.attach()
 
     # The Repo and the Endpoint start in each copy, so a standby serves its page and reads its tables. The work
     # starts only in the copy that holds the lock (Conductor.Runtime.Deploy, conductor#40), so two copies
@@ -48,6 +51,9 @@ defmodule Conductor.Application do
       {Phoenix.PubSub, name: Conductor.PubSub},
       # The reads of the CI log of the API's Query ci_log, each in its own process (conductor#341).
       Conductor.Inputs.Sensors.CILog,
+      # Today's page loads, for the measure "Page load (p90)" (conductor#611). It starts before the Endpoint that serves
+      # the pages.
+      PageLoads,
       ConductorWeb.Endpoint,
       {Deploy.Supervisor,
        work: work(), front_door_plug: ConductorWeb.Endpoint, stop: &System.stop/1}

@@ -9,13 +9,15 @@ defmodule Conductor.Inputs.Sensors.Board do
   """
 
   alias Conductor.Adapters.GitHost
+  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.Column
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
 
-  # The columns whose Cards the reconcile reads: a Card in Draft waits for the Owner, and a Card in Done is finished.
-  @columns ["Build", "Review"]
+  # The columns whose Cards the reconcile reads, from the one column list of the CommandPicker (conductor#587): a Card
+  # in Draft waits for the Owner, and a Card in Done is finished.
+  @columns CommandPicker.columns(:build, :review)
 
   @doc """
   Reads each Card of the Build and Review columns: the GitHost Sensor reads its pull request, then the Card's `Column`

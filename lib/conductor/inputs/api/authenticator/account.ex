@@ -14,11 +14,13 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   ends with its Card, never on a clock (the harness's tokens held 30 days after their Engineer stopped).
   """
 
+  alias Conductor.Core.CommandPicker
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
   alias Conductor.Tokens
 
-  @live ["Build", "Review"]
+  # The columns where an Engineer works, from the one column list of the CommandPicker (conductor#587).
+  @live CommandPicker.columns(:build, :review)
 
   @doc """
   The Scope of Linux user `user` with `token` (nil for none), or why there is none. `names` holds the Owner's Linux
