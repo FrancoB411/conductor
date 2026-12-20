@@ -18,8 +18,8 @@ defmodule Conductor.Features.Conductor496Test do
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.StopsPass
-  alias Conductor.Runtime.StartJobs
   alias Conductor.Runtime.CommandJobs
+  alias Conductor.Runtime.StartJobs
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
