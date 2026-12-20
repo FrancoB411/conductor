@@ -133,8 +133,10 @@ defmodule Conductor.Core.Measures do
 
   @doc """
   The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when
-  `today` holds another period, other merges, other Owner lines or other page loads than `saved`. It gives none for
-  nil. The end of the read (`to`) changes at each read, so it gives no Event.
+  `today` holds another period, other merges or other Owner lines than `saved`. It gives none for nil. The end of the
+  read (`to`) changes at each read, so it gives no Event. New page loads give no Event (conductor#611): each load of
+  the Progress page records one, so an Event would make each open page load again at each read, without end. The
+  page shows them at its next load.
   """
   @spec changed(struct() | nil, struct() | nil) :: [MeasuresChanged.t()]
   def changed(_saved, nil), do: []
@@ -143,7 +145,7 @@ defmodule Conductor.Core.Measures do
     do: if(key(saved) == key(today), do: [], else: [%MeasuresChanged{period: today.period}])
 
   defp key(nil), do: nil
-  defp key(fact), do: {fact.period, fact.merges, fact.owner_messages, Map.get(fact, :page_loads)}
+  defp key(fact), do: {fact.period, fact.merges, fact.owner_messages}
 
   @doc "The seven measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]
