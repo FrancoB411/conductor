@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor582Test do
 
   # Scenario: The tray shows two sections
 
-  defgiven ~r/^the StateKeeper holds today's six measures\z/, _, _ do
+  defgiven ~r/^the StateKeeper holds today's seven measures\z/, _, _ do
     for k <- 1..3, do: merged(k, at(9, 10 * k))
     MeasuresPass.run(at(10, 5))
     :ok
@@ -75,14 +75,15 @@ defmodule Conductor.Features.Conductor582Test do
     end
   end
 
-  defthen ~r/^the tray shows the sections Speed and Reliability with three measures each\z/,
+  # conductor#611 adds "Page load (p90)" to the section Speed.
+  defthen ~r/^the tray shows the section Speed with four measures and the section Reliability with three\z/,
           _,
           %{view: view} do
     assert has_element?(view, "#performance-speed h3", "Speed")
     assert has_element?(view, "#performance-reliability h3", "Reliability")
 
     for {section, names} <- [
-          {"speed", ~w(cards_merged lead_time ci_wait)},
+          {"speed", ~w(cards_merged lead_time ci_wait page_load)},
           {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
         ] do
       doc = LazyHTML.from_fragment(render(element(view, "#performance-#{section}")))
@@ -208,7 +209,7 @@ defmodule Conductor.Features.Conductor582Test do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
     assert has_element?(view, "#merged-today", "28")
-    assert has_element?(view, "#measure-cards_merged-note", "28 today")
+    assert has_element?(view, "#measure-cards_merged-note", "28 in 24 h")
     :ok
   end
 
@@ -273,7 +274,7 @@ defmodule Conductor.Features.Conductor582Test do
               value: if(by[name], do: by[name].(hour), else: value)
             }
 
-      %{at: at(hour, 0), measures: measures}
+      %{at: at(hour, 0), hour: hour, measures: measures}
     end
   end
 
@@ -292,7 +293,7 @@ defmodule Conductor.Features.Conductor582Test do
         cards: %{},
         draft: {"Draft", :not_running}
       },
-      today: %{period: "2026-12-07", hours: hours}
+      today: %{period: "last-24-hours", hours: hours}
     }
 
     %{

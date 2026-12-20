@@ -34,4 +34,15 @@ defmodule Conductor.Core.Events.MeasuresChangedTest do
     assert [] = Measures.changed(@today, %{@today | to: ~U[2026-12-07 15:10:00Z]})
     assert [] = Measures.changed(@today, nil)
   end
+
+  # Each load of the Progress page records a page load (conductor#611). An Event for it would make each open page load
+  # again at each read of the Sensor, without end, so the tray shows the new page loads at the next load of the page.
+  test "a new page load gives no Event" do
+    loads = [{~U[2026-12-07 15:00:00Z], 0.2}]
+
+    assert [] = Measures.changed(@today, %{@today | page_loads: loads})
+
+    assert [] =
+             Measures.changed(%{@today | page_loads: loads}, %{@today | page_loads: :not_measured})
+  end
 end

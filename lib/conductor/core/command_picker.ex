@@ -698,6 +698,23 @@ defmodule Conductor.Core.CommandPicker do
     end
   end
 
+  @doc """
+  The Board column of each Stage from `from` to `to`, both in, in the one order of the Stages and their columns
+  (`@columns`), as `later?/2` reads it. Empty when `to` comes before `from`. Each module that names Board columns reads
+  them here (conductor#587), so a new or renamed column changes `@columns` only.
+
+      iex> Conductor.Core.CommandPicker.columns(:build, :review)
+      ["Build", "Review"]
+      iex> Conductor.Core.CommandPicker.columns(:draft, :review)
+      ["Draft", "Build", "Review"]
+  """
+  @spec columns(atom(), atom()) :: [String.t()]
+  # One clause for each two Stages, made from @columns, as for `column_of/1` below.
+  for {from, _from_column, first} <- @columns, {to, _to_column, last} <- @columns do
+    def columns(unquote(from), unquote(to)),
+      do: unquote(for {_stage, column, rank} <- @columns, rank >= first, rank <= last, do: column)
+  end
+
   # The column of each Stage, and the place of each Stage and of each column in the order of the Stages: one function
   # clause for each, made from @columns.
   for {stage, column, _rank} <- @columns,

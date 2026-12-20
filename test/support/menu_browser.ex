@@ -2,7 +2,8 @@ defmodule Conductor.MenuBrowser do
   @moduledoc """
   Runs the browser tests of the side menu from a feature test: `test/visual/start_menu.spec.mjs` (conductor#363) and
   `test/visual/side_menu.spec.mjs` (conductor#383). `serve/0` starts Conductor on a free port; `run/4` runs one test of
-  a spec by its name in the projects given, with `START_URL` set to the start page.
+  a spec by its name in the projects given, with `START_URL` set to the start page. `slide_trace/2` makes a Chromium
+  trace of one slide, and `slide_work/1` counts its work with `test/visual/slide_trace.mjs` (conductor#629).
   """
 
   import ExUnit.Assertions
@@ -54,5 +55,68 @@ defmodule Conductor.MenuBrowser do
     end
 
     :ok
+  end
+
+  @doc """
+  A Chromium trace of one slide of the side menu that ends `slide_ms` after the press, as `traceEvents`. The main
+  thread runs a 10 ms task every 20 ms. `work` adds more: `{:long_task, ms}` adds a task of `ms` ms, and `:layout` a
+  layout, each in the middle of the slide.
+  """
+  @spec slide_trace(pos_integer(), [{:long_task, pos_integer()} | :layout]) :: [map()]
+  def slide_trace(slide_ms, work \\ []) do
+    press = 1_000_000
+    finish = press + slide_ms * 1000
+    middle = div(press + finish, 2)
+    on_main = %{"pid" => 7, "tid" => 1}
+
+    marks =
+      for {name, ts} <- [
+            {"press", press},
+            {"slide-frame-2", press + 33_000},
+            {"slide-end", finish}
+          ],
+          do: Map.merge(on_main, %{"name" => name, "ph" => "R", "ts" => ts})
+
+    tasks =
+      for ts <- press..finish//20_000,
+          do: Map.merge(on_main, %{"name" => "RunTask", "ph" => "X", "ts" => ts, "dur" => 10_000})
+
+    added = for item <- work, do: Map.merge(on_main, added_event(item, middle))
+
+    thread =
+      Map.merge(on_main, %{
+        "name" => "thread_name",
+        "ph" => "M",
+        "args" => %{"name" => "CrRendererMain"}
+      })
+
+    [thread | marks ++ tasks ++ added]
+  end
+
+  defp added_event({:long_task, ms}, ts),
+    do: %{"name" => "RunTask", "ph" => "X", "ts" => ts, "dur" => ms * 1000}
+
+  defp added_event(:layout, ts),
+    do: %{"name" => "Layout", "ph" => "X", "ts" => ts, "dur" => 1_000}
+
+  @doc """
+  The work of the slide in `events`, as `test/visual/slide_trace.mjs` counts it for the browser test of the side menu:
+  `%{"marks" => true, "longTasks" => [ms, ...], "layouts" => count}`. It writes the trace in a file of the system tmp
+  folder, and removes it after the read.
+  """
+  @spec slide_work([map()]) :: map()
+  def slide_work(events) do
+    file = Path.join(System.tmp_dir!(), "slide-trace-#{System.unique_integer([:positive])}.json")
+    File.write!(file, Jason.encode!(%{"traceEvents" => events}))
+
+    try do
+      {output, status} =
+        System.cmd("node", ["slide_trace.mjs", file], cd: @visual, stderr_to_stdout: true)
+
+      assert status == 0, output
+      output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
+    after
+      File.rm(file)
+    end
   end
 end

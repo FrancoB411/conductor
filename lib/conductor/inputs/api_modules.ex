@@ -9,7 +9,9 @@ defmodule Conductor.Inputs.API do
 
   The API is its own top-level boundary inside the Inputs: the pages call its router, and the Progress page calls the
   Queries it shows with the Owner's Scope of `Authenticator.page_scope/0` (conductor#182). It calls the Sensors
-  of the Inputs, the StateKeeper and the EventBus of Runtime, the Authorizer, the Scope and the Tokens.
+  of the Inputs, the StateKeeper and the EventBus of Runtime, the Authorizer, the Scope and the Tokens. It calls no
+  module of the Core: it reads the Board columns from `Conductor.Core.CommandPicker.columns/2` only when it compiles,
+  into a module attribute (conductor#587).
 
   Its file name ends in `_modules.ex`, since its only job is to list modules: Credo's `ModuleDependencies` check
   leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md).
@@ -19,6 +21,7 @@ defmodule Conductor.Inputs.API do
     top_level?: true,
     deps: [
       {Conductor, :compile},
+      {Conductor.Core, :compile},
       Conductor.Inputs,
       Conductor.Runtime,
       Conductor.Authorizer,

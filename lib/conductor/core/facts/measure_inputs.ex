@@ -5,8 +5,8 @@ defmodule Conductor.Core.Facts.MeasureInputs do
   outside world. The StateKeeper adds what it records itself (the starts of the Cards, their Stops and the Delays),
   and computes the measures: on read for today, and once for a due period, which it saves.
 
-  - `period`, `from`, `to`: the period, such as `2026-12-17` or `2026-W49`, its start and its end. Today ends at the
-    time of the read.
+  - `period`, `from`, `to`: the period, such as `2026-12-17`, `2026-W49` or `last-24-hours`, its start and its end.
+    The today Fact holds the tray's window, the last 24 hours (conductor#619). The window ends at the time of the read.
   - `merges`: each pull request that Gitea merged in the period, with its Card, the time of its merge, and the combined
     state of master's statuses on its merge commit (nil for none).
   - `budget_merges`: in a Fact of today, the merges of the merge budget (conductor#537). They are the newest merges of
@@ -14,6 +14,8 @@ defmodule Conductor.Core.Facts.MeasureInputs do
     its green CI and on its merge. Empty in a Fact of a due period.
   - `owner_messages`: the time of each line that the Owner typed in the TechLead chat log in the period, or
     `:not_measured` when the log could not be read.
+  - `page_loads` (conductor#611): each page load of the period that Conductor keeps, as the start of its hour and its
+    seconds, or `:not_measured` when the store of page loads did not answer. Conductor keeps the loads of today only.
   """
 
   @type t :: %__MODULE__{
@@ -22,9 +24,10 @@ defmodule Conductor.Core.Facts.MeasureInputs do
           to: DateTime.t(),
           merges: [%{card: String.t(), merged_at: DateTime.t(), ci: String.t() | nil}],
           budget_merges: [%{card: String.t(), green_at: DateTime.t(), merged_at: DateTime.t()}],
-          owner_messages: [DateTime.t()] | :not_measured
+          owner_messages: [DateTime.t()] | :not_measured,
+          page_loads: [{DateTime.t(), number()}] | :not_measured
         }
 
   @enforce_keys [:period, :from, :to, :merges, :owner_messages]
-  defstruct [:period, :from, :to, :merges, :owner_messages, budget_merges: []]
+  defstruct [:period, :from, :to, :merges, :owner_messages, budget_merges: [], page_loads: []]
 end

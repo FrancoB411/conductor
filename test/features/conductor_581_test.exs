@@ -14,13 +14,13 @@ defmodule Conductor.Features.Conductor581Test do
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
   import ConductorWeb.DisplayLoads, only: [loaded: 1]
+  use Conductor.MeasuresWorld
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.MeasuresPass
-  alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.Scope
@@ -211,9 +211,10 @@ defmodule Conductor.Features.Conductor581Test do
     merged(a, at(9, 0))
     merged(b, at(9, 30))
 
-    # 4 lines of the Owner today, one of yesterday, and Conductor's to-do list, which is no line of the Owner.
+    # 4 lines of the Owner today, one older than the last 24 hours, and Conductor's to-do list, which is no line of
+    # the Owner.
     lines = for n <- 1..4, do: %{at: unix(at(8, n)), text: "Owner line #{n}"}
-    yesterday = %{at: unix(DateTime.add(@midnight, -60)), text: "Yesterday"}
+    yesterday = %{at: unix(DateTime.add(@midnight, -25 * 3600)), text: "Yesterday"}
     to_do = %{at: unix(at(8, 30)), text: "TODO LIST <!-- from=conductor -->"}
     FakeAISession.set_prompts([yesterday, to_do | lines])
     :ok
@@ -229,7 +230,7 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  # Scenario: The tray shows only the six measures
+  # Scenario: The tray shows only the seven measures
 
   defgiven ~r/^Gitea merged the pull requests of Cards A and B today\z/, _, _context do
     [a, b] = cards(2)
@@ -238,12 +239,12 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  defthen ~r/^the tray shows three measures of the group Speed and three of the group Reliability\z/,
+  defthen ~r/^the tray shows four measures of the group Speed and three of the group Reliability\z/,
           _,
           %{view: view} do
-    # The tray holds the sections Speed and Reliability (conductor#582).
+    # The tray holds the sections Speed and Reliability (conductor#582), and Speed holds the page load (conductor#611).
     for {section, names} <- [
-          {"speed", ~w(cards_merged lead_time ci_wait)},
+          {"speed", ~w(cards_merged lead_time ci_wait page_load)},
           {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
         ] do
       doc = LazyHTML.from_fragment(render(element(view, "#performance-#{section}")))
@@ -295,40 +296,16 @@ defmodule Conductor.Features.Conductor581Test do
 
   defp unix(at), do: DateTime.to_unix(at)
 
-  defp cards(n), do: for(_n <- 1..n, do: "conductor##{System.unique_integer([:positive])}")
-
-  # Gitea merged the pull request of `card` at `merged_at`, and the statuses of its merge commit on master give `ci`.
-  defp merged(card, merged_at, ci \\ "success"),
-    do: Fake.put_merge(card, merged_at, "merge-of-#{card}", ci)
-
-  # One entry of the Action log, as the StateKeeper writes it.
-  defp action(card, command, result, at),
-    do:
-      Repo.insert!(%Action{card: card, command: command, reason: "test", result: result, at: at})
-
-  defp stop(card, cause, began_at, ended_at),
-    do:
-      Repo.insert!(%Stop{
-        card: card,
-        cause: cause,
-        began_at: began_at,
-        ended_at: ended_at,
-        ended_by: "engineer"
-      })
-
   # The Measures Sensor reads today at `now`, then the Owner opens the page and the test reads the page's one Query.
   defp open(conn, now) do
     MeasuresPass.run(now)
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
     {:ok, today} = Performance.today(Scope.for_account(LinuxUserHeader.owner(), :owner))
-    assert today.period == "2026-12-17"
+    assert today.period == "last-24-hours"
     %{view: view, today: today}
   end
 
-  # The value of the measure `name` at the hour that starts at `hour`:00 EST today.
-  defp point(%{today: today}, hour, name) do
-    %{measures: measures} = Enum.find(today.hours, &(&1.at == at(hour, 0)))
-    Enum.find(measures, &(&1.name == name)).value
-  end
+  # The value of the measure `name` at the hour that starts at `hour`:00 EST from today's midnight.
+  defp point(%{today: today}, hour, name), do: value_at(today, at(hour, 0), name)
 end

@@ -7,14 +7,8 @@ defmodule Conductor.Repo.Migrations.AddMergeTimesAndMeasures do
   # day and each week. Expand only (ADR 0028, item 11): the old code reads neither table, so a RollBack works on the
   # new schema.
   #
-  # No module of lib/ owns `merge_times` since conductor#537: the merge budget reads each time from Gitea. So this
-  # migration declares the table (guides/architecture/capacity.md).
-  #
-  # **Bound:** about 210 rows, under 100 KB, as the last StateKeeper that wrote the table left it. No code reads or
-  # writes it, so it grows no more.
-  #
-  # **Remover:** the Contract Card conductor#615 drops the table once no running copy of Conductor reads it
-  # (guides/architecture/changing-code.md, "When Conductor Needs Two Cards").
+  # Since conductor#537, no code reads or writes `merge_times`. The merge budget reads each time from Gitea. The
+  # Contract Card conductor#615 drops the table in 20261220175349_drop_merge_times.exs.
   def change do
     create table(:merge_times) do
       add :card, :string, null: false

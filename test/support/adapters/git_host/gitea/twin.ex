@@ -292,6 +292,33 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def owner_merges(card, at \\ nil), do: update(&{:ok, Answers.merge_newest(&1, card, at)})
 
   @doc """
+  A new Card whose pull request the Owner merged at `merged_at`, `wait` seconds after its CI turned green. The merge
+  budget of conductor#537 reads such merges from the history.
+  """
+  @spec merged_after_green(DateTime.t(), pos_integer()) :: :ok
+  def merged_after_green(merged_at, wait) do
+    card = add_card()
+    open_pull_request(card, "head-#{System.unique_integer([:positive])}")
+    ci(card, "success", DateTime.add(merged_at, -wait))
+    owner_merges(card, merged_at)
+  end
+
+  @doc """
+  A new Card with the text `body` in Review: its pull request changes `lib/report.ex`, and its CI turned green at
+  `green_at` (conductor#537).
+  """
+  @spec green_in_review(String.t(), DateTime.t()) :: String.t()
+  def green_in_review(body, green_at) do
+    card = add_card()
+    write_card(card, body)
+    move(card, "Build")
+    open_pull_request(card, "c0ffee1", ["lib/report.ex"])
+    ci(card, "success", green_at)
+    move(card, "Review")
+    card
+  end
+
+  @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
   of the routes of one Card: `:issue`, `:edit_issue`, `:timeline`, `:labels`, `:remove_label`, `:comments`,
   `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_diff`, `:status`, `:post_status`, `:merge`, `:update_pull`, `:contents`,
