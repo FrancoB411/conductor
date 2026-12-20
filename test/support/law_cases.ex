@@ -17,8 +17,8 @@ defmodule Conductor.LawCases do
   def max_runs(full), do: max_runs(full, System.get_env("LAW_CASES"))
 
   @doc """
-  The case count of a law that names `full` cases, for the value `law_cases` of `LAW_CASES`: `full` for `"full"`, and
-  at most #{@pull_request} for any other value or nil.
+  The case count of a law that names `full` cases, for the value `law_cases` of `LAW_CASES`. It is `full` for
+  `"full"`. It is at most #{@pull_request} for any other value or nil.
 
       iex> Conductor.LawCases.max_runs(2_000, "full")
       2000

@@ -138,9 +138,9 @@ defmodule Conductor.Features.Conductor613Test do
 
   defp jobs, do: workflow()["jobs"]
 
-  # The LAW_CASES of the job laws for the event `event`. The test evaluates the one form
-  # `<dollar>{{ gitea.event_name == '<event>' && '<a>' || '<b>' }}`; any other form fails, so a change that this test
-  # cannot read never passes unread.
+  # The LAW_CASES of the job laws for the event `event`. The test reads only the form
+  # `<dollar>{{ gitea.event_name == '<event>' && '<a>' || '<b>' }}`. It fails any other form. So a change that the test
+  # cannot read never passes.
   defp law_cases(event) do
     value = jobs()["laws"]["env"]["LAW_CASES"]
 
