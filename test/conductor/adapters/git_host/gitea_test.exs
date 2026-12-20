@@ -367,7 +367,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                   # A merged pull request waits on no CI, so the read gives no push time (conductor#533).
                   pushed_at: nil,
                   # The newest time that Gitea stamped on the green CI jobs of the head (conductor#537).
-                  green_at: DateTime.to_unix(~U[2026-11-28 18:59:16Z])
+                  green_at: DateTime.to_unix(~U[2026-11-28 18:59:16Z]),
+                  # CI on the head is green, so the read gives no failed commits, with no call (conductor#544).
+                  failed: nil
                 }}
     end)
   end
@@ -557,9 +559,14 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   # dendral/conductor#108: recorded after a CI run on the newest commit of the pull request of conductor#108, which was
   # behind master: the `PR current` job failed, and the `PR QA / laws` job was still pending.
+  # conductor#544: the answer of the commits of the pull request is hand-made, as a new recording needs the Gitea
+  # tokens. It lists the head alone, whose parent is the merge base.
   test "reads a job that failed as a red CI, also while another job is pending" do
     with_gitea_stub("gitea_pull_request_failed", fn ->
-      assert {:ok, %{ci: "failure", number: 112}} = Gitea.pull_request("conductor#108")
+      assert {:ok, %{ci: "failure", number: 112, failed: failed}} =
+               Gitea.pull_request("conductor#108")
+
+      assert failed == ["7942df97342fcd90d16040095c314c3058241d07"]
     end)
 
     assert Enum.any?(recorded_statuses("gitea_pull_request_failed"), &(&1["status"] == "pending"))
@@ -599,6 +606,67 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     with_statuses(statuses, fn ->
       assert {:ok, %{ci: "failure"}} = Gitea.pull_request("conductor#108")
     end)
+  end
+
+  # dendral/conductor#544: the failed commits come from the commit statuses of each commit of the pull request.
+  describe "the failed commits of a pull request" do
+    setup do
+      Twin.new_org()
+      card = Twin.add_card()
+      Twin.open_pull_request(card, "c0ffee1")
+      Twin.ci(card, "failure")
+      {:ok, card: card}
+    end
+
+    test "are each commit whose CI failed, oldest first, and leave out a green commit", %{
+      card: card
+    } do
+      push(card, "c0ffee2", "success")
+      Twin.merge_master(card, "c0ffee3")
+      Twin.ci(card, "failure")
+
+      assert {:ok, %{failed: ["c0ffee1", "c0ffee3"]}} = Gitea.pull_request(card)
+    end
+
+    test "are nil while CI on the newest commit passes or runs, with no read of the commits", %{
+      card: card
+    } do
+      for ci <- ["success", "pending"] do
+        push(card, "c0ffee-#{ci}", ci)
+        Twin.fail(card, :pull_commits, 500)
+        assert {:ok, %{failed: nil}} = Gitea.pull_request(card)
+        # The fault waits for the next call: no read used it.
+        assert Twin.fault(card, :pull_commits) == 500
+      end
+    end
+
+    # The data state `error`: Gitea writes it for a job that could not run. It is red, as `failure` is.
+    test "error head: a head whose CI gave an error is red, and names each red commit", %{
+      card: card
+    } do
+      push(card, "c0ffee2", "error")
+
+      assert {:ok, %{ci: "failure", failed: ["c0ffee1", "c0ffee2"]}} = Gitea.pull_request(card)
+    end
+
+    test "error older commit: an older commit whose CI gave an error counts as failed", %{
+      card: card
+    } do
+      Twin.ci(card, "error")
+      push(card, "c0ffee2", "failure")
+
+      assert {:ok, %{failed: ["c0ffee1", "c0ffee2"]}} = Gitea.pull_request(card)
+    end
+
+    test "a failed read of the commits fails the read of the pull request", %{card: card} do
+      Twin.fail(card, :pull_commits, 500)
+      assert {:error, _why} = Gitea.pull_request(card)
+    end
+  end
+
+  defp push(card, head, ci) do
+    Twin.push(card, head, "")
+    Twin.ci(card, ci)
   end
 
   # Pull request 74 names conductor#70 with no close keyword: Gitea links it with `none`.

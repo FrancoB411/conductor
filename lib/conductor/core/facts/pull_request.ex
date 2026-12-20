@@ -25,6 +25,11 @@ defmodule Conductor.Core.Facts.PullRequest do
   newest status of the CI jobs of `head`, while `ci` is `success`. The merge budget of a Card in Review runs from it.
   So a late read or a restart of Conductor keeps it. It is nil while CI is not green, and in a Fact of a Git host that does not
   give it.
+
+  `failed` names each commit of the pull request on which CI failed, oldest first, as the Git host read them from the
+  commit statuses (conductor#544). The GitHost Sensor reads it only while CI on `head` failed, as it reads `merge_failed`
+  only for a merged Card. It is nil while CI on `head` passes or runs, and in a Fact of a Git host that does not give it:
+  `Conductor.Core.Facts.FailedCommits` then holds the list of the last red read.
   """
 
   @type t :: %__MODULE__{
@@ -43,7 +48,8 @@ defmodule Conductor.Core.Facts.PullRequest do
           merge_ci: String.t() | nil,
           merge_failed: [String.t()],
           pushed_at: integer() | nil,
-          green_at: integer() | nil
+          green_at: integer() | nil,
+          failed: [String.t()] | nil
         }
 
   @enforce_keys [:card]
@@ -61,6 +67,7 @@ defmodule Conductor.Core.Facts.PullRequest do
     :merge_ci,
     :pushed_at,
     :green_at,
+    :failed,
     merged: false,
     files: [],
     merge_failed: []

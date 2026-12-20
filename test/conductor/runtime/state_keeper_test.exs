@@ -351,7 +351,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
           number: 7,
           head: "a",
           ci: "failure",
-          ci_commit: "a"
+          ci_commit: "a",
+          # The failed commits that the GitHost read from the commit statuses on Gitea (conductor#544).
+          failed: ["a"]
         })
 
       StateKeeperReads.subscribe_to_events()
@@ -378,7 +380,8 @@ defmodule Conductor.Runtime.StateKeeperTest do
                 number: 7,
                 head: "b",
                 ci: "failure",
-                ci_commit: "b"
+                ci_commit: "b",
+                failed: ["a", "b"]
               })
 
       assert_received {:event, %{card: ^card, failed_commits: ["a", "b"]}}
@@ -388,7 +391,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
     test "the failed commits are saved in the Card's row; a Card with none has no such Fact", %{
       card: card
     } do
-      pull_request = %PullRequest{card: card, number: 7, head: "a", ci: "failure"}
+      pull_request = %PullRequest{card: card, number: 7, head: "a", ci: "failure", failed: ["a"]}
       :ok = StateKeeper.update(%Column{card: card, column: "Build"})
       refute Map.has_key?(StateKeeperReads.facts(card), :failed_commits)
 

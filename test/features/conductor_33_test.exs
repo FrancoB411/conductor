@@ -1,26 +1,36 @@
 defmodule Conductor.Features.Conductor33Test do
   # dendral/conductor#33: an Engineer that fails twice gets a Fresh Start. When CI fails on a second commit of a Card's
   # pull request, Conductor clears the Engineer's session and gives it its first prompt again.
-  # Each step runs the real reconcile, the real Commands and the real Claude Code Engineer with its stand-ins
-  # (test/support/claude_code_test_setup.ex). The stand-in tmux records each call, so a Then reads the keys that
-  # Conductor typed into the Engineer's session from its log.
+  # Each step reads the Card through the real Gitea Adapter on the Gitea twin (test/support/adapters/git_host/gitea/twin.ex),
+  # which gives the red commits from the commit statuses (conductor#544), and runs the real Commands and the real Claude
+  # Code Engineer with its stand-ins (test/support/claude_code_test_setup.ex). The stand-in tmux records each call, so a
+  # Then reads the keys that Conductor typed into the Engineer's session from its log.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
-  # Not async: the test names the Engineer in the app's config, puts the stand-ins first on the PATH of the whole VM,
-  # and the StateKeeper and the test GitHost are named processes.
+  # Not async: the test names the Engineer and the GitHost in the app's config, puts the stand-ins first on the PATH of
+  # the whole VM, and the StateKeeper is a named process.
   use Cabbage.Feature, async: false, file: "conductor-33.feature"
-
-  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
 
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.BoardActions
   alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.Sensors
+  alias Conductor.Test.CardText
 
   @moduletag :tmp_dir
 
+  # TestSetup adds a Card of its own to the old test GitHost; the steps use a Card of the twin.
   setup %{tmp_dir: tmp} = tags do
     Conductor.DataCase.setup_sandbox(tags)
     start_supervised!(Fake)
-    {:ok, TestSetup.setup(tmp)}
+    paths = TestSetup.setup(tmp)
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    card = Twin.add_card()
+    Twin.write_card(card, CardText.valid())
+    {:ok, Map.put(paths, :card, card)}
   end
 
   # Scenario: CI fails once
@@ -31,8 +41,8 @@ defmodule Conductor.Features.Conductor33Test do
   end
 
   defwhen ~r/^CI fails on the pull request's newest commit\z/, _, %{card: card} do
-    Fake.ci_failed(card)
-    reconcile()
+    Twin.ci(card, "failure")
+    tick(card)
   end
 
   # Since conductor#66 the Engineer gets the prompt of a red CI here, but no Escape and no /clear.
@@ -107,23 +117,31 @@ defmodule Conductor.Features.Conductor33Test do
 
   # The Owner drags the Card into Build, so Conductor starts its Engineer; the Engineer opens the pull request.
   defp open_pull_request(card) do
-    drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
-    reconcile()
+    Twin.move(card, "Build")
+    tick(card)
+    Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
+    tick(card)
   end
 
   defp fail_once(card) do
-    Fake.ci_failed(card)
-    reconcile()
+    Twin.ci(card, "failure")
+    tick(card)
   end
 
-  # The Engineer pushes a newer commit; the reconcile reads it while CI runs, then reads its failure.
+  # The Engineer pushes a newer commit; the tick reads it while CI runs, then reads its failure.
   defp fail_on_newer_commit(card, _clone) do
-    Fake.push(card, "commit-2")
-    reconcile()
-    Fake.ci_failed(card)
+    Twin.push(card, "commit-2", "")
+    tick(card)
+    Twin.ci(card, "failure")
     between_turns(card)
-    reconcile()
+    tick(card)
+  end
+
+  # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
+  defp tick(card) do
+    :ok = BoardActions.read_column(card)
+    :ok = Sensors.GitHost.read(card)
+    Oban.drain_queue(queue: :default)
   end
 
   # The Engineer ends its turn: its Stop hook reaches the API, so the Fresh Start types (conductor#274, conductor#121).
