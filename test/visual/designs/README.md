@@ -66,8 +66,6 @@ The parts that repeat across the approved screens are the function components of
 | Page title (`page_title/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/page_title.story.exs` | title, with_line, long |
 | Panel (`panel/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/panel.story.exs` | loading, empty, one, short, long |
 | To-do row (`to_do_row/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/to_do_row.story.exs` | delay, wait, long |
-| Measure (`measure/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure.story.exs` | empty, on_goal, off_goal, not_measured |
-| Line on its normal band (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, short, long, no_band, off_band |
 | Alert (`notice/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/notice.story.exs` | error, saved, long |
 | Number field (`number_field/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/number_field.story.exs` | start, with_unit, invalid |
 | Theme switch (`theme_switch/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/theme_switch.story.exs` | switch |
@@ -162,11 +160,23 @@ fails when the page scrolls sideways. The Owner approves the ten new pictures on
 
 The mockup `progress-motion.html` shows each motion of the Progress page. Each numbered button replays one motion.
 The Owner approved the mockup on the branch `design/progress-motion`. The approval holds items 1 and 3 to 7, and reduced
-motion. Its rules are in `progress-motion.css`, on the one theme; `designs.css` imports them.
+motion. The Owner also approved items 2 (the merged-today count) and 8 (the Performance charts) on 2026-12-18. Its rules are in `progress-motion.css`, on the one theme; `designs.css` imports them.
 
 | Design | Card | Approved |
 |---|---|---|
 | `progress-motion.html` | conductor#569 | Approved 2026-12-18: items 1 and 3 to 7, and reduced motion |
+| `progress-motion.html` | [conductor#582](https://git.dendral.net/dendral/conductor/issues/582) | Approved 2026-12-18: items 2 and 8 |
+
+## Components of the Performance tray
+
+The Performance tray of the Progress page draws each of today's measures as a dashboard sparkline
+([conductor#582](https://git.dendral.net/dendral/conductor/issues/582)). Its design is item 8 of the approved mockup `progress-motion.html`, not the screen `progress.html`, so
+these parts have no screen to look like. The Owner compares each story page with the mockup.
+
+| Part | Module | Story | States |
+|---|---|---|---|
+| Measure (`measure/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure.story.exs` | empty, on_goal, off_goal, far_off_goal, not_measured |
+| Chart of today's hours (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, on_goal, off_goal, far_off_goal, no_value_first, no_band |
 
 ## The visual test
 

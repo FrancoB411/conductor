@@ -1,12 +1,15 @@
 defmodule ConductorWeb.ProgressRows do
   @moduledoc """
   What the Progress page read (`ConductorWeb.Progress`) in the words and numbers of its parts
-  (`ConductorWeb.ScreenComponents`, conductor#182; `ConductorWeb.LaneComponents`, conductor#427): each Lane card of
-  the stack, the dependency tray of the Card on top (`tray/2`), each open milestone of the Milestones panel in priority
-  order with its graph (conductor#485), each closed milestone of the Shipped panel, newest close first, with its close
-  date and its graph (conductor#499), each row of the two to-do lists, and the measures
-  (`ConductorWeb.ProgressMeasures`). Each time counts from the time of the last Clock Fact, which the lanes
-  give.
+  (`ConductorWeb.ScreenComponents`, conductor#182; `ConductorWeb.LaneComponents`, conductor#427). It gives these items:
+
+    * each Lane card of the stack, and the dependency tray of the Card on top (`tray/2`);
+    * each open milestone of the Milestones panel in priority order, with its graph (conductor#485);
+    * each closed milestone of the Shipped panel, newest close first, with its close date and its graph (conductor#499);
+    * each row of the two to-do lists;
+    * the measures and the count of the Cards merged today (`ConductorWeb.ProgressMeasures`, conductor#582).
+
+  Each time counts from the time of the last Clock Fact, which the lanes give.
 
   A Card of the milestone's repo reads `#430`; a Card of another repo keeps its repo, such as `platform#758`. Each part
   that names a Card in an element id writes it with no `#`, such as `conductor-430`. The links of a Card and of its pull
@@ -32,7 +35,8 @@ defmodule ConductorWeb.ProgressRows do
       owner: for(item <- read.owner, do: to_do(item, :owner, titles, read.now)),
       tech_lead: for(item <- read.tech_lead, do: to_do(item, :tech_lead, titles, read.now)),
       roadmap: read.roadmap,
-      measures: ProgressMeasures.of(read.today)
+      measures: ProgressMeasures.of(read.today),
+      merged_today: ProgressMeasures.merged_today(read.today)
     }
   end
 

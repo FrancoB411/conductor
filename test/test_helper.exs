@@ -15,6 +15,10 @@
 # test/visual.
 # The scenario of conductor#376 runs the real gitleaks, which the step "The full Secret Scan finds a secret in an old
 # commit" of CI installs and runs it with: `mix test --only gitleaks`.
+# The helper loads each module of Conductor in one order before any test. Then the code of a story state keeps one
+# order of its attributes, whichever test runs first (Conductor.StoryPages.load_modules/0, conductor#582).
+:ok = Conductor.StoryPages.load_modules()
+
 ExUnit.start(
   capture_log: true,
   exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e, :diff_cover, :gitleaks]

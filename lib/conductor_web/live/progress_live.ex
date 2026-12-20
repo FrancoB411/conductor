@@ -1,8 +1,9 @@
 defmodule ConductorWeb.ProgressLive do
   @moduledoc """
-  The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2): the Owner's
-  to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel, the Milestones panel, and
-  today's six Performance measures with their line over today's hours (conductor#581). Its look is the
+  The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2). It shows the
+  Owner's to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel and the Milestones panel.
+  It shows today's six Performance measures in the sections Speed and Reliability, each as a chart of today's hours
+  (conductor#581, conductor#582). The page head shows the count of the Cards merged today. Its look is the
   approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
   `test/visual/designs/progress-lanes.html` (v39, conductor#427).
 
@@ -30,9 +31,12 @@ defmodule ConductorWeb.ProgressLive do
   Below it, the Shipped panel (conductor#499) shows each closed milestone, newest close first, each in a closed drawer
   with its close date and the graph that it had while it was open.
 
-  Each change of the page moves into place, once, from its event (conductor#569): the hook `ProgressMotion` of
-  `assets/js/progress_motion.js`, on the block of the panels, slides the Lane cards in front of a new or a merged card,
-  rolls each changed time and ETA, and glows each new Delay once. The motion of the approved mockup
+  Each change of the page moves into place, once, from its event (conductor#569). The hook `ProgressMotion` of
+  `assets/js/progress_motion.js` sits on the block of the panels. It slides the Lane cards in front of a new or a
+  merged card. It rolls each changed time and ETA, and the count of the Cards merged today. It glows each new Delay
+  once. The hook's
+  block holds the page head, so it rolls the count. The charts of the Performance tray draw in from the left once for
+  each load, as a CSS animation (conductor#582). The motion of the approved mockup
   `test/visual/designs/progress-motion.html` sets each timing and curve, in `assets/css/progress_motion.css`.
 
   It is a Display: it subscribes to the EventBus first, then loads its snapshot through the Queries
@@ -174,76 +178,135 @@ defmodule ConductorWeb.ProgressLive do
 
   defp page(assigns) do
     ~H"""
-    <.page_title title={gettext("Progress")} />
-    <div :if={@error} id="progress-error" class="mx-4 mb-4 sm:mx-6">
-      <.notice kind={:error}>
-        {gettext(
-          "Conductor cannot reach the StateKeeper. The page shows the state it read last and updates when it answers."
-        )}
-      </.notice>
-    </div>
-    <div
-      id="progress-motion"
-      phx-hook="ProgressMotion"
-      data-loaded={@loaded}
-      class="flex flex-col gap-4 px-4 pb-10 sm:px-6"
-    >
-      <div class="grid gap-4 lg:grid-cols-2">
-        <.to_do_list
-          id="owner-to-do"
-          title={gettext("Needs you")}
-          count={ngettext("1 Delay", "%{count} Delays", length(@data.owner))}
-          empty={gettext("Nothing needs you.")}
-          items={@data.owner}
-          loading={!@loaded}
-        />
-        <.to_do_list
-          id="tech-lead-to-do"
-          title={gettext("The TechLead's list")}
-          count={
-            ngettext("1 Wait under budget", "%{count} Waits under budget", length(@data.tech_lead))
-          }
-          empty={gettext("Nothing waits.")}
-          items={@data.tech_lead}
-          loading={!@loaded}
-        />
+    <div id="progress-motion" phx-hook="ProgressMotion" data-loaded={@loaded}>
+      <div class="flex flex-wrap items-end justify-between gap-x-3 pr-4 sm:pr-6">
+        <.page_title title={gettext("Progress")} />
+        <.merged_today count={@data.merged_today} />
       </div>
-      <.engineers_panel
-        id="lanes"
-        lanes={@data.lanes}
-        top={@top && ProgressRows.dom(@top)}
-        tray={ProgressRows.tray(@data, @top)}
-        pick="pick"
-        preview={false}
-        stale={@error}
-        loading={!@loaded}
-      />
-      <.milestones_panel
-        id="milestones"
-        rows={@data.milestones}
-        picked={@top}
-        loading={!@loaded}
-      />
-      <.milestones_panel
-        id="shipped"
-        title={gettext("Shipped")}
-        count={gettext("newest first")}
-        empty={gettext("No shipped milestone.")}
-        rows={@data.shipped}
-        picked={@top}
-        loading={!@loaded}
-      />
-      <.panel
-        id="performance"
-        title={gettext("Performance")}
-        count={gettext("today")}
-        loading={!@loaded}
-      >
-        <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-          <.measure :for={measure <- @data.measures} {measure} />
+      <div :if={@error} id="progress-error" class="mx-4 mb-4 sm:mx-6">
+        <.notice kind={:error}>
+          {gettext(
+            "Conductor cannot reach the StateKeeper. The page shows the state it read last and updates when it answers."
+          )}
+        </.notice>
+      </div>
+      <div class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+        <div class="grid gap-4 lg:grid-cols-2">
+          <.to_do_list
+            id="owner-to-do"
+            title={gettext("Needs you")}
+            count={ngettext("1 Delay", "%{count} Delays", length(@data.owner))}
+            empty={gettext("Nothing needs you.")}
+            items={@data.owner}
+            loading={!@loaded}
+          />
+          <.to_do_list
+            id="tech-lead-to-do"
+            title={gettext("The TechLead's list")}
+            count={
+              ngettext("1 Wait under budget", "%{count} Waits under budget", length(@data.tech_lead))
+            }
+            empty={gettext("Nothing waits.")}
+            items={@data.tech_lead}
+            loading={!@loaded}
+          />
         </div>
-      </.panel>
+        <.engineers_panel
+          id="lanes"
+          lanes={@data.lanes}
+          top={@top && ProgressRows.dom(@top)}
+          tray={ProgressRows.tray(@data, @top)}
+          pick="pick"
+          preview={false}
+          stale={@error}
+          loading={!@loaded}
+        />
+        <.milestones_panel
+          id="milestones"
+          rows={@data.milestones}
+          picked={@top}
+          loading={!@loaded}
+        />
+        <.milestones_panel
+          id="shipped"
+          title={gettext("Shipped")}
+          count={gettext("newest first")}
+          empty={gettext("No shipped milestone.")}
+          rows={@data.shipped}
+          picked={@top}
+          loading={!@loaded}
+        />
+        <.panel
+          id="performance"
+          title={gettext("Performance")}
+          count={gettext("today")}
+          loading={!@loaded}
+        >
+          <.performance_legend />
+          <div
+            :for={{group, id, note} <- sections()}
+            id={"performance-" <> id}
+            class="mt-5 first-of-type:mt-3"
+          >
+            <div class="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h3 class="font-bold">{group}</h3>
+              <span class="text-note text-muted">{note}</span>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <.measure :for={measure <- @data.measures} :if={measure.group == group} {measure} />
+            </div>
+          </div>
+        </.panel>
+      </div>
     </div>
+    """
+  end
+
+  # The two sections of the Performance tray, each with the goal it measures (conductor#582).
+  defp sections,
+    do: [
+      {"Speed", "speed", gettext("How fast Cards reach master")},
+      {"Reliability", "reliability", gettext("How often a Card breaks, stops or needs the Owner")}
+    ]
+
+  # The count of the Cards merged today, at the right of the page title (conductor#582, mockup item 2). The hook
+  # `ProgressMotion` rolls it, as it rolls each `data-roll` text.
+  attr :count, :integer, required: true
+
+  defp merged_today(assigns) do
+    ~H"""
+    <div
+      class="mb-4 ml-4 inline-flex items-baseline gap-2.5 rounded-box border border-line bg-base-100 px-3.5 py-2 sm:ml-6"
+      aria-live="polite"
+    >
+      <span class="size-2 self-center rounded-full bg-success" aria-hidden="true"></span>
+      <span class="text-tag font-medium uppercase tracking-wide text-muted">{gettext("Merged today")}</span>
+      <span id="merged-today" class="text-2xl font-bold tabular-nums" data-roll={@count}>{@count}</span>
+    </div>
+    """
+  end
+
+  # What the colors of a chart say.
+  defp performance_legend(assigns) do
+    ~H"""
+    <p
+      id="performance-legend"
+      class="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-muted"
+    >
+      <span class="inline-flex items-center gap-1.5">
+        <i class="h-2 w-5 rounded-xs bg-band"></i>{gettext("normal range")}
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <i class="size-2 rounded-full bg-success"></i>{gettext("fine")}
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <i class="size-2 rounded-full bg-warning"></i>{gettext("off goal")}
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <i class="size-2 rounded-full bg-error"></i>{gettext("far off goal")}
+      </span>
+      <span>{gettext("line: each hour today · now at the right")}</span>
+    </p>
     """
   end
 

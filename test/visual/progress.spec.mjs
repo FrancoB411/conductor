@@ -10,7 +10,7 @@
 import { test, expect } from "@playwright/test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { pinned, serve, stories } from "./serve.mjs"
+import { pinned, serve, stillLayers, stories } from "./serve.mjs"
 
 const { pages } = JSON.parse(readFileSync(join(stories, "progress.json"), "utf8"))
 let server
@@ -25,6 +25,7 @@ for (const { state, file } of pages) {
     // The page reaches only the server of the saved pages.
     await page.route("**/*", (route) => (route.request().url().startsWith(server.origin) ? route.continue() : route.abort()))
     await page.goto(`${server.origin}/stories/${file}`)
+    await page.addStyleTag({ content: stillLayers })
     await page.evaluate(() => document.fonts.ready)
     const { width } = test.info().project.use.viewport
     // The page fits its width: no part of it, such as the dependency tray (conductor#427), scrolls sideways.
