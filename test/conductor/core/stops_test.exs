@@ -6,6 +6,8 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.EngineerHook
+  alias Conductor.Core.Facts.MeasureInputs
+  alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.Lifecycle.Checks.CIEnded
@@ -18,6 +20,7 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.OwnerTime
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
+  alias Conductor.Runtime.StateKeeper.PerformanceRecorder
 
   @now ~U[2026-12-01 14:00:00Z]
   @before ~U[2026-12-01 13:00:00Z]
@@ -383,6 +386,72 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.merge_budget(List.duplicate(300, 90) ++ List.duplicate(7200, 10)) == 300
       # A budget is never 0, so a merge-not-run Stop never starts at the green CI.
       assert Stops.merge_budget(List.duplicate(0, 20)) == 1
+    end
+
+    # conductor#537: each time of a merge comes from Gitea. The green time of a Card comes from its `PullRequest` Fact,
+    # and the merge budget from the merges of the today `MeasureInputs` Fact, as Gitea stamped them: no time comes from
+    # the Clock Fact that read them.
+    test "the green time and the merge budget come from the times that Gitea stamped" do
+      green = DateTime.add(@now, -900)
+
+      cards = %{
+        "conductor#1" => %{
+          facts: %{
+            pull_request: %PullRequest{
+              card: "conductor#1",
+              ci: "success",
+              green_at: DateTime.to_unix(green)
+            }
+          }
+        },
+        # A Card whose CI is not green has no green time.
+        "conductor#2" => %{
+          facts: %{pull_request: %PullRequest{card: "conductor#2", ci: "pending"}}
+        }
+      }
+
+      # 20 merges, each 14 minutes after its green CI: Gitea's times, read long after the merges.
+      merges =
+        for n <- 1..20,
+            merged = DateTime.add(@before, -n * 3600),
+            do: %{card: "c##{n}", green_at: DateTime.add(merged, -840), merged_at: merged}
+
+      today = %MeasureInputs{
+        period: "2026-12-01",
+        from: @before,
+        to: @now,
+        merges: [],
+        budget_merges: merges,
+        owner_messages: []
+      }
+
+      times = PerformanceRecorder.merge_waits(cards, today)
+      assert times == %{green: %{"conductor#1" => green}, merge_budget: 840}
+
+      assert cause(
+               view(stage: :review, ci: "success", green_since: green, merge_budget: 840),
+               @now
+             ) ==
+               {"merge-not-run", DateTime.add(green, 840)}
+
+      # A restart keeps the green time in the saved Fact, and the next read of the same merges gives the same budget.
+      # Before that read the budget is unknown, never the 10 minutes of no merges.
+      assert PerformanceRecorder.merge_waits(cards, today) == times
+      assert PerformanceRecorder.merge_waits(cards, nil) == %{times | merge_budget: :unknown}
+    end
+
+    # conductor#537: an unknown merge budget, before the Measures Sensor reads Gitea after a restart, starts no Stop,
+    # also long past each budget. It keeps an open merge-not-run Stop. Each other open Stop ends: the Card waits on its
+    # merge.
+    test "An unknown merge budget starts no merge-not-run Stop and keeps the open one" do
+      green = DateTime.add(@now, -7200)
+      view = view(stage: :review, ci: "success", green_since: green, merge_budget: :unknown)
+
+      assert Stops.changes(nil, view, @now) == []
+      assert Stops.changes(open("merge-not-run", DateTime.add(green, 840)), view, @now) == []
+
+      assert [{:end, @now, _by}] =
+               Stops.changes(open("conductor-error", DateTime.add(green, 60)), view, @now)
     end
 
     test "A working Engineer is not stopped, from the time of its prompt" do
@@ -970,16 +1039,31 @@ defmodule Conductor.Core.StopsTest do
     test "A Fact of the Card that changes the Cause ends the Stop now, by card-changed" do
       idle = engineer("Stop", text: "Pushed.")
 
-      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed", began_at: @now}}] =
+      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-running", began_at: @now}}] =
                Stops.changes(
-                 open("ci-running", DateTime.add(@before, 60)),
-                 view(engineer: idle, ci: "failure"),
+                 open("ci-failed", DateTime.add(@before, 60)),
+                 view(engineer: idle, ci: "pending"),
                  @now
                )
     end
 
     test "A Card with no session whose Cause changes ends the Stop now, by card-changed" do
-      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed"}}] =
+      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-running"}}] =
+               Stops.changes(open("ci-failed", @before), view(ci: "pending"), @now)
+    end
+
+    # conductor#536: CI ends a ci-running Stop, also after a later hook of the Engineer.
+    test "CI's end of a ci-running Stop names CI, the ender of its Cause" do
+      idle = engineer("Stop", text: "Pushed.")
+
+      assert [{:end, @now, "ci"}, {:start, %{cause: "ci-failed", began_at: @now}}] =
+               Stops.changes(
+                 open("ci-running", DateTime.add(@before, 60)),
+                 view(engineer: idle, ci: "failure"),
+                 @now
+               )
+
+      assert [{:end, @now, "ci"}, {:start, %{cause: "ci-failed"}}] =
                Stops.changes(open("ci-running", @before), view(ci: "failure"), @now)
     end
 
@@ -1283,19 +1367,19 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "Boundaries: a Stop becomes a Delay at its time budget, and only once" do
-      at_budget = DateTime.add(@now, 600)
+      at_budget = DateTime.add(@now, 900)
 
-      assert Stops.notices(open("no-reason", @now), [], DateTime.add(at_budget, -1)) == [:shown]
-      assert Stops.notices(open("no-reason", @now), [], at_budget) == [:shown, :delayed]
+      assert Stops.notices(open("ci-failed", @now), [], DateTime.add(at_budget, -1)) == [:shown]
+      assert Stops.notices(open("ci-failed", @now), [], at_budget) == [:shown, :delayed]
 
-      delayed = Map.put(open("no-reason", @now), :delayed_at, at_budget)
+      delayed = Map.put(open("ci-failed", @now), :delayed_at, at_budget)
       assert Stops.notices(delayed, [], DateTime.add(at_budget, 10)) == [:shown]
     end
 
     test "Each Cause has its time budget; merge-not-run is a Delay at once" do
       budgets = %{
-        "no-reason" => 600,
         "owner-decision" => 1800,
+        "pull-request-unlinked" => 1800,
         "ci-running" => 1800,
         "ci-failed" => 900,
         "conductor-error" => 1800,
@@ -1306,6 +1390,29 @@ defmodule Conductor.Core.StopsTest do
           do: assert(Stops.time_left(open(cause, @before), @before) == budget, cause)
 
       assert Stops.notices(open("merge-not-run", @now), [], @now) == [:delayed]
+
+      # conductor#536: no-reason is no Cause, so its old Stops get no budget.
+      assert Stops.time_left(open("no-reason", @before), @now) == nil
+    end
+
+    # conductor#536: the budget keys in config are the one list of Causes.
+    test "Each budget key in config is one Cause, with its words and its pill" do
+      budgets = Application.fetch_env!(:conductor, Stops)[:budgets]
+      assert map_size(budgets) > 0
+
+      for cause <- Map.keys(budgets) do
+        assert is_binary(Stops.words(cause)), cause
+        assert {word, kind} = Stops.pill(cause)
+        assert is_binary(word) and is_atom(kind), cause
+      end
+
+      # Each Cause that a Rule starts is a budget key; no-reason is none since conductor#492.
+      refute Map.has_key?(budgets, "no-reason")
+      assert Map.has_key?(budgets, "pull-request-unlinked")
+
+      # not-acknowledged has words and a pill, but no budget: it is no Stop.
+      assert Stops.words("not-acknowledged") == "not seen by the TechLead"
+      refute Map.has_key?(budgets, "not-acknowledged")
     end
 
     test "Interfaces: session-not-ended has no time budget, so it never becomes a Delay" do

@@ -197,9 +197,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec state(String.t()) :: String.t()
   def state(card), do: read(&Answers.issue(&1, card).state)
 
-  @doc ~s(CI reports `state`, such as "success" or "failure", on the newest commit of the Card's pull request.)
-  @spec ci(String.t(), String.t()) :: :ok
-  def ci(card, state), do: update(&{:ok, Answers.put_ci(&1, card, state)})
+  @doc """
+  CI reports `state`, such as "success" or "failure", on the newest commit of the Card's pull request, at `at`
+  (conductor#537). Default the time of the call.
+  """
+  @spec ci(String.t(), String.t(), DateTime.t() | nil) :: :ok
+  def ci(card, state, at \\ nil), do: update(&{:ok, Answers.put_ci(&1, card, state, at)})
 
   @doc """
   The newest state of each commit status that Conductor posted on the newest commit of the Card's pull request, by
@@ -284,9 +287,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec merge_master(String.t(), String.t()) :: :ok
   def merge_master(card, head), do: update(&{:ok, Answers.merge_master(&1, card, head)})
 
-  @doc "The Owner merges the Card's pull request."
-  @spec owner_merges(String.t()) :: :ok
-  def owner_merges(card), do: update(&{:ok, Answers.merge_newest(&1, card)})
+  @doc "The Owner merges the Card's pull request, at `at` (conductor#537). Default the time of the call."
+  @spec owner_merges(String.t(), DateTime.t() | nil) :: :ok
+  def owner_merges(card, at \\ nil), do: update(&{:ok, Answers.merge_newest(&1, card, at)})
 
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one

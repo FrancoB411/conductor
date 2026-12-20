@@ -91,6 +91,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           milestones: %{},
           pulls: %{},
           statuses: %{},
+          # The time CI reported its result on each commit, as Gitea stamps each status (conductor#537).
+          ci_times: %{},
           posted: %{},
           posts: 0,
           branches: %{"master" => %{}},
@@ -176,6 +178,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       merged: false,
       # Who merged it (conductor#94): the Owner on the twin, or the account of the Adapter's tokens through the API.
       merged_by: nil,
+      # The time Gitea merged it (conductor#537); nil before the merge.
+      merged_at: nil,
       files: files,
       diff: "",
       # The branch starts from the newest master, with no conflict (conductor#49).
@@ -265,11 +269,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     if closes?, do: "closes"
   end
 
-  @doc "The state with CI result `ci` on the newest commit of the Card's newest pull request."
-  @spec put_ci(map(), String.t(), String.t()) :: map()
-  def put_ci(state, card, ci) do
+  @doc """
+  The state with CI result `ci` on the newest commit of the Card's newest pull request, reported at `at` (conductor#537).
+  Default the time of the call, as Gitea stamps it.
+  """
+  @spec put_ci(map(), String.t(), String.t(), DateTime.t() | nil) :: map()
+  def put_ci(state, card, ci, at \\ nil) do
     {repo, _number} = parse(card)
-    put_in(state, [:repos, repo, :statuses, newest_pull(state, card).head], ci)
+    head = newest_pull(state, card).head
+
+    state
+    |> put_in([:repos, repo, :statuses, head], ci)
+    |> put_in([:repos, repo, :ci_times, head], at || now())
   end
 
   @doc """
@@ -340,11 +351,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   def put_stale_merge_base(state, card),
     do: update_newest_pull(state, card, &%{&1 | stored_base: "stale-#{&1.merge_base}"})
 
-  @doc "The state with the Card's newest pull request merged."
-  @spec merge_newest(map(), String.t()) :: map()
-  def merge_newest(state, card) do
+  @doc """
+  The state with the Card's newest pull request merged at `at` (conductor#537). Default the time of the call, as Gitea
+  stamps it.
+  """
+  @spec merge_newest(map(), String.t(), DateTime.t() | nil) :: map()
+  def merge_newest(state, card, at \\ nil) do
     {repo, _number} = parse(card)
-    merge_pull(state, repo, newest_pull(state, card), @owner)
+    merge_pull(state, repo, newest_pull(state, card), @owner, at)
   end
 
   @doc """
@@ -978,6 +992,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # state of them all, so a posted failure makes it `failure`.
   defp repo_answer(state, :status, repo, r, %{"org" => org, "sha" => sha}) do
     ci = Map.get(r.statuses, sha, "")
+    at = r.ci_times |> Map.get(sha, ~U[2026-12-01 00:00:00Z]) |> DateTime.to_iso8601()
 
     statuses =
       if ci == "",
@@ -987,7 +1002,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
             "context" => "PR QA / test (pull_request)",
             "status" => ci,
             "description" => "",
-            "target_url" => "/#{org}/#{repo}/actions/runs/1/jobs/1"
+            "target_url" => "/#{org}/#{repo}/actions/runs/1/jobs/1",
+            # Gitea stamps each status with the time of its write (conductor#537).
+            "created_at" => at,
+            "updated_at" => at
           }
         ]
 
@@ -1108,13 +1126,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   # The state with `pull` merged. Gitea closes the Card that the pull request links with `closes`, and no other.
-  defp merge_pull(state, repo, pull, by) do
+  defp merge_pull(state, repo, pull, by, at \\ nil) do
     state =
       put_in(state, [:repos, repo, :pulls, pull.number], %{
         pull
         | state: "closed",
           merged: true,
-          merged_by: by
+          merged_by: by,
+          merged_at: at || now()
       })
 
     case pull do
@@ -1291,7 +1310,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         do: searched_pull_json(state, repo, pull)
   end
 
-  # A pull request as Gitea's search of issues gives it. The twin merges each pull request on Tue 2026-12-01 at noon.
+  # A pull request as Gitea's search of issues gives it, with the time of its merge (conductor#537).
   defp searched_pull_json(state, repo, pull),
     do: %{
       "number" => pull.number,
@@ -1302,7 +1321,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "repository" => repository_json(state, repo),
       "pull_request" => %{
         "merged" => pull.merged,
-        "merged_at" => if(pull.merged, do: "2026-12-01T12:00:00Z")
+        "merged_at" => merged_at(pull)
       }
     }
 
@@ -1378,6 +1397,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   # `merge_base` and `base.sha` tell whether the branch may be behind master (conductor#49); Gitea answers its stored
   # merge base, which can be older than the true one (conductor#495).
+  defp merged_at(%{merged: true, merged_at: %DateTime{} = at}), do: DateTime.to_iso8601(at)
+  defp merged_at(_pull), do: nil
+
   defp pull_json(state, repo, pull),
     do: %{
       "number" => pull.number,
@@ -1390,6 +1412,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       # The commit that the merge made on master (conductor#514): the twin names it after the head; null before the
       # merge, as Gitea answers it.
       "merge_commit_sha" => merge_commit(pull),
+      # The time Gitea merged it, null before the merge (conductor#537).
+      "merged_at" => merged_at(pull),
       # The time Gitea saw the pull request open (conductor#533).
       "created_at" => DateTime.to_iso8601(pull.created_at),
       "body" => pull.body,

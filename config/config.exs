@@ -117,13 +117,13 @@ config :conductor, Conductor.Core.Approval,
   app_template_files: ["AGENTS.md", "PHOENIX.md", "engineering-guidelines.md"],
   locked_files: %{}
 
-# The time budget of each Cause of a Stop, in seconds, or nil for none (conductor#83, conductor#94). A Stop past its
-# budget is a Delay. `merge-not-run` starts once the merge budget passed, which Conductor sets from its own merge
+# The time budget of each Cause of a Stop, in seconds, or nil for none (conductor#83, conductor#94). Each key is one
+# Cause: the keys are the one list of Causes, and a Stop of any other Cause cannot start (conductor#536). A Stop past
+# its budget is a Delay. `merge-not-run` starts once the merge budget passed, which Conductor sets from its own merge
 # history (`Conductor.Core.Stops.merge_budget/1`), so its own budget is 0. `session-not-ended` never becomes a Delay.
 # Conductor reads the budgets at compile time.
 config :conductor, Conductor.Core.Stops,
   budgets: %{
-    "no-reason" => 600,
     "owner-decision" => 1800,
     "guard-refused" => 1800,
     "ci-running" => 1800,
@@ -136,6 +136,7 @@ config :conductor, Conductor.Core.Stops,
     "engineer-not-started" => 600,
     "blocked" => 1800,
     "spec-invalid" => 1800,
+    "pull-request-unlinked" => 1800,
     # A lost login (conductor#564): Conductor restarts the Engineer once, so a Stop that lasts 30 minutes waits on the
     # TechLead.
     "logged-out" => 1800
