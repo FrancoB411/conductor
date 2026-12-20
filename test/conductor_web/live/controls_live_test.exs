@@ -8,27 +8,65 @@ defmodule ConductorWeb.ControlsLiveTest do
   guides/architecture/boundary.md, rule 7). So each Event here goes through the EventBus: the StateKeeper publishes the
   `BuildQueue` Event at a real pass, and the test publishes the other Events with `EventBus.publish/1`. A test never
   sends an Event to the page by hand, so a page that listens past the EventBus fails it.
+
+  It keeps the rule "A Display loads its snapshot in the background, one load at a time" (conductor#603;
+  guides/architecture/ui-and-operations.md, section 2) for the Controls page.
   """
 
   # Not async: the StateKeeper is a named process.
   use ConductorWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads
 
   alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.LimitChanged
   alias Conductor.Core.Facts.Engineers
+  alias Conductor.Inputs.API.Queries.Controls
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
 
+  # The rule of guides/architecture/ui-and-operations.md, section 2 (conductor#603): a Display loads its snapshot in
+  # the background, one load at a time. A suspended StateKeeper holds the first read, so each Event of the burst comes
+  # during it.
+  test "a burst of 50 Events during a read starts one more read, and no other", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
+
+    count_calls({Controls, :run, 1})
+    on_exit(fn -> if pid = Process.whereis(StateKeeper), do: :sys.resume(pid) end)
+    :ok = :sys.suspend(StateKeeper)
+
+    for _n <- 1..50,
+        do:
+          :ok =
+            EventBus.publish(%LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."})
+
+    # The page's process reads nothing itself, so it answers while the read waits.
+    assert render(view) =~ "engineers"
+    assert_receive {:trace, _pid, :call, {Controls, :run, _args}}, 1_000
+    assert started({Controls, :run, 1}) == 0
+
+    :ok = :sys.resume(StateKeeper)
+    _html = loaded(view)
+    assert started({Controls, :run, 1}) == 1
+    assert has_element?(view, "#engineer-limit")
+  end
+
+  test "an Event of the Controls page reads only in the background" do
+    assert [%{background?: true, reads: []}] =
+             event_clauses("lib/conductor_web/live/controls_live.ex")
+  end
+
   test "before the first save, the page shows the start values and no count yet", %{conn: conn} do
     # A new StateKeeper has counted no Engineers yet.
     new_state_keeper()
 
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
 
     assert has_element?(view, "#start-values")
     assert has_element?(view, "#engineer-limit", "6")
@@ -53,6 +91,7 @@ defmodule ConductorWeb.ControlsLiveTest do
     week(0.12)
 
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     refute has_element?(view, "#start-values")
     assert has_element?(view, "#engineer-limit", "2")
     assert has_element?(view, "#rate-now", "12%")
@@ -61,6 +100,7 @@ defmodule ConductorWeb.ControlsLiveTest do
     # A pass with two kept starts: the StateKeeper publishes the BuildQueue Event of two running Engineers.
     start_engineers(2)
     :ok = StateKeeper.update(%Engineers{engineers: []})
+    _html = loaded(view)
     assert has_element?(view, "#engineers-running", "2")
     assert has_element?(view, "#engineers", "0 Cards wait")
   end
@@ -68,17 +108,20 @@ defmodule ConductorWeb.ControlsLiveTest do
   test "the page names a rate over the high threshold and under the low one", %{conn: conn} do
     week(0.4)
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     assert has_element?(view, "#failure-rate", "over the high threshold")
 
     {:ok, _settings} =
       StateKeeper.save_settings(%{"rate_up_below" => 50, "rate_down_above" => 60})
 
     :ok = EventBus.publish(%LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."})
+    _html = loaded(view)
     assert has_element?(view, "#failure-rate", "under the low threshold")
   end
 
   test "a move of the limit shows its sentence and the new limit at its Event", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     refute has_element?(view, "#limit-change")
 
     {:ok, _settings} = StateKeeper.save_settings(%{"max_running_cards" => 1})
@@ -87,6 +130,8 @@ defmodule ConductorWeb.ControlsLiveTest do
 
     :ok =
       EventBus.publish(%LimitChanged{from: 3, to: 2, period: "2026-W49", text: "Lowered: 40%."})
+
+    _html = loaded(view)
 
     assert has_element?(view, "#limit-change", "Lowered: 40%.")
     assert has_element?(view, "#engineer-limit", "1")
@@ -98,10 +143,12 @@ defmodule ConductorWeb.ControlsLiveTest do
 
     ExUnit.CaptureLog.capture_log(fn ->
       {:ok, view, _html} = live(conn, "/controls")
+      _html = loaded(view)
       assert has_element?(view, "[role=alert]", "could not read the Settings")
       refute has_element?(view, "#engineers")
 
       :ok = EventBus.publish(%BuildQueue{waiting: [], running: 1, limit: 3})
+      _html = loaded(view)
       assert has_element?(view, "[role=alert]", "could not read the Settings")
     end)
   end
@@ -112,6 +159,7 @@ defmodule ConductorWeb.ControlsLiveTest do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
 
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     assert has_element?(view, "[role=alert]", "could not read the Settings")
     refute has_element?(view, "#engineers")
   end

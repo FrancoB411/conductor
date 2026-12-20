@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor485Test do
   import ConductorWeb.MilestonePaths
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1, open_drawer: 2]
 
   alias Conductor.BoardActions
   alias Conductor.DesignValues
@@ -79,6 +80,7 @@ defmodule Conductor.Features.Conductor485Test do
 
   defwhen ~r/^the Owner opens the Progress page\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     {:ok, %{view: view, doc: LazyHTML.from_fragment(render(view))}}
   end
 
@@ -126,8 +128,11 @@ defmodule Conductor.Features.Conductor485Test do
 
   defwhen ~r/^the Owner opens the drawer of that milestone\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
-    doc = LazyHTML.from_fragment(render(view))
-    # The drawer opens in the browser; its graph is in the page, closed or open.
+    _html = loaded(view)
+
+    # The drawer opens in the browser, and the hook `ProgressMotion` asks the page for its graph (conductor#603).
+    render_hook(view, "draw_graph", %{"id" => "milestone-3"})
+    doc = LazyHTML.from_fragment(loaded(view))
     [drawer] = doc |> LazyHTML.query("#milestone-3") |> Enum.to_list()
     assert text(drawer, "summary [data-name]") == @second
 
@@ -200,6 +205,7 @@ defmodule Conductor.Features.Conductor485Test do
     record(@milestones)
     EngineerRuns.run(["conductor#30"], @t0, &drag_into_build/1)
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 
@@ -217,7 +223,9 @@ defmodule Conductor.Features.Conductor485Test do
       |> Enum.to_list()
 
     render_click(link)
-    {:ok, %{link: a, doc: LazyHTML.from_fragment(render(view))}}
+
+    # The link rolls the drawer open in the browser, and the drawer asks the page for its graph (conductor#603).
+    {:ok, %{link: a, doc: LazyHTML.from_fragment(open_drawer(view, "milestone-2"))}}
   end
 
   defthen ~r/^the page scrolls to the drawer of milestone 2, opens it, and outlines that Card as picked\z/,
@@ -261,6 +269,9 @@ defmodule Conductor.Features.Conductor485Test do
 
   defwhen ~r/^the Owner opens its drawer at 390 px wide\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
+
+    _html = open_drawer(view, "milestone-1")
     Mix.Task.rerun("tailwind", ["conductor"])
     file = ProgressPages.save_page("progress-485.html", render(view))
 

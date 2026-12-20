@@ -41,6 +41,12 @@ for name <- Conductor.Core.CommandNames.all(),
 Mimic.copy(Req)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)
 
+# The load work test of the pages (conductor#603) counts the reads of each Query and the graph drawings of each load.
+for query <- [Controls, Lanes, Performance, Roadmap, ToDo],
+    do: Mimic.copy(Module.concat(Conductor.Inputs.API.Queries, query))
+
+Mimic.copy(ConductorWeb.LaneComponents)
+
 # The Gitea twin, for the whole suite: the Gitea Adapter's url points at it (test/support/adapters/git_host/gitea/twin.ex, conductor#63).
 # Each new Card's text passes SpecValid (conductor#199).
 :ok = Conductor.Adapters.GitHost.Gitea.Twin.start(card_body: Conductor.Test.CardText.valid())

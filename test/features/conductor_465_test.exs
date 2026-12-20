@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor465Test do
   import Conductor.BoardActions, only: [drag_into_build: 1]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1, open_drawer: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -192,6 +193,8 @@ defmodule Conductor.Features.Conductor465Test do
     # (NoBlockers), so only a link made later gives both Cards a Lane.
     link = fn -> Fake.link_blocker("conductor#4650", @picked) end
     {:ok, view, _html} = live(conn, run(["conductor#4650", @picked], link))
+    _html = loaded(view)
+    open_tray_drawer(view)
 
     # The Lane card with the lowest Card is on top first; a press on the other one's strip brings it to the top.
     first = LazyHTML.from_fragment(render(view))
@@ -231,7 +234,22 @@ defmodule Conductor.Features.Conductor465Test do
   # Engineers run on `cards`, the GitHost Sensor reads the dependencies, and Franco opens the Progress page.
   defp open(conn, cards) do
     {:ok, view, _html} = live(conn, run(cards))
-    LazyHTML.from_fragment(render(view))
+    _html = loaded(view)
+    LazyHTML.from_fragment(open_tray_drawer(view))
+  end
+
+  # Franco presses the tray's link: the browser opens the drawer of the milestone, and the drawer asks the page for its
+  # graph (conductor#603).
+  defp open_tray_drawer(view) do
+    [href] =
+      view
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> tray()
+      |> LazyHTML.query("a[data-milestone-link]")
+      |> LazyHTML.attribute("href")
+
+    open_drawer(view, String.trim_leading(href, "#"))
   end
 
   # An Engineer runs on each of `cards`, then `later` changes the GitHost, then the GitHost Sensor reads and one Poller

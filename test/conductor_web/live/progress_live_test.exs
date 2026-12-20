@@ -5,25 +5,36 @@ defmodule ConductorWeb.ProgressLiveTest do
   on the page and shows the error notice, and the next read that works clears it. A renamed `actions` table stands in
   for a StateKeeper that cannot read today's Performance measures. The page shows today's six measures, which the
   StateKeeper computes at each read (conductor#581).
+
+  It keeps the rule "A Display loads its snapshot in the background, one load at a time" (conductor#603;
+  guides/architecture/ui-and-operations.md, section 2): a burst of Events during a load starts one more load, and no
+  Event clause of a page under `lib/conductor_web/live/` reads in the page's process.
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
+  use Mimic
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import ExUnit.CaptureLog, only: [capture_log: 1]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Events.LimitChanged
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Facts.MeasureInputs
+  alias Conductor.Inputs.API.Authenticator
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
+  alias Conductor.MilestoneWorld
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
+  alias ConductorWeb.LaneComponents
+  alias ConductorWeb.Progress
 
   @endpoint ConductorWeb.Endpoint
 
@@ -51,17 +62,20 @@ defmodule ConductorWeb.ProgressLiveTest do
 
     :ok = EventBus.subscribe()
     {:ok, view, _html} = live(build_conn(), "/progress")
+    _html = loaded(view)
     assert has_element?(view, lane <> "-pill", "CI")
     assert has_element?(view, lane <> "-time", "1m")
 
     StopsPass.run(DateTime.add(@t0, 3 * 60))
     assert_receive {:event, %StopChanged{card: ^card, change: :shown}}
+    _html = loaded(view)
     assert has_element?(view, lane <> "-pill", "CI")
     assert has_element?(view, lane <> "-time", "3m")
 
     HookPass.send(card, "UserPromptSubmit", DateTime.add(@t0, 4 * 60), %{"prompt" => "Go on."})
     StopsPass.run(DateTime.add(@t0, 5 * 60))
     assert_receive {:event, %StopChanged{card: ^card, change: :ended}}
+    _html = loaded(view)
     assert has_element?(view, lane <> "-pill", "Working")
     assert has_element?(view, lane <> "-time", "5m")
   end
@@ -75,6 +89,7 @@ defmodule ConductorWeb.ProgressLiveTest do
     lane = "#lanes-stack-" <> String.replace(card, "#", "-")
 
     {:ok, view, _html} = live(build_conn(), "/progress")
+    _html = loaded(view)
     assert has_element?(view, lane)
     refute has_element?(view, "#progress-error")
 
@@ -98,6 +113,103 @@ defmodule ConductorWeb.ProgressLiveTest do
     refute has_element?(view, "#progress-error")
   end
 
+  # The rule of guides/architecture/ui-and-operations.md, section 2 (conductor#603): a Display loads its snapshot in
+  # the background, one load at a time. A suspended StateKeeper holds the first load, so each Event of the burst comes
+  # during it.
+  test "a burst of 50 Events during a load starts one more load, and no other" do
+    {:ok, view, _html} = live(build_conn(), "/progress")
+    _html = loaded(view)
+
+    count_calls({Progress, :load, 1})
+    on_exit(fn -> resume(StateKeeper) end)
+    :ok = :sys.suspend(StateKeeper)
+
+    for _n <- 1..50,
+        do:
+          :ok =
+            EventBus.publish(%LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."})
+
+    # The page's process reads nothing itself, so it answers while the load waits.
+    assert render(view) =~ "progress-motion"
+    assert_receive {:trace, _pid, :call, {Progress, :load, _args}}, 1_000
+    assert started({Progress, :load, 1}) == 0
+
+    :ok = :sys.resume(StateKeeper)
+    _html = loaded(view)
+    assert started({Progress, :load, 1}) == 1
+    refute has_element?(view, "#progress-error")
+  end
+
+  test "no Event of a page under lib/conductor_web/live/ loads or reads in the page's process" do
+    clauses =
+      for file <- Path.wildcard("lib/conductor_web/live/**/*.ex"),
+          clause <- event_clauses(file),
+          do: Map.put(clause, :file, file)
+
+    assert Enum.any?(clauses, &(&1.file =~ "progress_live.ex"))
+
+    for %{file: file, line: line} = clause <- clauses do
+      assert clause.reads == [],
+             "#{file}:#{line} reads in the page's process: #{inspect(clause.reads)}"
+
+      assert clause.background?, "#{file}:#{line} does not load with load_in_background/2"
+    end
+  end
+
+  # The StateKeeper holds the first read for 2.1 seconds: a timer of the test, as a slow read takes real time.
+  test "a load of more than 2 seconds logs one warning line with the time of each read" do
+    on_exit(fn -> resume(StateKeeper) end)
+    :ok = :sys.suspend(StateKeeper)
+
+    log =
+      capture_log(fn ->
+        {:ok, view, _html} = live(build_conn(), "/progress")
+        Process.send_after(self(), :slow, 2_100)
+        assert_receive :slow, 3_000
+        :ok = :sys.resume(StateKeeper)
+        _html = loaded(view)
+      end)
+
+    assert [line] = Regex.scan(~r/The Progress page took \d+ ms to load: .*\./, log)
+    assert hd(line) =~ ~r/lanes \d{4} ms, roadmap \d+ ms, to_do \d+ ms, today \d+ ms/
+  end
+
+  # conductor#603: the page draws a graph only when the Owner opens its drawer, in the background.
+  test "a load draws no milestone graph" do
+    MilestoneWorld.record(MilestoneWorld.full_size(@t0))
+    reject(&LaneComponents.graph_layouts/1)
+
+    assert {:ok, data} = Progress.load(Authenticator.page_scope())
+    assert length(data.milestones) == 12 and length(data.shipped) == 30
+    assert Enum.all?(data.milestones ++ data.shipped, &(not Map.has_key?(&1, :layouts)))
+  end
+
+  # conductor#603: the page draws the graph of an open drawer again when the graph changes, and of a closed one never.
+  test "after the Owner closes a drawer, a load of a changed graph draws no graph for it" do
+    MilestoneWorld.record([{1, "Franco runs", %{"conductor#9001" => {true, []}}}])
+    {:ok, view, _html} = live(build_conn(), "/progress")
+    _html = loaded(view)
+
+    render_hook(view, "draw_graph", %{"id" => "milestone-1"})
+    _html = loaded(view)
+    refute has_element?(view, "#milestone-1 [data-graph-pending]")
+
+    render_hook(view, "close_graph", %{"id" => "milestone-1"})
+
+    MilestoneWorld.record([
+      {1, "Franco runs",
+       %{"conductor#9001" => {true, []}, "conductor#9002" => {true, ["conductor#9001"]}}}
+    ])
+
+    :ok = EventBus.publish(%LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."})
+    _html = loaded(view)
+    assert has_element?(view, "#milestone-1 [data-graph-pending]")
+  end
+
+  defp resume(name) do
+    if pid = Process.whereis(name), do: :sys.resume(pid)
+  end
+
   # The Rule "The Progress page shows today's six measures" (conductor#581).
   test "the page shows today's six measures, each with its goal, its value at the hour of the read and today's line" do
     # 10:05 AM: the hour of 10 AM has begun.
@@ -112,6 +224,7 @@ defmodule ConductorWeb.ProgressLiveTest do
 
     :ok = StateKeeper.update(today(merges))
     {:ok, view, _html} = live(build_conn(), "/progress")
+    _html = loaded(view)
 
     assert has_element?(view, "#performance", "today")
 
@@ -149,9 +262,9 @@ defmodule ConductorWeb.ProgressLiveTest do
       owner_messages: []
     }
 
-  # An Event of the EventBus, as the page gets it, then the page as it draws it after.
+  # An Event of the EventBus, as the page gets it, then the page as it draws it after its load.
   defp read_again(view) do
     send(view.pid, {:event, :read_again})
-    render(view)
+    loaded(view)
   end
 end

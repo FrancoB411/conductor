@@ -1,7 +1,8 @@
 defmodule Storybook.Screen.MilestoneDrawer do
   # A drawer of the Milestones panel (conductor#485): closed, as the page loads it, and open with its graph; a
   # milestone of no Card, of one Card, of Cards all done, of no Card done, and of a long name, which wraps; and a drawer
-  # of the Shipped panel, with no place and with its close date (conductor#499).
+  # of the Shipped panel, with no place and with its close date (conductor#499); and an open drawer whose graph waits to
+  # draw, with the skeleton of a graph marked "Loading" (conductor#603).
   use PhoenixStorybook.Story, :component
 
   alias Conductor.Core.Stops
@@ -21,9 +22,14 @@ defmodule Storybook.Screen.MilestoneDrawer do
       %Variation{id: :all_done, attributes: drawer(:all_done, "Every Card", true)},
       %Variation{id: :none_done, attributes: drawer(:none_done, "Each Card of a wide", true)},
       %Variation{id: :long_name, attributes: drawer(:long_name, "Franco opens any Card", true)},
-      %Variation{id: :shipped, attributes: shipped(drawer(:shipped, "Every Card", false))}
+      %Variation{id: :shipped, attributes: shipped(drawer(:shipped, "Every Card", false))},
+      %Variation{id: :loading, attributes: loading(drawer(:loading, "Franco runs", true))}
     ]
   end
+
+  # A drawer whose graph the page draws in the background: its skeleton.
+  defp loading(%{row: row} = attributes),
+    do: %{attributes | row: Map.put(row, :layouts, :pending)}
 
   # A drawer of the Shipped panel: no place, and the date of its close.
   defp shipped(%{row: row} = attributes),

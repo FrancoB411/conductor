@@ -17,6 +17,7 @@ defmodule Conductor.Features.Conductor497Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -61,12 +62,14 @@ defmodule Conductor.Features.Conductor497Test do
 
   defgiven ~r/^Franco pressed alton-atland-site#30 to bring it on top\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert top(view) == {@other, "Milestone 2: #{@second}"}, "another card is on top at load"
     {:ok, %{path: press(view, @pressed)}}
   end
 
   defwhen ~r/^the page's socket reconnects\z/, _, %{conn: conn, path: path} do
     {:ok, view, _html} = live(conn, path)
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 
@@ -86,6 +89,7 @@ defmodule Conductor.Features.Conductor497Test do
 
   defgiven ~r/^the card on top leaves the stack\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     _path = press(view, @pressed)
     assert elem(top(view), 0) == @pressed
 
@@ -93,6 +97,7 @@ defmodule Conductor.Features.Conductor497Test do
     Fake.move(@pressed, "Draft")
     reconcile()
     EngineerRuns.pass(DateTime.add(@t0, 6 * 60))
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 

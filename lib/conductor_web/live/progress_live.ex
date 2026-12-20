@@ -21,8 +21,11 @@ defmodule ConductorWeb.ProgressLive do
 
   The Milestones panel (`ConductorWeb.LaneComponents.milestones_panel/1`, conductor#485) shows each open milestone in
   priority order, each in a closed drawer that holds the dependency graph of all its Cards; the picked Card has the
-  brand outline in its graph. The page keeps the drawings of each graph from one read to the next while the graph
-  stays the same (`ConductorWeb.ProgressRows.with_layouts/2`).
+  brand outline in its graph. A load draws no graph (conductor#603): the page draws the graph of a drawer in the
+  background when the Owner opens it (the event `draw_graph` of the hook `ProgressMotion`, also when the tray's link
+  opens it), and the drawer shows a skeleton until it arrives. The page keeps the drawing of each graph from one read
+  to the next while the graph stays the same (`ConductorWeb.MilestoneDrawings`). Before its first load, each
+  panel shows its skeleton, marked "Loading".
 
   Below it, the Shipped panel (conductor#499) shows each closed milestone, newest close first, each in a closed drawer
   with its close date and the graph that it had while it was open.
@@ -34,73 +37,126 @@ defmodule ConductorWeb.ProgressLive do
 
   It is a Display: it subscribes to the EventBus first, then loads its snapshot through the Queries
   (`ConductorWeb.Progress`), and loads it again at each Event, such as a `StopChanged` Event, so the Owner sees the new
-  state with no reload. It reads with the Owner's Scope of the pages (`Authenticator.page_scope/0`): the page is local
-  only and needs no login, and it sends no Command. When a Query fails, it keeps the last state it read and says so.
+  state with no reload. It loads in the background, one load at a time, and one more load for a burst of Events
+  (`ConductorWeb.LoadInBackground`, conductor#603): the first render shows the frame at once, and a slow read never
+  holds a press of the Owner. It reads with the Owner's Scope of the pages (`Authenticator.page_scope/0`): the page is
+  local only and needs no login, and it sends no Command. When a Query fails, it keeps the last state it read and says
+  so.
   """
 
   use ConductorWeb, :live_view
 
   import ConductorWeb.LaneComponents
+  import ConductorWeb.LoadInBackground
   import ConductorWeb.ScreenComponents
 
   alias Conductor.Inputs.API.Authenticator
   alias Conductor.Runtime.EventBus
+  alias ConductorWeb.MilestoneDrawings
   alias ConductorWeb.Progress
   alias ConductorWeb.ProgressRows
 
   @impl true
   def mount(params, _session, socket) do
-    if connected?(socket), do: :ok = EventBus.subscribe()
+    socket =
+      socket
+      |> assign(page_title: gettext("Progress"), scope: Authenticator.page_scope())
+      |> assign(menu_open: menu_open?(params))
+      |> assign(data: Progress.empty(), error: false, top: nil, asked: nil, loaded: false)
+      |> assign(drawings: MilestoneDrawings.new())
 
-    {:ok,
-     socket
-     |> assign(page_title: gettext("Progress"), scope: Authenticator.page_scope())
-     |> assign(menu_open: menu_open?(params))
-     |> assign(data: Progress.empty(), error: false, top: nil)
-     |> load()}
+    # The first render shows the frame at once; the connected page loads its snapshot in the background.
+    if connected?(socket) do
+      :ok = EventBus.subscribe()
+      {:ok, load(socket)}
+    else
+      {:ok, socket}
+    end
   end
 
-  # The card on top comes from the URL, `?top=<card>`, while its Engineer runs.
+  # The card on top comes from the URL, `?top=<card>`, while its Engineer runs. The page keeps the asked Card, so the
+  # first load, which ends after this, still puts it on top.
   @impl true
   def handle_params(params, _uri, socket),
-    do: {:noreply, assign(socket, top: top(socket.assigns.data, params["top"]))}
+    do:
+      {:noreply,
+       socket
+       |> assign(asked: params["top"], top: ProgressRows.top(socket.assigns.data, params["top"]))}
 
   @impl true
   def handle_info({:event, _event}, socket), do: {:noreply, load(socket)}
+
+  @impl true
+  def handle_async(:load, result, socket),
+    do: {:noreply, socket |> loaded(result) |> load_ended(&load/1) |> draw_shown()}
+
+  # The drawings of the graphs `keys`, which `draw_shown/1` started. A crashed drawing, whose task logs the crash,
+  # leaves its drawer on its skeleton until the next load.
+  def handle_async({:draw, keys}, result, socket) do
+    drawings = MilestoneDrawings.drawn(socket.assigns.drawings, keys, result)
+    data = MilestoneDrawings.put(socket.assigns.data, drawings)
+    {:noreply, assign(socket, drawings: drawings, data: data)}
+  end
 
   # A press on the strip of a Lane card: the event names the card by its element id. The page puts the Card into its
   # URL, with no new entry in the browser's history, so a reconnect or a reload keeps it on top.
   @impl true
   def handle_event("pick", %{"card" => id}, socket) do
-    case Enum.find(socket.assigns.data.lanes, &(&1.id == id)) do
+    case ProgressRows.pressed(socket.assigns.data, id) do
       nil -> {:noreply, socket}
       lane -> {:noreply, push_patch(socket, to: ~p"/progress?#{[top: lane.card]}", replace: true)}
     end
   end
 
-  defp load(socket) do
-    case Progress.load(socket.assigns.scope) do
-      {:ok, data} ->
-        data = ProgressRows.with_layouts(data, socket.assigns.data)
-        assign(socket, data: data, error: false, top: top(data, socket.assigns.top))
-
-      {:error, _reason} ->
-        assign(socket, error: true)
-    end
+  # The Owner opened the drawer `id` of a milestone graph (the hook `ProgressMotion`): the page draws its graph in the
+  # background (conductor#603). A closed drawer needs no drawing after the next load.
+  def handle_event("draw_graph", %{"id" => id}, socket) do
+    drawings = MilestoneDrawings.open(socket.assigns.drawings, id)
+    {:noreply, socket |> assign(drawings: drawings) |> draw_shown()}
   end
 
-  # The Card on top stays on top while it has a lane; else the first lane comes to the top: the running Card of the
-  # lowest number, or the head of the build queue (conductor#575).
-  defp top(%{lanes: lanes}, top) do
-    cards = Enum.map(lanes, & &1.card)
-    if top in cards, do: top, else: List.first(cards)
+  def handle_event("close_graph", %{"id" => id}, socket),
+    do: {:noreply, assign(socket, drawings: MilestoneDrawings.close(socket.assigns.drawings, id))}
+
+  # One load at a time, in the background (`ConductorWeb.LoadInBackground`).
+  defp load(socket) do
+    scope = socket.assigns.scope
+    load_in_background(socket, fn -> Progress.load(scope) end)
+  end
+
+  defp loaded(socket, {:ok, {:ok, data}}) do
+    # The page keeps only the drawings of the graphs that it shows now.
+    drawings = MilestoneDrawings.keep(socket.assigns.drawings, data)
+    data = MilestoneDrawings.put(data, drawings)
+    top = ProgressRows.top(data, socket.assigns.top || socket.assigns.asked)
+    assign(socket, data: data, error: false, top: top, loaded: true, drawings: drawings)
+  end
+
+  # A failed Query, `{:ok, {:error, reason}}`, or a load that crashed, `{:exit, reason}`, whose task logs the crash: the
+  # page keeps the state it read last.
+  defp loaded(socket, _failed), do: assign(socket, error: true)
+
+  # Draws in the background the graph of each drawer that the Owner opened and that has no drawing: all of them at
+  # once, in one task, and none that a task draws already. A drawer that nobody opened gets no drawing.
+  defp draw_shown(socket) do
+    %{data: data, drawings: drawings} = socket.assigns
+
+    case MilestoneDrawings.next(drawings, data) do
+      {[], _keys, _drawings} ->
+        socket
+
+      {rows, keys, drawings} ->
+        socket
+        |> assign(drawings: drawings)
+        |> start_async({:draw, keys}, fn -> MilestoneDrawings.draw(rows) end)
+    end
   end
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current={:progress} menu_open={@menu_open}>
-      <.page data={@data} error={@error} top={@top} />
+      <.page data={@data} error={@error} top={@top} loaded={@loaded} />
     </Layouts.app>
     """
   end
@@ -110,6 +166,11 @@ defmodule ConductorWeb.ProgressLive do
   attr :data, :map, required: true
   attr :error, :boolean, default: false
   attr :top, :string, default: nil
+
+  attr :loaded, :boolean,
+    default: true,
+    doc:
+      "a load of the data ended; before it, the page shows its frame, and the motion hook moves nothing"
 
   defp page(assigns) do
     ~H"""
@@ -121,7 +182,12 @@ defmodule ConductorWeb.ProgressLive do
         )}
       </.notice>
     </div>
-    <div id="progress-motion" phx-hook="ProgressMotion" class="flex flex-col gap-4 px-4 pb-10 sm:px-6">
+    <div
+      id="progress-motion"
+      phx-hook="ProgressMotion"
+      data-loaded={@loaded}
+      class="flex flex-col gap-4 px-4 pb-10 sm:px-6"
+    >
       <div class="grid gap-4 lg:grid-cols-2">
         <.to_do_list
           id="owner-to-do"
@@ -129,6 +195,7 @@ defmodule ConductorWeb.ProgressLive do
           count={ngettext("1 Delay", "%{count} Delays", length(@data.owner))}
           empty={gettext("Nothing needs you.")}
           items={@data.owner}
+          loading={!@loaded}
         />
         <.to_do_list
           id="tech-lead-to-do"
@@ -138,6 +205,7 @@ defmodule ConductorWeb.ProgressLive do
           }
           empty={gettext("Nothing waits.")}
           items={@data.tech_lead}
+          loading={!@loaded}
         />
       </div>
       <.engineers_panel
@@ -148,8 +216,14 @@ defmodule ConductorWeb.ProgressLive do
         pick="pick"
         preview={false}
         stale={@error}
+        loading={!@loaded}
       />
-      <.milestones_panel id="milestones" rows={@data.milestones} picked={@top} />
+      <.milestones_panel
+        id="milestones"
+        rows={@data.milestones}
+        picked={@top}
+        loading={!@loaded}
+      />
       <.milestones_panel
         id="shipped"
         title={gettext("Shipped")}
@@ -157,8 +231,14 @@ defmodule ConductorWeb.ProgressLive do
         empty={gettext("No shipped milestone.")}
         rows={@data.shipped}
         picked={@top}
+        loading={!@loaded}
       />
-      <.panel id="performance" title={gettext("Performance")} count={gettext("today")}>
+      <.panel
+        id="performance"
+        title={gettext("Performance")}
+        count={gettext("today")}
+        loading={!@loaded}
+      >
         <div class="mt-4 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
           <.measure :for={measure <- @data.measures} {measure} />
         </div>
@@ -172,10 +252,18 @@ defmodule ConductorWeb.ProgressLive do
   attr :count, :string, required: true
   attr :empty, :string, required: true
   attr :items, :list, required: true
+  attr :loading, :boolean, default: false
 
   defp to_do_list(assigns) do
     ~H"""
-    <.panel id={@id} title={@title} count={@count} empty={@empty} show_empty={@items == []}>
+    <.panel
+      id={@id}
+      title={@title}
+      count={@count}
+      empty={@empty}
+      show_empty={@items == []}
+      loading={@loading}
+    >
       <ul :if={@items != []} class="divide-y divide-line">
         <.to_do_row :for={item <- @items} {item} />
       </ul>

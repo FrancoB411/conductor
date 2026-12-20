@@ -14,7 +14,6 @@ defmodule ConductorWeb.ProgressRows do
   address that the GitHost Adapter gave in the `Dependencies` Fact.
   """
 
-  alias ConductorWeb.LaneComponents
   alias ConductorWeb.MilestoneGraph
   alias ConductorWeb.ProgressMeasures
 
@@ -56,6 +55,20 @@ defmodule ConductorWeb.ProgressRows do
       pr: lane.pr && "PR #{lane.pr}",
       pr_href: "#"
     }
+
+  @doc """
+  The Card on top of `data` (`of/1`) for the asked Card `top`: it stays on top while it has a lane; else the first lane
+  comes to the top: the running Card of the lowest number, or the head of the build queue (conductor#575).
+  """
+  @spec top(map(), String.t() | nil) :: String.t() | nil
+  def top(%{lanes: lanes}, top) do
+    cards = Enum.map(lanes, & &1.card)
+    if top in cards, do: top, else: List.first(cards)
+  end
+
+  @doc "The lane of `data` whose Lane card the Owner pressed, by its element id `id`, such as \"conductor-182\", or nil."
+  @spec pressed(map(), String.t()) :: map() | nil
+  def pressed(%{lanes: lanes}, id), do: Enum.find(lanes, &(&1.id == id))
 
   @doc """
   The assigns of the dependency tray (`ConductorWeb.LaneComponents.dependency_tray/1`) of `top`, the Card of the Lane
@@ -161,36 +174,6 @@ defmodule ConductorWeb.ProgressRows do
       graph: MilestoneGraph.of(held, Map.put(context, :milestone, milestone))
     })
   end
-
-  @doc """
-  `data` (`of/1`) with the four drawings of each milestone graph (`ConductorWeb.LaneComponents.graph_layouts/1`), in
-  the Milestones panel and in the Shipped panel (conductor#499). A graph that `before`, the data of the last read, drew
-  already keeps its drawings, so a new read lays out only the graphs that changed.
-  """
-  @spec with_layouts(map(), map()) :: map()
-  def with_layouts(data, before) do
-    saved =
-      for row <- Map.get(before, :milestones, []) ++ Map.get(before, :shipped, []),
-          row[:layouts],
-          into: %{},
-          do: {layout_key(row.graph), row.layouts}
-
-    lay_out = fn rows ->
-      for row <- rows do
-        key = layout_key(row.graph)
-        Map.put(row, :layouts, saved[key] || LaneComponents.graph_layouts(row.graph))
-      end
-    end
-
-    %{data | milestones: lay_out.(data.milestones), shipped: lay_out.(data.shipped)}
-  end
-
-  defp layout_key(graph),
-    do:
-      :erlang.phash2(
-        {graph.order, graph.edges,
-         Enum.map(graph.order, &LaneComponents.graph_card_height(graph.nodes[&1]))}
-      )
 
   # The open milestones `open`, each `{title, milestone}`, in priority order: a milestone comes before each milestone
   # whose Cards wait on its Cards; ties, and the milestones of a cycle, go by the oldest milestone first, the lowest

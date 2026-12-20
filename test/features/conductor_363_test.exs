@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor363Test do
 
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.MenuBrowser
   alias Conductor.Start.Browser
@@ -77,6 +78,7 @@ defmodule Conductor.Features.Conductor363Test do
 
   defgiven ~r/^the Owner is on the start page\z/, _, _ do
     {:ok, view, _html} = live(build_conn(), "/")
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 
@@ -126,6 +128,7 @@ defmodule Conductor.Features.Conductor363Test do
 
   defgiven ~r/^the Owner is on the Progress page\z/, _, _ do
     {:ok, view, _html} = live(build_conn(), "/progress")
+    _html = loaded(view)
     {:ok, %{view: view}}
   end
 
@@ -200,6 +203,7 @@ defmodule Conductor.Features.Conductor363Test do
   defwhen ~r/^the Owner presses the Progress card\z/, _, %{view: view} do
     path = view |> render() |> LazyHTML.from_fragment() |> href("#start-progress")
     {:ok, progress, _html} = live(build_conn(), path)
+    _html = loaded(progress)
     {:ok, %{progress: progress}}
   end
 

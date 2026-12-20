@@ -21,6 +21,7 @@ defmodule Conductor.Features.Conductor569Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1, open_drawer: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -232,6 +233,7 @@ defmodule Conductor.Features.Conductor569Test do
 
   defgiven ~r/^A's Lane card shows the time "4h 59m"\z/, _, %{conn: conn, clock: clock} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#lanes-stack-conductor-21-time", "4h 59m")
     {:ok, %{browser: browser(clock)}}
   end
@@ -250,6 +252,7 @@ defmodule Conductor.Features.Conductor569Test do
 
   defgiven ~r/^the Owner's to-do list shows one Delay\z/, _, %{conn: conn, clock: clock} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#owner-to-do-conductor-25")
     refute has_element?(view, "#owner-to-do-conductor-24")
     {:ok, %{browser: browser(clock)}}
@@ -273,6 +276,7 @@ defmodule Conductor.Features.Conductor569Test do
 
   defgiven ~r/^the Milestones panel shows two closed drawers\z/, _, %{conn: conn, clock: clock} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#milestone-1:not([open])")
     assert has_element?(view, "#milestone-2:not([open])")
     {:ok, %{browser: browser(clock)}}
@@ -332,6 +336,9 @@ defmodule Conductor.Features.Conductor569Test do
 
   defwhen ~r/^the Owner opens its drawer\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
+    # The browser opens the drawer, and the drawer asks the page for its graph (conductor#603).
+    _html = open_drawer(view, "milestone-1")
     {:ok, %{view: view}}
   end
 

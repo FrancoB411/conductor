@@ -17,6 +17,7 @@ defmodule Conductor.Features.Conductor203Test do
   import Conductor.Test.APIRequests, only: [save_settings: 2]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -105,6 +106,7 @@ defmodule Conductor.Features.Conductor203Test do
 
     # The limit 1 that the Given step saved with `set_setting`, as the Owner reads it on the Controls page.
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     assert has_element?(view, "#engineer-limit", "1")
     refute has_element?(view, "#start-values")
     :ok
@@ -147,6 +149,7 @@ defmodule Conductor.Features.Conductor203Test do
     refute_received {:event, %{from: _from, to: _to, period: _period}}
 
     {:ok, view, _html} = live(conn, "/controls")
+    _html = loaded(view)
     assert has_element?(view, "#engineer-limit", "2")
     assert has_element?(view, "#limit-change", "40%")
     :ok
