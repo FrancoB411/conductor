@@ -12,13 +12,11 @@ defmodule Conductor.Features.Conductor495Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
-  alias Conductor.Inputs.Sensors
-  alias Conductor.Runtime.StateKeeper
-  alias Conductor.Runtime.Storage.Repo
+  alias Conductor.Inputs.BuildQueueReads
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
 
@@ -113,13 +111,7 @@ defmodule Conductor.Features.Conductor495Test do
     card
   end
 
-  # The Oban jobs of the Command `command` for the Card, oldest first.
-  defp jobs(card, command) do
-    Oban.Job
-    |> Repo.all()
-    |> Enum.filter(&(&1.args["card"] == card and &1.args["command"] == command))
-    |> Enum.sort_by(& &1.id)
-  end
+  defp jobs(card, command), do: CommandJobs.of(card, command)
 
   defp ticks(card, n), do: Enum.each(1..n, fn _n -> tick(card) end)
 
@@ -129,12 +121,10 @@ defmodule Conductor.Features.Conductor495Test do
     drain()
   end
 
-  # Each Sensor reads the Card, and the board reconcile gives the Build order, whose Build queue pass picks the update
-  # of a branch behind master (conductor#548).
+  # Each Sensor reads the Card, then the Build order names it.
   defp read(card) do
     :ok = BoardActions.read_column(card)
-    :ok = Sensors.GitHost.read(card)
-    :ok = StateKeeper.update(%BuildOrder{order: [card]})
+    :ok = BuildQueueReads.read(card)
   end
 
   defp drain, do: Oban.drain_queue(queue: :default)
