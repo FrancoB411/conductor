@@ -26,12 +26,15 @@ defmodule Conductor.Core.ToDoTest do
   test "The Owner's list holds only the Delays, the oldest first" do
     open = [
       stop("conductor#2", "ci-failed", 20, @now),
-      stop("conductor#1", "no-reason", 30, @now),
+      stop("conductor#1", "engineer-not-started", 30, @now),
       stop("conductor#3", "ci-running", 5)
     ]
 
     assert [first, second] = ToDo.for_role(open, :owner, @now)
-    assert {first.card, first.waits_on, first.time_left} == {"conductor#1", "stopped", -1200}
+
+    assert {first.card, first.waits_on, first.time_left} ==
+             {"conductor#1", "Engineer did not start", -1200}
+
     assert {second.card, second.cause} == {"conductor#2", "ci-failed"}
   end
 
@@ -40,7 +43,7 @@ defmodule Conductor.Core.ToDoTest do
       stop("conductor#1", "session-not-ended", 60),
       stop("conductor#2", "ci-running", 5),
       stop("conductor#3", "ci-failed", 10),
-      stop("conductor#4", "no-reason", 30, @now)
+      stop("conductor#4", "engineer-not-started", 30, @now)
     ]
 
     assert [
@@ -75,7 +78,7 @@ defmodule Conductor.Core.ToDoTest do
   end
 
   test "Many: the Owner's list holds no more Delays than Cards, and no Card twice" do
-    open = for n <- 1..20, do: stop("conductor##{n}", "no-reason", 15 + n, @now)
+    open = for n <- 1..20, do: stop("conductor##{n}", "engineer-not-started", 15 + n, @now)
     list = ToDo.for_role(open, :owner, @now)
 
     assert length(list) <= length(Enum.uniq_by(open, & &1.card))
@@ -162,7 +165,7 @@ defmodule Conductor.Core.ToDoTest do
     test "Zero, One, Many: the same items give the same fingerprint" do
       items =
         ToDo.for_role(
-          [stop("conductor#1", "ci-failed", 5), stop("conductor#2", "no-reason", 2)],
+          [stop("conductor#1", "ci-failed", 5), stop("conductor#2", "engineer-not-started", 2)],
           :tech_lead,
           @now
         )
@@ -195,12 +198,12 @@ defmodule Conductor.Core.ToDoTest do
     test "Many: one numbered block for each item, a blank line between blocks, NEW before each item marked new" do
       [one, two] =
         ToDo.for_role(
-          [stop("conductor#1", "ci-failed", 5), stop("conductor#2", "no-reason", 2)],
+          [stop("conductor#1", "ci-failed", 5), stop("conductor#2", "engineer-not-started", 2)],
           :tech_lead,
           @now
         )
 
-      # The TechLead's list puts the least time left first: no-reason, then ci-failed.
+      # The TechLead's list puts the least time left first: engineer-not-started, then ci-failed.
       text =
         ToDo.text([
           Map.merge(one, %{text: "line one\nline two", new: false}),
@@ -208,7 +211,10 @@ defmodule Conductor.Core.ToDoTest do
         ])
 
       assert [first, second] = String.split(text, "\n\n")
-      assert first == "1. conductor#2 stopped (no-reason), 8 min left:\nline one\nline two"
+
+      assert first ==
+               "1. conductor#2 Engineer did not start (engineer-not-started), 8 min left:\nline one\nline two"
+
       assert second == "2. NEW conductor#1 CI failed (ci-failed), 10 min left."
     end
 
@@ -230,7 +236,7 @@ defmodule Conductor.Core.ToDoTest do
       # The TechLead's list puts the least time left first: harness#2, then conductor#1.
       [harness, conductor] =
         ToDo.for_role(
-          [stop("conductor#1", "ci-failed", 5), stop("harness#2", "no-reason", 2)],
+          [stop("conductor#1", "ci-failed", 5), stop("harness#2", "engineer-not-started", 2)],
           :tech_lead,
           @now
         )
@@ -245,7 +251,7 @@ defmodule Conductor.Core.ToDoTest do
         )
 
       assert linked ==
-               "1. harness#2 (https://git.dendral.net/dendral/harness/issues/2) stopped (no-reason), 8 min left." <>
+               "1. harness#2 (https://git.dendral.net/dendral/harness/issues/2) Engineer did not start (engineer-not-started), 8 min left." <>
                  "\n\n2. NEW conductor#1 (https://git.dendral.net/dendral/conductor/issues/1) CI failed " <>
                  "(ci-failed), 10 min left:\nconductor#3 blocks it"
     end
