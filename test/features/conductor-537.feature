@@ -16,4 +16,4 @@ Feature: The merge budget reads Gitea's times
   Scenario: No code reads or writes the table
     Given the merge of this Card
     When a reader searches lib/ for merge_times
-    Then the reader finds only the shortcut tag that marks the table for card conductor#615
+    Then the reader finds no line that names the table, since card conductor#615 drops it

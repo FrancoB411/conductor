@@ -6,14 +6,16 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   - At each Clock Fact (`clock/3`) it reads the TechLead's list (`StateKeeper.ToDoView.to_do/4`), and gives the
     `ToDoChanged` Event of a list to type, and one `StopChanged` Event (`:not_acknowledged`) for each Wait that the
     TechLead did not read `ack_within` seconds after it joined the TechLead's list. Its comment is the Delay comment of
-    the Cause `not-acknowledged` (`Conductor.Core.Stops.alert/1`). At its first Clock Fact it reads back the last list
-    that the TechLead read from the Action log (`Conductor.Core.ToDoReads.restore/2`), so a restart does not ask the
-    TechLead again, nor alert the Owner, for a list that the TechLead read.
+    the Cause `not-acknowledged` (`Conductor.Core.Stops.alert/1`). At its first Clock Fact it reads back the key of
+    each Wait that the TechLead read from the Action log (`read_keys/1`, `Conductor.Core.ToDoReads.restore/2`,
+    conductor#534), so a restart does not ask the TechLead again, nor alert the Owner, for a Wait that the TechLead
+    read. The StateKeeper deletes each row older than 30 days, so that read gets at most the rows of 30 days.
   - At each run of `tell_tech_lead` that the Action log gets (`typed/3`) it marks the list as typed, when the run ended
     `done`.
   - At each `Engineers` Fact (`line/3`) it reads the TechLead's state line, and writes each list that the TechLead read
-    into the Action log of the key `tech-lead` (`StateKeeper.ActionTable`), with its fingerprint and the time of the
-    `Stop` of its turn.
+    into the Action log of the key `tech-lead` (`StateKeeper.ActionTable`), at the time of the `Stop` of its turn. The
+    result is `read <fingerprint>` on its first line, then the key of each Wait of the list that needs action, one on
+    each line.
   - It gives the `not-acknowledged` items of the Owner's list (`owner_items/2`).
   - `to_do/4` and `put_read/2`: the to-do list of a Role and the reads of each pull Sensor, from its helper
     `StateKeeper.ToDoView`, for the StopRecorder.
@@ -80,25 +82,27 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
     end
   end
 
-  # The last list that the TechLead read, from the Action log, once. A read that fails tries again at the next Clock
+  # The keys that the TechLead read, from the Action log, once. A read that fails tries again at the next Clock
   # Fact.
   defp restore(%{restored: true} = to_do), do: to_do
 
   defp restore(to_do) do
     case ActionTable.of_card(@key) do
       {:ok, actions} ->
-        %{to_do | reads: ToDoReads.restore(to_do.reads, last_read(actions)), restored: true}
+        %{to_do | reads: ToDoReads.restore(to_do.reads, read_keys(actions)), restored: true}
 
       :error ->
         to_do
     end
   end
 
-  defp last_read(actions) do
-    Enum.reduce(actions, nil, fn
-      %{command: "read_to_do", result: "read " <> fingerprint}, _last -> fingerprint
-      _action, last -> last
-    end)
+  # The key of each Wait that the TechLead read, from `actions`, the Action log of `tech-lead`: each line after the
+  # first of each `read_to_do` row. A row of the form before conductor#534 holds the fingerprint only, so it gives no
+  # key.
+  defp read_keys(actions) do
+    for %{command: "read_to_do", result: "read " <> result} <- actions,
+        key <- tl(String.split(result, "\n")),
+        do: key
   end
 
   # The alert of a Wait that the TechLead did not see: the Delay comment of `not-acknowledged`, since it joined the
@@ -135,14 +139,14 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   end
 
   # A failed write logs one error line (`StateKeeper.ActionTable`): the list counts as read all the same.
-  defp log_read(%{fingerprint: fingerprint, at: at}),
+  defp log_read(%{fingerprint: fingerprint, keys: keys, at: at}),
     do:
       ActionTable.write(
         %{
           card: @key,
           command: "read_to_do",
           reason: "The TechLead's turn of its to-do list started and ended.",
-          result: "read " <> fingerprint
+          result: Enum.join(["read " <> fingerprint | keys], "\n")
         },
         at
       )
