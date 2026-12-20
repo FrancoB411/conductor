@@ -96,7 +96,7 @@ defmodule ConductorWeb.Progress do
     :ok
   end
 
-  # Today's seven measures by the hour.
+  # The seven measures of the last 24 hours by the hour.
   defp today(scope) do
     with {:ok, today} <- Performance.today(scope), do: {:ok, %{today: today}}
   end

@@ -58,9 +58,7 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
   public_url: "https://git.dendral.net",
   org: "dendral",
   project: "Conductor",
-  req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route],
-  # A test does not wait between two sends of a branch update (conductor#429).
-  update_retry_ms: 0
+  req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route]
 
 # The AI Session Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_ai_session.ex).
 config :conductor, :ai_session, Conductor.FakeAISession

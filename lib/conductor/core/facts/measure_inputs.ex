@@ -5,8 +5,8 @@ defmodule Conductor.Core.Facts.MeasureInputs do
   outside world. The StateKeeper adds what it records itself (the starts of the Cards, their Stops and the Delays),
   and computes the measures: on read for today, and once for a due period, which it saves.
 
-  - `period`, `from`, `to`: the period, such as `2026-12-17` or `2026-W49`, its start and its end. Today ends at the
-    time of the read.
+  - `period`, `from`, `to`: the period, such as `2026-12-17`, `2026-W49` or `last-24-hours`, its start and its end.
+    The today Fact holds the tray's window, the last 24 hours (conductor#619). The window ends at the time of the read.
   - `merges`: each pull request that Gitea merged in the period, with its Card, the time of its merge, and the combined
     state of master's statuses on its merge commit (nil for none).
   - `budget_merges`: in a Fact of today, the merges of the merge budget (conductor#537). They are the newest merges of

@@ -8,9 +8,12 @@ defmodule Conductor.Features.Conductor98Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Core.Approval
+  alias Conductor.Core.Facts.Card
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.Poller
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.ApprovalComments
   alias Conductor.Test.CardText
 
   # The Card's text as the TechLead writes it: its Story.
@@ -50,7 +53,8 @@ defmodule Conductor.Features.Conductor98Test do
   defgiven ~r/^a Card in Build with an approved copy\z/, _, %{card: card} do
     Twin.move(card, "Build")
     tick()
-    assert %{column: "Build", approved: %{body: @text}} = StateKeeperReads.facts(card)
+    assert %{column: "Build", approved: %{story: story}} = StateKeeperReads.facts(card)
+    assert story == story(card, @text)
     :ok
   end
 
@@ -93,10 +97,18 @@ defmodule Conductor.Features.Conductor98Test do
   defthen ~r/^Conductor approves the edited Card, and writes no "changed after the move" comment for the edit\z/,
           _,
           %{card: card} do
-    assert %{column: "Build", approved: %{body: @edited}} = StateKeeperReads.facts(card)
+    assert %{column: "Build", approved: %{story: story}} = StateKeeperReads.facts(card)
+    assert story == story(card, @edited)
     assert StateKeeperReads.stage(card) == :build
-    assert Twin.comments(card) == []
+
+    # Conductor wrote one approval comment for each move into Build, and no other comment (conductor#543).
+    assert ApprovalComments.others(Twin.comments(card)) == []
+    assert length(Twin.comments(card)) == 2
   end
+
+  # The digest of the Story of `body` that a move into Build approves (conductor#543).
+  defp story(card, body),
+    do: Approval.approve(%{column: "Build", card: %Card{card: card, body: body}}).approved.story
 
   # One tick of the Poller, then ObanUniqueJob runs each Command picked (Oban runs no queue in the tests).
   defp tick do

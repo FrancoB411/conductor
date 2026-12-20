@@ -33,6 +33,7 @@ defmodule Conductor.Features.Conductor182Test do
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StoryPages
+  alias Conductor.Test.ApprovalComments
   alias ConductorWeb.ProgressPages
 
   @endpoint ConductorWeb.Endpoint
@@ -154,7 +155,7 @@ defmodule Conductor.Features.Conductor182Test do
     :ok
   end
 
-  defthen ~r/^the page shows each of the six measures, its goal and its line over today's hours\z/,
+  defthen ~r/^the page shows each of the six measures, its goal and its line over the last 24 hours\z/,
           _,
           %{view: view} do
     for {name, goal} <- measures() do
@@ -163,14 +164,14 @@ defmodule Conductor.Features.Conductor182Test do
       assert has_element?(view, "#performance-#{String.downcase(goal)} #measure-#{name}")
     end
 
-    # Each hour from midnight to 10 AM is one point of the Cards merged: 11 points.
+    # Each hour of the last 24 hours, from 11 AM yesterday to 10 AM, is one point of the Cards merged (conductor#619).
     [points | _runs] = view |> element("#measure-cards_merged") |> render() |> points()
-    assert length(points) == 11
+    assert length(points) == 24
     # The lead time has a point from 8 AM on, when A merged: 3 points, all 1 h.
     [points | _runs] = view |> element("#measure-lead_time") |> render() |> points()
     assert length(points) == 3
     assert has_element?(view, "#measure-lead_time-value", "1 h")
-    assert has_element?(view, "#performance", "today")
+    assert has_element?(view, "#performance", "last 24 hours")
     :ok
   end
 
@@ -283,7 +284,7 @@ defmodule Conductor.Features.Conductor182Test do
   defthen ~r/^the Card on the Board gets no Now: label and no Delay label\z/, _, %{card: card} do
     refute Enum.any?(Fake.labels(card), &String.starts_with?(&1, "Now: "))
     refute "Delay" in Fake.labels(card)
-    assert Fake.comments(card) == {:ok, []}
+    assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
     :ok
   end
 

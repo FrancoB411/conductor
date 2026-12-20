@@ -23,6 +23,7 @@ defmodule Conductor.Features.Conductor207Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
+  alias Conductor.Test.ApprovalComments
 
   # Fri 2026-12-04, 10:00 AM EST: the Engineer pushes and ends its turn while CI runs.
   @t0 ~U[2026-12-04 15:00:00Z]
@@ -59,7 +60,7 @@ defmodule Conductor.Features.Conductor207Test do
 
     # Since conductor#182 the alert writes nothing on the Board.
     refute "Delay" in Fake.labels(card)
-    assert Fake.comments(card) == {:ok, []}
+    assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
 
     # After a restart of Conductor, a later pass and the same Delay picked again twice give the Owner no second
     # message, and the Card no second comment: the Delay is the fingerprint of the Command.
@@ -84,7 +85,7 @@ defmodule Conductor.Features.Conductor207Test do
     end)
 
     refute_received {:alert_flow_got, _message}
-    assert Fake.comments(card) == {:ok, []}
+    assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
     :ok
   end
 
@@ -115,7 +116,7 @@ defmodule Conductor.Features.Conductor207Test do
           %{card: card, log: log} do
     assert [%Stop{cause: "ci-running", delayed_at: %DateTime{}}] = stops(card)
     refute "Delay" in Fake.labels(card)
-    assert Fake.comments(card) == {:ok, []}
+    assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
     refute_received {:alert_flow_got, _message}
 
     assert [warning] = Regex.scan(~r/\[warning\].*/, log)

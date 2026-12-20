@@ -70,6 +70,7 @@ read a record for the why.
 | An unread Fact | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md) | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
+| A branch update that Gitea refuses with a 5xx | [Oban tries the update again](20261220203754-oban-tries-a-failed-branch-update.md) |  |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
 | The Action log of each Card | [The Action log](20261206042638-action-log.md) |  |
 | A Delay | [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md) | [0026](0026-record-stops-before-checks.md) |
@@ -123,6 +124,6 @@ read a record for the why.
 | The front door on port 4010, and the status command | [The front door follows the lock](20261207030405-the-front-door-follows-the-lock.md) | [0034](0034-tool-policy-build.md), [0028](0028-blue-green-deploy.md) |
 | A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |
-| The Performance measures and the merge history | [Today's measures on read](20261219180010-todays-measures-on-read.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md), [0026](0026-record-stops-before-checks.md) |
+| The Performance measures and the merge history | [The tray charts the last 24 hours](20261220152655-the-tray-charts-the-last-24-hours.md) | [Today's measures on read](20261219180010-todays-measures-on-read.md), [Measures from recorded data](20261207190000-measures-from-recorded-data.md), [0026](0026-record-stops-before-checks.md) |
 | The merge budget and the green time | [The merge budget reads Gitea](20261220044155-the-merge-budget-reads-gitea.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) |
 | The speed checks: the work budget in CI and the page load time | [Count work in CI, time real loads](20261220063609-speed-checks-count-work-and-time-real-loads.md) |  |

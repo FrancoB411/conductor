@@ -545,7 +545,7 @@ test("the merged-today count rolls up at a merge", async ({ page }) => {
 
   await step("merge")
   await expect(merged).toHaveAttribute("data-roll", "28")
-  await expect(page.locator("#measure-cards_merged-note")).toContainText("28 today")
+  await expect(page.locator("#measure-cards_merged-note")).toContainText("28 in 24 h")
 
   if (reduced) {
     await expect(merged).toHaveText("28")

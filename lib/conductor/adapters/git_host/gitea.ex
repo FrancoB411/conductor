@@ -61,10 +61,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # The most bytes that the files of one archive may hold in all, unpacked (conductor#198).
   @archive_limit 100_000_000
 
-  # The most sends of one update of a branch, and the pause between two sends, when Gitea answers 5xx (conductor#429).
-  @update_sends 3
-  @update_retry_ms 3_000
-
   # The context of each commit status that Conductor posts starts with it (conductor#54).
   @own_status "conductor/"
 
@@ -1260,43 +1256,36 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   again; when that read shows the open branch holds the newest master, the update is done (`:ok`). A failed read keeps
   the refusal.
 
-  Gitea also answers an empty 500 in a short fault (conductor#429). When the fresh read shows the branch truly lacks
-  master, a 5xx sends the update again, at most 3 sends in all, with a pause of `update_retry_ms` (3 seconds by
-  default) between them. The error after the last 5xx says that Gitea answers 409 for a conflict, so it is no conflict.
+  Gitea also answers an empty 500 in a short fault (conductor#429). The Adapter sends the update once, and gives the
+  5xx as an error. ObanUniqueJob tries the Command again later (conductor#588). The error says that Gitea answers 409
+  for a conflict, so a 5xx is no conflict.
   """
   @spec update_branch(String.t()) :: :ok | {:error, {:conflict, String.t()} | term()}
   def update_branch(card) do
     {repo, _number} = parse(card)
 
     with {:ok, pull} <- open_pull(card),
-         do: send_update(repo, card, pull["number"], @update_sends)
+         do: send_update(repo, card, pull["number"])
   end
 
-  # Sends the update of the pull request `number`; `sends` counts this send and the ones still allowed.
-  defp send_update(repo, card, number, sends) do
+  # Sends the update of the pull request `number` once.
+  defp send_update(repo, card, number) do
     path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/update"
     response = Req.post!(req(:read_token), url: path, params: [style: "merge"])
-    updated(repo, card, number, sends, response)
+    updated(repo, card, response)
   end
 
-  defp updated(_repo, _card, _number, _sends, %{status: 200}), do: :ok
+  defp updated(_repo, _card, %{status: 200}), do: :ok
 
-  defp updated(_repo, _card, _number, _sends, %{status: 409, body: %{"message" => message}}),
+  defp updated(_repo, _card, %{status: 409, body: %{"message" => message}}),
     do: {:error, {:conflict, message}}
 
   # Any other refusal, after a fresh read of the Card's open pull request: done when it holds the newest master
-  # (conductor#495); sent again on a 5xx while it lacks master and a send is left (conductor#429).
-  defp updated(repo, card, number, sends, response) do
+  # (conductor#495), else the refusal.
+  defp updated(repo, card, response) do
     case fresh_behind(repo, card) do
-      {:ok, nil} ->
-        :ok
-
-      {:ok, _master} when sends > 1 and response.status >= 500 ->
-        :timer.sleep(setting(:update_retry_ms) || @update_retry_ms)
-        send_update(repo, card, number, sends - 1)
-
-      _not_done ->
-        {:error, refusal(response)}
+      {:ok, nil} -> :ok
+      _not_done -> {:error, refusal(response)}
     end
   end
 

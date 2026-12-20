@@ -12,6 +12,7 @@ defmodule Conductor.Core.MeasuresTest do
   # Thu 2026-12-17, the Owner's midnight.
   @from ~U[2026-12-17 05:00:00Z]
 
+  # The time `hour`:`minute` from the Owner's midnight; a negative hour is the day before.
   defp at(hour, minute \\ 0), do: DateTime.add(@from, hour * 3600 + minute * 60)
 
   defp merge(card, merged_at, ci \\ "success"), do: %{card: card, merged_at: merged_at, ci: ci}
@@ -132,10 +133,59 @@ defmodule Conductor.Core.MeasuresTest do
              :not_measured
   end
 
-  test "the hours of today start at the Owner's midnight and end at the hour of now" do
+  test "the hours of a period start at its start and end at the hour of now, each with its hour on the Owner's clock" do
     hours = Measures.hourly(inputs(%{}), at(10, 30))
     assert Enum.map(hours, & &1.at) == for(hour <- 0..10, do: at(hour))
-    assert [%{at: @from}] = Measures.hourly(inputs(%{}), @from)
+    assert Enum.map(hours, & &1.hour) == Enum.to_list(0..10)
+    assert [%{at: @from, hour: 0}] = Measures.hourly(inputs(%{}), @from)
+  end
+
+  # The Rule "The tray charts the last 24 hours, and Merged today counts from the Owner's midnight" (conductor#619).
+  describe "the tray's window" do
+    test "is the last 24 hours, the hour of now the 24th, at any hour" do
+      for now <- [at(1, 15), at(0, 0), at(23, 59), at(13, 5)] do
+        window = Measures.today(now)
+        hours = Measures.hourly(Map.merge(inputs(%{}), window), now)
+
+        assert length(hours) == 24
+        assert List.last(hours).at == %{now | minute: 0}
+        assert window.to == now
+      end
+    end
+
+    test "counts the merges of the last 24 hours in each rate measure, and none before" do
+      now = at(1, 15)
+      # 25 hours ago, then yesterday evening, then after midnight.
+      merges = [
+        merge("c#0", at(0, 15) |> DateTime.add(-24 * 3600)),
+        merge("c#1", at(-4)),
+        merge("c#2", at(0, 40))
+      ]
+
+      starts = %{"c#0" => at(-30), "c#1" => at(-6), "c#2" => at(0)}
+      inputs = Map.merge(inputs(%{merges: merges, starts: starts}), Measures.today(now))
+
+      newest = inputs |> Measures.hourly(now) |> List.last()
+      # The lead times of c#1, 2 h, and of c#2, 40 min: the median of the two, not of c#2 alone.
+      assert value(newest.measures, "lead_time") == div(7200 + 2400, 2)
+      # c#0 left the window: no hour counts it.
+      assert inputs
+             |> Measures.hourly(now)
+             |> Enum.map(&value(&1.measures, "cards_merged"))
+             |> Enum.sum() == 2
+    end
+
+    test "gives Merged today only the hours from the Owner's midnight" do
+      now = at(1, 15)
+
+      merges =
+        for {card, hour} <- [{"c#1", -6}, {"c#2", -5}, {"c#3", -1}, {"c#4", 0}],
+            do: merge(card, at(hour, 40))
+
+      hours = Measures.hourly(Map.merge(inputs(%{merges: merges}), Measures.today(now)), now)
+
+      assert ConductorWeb.ProgressMeasures.merged_today(%{hours: hours}) == 1
+    end
   end
 
   property "each hour's point of the four others equals compute/1 of the inputs to that hour's end" do

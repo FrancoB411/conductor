@@ -23,6 +23,7 @@ defmodule Conductor.Features.Conductor59Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.ApprovalComments
   alias Conductor.Test.CardText
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Tokens
@@ -174,7 +175,8 @@ defmodule Conductor.Features.Conductor59Test do
     end
 
     # No action but a move back posts a comment because of the log.
-    assert length(Twin.comments(card)) == length(before)
+    assert length(ApprovalComments.others(Twin.comments(card))) ==
+             length(ApprovalComments.others(before))
   end
 
   # Scenario: The Owner and the TechLead read the log of one Card
