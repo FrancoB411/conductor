@@ -35,7 +35,8 @@ defmodule Conductor.Adapters.GitHost do
   `title`, `mergeable` (false on a merge conflict with master), `ci_commit` (the commit whose statuses gave `ci`),
   `base` (the newest commit of master) and `reported` (the names of the CI checks that reported a status on `head`)
   serve the Checks of conductor#122. `pushed_at` is the time the Git host saw the newest push to an open pull request,
-  in Unix seconds. "No CI started after" runs from it (conductor#533). A Git host may leave them out.
+  in Unix seconds. "No CI started after" runs from it (conductor#533). `green_at` is the time CI turned green on
+  `head`, in Unix seconds, nil while it is not green (conductor#537). A Git host may leave them out.
   """
   @type pull_request :: %{
           required(:number) => pos_integer() | nil,
@@ -50,7 +51,8 @@ defmodule Conductor.Adapters.GitHost do
           optional(:base) => String.t() | nil,
           optional(:reported) => [String.t()],
           optional(:merge_commit) => String.t() | nil,
-          optional(:pushed_at) => integer() | nil
+          optional(:pushed_at) => integer() | nil,
+          optional(:green_at) => integer() | nil
         }
 
   @typedoc """
@@ -310,8 +312,17 @@ defmodule Conductor.Adapters.GitHost do
   @typedoc """
   One pull request that the Git host merged (conductor#581): the Card that its body closes, the time of the merge as
   the Git host writes it (RFC 3339), and the commit that the merge made on master (nil when the host names none).
+  The merge budget reads two more fields (conductor#537). `green_at` is the time CI turned green on its head, in Unix
+  seconds (nil for none). `labels` are the names of the labels of its Card (nil when the host did not read the Card).
+  A Git host may leave them out.
   """
-  @type merged :: %{card: card(), merged_at: String.t(), merge_commit: String.t() | nil}
+  @type merged :: %{
+          required(:card) => card(),
+          required(:merged_at) => String.t(),
+          required(:merge_commit) => String.t() | nil,
+          optional(:green_at) => integer() | nil,
+          optional(:labels) => [String.t()] | nil
+        }
 
   @doc """
   Each merged pull request of the org that the Git host updated from `since` on, an RFC 3339 time (conductor#581). A

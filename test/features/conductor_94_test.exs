@@ -2,33 +2,34 @@ defmodule Conductor.Features.Conductor94Test do
   # dendral/conductor#94: the TechLead reads the Punch list of Stops through the API, Conductor sets the merge time
   # budget from its own merge history, and Conductor computes its Performance measures each day and each week. Since
   # conductor#581 the week's scenarios count the six measures of that Card.
-  # The steps give recorded data to Conductor: rows of the `stops`, `actions` and `merge_times` tables, as the
-  # StateKeeper writes them, the merges and master's statuses on the test GitHost, and the Owner's lines of the TechLead
-  # chat log on the test Engineer. Then the real Measures Sensor runs at a fixed time, and each Then step reads the API
-  # with the TechLead token, as conductor#97 does. The merge budget scenarios drive one Card through the test GitHost
-  # and the Clock, as conductor#53 does.
+  # The steps give recorded data to Conductor: rows of the `stops` and `actions` tables, as the StateKeeper writes them,
+  # the merges and master's statuses on the test GitHost, and the Owner's lines of the TechLead chat log on the test
+  # Engineer. Then the real Measures Sensor runs at a fixed time, and each Then step reads the API with the TechLead
+  # token, as conductor#97 does. Since conductor#537 the merge budget scenarios put their merges on the Gitea twin, with
+  # the times that Gitea stamps. They drive one Card through the real Gitea Adapter and the Clock.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-94.feature"
 
-  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Conductor.Test.APIRequests, only: [as: 3]
   import Phoenix.ConnTest
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.Inputs.API.Tools
-  alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.MeasuresPass
+  alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Action
-  alias Conductor.Runtime.Storage.MergeTime
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.Scope
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.CardText
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Tokens
 
@@ -219,10 +220,10 @@ defmodule Conductor.Features.Conductor94Test do
 
   defwhen ~r/^a reversible pull request stays green and unmerged for (?<minutes>\d+) minutes\z/,
           %{minutes: minutes},
-          %{card: card} do
-    green_in_review(card)
+          _context do
+    card = green_in_review(twin_card())
     StopsPass.run(DateTime.add(@t0, String.to_integer(minutes) * 60))
-    :ok
+    {:ok, %{card: card}}
   end
 
   defthen ~r/^a merge-not-run Stop starts at (?<minutes>\d+) minutes\z/,
@@ -244,10 +245,11 @@ defmodule Conductor.Features.Conductor94Test do
 
   defgiven ~r/^a Card with the label change\/irreversible whose pull request has green CI\z/,
            _,
-           %{card: card} do
-    Fake.add_label(card, "change/irreversible")
-    green_in_review(card)
-    :ok
+           _context do
+    on_twin()
+    card = twin_card()
+    Twin.label(card, "change/irreversible")
+    {:ok, %{card: green_in_review(card)}}
   end
 
   defwhen ~r/^nobody merges it\z/, _, _context do
@@ -345,32 +347,47 @@ defmodule Conductor.Features.Conductor94Test do
         ended_by: ended_by
       })
 
-  # Merges of reversible pull requests before @t0, one for each wait in seconds from the green CI to the merge.
+  # Merges of reversible pull requests on the Gitea twin, one each hour before @t0 (conductor#537). Each wait in
+  # seconds from the green CI to the merge gives one merge. Then the Measures Sensor reads them at @t0.
   defp history(waits) do
-    for {wait, n} <- Enum.with_index(waits) do
-      green = DateTime.add(@t0, -(n + 1) * 86_400)
+    on_twin()
 
-      Repo.insert!(%MergeTime{
-        card: "conductor##{System.unique_integer([:positive])}",
-        reversible: true,
-        build_at: DateTime.add(green, -3600),
-        green_at: green,
-        merged_at: DateTime.add(green, wait)
-      })
+    for {wait, n} <- Enum.with_index(waits) do
+      merged = DateTime.add(@t0, -(n + 1) * 3600)
+      card = Twin.add_card()
+      Twin.open_pull_request(card, "merged-#{n}")
+      Twin.ci(card, "success", DateTime.add(merged, -wait))
+      Twin.owner_merges(card, merged)
     end
 
-    :ok
+    MeasuresPass.run(@t0)
   end
 
-  # The Card goes into Review with green CI, and the first Clock Fact at @t0 sees it green, as conductor#53 does.
+  # The steps of the merge budget read the Gitea twin through the real Gitea Adapter (conductor#537).
+  defp on_twin do
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+  end
+
+  defp twin_card do
+    card = Twin.add_card()
+    Twin.write_card(card, CardText.valid())
+    card
+  end
+
+  # The Card goes into Review with green CI at @t0, and the Clock Fact at @t0 reads it, as conductor#53 does. Gitea
+  # stamps the green CI at @t0.
   defp green_in_review(card) do
-    drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
-    HookPass.send(card, "Stop", DateTime.add(@t0, -60), %{"last_assistant_message" => "PR open."})
-    Fake.ci_passed(card)
-    reconcile()
+    Twin.move(card, "Build")
+    Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
+    Twin.ci(card, "success", @t0)
+    Twin.move(card, "Review")
+    :ok = Sensors.GitHost.read(card)
+    :ok = BoardActions.read_column(card)
+    Oban.drain_queue(queue: :default)
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(@t0)
+    card
   end
 
   defp stops(card) do

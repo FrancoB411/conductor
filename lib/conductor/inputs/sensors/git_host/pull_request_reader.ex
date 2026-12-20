@@ -71,6 +71,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
       ci_commit: Map.get(pull_request, :ci_commit),
       merge_commit: Map.get(pull_request, :merge_commit),
       pushed_at: Map.get(pull_request, :pushed_at),
+      green_at: Map.get(pull_request, :green_at),
       files: files
     }
 

@@ -757,8 +757,9 @@ holds `##<pull>` and `Closes #<number>`.
 - Check: unit test over the whole input. Why: a slice and one format string; `stops_test.exs:274` has the slice.
 
 **Law 7.1.7. `ended_by/3` names who ended the Stop.** For any open Stop, next Cause and view: a prompt gives its sender;
-a tool after an asking Stop gives `owner`; a tool otherwise gives `engineer`; an Engineer whose time moved past the
-start gives `engineer`; a closed Card gives `card-closed`, or `session-ended` for a `session-not-ended` Stop; else
+a tool after an asking Stop gives `owner`; a closed Card gives `card-closed`, or `session-ended` for a
+`session-not-ended` Stop; a Cause that CI, the Build queue or Conductor ends gives that ender (`Known.ender/2`,
+conductor#536); a tool otherwise gives `engineer`; an Engineer whose time moved past the start gives `engineer`; else
 `card-changed`.
 - Where: `stops.ex:269-285`.
 - Check: property test. Why: six clauses over four fields; `stops_test.exs:212-272` lists one each.
