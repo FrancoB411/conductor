@@ -49,8 +49,13 @@ Conductor.WorkspaceGit.guard(File.cwd!())
 # raises or never answers.
 Mimic.copy(Conductor.Adapters.GitHost.Fake)
 Mimic.copy(Conductor.FakeAISession)
+
+# The test of the Measures Sensor gives the page loads of its period, or a store that does not answer (conductor#611).
+Mimic.copy(Conductor.Inputs.PageLoads)
 # The tests of ObanUniqueJob make the write of the Action log fail (conductor#59).
 Mimic.copy(Conductor.Runtime.StateKeeper)
+Mimic.copy(Conductor.Runtime.StateKeeper.ActionTable)
+Mimic.copy(Conductor.Runtime.StateKeeper.StopTable)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)
 
 # Each Command module, read from lib/conductor/commands/ (conductor#249): a new Command adds no line here.

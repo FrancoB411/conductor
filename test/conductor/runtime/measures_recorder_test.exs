@@ -4,6 +4,7 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
   # test/conductor/core/stops_test.exs and test/features/conductor_537_test.exs test it.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
+  use Mimic
 
   import ExUnit.CaptureLog
 
@@ -14,8 +15,10 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
   alias Conductor.Inputs.Sensors.Measures
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.PerformanceRecorder
+  alias Conductor.Runtime.StateKeeper.StopTable
   alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
@@ -64,14 +67,15 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
     assert Repo.aggregate(Measure, :count) == count
   end
 
-  # conductor#581: the StateKeeper keeps the newest Fact of today in memory and computes today's hours at each read.
-  test "a Fact of today stays in memory, a Fact of no due period is dropped, and yesterday's Fact is no today" do
+  # conductor#581, conductor#619: the StateKeeper keeps the newest Fact of the tray's window in memory. It computes the
+  # hours of the last 24 hours at each read.
+  test "the Fact of the window stays while it covers the window's start, and a Fact of no due period is dropped" do
     StopsPass.run(~U[2026-12-03 15:00:00Z])
-    midnight = ~U[2026-12-03 05:00:00Z]
+    from = ~U[2026-12-02 16:00:00Z]
 
     today = %MeasureInputs{
-      period: "2026-12-03",
-      from: midnight,
+      period: "last-24-hours",
+      from: from,
       to: ~U[2026-12-03 15:00:00Z],
       merges: [],
       owner_messages: []
@@ -80,19 +84,67 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
     count = Repo.aggregate(Measure, :count)
 
     assert StateKeeper.update(today) == :ok
-    assert {:ok, %{period: "2026-12-03", hours: hours}} = StateKeeper.today()
-    assert hd(hours).at == midnight
-    assert length(hours) == 10
+    assert {:ok, %{period: "last-24-hours", hours: hours}} = StateKeeper.today()
+    assert hd(hours).at == from
+    assert length(hours) == 24
 
-    # A Fact of a day that is neither due nor today, such as one read just before midnight, changes nothing.
+    # A Fact of a day that is neither due nor the window, such as one of an old read, changes nothing.
     stale = %{today | period: "2026-12-01", from: ~U[2026-12-01 05:00:00Z]}
     assert StateKeeper.update(stale) == :ok
-    assert {:ok, %{period: "2026-12-03", hours: ^hours}} = StateKeeper.today()
+    assert {:ok, %{period: "last-24-hours", hours: ^hours}} = StateKeeper.today()
     assert Repo.aggregate(Measure, :count) == count
 
-    # The next day, the Fact of the day before is no today: no hour until the Measures Sensor reads the new day.
+    # At the next hour, before the Measures Sensor reads the new window, the kept Fact still covers its start.
+    StopsPass.run(~U[2026-12-03 16:05:00Z])
+    assert {:ok, %{hours: next}} = StateKeeper.today()
+    assert hd(next).at == ~U[2026-12-02 17:00:00Z]
+    assert length(next) == 24
+
+    # A day later the kept Fact ends before the window starts: no hour until the Measures Sensor reads the window.
     StopsPass.run(~U[2026-12-04 15:00:00Z])
-    assert {:ok, %{period: "2026-12-04", hours: []}} = StateKeeper.today()
+    assert {:ok, %{period: "last-24-hours", hours: []}} = StateKeeper.today()
+  end
+
+  # conductor#619, the rule "Each page load does a bounded amount of work" (conductor#603): the tray of 24 hours of 50
+  # merges reads each table once. The compute of the hours reads no table.
+  test "the tray of 24 hours of 50 merges reads each table of the StateKeeper once" do
+    now = ~U[2026-12-03 15:00:00Z]
+    StopsPass.run(now)
+    from = ~U[2026-12-02 16:00:00Z]
+
+    merges =
+      for i <- 1..50,
+          do: %{card: "c##{i}", merged_at: DateTime.add(from, i * 1700), ci: "success"}
+
+    today = %MeasureInputs{
+      period: "last-24-hours",
+      from: from,
+      to: now,
+      merges: merges,
+      owner_messages: []
+    }
+
+    assert StateKeeper.update(today) == :ok
+
+    # The StateKeeper reads in its own process, so Mimic counts the reads of each process.
+    Mimic.set_mimic_global(%{})
+    Mimic.expect(ActionTable, :starts, 1, &Mimic.call_original(ActionTable, :starts, [&1]))
+    Mimic.expect(StopTable, :of_cards, 1, &Mimic.call_original(StopTable, :of_cards, [&1]))
+
+    Mimic.expect(
+      StopTable,
+      :delayed_between,
+      1,
+      &Mimic.call_original(StopTable, :delayed_between, [&1, &2])
+    )
+
+    assert {:ok, %{hours: hours}} = StateKeeper.today()
+    assert length(hours) == 24
+
+    merged = for hour <- hours, m <- hour.measures, m.name == "cards_merged", do: m.value
+    assert Enum.sum(merged) == 50
+
+    Mimic.verify!()
   end
 
   test "a chat log that cannot be read gives the Owner's messages as not measured" do

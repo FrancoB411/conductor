@@ -3,9 +3,9 @@ defmodule Conductor.Features.Conductor417Test do
   # (`owner_time_zone` in config/config.exs), not at midnight UTC. Times stay UTC; only the day boundary moves
   # (`Conductor.Core.OwnerTime.today/1` and `start_of_day/1`).
   #
-  # The scenarios read the periods that `Conductor.Core.Measures.due/1` gives the PerformanceRecorder, and today's
-  # hours that `Conductor.Core.Measures.hourly/2` gives the Progress page (conductor#581). The scenario of the old daily
-  # count of the milestone went with conductor#487.
+  # The scenarios read the periods that `Conductor.Core.Measures.due/1` gives the PerformanceRecorder. They also read
+  # the Owner's clock hour of each hour of the window, which `Conductor.Core.Measures.hourly/2` gives the Progress page
+  # (conductor#581, conductor#619). The scenario of the old daily count of the milestone went with conductor#487.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: `Conductor.Core.Measures.due/1` reads the Owner's zone from the app's config.
   use Cabbage.Feature, async: false, file: "conductor-417.feature"
@@ -55,25 +55,24 @@ defmodule Conductor.Features.Conductor417Test do
     :ok
   end
 
-  # Scenario: Today's hours start at the Owner's midnight
+  # Scenario: The tray's hours read the Owner's clock
 
-  defwhen ~r/^Conductor slices today into hours\z/, _, %{now: now} do
-    today = Measures.today(now)
+  defwhen ~r/^Conductor slices the last 24 hours into hours\z/, _, %{now: now} do
+    window = Measures.today(now)
 
     inputs =
-      Map.merge(today, %{merges: [], starts: %{}, stops: [], delays: [], owner_messages: []})
+      Map.merge(window, %{merges: [], starts: %{}, stops: [], delays: [], owner_messages: []})
 
-    {:ok, %{hours: Enum.map(Measures.hourly(inputs, now), & &1.at)}}
+    {:ok, %{hours: Measures.hourly(inputs, now)}}
   end
 
-  defthen ~r/^the first hour starts at (?<first>\S+ \S+) in America\/New_York, and the last at (?<last>\S+)\z/,
+  defthen ~r/^the first hour starts at (?<first>\S+ \S+) in America\/New_York, and the last at (?<last>\S+ \S+)\z/,
           %{first: first, last: last},
           %{hours: hours} do
-    assert hd(hours) == owner(first)
-    [date, _time] = String.split(first, " ")
-    assert List.last(hours) == owner("#{date} #{last}")
-    # One hour each, from midnight EST, 05:00 UTC.
-    assert length(hours) == 11
+    assert hd(hours).at == owner(first)
+    assert List.last(hours).at == owner(last)
+    # 24 hours, each with its hour on the Owner's clock: 11 AM yesterday to 10 AM (conductor#619).
+    assert Enum.map(hours, & &1.hour) == Enum.to_list(11..23) ++ Enum.to_list(0..10)
     :ok
   end
 

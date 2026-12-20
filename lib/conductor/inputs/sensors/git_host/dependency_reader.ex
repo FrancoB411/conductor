@@ -45,10 +45,12 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   """
 
   alias Conductor.Adapters.GitHost
+  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Facts.Dependencies
 
-  # The columns of the Board whose open Cards the dependency tray shows (conductor#465).
-  @board_columns ["Draft", "Build", "Review"]
+  # The columns of the Board whose open Cards the dependency tray shows (conductor#465), from the one column list of the
+  # CommandPicker (conductor#587).
+  @board_columns CommandPicker.columns(:draft, :review)
 
   @doc """
   The `Dependencies` Fact of the roadmap milestone of the config and of the open Cards on the Board. `kept` is the

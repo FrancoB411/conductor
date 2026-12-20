@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.StateKeeper.ProgressView do
   @moduledoc """
   The helper of the StateKeeper that reads what the Progress page shows and the StateKeeper alone knows
-  (conductor#182): the lane of each active Engineer, and the roadmap graph. Only the
+  (conductor#182): the lane of each active Engineer. Only the
   StateKeeper calls it, so the StateKeeper stays the one owner of its tables (guides/architecture/boundary.md, rule 11).
 
   - `lanes/4`: one lane for each Card in Build or Review whose Engineer runs, by the newest `Engineers` Fact, then one
@@ -15,18 +15,19 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
     folds to a dot while it is not nil. Its title comes from the newest `Dependencies` Fact, or from its pull request.
     For the Lane card of conductor#427 it also has the parts of `StateKeeper.LaneParts`: its pill, its total time, its
     ETA, its summary and its pull request.
-  - `roadmap/1`: the roadmap graph, through its helper `StateKeeper.RoadmapRecorder`.
+
+  `StateKeeper.RoadmapRecorder` reads the roadmap graph.
 
   A read that fails gives `:error`; the helper of the table logs it.
   """
 
+  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Stops
   alias Conductor.Runtime.StateKeeper.LaneParts
-  alias Conductor.Runtime.StateKeeper.RoadmapRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
-  # The columns of a Card whose Engineer works on it.
-  @lane_columns ["Build", "Review"]
+  # The columns of a Card whose Engineer works on it, from the one column list of the CommandPicker (conductor#587).
+  @lane_columns CommandPicker.columns(:build, :review)
 
   @typedoc """
   One lane: the Card, its title (nil when no Fact names it), the Cause of its open Stop (nil while it works) and its
@@ -176,7 +177,4 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
     [repo, number] = String.split(card, "#", parts: 2)
     {repo, String.to_integer(number)}
   end
-
-  @doc "The roadmap graph of `dependencies` (`StateKeeper.RoadmapRecorder.roadmap/1`)."
-  defdelegate roadmap(dependencies), to: RoadmapRecorder
 end

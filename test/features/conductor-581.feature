@@ -39,10 +39,10 @@ Feature: The StateKeeper computes today's Performance by the hour
     When the Owner opens the Progress page
     Then "Owner messages per Card" shows 2, off its goal of under 1
 
-  Scenario: The tray shows only the six measures
+  Scenario: The tray shows only the seven measures
     Given Gitea merged the pull requests of Cards A and B today
     When the Owner opens the Progress page
-    Then the tray shows three measures of the group Speed and three of the group Reliability
+    Then the tray shows four measures of the group Speed and three of the group Reliability
     And it shows no Owner touches, Owner moves, Owner merges, time to restore, tokens per card or deploy frequency
 
   Scenario: A measure with no data is not measured

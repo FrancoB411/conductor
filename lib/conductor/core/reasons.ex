@@ -16,9 +16,15 @@ defmodule Conductor.Core.Reasons do
   stays within the limit of its dependencies.
   """
 
+  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Facts
 
   @max 200
+
+  # Each two next columns of the Board, from the one column list of the CommandPicker (conductor#587): the Reason of a
+  # move between them names its one Transition.
+  @board CommandPicker.columns(:draft, :review)
+  @next Enum.zip(@board, tl(@board))
 
   @typedoc "A picked Command (`Conductor.Core.CommandPicker.command/0`)."
   @type command :: %{required(:command) => atom(), optional(atom()) => term()}
@@ -184,7 +190,7 @@ defmodule Conductor.Core.Reasons do
       else: "each Check from #{from} to #{to} passed"
   end
 
-  defp next?(from, to), do: {from, to} in [{"Draft", "Build"}, {"Build", "Review"}]
+  defp next?(from, to), do: {from, to} in @next
 
   defp on_commit(nil), do: ""
   defp on_commit(head), do: " on commit #{head}"
