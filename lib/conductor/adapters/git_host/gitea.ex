@@ -1256,9 +1256,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   again; when that read shows the open branch holds the newest master, the update is done (`:ok`). A failed read keeps
   the refusal.
 
-  Gitea also answers an empty 500 in a short fault (conductor#429). The update sends once, and gives the 5xx as an
-  error. ObanUniqueJob tries the Command again later (conductor#588). The error says that Gitea answers 409 for a
-  conflict, so a 5xx is no conflict.
+  Gitea also answers an empty 500 in a short fault (conductor#429). The Adapter sends the update once, and gives the
+  5xx as an error. ObanUniqueJob tries the Command again later (conductor#588). The error says that Gitea answers 409
+  for a conflict, so a 5xx is no conflict.
   """
   @spec update_branch(String.t()) :: :ok | {:error, {:conflict, String.t()} | term()}
   def update_branch(card) do
