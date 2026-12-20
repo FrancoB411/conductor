@@ -20,6 +20,11 @@ defmodule Conductor.Core.Facts.PullRequest do
   `pushed_at` is the time the Git host saw the newest push to the open pull request, in Unix seconds (conductor#533).
   "No CI started after" runs from it, so a restart of Conductor keeps the end of that wait. It is nil for a merged
   pull request, and in a Fact of a Git host that does not give it.
+
+  `green_at` is the time CI turned green on `head`, in Unix seconds (conductor#537). The Git host stamped it on the
+  newest status of the CI jobs of `head`, while `ci` is `success`. The merge budget of a Card in Review runs from it.
+  So a late read or a restart of Conductor keeps it. It is nil while CI is not green, and in a Fact of a Git host that does not
+  give it.
   """
 
   @type t :: %__MODULE__{
@@ -37,7 +42,8 @@ defmodule Conductor.Core.Facts.PullRequest do
           merge_commit: String.t() | nil,
           merge_ci: String.t() | nil,
           merge_failed: [String.t()],
-          pushed_at: integer() | nil
+          pushed_at: integer() | nil,
+          green_at: integer() | nil
         }
 
   @enforce_keys [:card]
@@ -54,6 +60,7 @@ defmodule Conductor.Core.Facts.PullRequest do
     :merge_commit,
     :merge_ci,
     :pushed_at,
+    :green_at,
     merged: false,
     files: [],
     merge_failed: []

@@ -562,7 +562,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   Each merged pull request of the org that Gitea updated from `since` on, with its Card, Gitea's `merged_at` and its
   merge commit (conductor#581). One search of the org's closed pull requests updated since `since`, as
   `milestone_cards/1` searches, keeps each merged one whose body names a Card on its first line. Then one read of each
-  kept pull request gives its `merge_commit_sha`. Its spec is the callback's.
+  kept pull request gives its `merge_commit_sha`. One read of the statuses of its head gives `green_at`, the time its
+  CI turned green, as `pull_request/1` gives it (conductor#537). One more search of the org's Cards updated since
+  `since` gives the `labels` of each merged Card. A merge closes its Card, so the Card changed after `since` too. The
+  search filters no label, because Gitea ignores a label name that it does not hold. The Sensor applies the one rule of
+  the Irreversible label (`Conductor.Core.Facts.Card.irreversible?/1`). Its spec is the callback's.
 
   The Card comes from the first line of the body. `Closes #<n>` names an issue of the pull request's own repo, the form
   that links it in Gitea. `Closes <org>/<repo>#<n>` names an issue of any repo: a Card of the org is `<repo>#<n>`, and
@@ -577,10 +581,31 @@ defmodule Conductor.Adapters.GitHost.Gitea do
              state: "closed",
              type: "pulls",
              since: since
-           ) do
+           ),
+         {:ok, labels} <- card_labels(org, since) do
       pulls
       |> Enum.flat_map(&merge_of(&1, org))
+      |> Enum.map(&Map.put(&1, :labels, labels[&1.card]))
       |> Enum.reduce_while({:ok, []}, &with_merge_commit(org, &1, &2))
+    end
+  end
+
+  # The names of the labels of each Card of the org that Gitea updated from `since` on, open or closed, by Card.
+  defp card_labels(org, since) do
+    with {:ok, issues} <-
+           all("/api/v1/repos/issues/search",
+             owner: org,
+             state: "all",
+             type: "issues",
+             since: since
+           ) do
+      {:ok,
+       for(
+         %{"number" => number, "repository" => %{"full_name" => full_name}} = issue <- issues,
+         [^org, repo] <- [String.split(full_name, "/", parts: 2)],
+         into: %{},
+         do: {"#{repo}##{number}", for(%{"name" => name} <- issue["labels"] || [], do: name)}
+       )}
     end
   end
 
@@ -618,15 +643,22 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp card_of([owner, other], number, _org, _repo), do: "#{owner}/#{other}##{number}"
   defp card_of(_names, _number, _org, _repo), do: nil
 
-  # The merges read so far, with `merge` and the commit that its merge made on master; the first failed read stops.
+  # The merges read so far, with `merge`. It adds the commit that its merge made on master, and the time its CI turned
+  # green on its head (conductor#537). The first failed read stops.
   defp with_merge_commit(org, merge, {:ok, read}) do
-    case get("/api/v1/repos/#{org}/#{merge.repo}/pulls/#{merge.number}", []) do
-      {:ok, pull} ->
-        merged = %{card: merge.card, merged_at: merge.merged_at, merge_commit: merge_commit(pull)}
-        {:cont, {:ok, read ++ [merged]}}
+    with {:ok, pull} <- get("/api/v1/repos/#{org}/#{merge.repo}/pulls/#{merge.number}", []),
+         {:ok, statuses} <- commit_statuses(merge.repo, get_in(pull, ["head", "sha"])) do
+      merged = %{
+        card: merge.card,
+        merged_at: merge.merged_at,
+        merge_commit: merge_commit(pull),
+        green_at: green_at(statuses),
+        labels: merge.labels
+      }
 
-      error ->
-        {:halt, error}
+      {:cont, {:ok, read ++ [merged]}}
+    else
+      error -> {:halt, error}
     end
   end
 
@@ -856,7 +888,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   Conductor posted, whose context starts with `conductor/` (conductor#54). A status that a person or a
   script wrote, such as the `hold` of the old harness, does not change it. A cancelled run is no result, not red CI
   (conductor#108): when each red job of the commit was cancelled, and another job of the commit is pending, the CI
-  result is `pending`.
+  result is `pending`. While the result is `success`, `green_at` is the newest time that Gitea stamped on those
+  statuses (conductor#537).
   """
   @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
@@ -882,6 +915,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          number: pull["number"],
          head: sha,
          ci: ci(statuses),
+         green_at: green_at(statuses),
          merged: pull["merged"] == true,
          unlinked: nil,
          behind: behind,
@@ -1120,6 +1154,19 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # too. Gitea gives the newest status of each context only. A status with no link, such as `hold`, has the target url
   # "" and does not count.
   defp ci(statuses), do: statuses |> jobs() |> combined()
+
+  # The time CI turned green, in Unix seconds (conductor#537): the newest `updated_at` of the statuses that `ci/1`
+  # counts, while they are green. Gitea stamps each status at its write, so a late read keeps the time. nil while CI is
+  # not green.
+  defp green_at(statuses) do
+    if ci(statuses) == "success",
+      do:
+        statuses
+        |> jobs()
+        |> Enum.map(&unix(&1["updated_at"]))
+        |> Enum.reject(&is_nil/1)
+        |> Enum.max(fn -> nil end)
+  end
 
   # The statuses that a Gitea Actions job wrote, but those that Conductor posted.
   defp jobs(statuses), do: statuses |> Enum.reject(&own?/1) |> Enum.filter(&actions_job?/1)

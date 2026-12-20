@@ -160,13 +160,15 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   # The fields of a saved pull request that came after conductor#122. A row saved before conductor#514 holds none of
   # the three merge fields: Shipped then waits, or passes a Card with no smoke test. A row saved before conductor#533
-  # holds no push time: the Card gets no "No CI started" until the next read.
+  # holds no push time: the Card gets no "No CI started" until the next read. A row saved before conductor#537 holds no
+  # green time: the Card gets no merge budget until the next read.
   defp later_fields(saved),
     do: [
       merge_commit: saved["merge_commit"],
       merge_ci: saved["merge_ci"],
       merge_failed: saved["merge_failed"] || [],
-      pushed_at: saved["pushed_at"]
+      pushed_at: saved["pushed_at"],
+      green_at: saved["green_at"]
     ]
 
   defp card_fact(card, saved),

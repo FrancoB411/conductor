@@ -9,7 +9,8 @@ defmodule Conductor.Laws.StopsTest do
     `owner-decision` or `no-reason` Stop in Review, and a session that no `stop_engineer` asked to end yet starts no
     `session-not-ended` Stop.
   - An unread Fact never gives a Stop that says "nothing to wait on": an unknown Build queue, or required checks of an
-    older commit than the pull request's head, start no `no-reason` Stop.
+    older commit than the pull request's head, start no `no-reason` Stop. An unknown merge budget, before the Measures
+    Sensor reads Gitea after a start, starts no `merge-not-run` Stop (conductor#537).
   - An unread Card keeps its open Stop (conductor#542): a Card that the StateKeeper holds no Facts of keeps each open
     Stop, and the read of its Facts that gave that Stop keeps its id. An idle Engineer's Card whose pull request no read
     since the Engineer's newest hook names starts no `owner-decision` Stop; an Engineer on a dialog still does.
@@ -249,6 +250,33 @@ defmodule Conductor.Laws.StopsTest do
       # A pull request that no read since the idle Engineer's newest hook names is unknown (conductor#542).
       if not state.read? and state.head == nil and state.hook == "Stop",
         do: refute("owner-decision" in started, inspect({state, runs}))
+    end
+  end
+
+  #   Rule: An unread merge budget starts no merge-not-run Stop (conductor#537)
+  #     Given a green Card in Review that nobody merges, long past each budget, with any Engineer hook and open Stop
+  #     When a Clock Fact comes before the Measures Sensor reads the merges from Gitea
+  #     Then no Stop starts, and an open merge-not-run Stop stays; a known budget starts one
+  property "an unknown merge budget starts no merge-not-run Stop" do
+    check all(
+            state <- green_in_review(),
+            open <- member_of([nil | @causes]),
+            budget <- member_of([:unknown, 600])
+          ) do
+      known = %{known(state, %{}) | merge_budget: budget}
+
+      changes =
+        Stops.changes(open_stop(open), StopView.of(@card, known), DateTime.add(@now, 3600))
+
+      started = for {:start, %{cause: cause}} <- changes, do: cause
+
+      case {budget, open} do
+        {:unknown, _open} -> assert started == [], inspect({state, open})
+        {600, nil} -> assert "merge-not-run" in started, inspect({state, open})
+        _known -> :ok
+      end
+
+      if budget == :unknown and open == "merge-not-run", do: assert(changes == [], inspect(state))
     end
   end
 
@@ -1064,6 +1092,28 @@ defmodule Conductor.Laws.StopsTest do
       read?: boolean()
     })
   end
+
+  # A Card state of conductor#537: an open Card in Review whose head has green CI and a passed code review, read since
+  # its Engineer's newest hook, whose Engineer ended its turn.
+  defp green_in_review,
+    do:
+      map(
+        card_state(),
+        &%{
+          &1
+          | stage: :review,
+            closed?: false,
+            head: "head-2",
+            ci: "success",
+            checks: "head-2",
+            reported?: true,
+            behind?: false,
+            review: "pass",
+            hook: "Stop",
+            green?: true,
+            read?: true
+        }
+      )
 
   # A Card state of conductor#516: an open Card in Build whose pull request's head has no CI status, and whose required
   # checks name that head, so "No CI started after" times them.
