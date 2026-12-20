@@ -151,6 +151,9 @@ defmodule Conductor.Core.Reasons do
 
   defp sentence(%{command: :report_change}, %{reason: reason}), do: reason
 
+  defp sentence(%{command: :report_change}, %{key: "approved:" <> move}),
+    do: "Wrote the Owner's approval of move #{move} into Build on the Card."
+
   defp sentence(%{command: :report_change}, %{key: key}),
     do: "Told the Owner of a change to an input that the Owner approved: #{key}."
 

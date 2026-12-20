@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor99Test do
   alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.ApprovalComments
   alias Conductor.Test.CardText
 
   # The Card's text: a Story that names no file.
@@ -74,8 +75,8 @@ defmodule Conductor.Features.Conductor99Test do
     card: card,
     changed: file
   } do
-    assert [comment] = Twin.comments(card)
-    assert comment =~ "<!-- approved-input-changed input=locked_file -->"
+    assert [comment] = ApprovalComments.others(Twin.comments(card))
+    assert comment =~ "<!-- approved-input-changed input=locked_file key=locked_file:#{file} -->"
 
     assert comment =~
              "changes the locked file `#{file}`, which the Card did not name at the move."

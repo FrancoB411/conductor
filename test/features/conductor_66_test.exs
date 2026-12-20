@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor66Test do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.ApprovalComments
 
   # The walk of a Card that CIEnded stops: Build, with no fix, so the CommandPicker picks no fix Command.
   @waits %{
@@ -140,6 +141,7 @@ defmodule Conductor.Features.Conductor66Test do
   defp picked(card) do
     for %{"card" => ^card, "command" => command} = args <- jobs(),
         command not in ["start_engineer", "move_card", "post_checks"],
+        not ApprovalComments.approval_job?(args),
         do: {command, args["commit"] || args["fingerprint"]}
   end
 

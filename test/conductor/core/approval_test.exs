@@ -1,7 +1,8 @@
 defmodule Conductor.Core.ApprovalTest do
   @moduledoc """
   The Owner's move into Build approves the Card as it stands, and each later change of an approved input gives one
-  comment on the Card, which stays in its Stage (conductor#84; lib/conductor/core/approval.ex).
+  comment on the Card, which stays in its Stage (conductor#84; lib/conductor/core/approval.ex). The approval of each move
+  is a marker comment of Conductor on the Card, and Conductor reads the approval back from it (conductor#543).
   """
 
   use ExUnit.Case, async: true
@@ -54,6 +55,7 @@ defmodule Conductor.Core.ApprovalTest do
   - [ ] CI passing
   """
 
+  @irreversible "change/irreversible"
   @card %Card{card: "c#1", body: @text, labels: ["Building"]}
   @pull_request %PullRequest{
     card: "c#1",
@@ -67,17 +69,60 @@ defmodule Conductor.Core.ApprovalTest do
   defp input("story:" <> _digest), do: :story
   defp input("locked_file:" <> _file), do: :locked_file
 
-  # The Facts of a Card that the Owner moved into Build, with its pull request.
-  defp moved, do: Facts.put(%{column: "Build", pull_request: @pull_request}, @card)
+  # The Facts of a Card that the Owner moved into Build, with its pull request, before the GitHost Sensor read
+  # Conductor's comments on it.
+  defp moved(card \\ "c#1"),
+    do:
+      Facts.put(
+        %{column: "Build", pull_request: %{@pull_request | card: card}},
+        %{@card | card: card}
+      )
+
+  # The GitHost Sensor reads `comments`, the texts of Conductor's comments on the Card, oldest first.
+  defp read(facts, comments), do: Facts.put(facts, Approval.marker(facts.card.card, comments))
+
+  # Conductor writes the comment of each InputChanged Event of `facts` after `comments`.
+  defp write(facts, comments),
+    do: comments ++ for(event <- InputChanged.of(facts.card.card, %{}, facts), do: event.text)
+
+  # One read of the Card, its comments written, and the next read of them: the walk of two Poller passes.
+  defp pass({facts, comments}) do
+    facts = read(facts, comments)
+    comments = write(facts, comments)
+    {read(facts, comments), comments}
+  end
+
+  # The Facts of a moved Card whose approval comment Conductor wrote and read back, and its comments.
+  defp approved, do: pass({moved(), []})
+
+  # The approved inputs of `card` as a move into Build approves it, before Conductor writes its marker.
+  defp inputs(%Card{} = card), do: Approval.approve(%{column: "Build", card: card}).approved
+
+  defp labelled(labels), do: %{@card | labels: labels}
 
   describe "approve/1" do
-    test "the move into Build records the Card as it stands, once" do
+    test "the move into Build approves the Card as it stands, and its approval marker then gives the approval" do
       facts = moved()
-      assert facts.approved == @card
+      assert %{key: nil, irreversible: false, named: ["PHOENIX.md"]} = facts.approved
+
+      # The first read of Conductor's comments finds no approval: the one change is the approval itself.
+      read = read(facts, [])
+      assert [%{input: :approved, key: "approved:1", text: text}] = Approval.changes(read)
+
+      assert text =~
+               "<!-- approved-input-changed input=approved key=approved:1 story=#{facts.approved.story} "
+
+      assert text =~ "label=reversible named=PHOENIX.md -->"
+      assert text =~ "the Owner moved this Card into Build"
+
+      # The read of that comment gives the same inputs, with the key of the marker.
+      {approved, _comments} = approved()
+      assert approved.approved == %{facts.approved | key: "approved:1"}
+      assert Approval.changes(approved) == []
 
       # A later text does not replace the approval.
-      later = Facts.put(facts, %{@card | body: "Another text."})
-      assert later.approved == @card
+      later = Facts.put(approved, %{@card | body: "Another text."})
+      assert later.approved == approved.approved
     end
 
     test "a Card in Draft, or one whose text Conductor has not read, has no approval" do
@@ -85,24 +130,71 @@ defmodule Conductor.Core.ApprovalTest do
       refute Map.has_key?(Facts.put(%{}, %Column{card: "c#1", column: "Build"}), :approved)
     end
 
-    test "a Card that goes back to Draft loses its approval, and the next move approves it as it then stands" do
-      edited = %{@card | body: String.replace(@text, "reads", "writes")}
+    test "an empty start reads the same approval from the Card's comments" do
+      {facts, comments} = approved()
 
-      facts =
-        moved()
+      restarted =
+        %{}
+        |> Facts.put(%Column{card: "c#1", column: "Build"})
+        |> Facts.put(@pull_request)
+        |> Facts.put(@card)
+        |> read(comments)
+
+      assert restarted.approved == facts.approved
+      assert InputChanged.of("c#1", %{}, restarted) == []
+    end
+
+    test "a Card that goes back to Draft withdraws its approval marker, and the next move writes a new one" do
+      edited = %{@card | body: String.replace(@text, "reads", "writes")}
+      {facts, comments} = approved()
+
+      draft =
+        facts
         |> Facts.put(%Column{card: "c#1", column: "Draft"})
         |> Facts.put(edited)
+        |> read(comments)
 
-      refute Map.has_key?(facts, :approved)
+      refute Map.has_key?(draft, :approved)
+      assert draft.withdrawn == "approved:1"
 
-      facts = Facts.put(facts, %Column{card: "c#1", column: "Build"})
-      assert facts.approved == edited
-      assert Approval.changes(facts) == []
+      {build, comments} =
+        pass({Facts.put(draft, %Column{card: "c#1", column: "Build"}), comments})
+
+      assert length(comments) == 2
+      assert build.approved == %{inputs(edited) | key: "approved:2"}
+      assert Approval.changes(build) == []
     end
 
     test "the order of the Facts does not count: the column after the text approves too" do
       facts = %{} |> Facts.put(@card) |> Facts.put(%Column{card: "c#1", column: "Build"})
-      assert facts.approved == @card
+      assert facts.approved == inputs(@card)
+    end
+
+    test "no change comes before the GitHost Sensor reads Conductor's comments" do
+      assert Approval.changes(moved()) == []
+      assert Approval.changes(Facts.put(moved(), labelled([@irreversible]))) == []
+    end
+  end
+
+  describe "marker/2" do
+    test "the newest approval counts, with the keys of the changes reported after it" do
+      {facts, comments} = approved()
+      comments = write(Facts.put(facts, labelled(["Building", @irreversible])), comments)
+
+      old = "<!-- approved-input-changed input=story -->\nA comment written before conductor#543."
+
+      assert %{approval: %{key: "approved:1"}, reported: ["label:irreversible"], moves: 1} =
+               Approval.marker("c#1", [old | comments])
+
+      # A second approval: the changes before it count no more.
+      second = String.replace(hd(comments), "key=approved:1 ", "key=approved:2 ")
+
+      assert %{approval: %{key: "approved:2"}, reported: [], moves: 2} =
+               Approval.marker("c#1", comments ++ [second])
+    end
+
+    test "a Card with no comment of Conductor has no approval" do
+      assert Approval.marker("c#1", []) == %{card: "c#1", approval: nil, reported: [], moves: 0}
     end
   end
 
@@ -115,7 +207,7 @@ defmodule Conductor.Core.ApprovalTest do
       assert MovedIntoBuild.check(draft) == :fail
 
       build = Facts.put(draft, %Column{card: "c#1", column: "Build"})
-      assert build.approved == @card
+      assert build.approved == inputs(@card)
       assert MovedIntoBuild.check(build) == :pass
     end
 
@@ -136,7 +228,7 @@ defmodule Conductor.Core.ApprovalTest do
 
     test "each column of the Board after Draft approves, with no list of those columns" do
       for column <- ["Build", "Review", "Done"] do
-        assert Facts.put(%{column: column}, @card).approved == @card
+        assert Facts.put(%{column: column}, @card).approved == inputs(@card)
       end
     end
 
@@ -150,48 +242,54 @@ defmodule Conductor.Core.ApprovalTest do
 
   describe "changes/1" do
     test "no change since the move gives no change" do
-      assert Approval.changes(moved()) == []
+      {facts, _comments} = approved()
+      assert Approval.changes(facts) == []
     end
 
     test "a change of the Story gives one change that names the Story" do
-      facts = Facts.put(moved(), %{@card | body: String.replace(@text, "reads", "writes")})
-      assert [%{input: :story, text: text}] = Approval.changes(facts)
+      {facts, _comments} = approved()
+      facts = Facts.put(facts, %{@card | body: String.replace(@text, "reads", "writes")})
+      assert [%{input: :story, key: "story:" <> _digest, text: text}] = Approval.changes(facts)
+      assert text =~ "<!-- approved-input-changed input=story key=story:"
       assert text =~ "The Story of this Card changed after the move."
       assert text =~ "The Card goes on. The Owner stops the Card with a move back to Draft."
     end
 
     test "a change outside the Story, or of line ends and spaces only, gives no change" do
+      {facts, _comments} = approved()
       checked = String.replace(@text, "- [ ] CI passing", "- [x] CI passing")
-      assert Approval.changes(Facts.put(moved(), %{@card | body: checked})) == []
+      assert Approval.changes(Facts.put(facts, %{@card | body: checked})) == []
 
       crlf = String.replace(@text, "\n", "  \r\n")
-      assert Approval.changes(Facts.put(moved(), %{@card | body: crlf})) == []
+      assert Approval.changes(Facts.put(facts, %{@card | body: crlf})) == []
     end
 
     test "the label matches by its full scoped name only: the old unscoped names are no change (conductor#216)" do
-      facts = Facts.put(moved(), %{@card | labels: ["Building", "Irreversible", "irreversible"]})
+      {facts, _comments} = approved()
+      facts = Facts.put(facts, labelled(["Building", "Irreversible", "irreversible"]))
       assert Approval.changes(facts) == []
     end
 
     test "the Irreversible label that comes after the move gives one change, and makes the Card wait on the merge" do
-      facts = Facts.put(moved(), %{@card | labels: ["Building", "change/irreversible"]})
+      {facts, _comments} = approved()
+      facts = Facts.put(facts, labelled(["Building", @irreversible]))
 
       assert [%{input: :label, key: "label:irreversible", text: text}] = Approval.changes(facts)
       assert text =~ "The Card waits on the Owner's merge."
     end
 
     test "the Irreversible label that goes after the move gives one change" do
-      facts =
-        %{column: "Build"}
-        |> Facts.put(%{@card | labels: ["change/irreversible"]})
-        |> Facts.put(@card)
+      {facts, [approval]} = pass({Facts.put(%{column: "Build"}, labelled([@irreversible])), []})
+      assert approval =~ "label=irreversible "
 
+      facts = Facts.put(facts, @card)
       assert [%{input: :label, key: "label:reversible"}] = Approval.changes(facts)
     end
 
     test "a locked file that the Card did not name gives one change for each file; a named one gives none" do
       files = ["PHOENIX.md", "AGENTS.md", "engineering-guidelines.md", "lib/conductor.ex"]
-      facts = Facts.put(moved(), %{@pull_request | files: files})
+      {facts, _comments} = approved()
+      facts = Facts.put(facts, %{@pull_request | files: files})
 
       assert [
                %{input: :locked_file, key: "locked_file:AGENTS.md", text: agents},
@@ -208,7 +306,8 @@ defmodule Conductor.Core.ApprovalTest do
     # Story only, so it names no file.
     defp comment_of(card, files) do
       story = %{@card | card: card, body: "### Story\nThe Owner reads the guide.\n"}
-      moved = Facts.put(%{column: "Build", pull_request: %{@pull_request | card: card}}, story)
+      facts = Facts.put(%{column: "Build", pull_request: %{@pull_request | card: card}}, story)
+      {moved, _comments} = pass({facts, []})
 
       changed = Facts.put(moved, %{@pull_request | card: card, files: files})
       {walk, _results} = ValidSpec.walk(card, changed, %{})
@@ -237,54 +336,37 @@ defmodule Conductor.Core.ApprovalTest do
   end
 
   describe "the comment of a change (unit)" do
-    test "a change gives one InputChanged Event once, and its Command writes one comment" do
-      saved = moved()
-      at = "2026-12-03T07:00:00Z"
-
-      facts =
-        Facts.put(saved, %{@card | labels: ["Building", "change/irreversible"], updated_at: at})
-
+    test "a change gives one InputChanged Event until its comment is read back, and its Command writes one comment" do
+      {saved, comments} = approved()
+      facts = Facts.put(saved, labelled(["Building", @irreversible]))
       {walk, _results} = ValidSpec.walk("c#1", facts, %{})
 
-      # The key holds the time of the Card's newest edit and the newest commit of its pull request.
-      key = "label:irreversible@2026-12-03T07:00:00Z/abc"
-
-      assert [%InputChanged{card: "c#1", key: ^key, text: text} = event] =
+      # The key names the change with no time, so the comment of the change holds the same key.
+      assert [%InputChanged{card: "c#1", key: "label:irreversible", text: text} = event] =
                Events.of_update("c#1", saved, facts, walk, walk)
-
-      # The same change read again, after a later edit of the Card, gives no second Event.
-      later = Facts.put(facts, %{facts.card | updated_at: "2026-12-03T08:00:00Z"})
-      assert Events.of_update("c#1", facts, later, walk, walk) == []
 
       assert CommandPicker.report(event) == [
                %{
                  command: :report_change,
                  card: "c#1",
-                 fingerprint: "c#1:changed:" <> key,
+                 fingerprint: "c#1:changed:label:irreversible",
                  text: text
                }
              ]
-    end
 
-    test "a change that is undone and done again gives a second comment" do
-      irreversible = %{@card | labels: ["Building", "change/irreversible"]}
-      changed = Facts.put(moved(), %{irreversible | updated_at: "2026-12-03T07:00:00Z"})
-      undone = Facts.put(changed, %{@card | updated_at: "2026-12-03T07:01:00Z"})
-      again = Facts.put(undone, %{irreversible | updated_at: "2026-12-03T07:02:00Z"})
-      {walk, _results} = ValidSpec.walk("c#1", again, %{})
+      # The same change read again, after a later edit of the Card, gives the same Event: ObanUniqueJob drops it.
+      later = Facts.put(facts, %{facts.card | updated_at: "2026-12-03T08:00:00Z"})
+      assert [^event] = Events.of_update("c#1", facts, later, walk, walk)
 
-      [first] = Events.of_update("c#1", moved(), changed, walk, walk)
-      assert Events.of_update("c#1", changed, undone, walk, walk) == []
-      [second] = Events.of_update("c#1", undone, again, walk, walk)
-
-      assert [%{fingerprint: one}] = CommandPicker.report(first)
-      assert [%{fingerprint: two}] = CommandPicker.report(second)
-      assert one != two
+      # Once the GitHost Sensor reads the comment back, the change gives no Event.
+      read = read(later, comments ++ [text])
+      assert Events.of_update("c#1", later, read, walk, walk) == []
     end
 
     test "a change of the Story or of the locked files keeps the Card in its Stage" do
       green = %{@pull_request | ci: "success"}
-      before = Facts.put(moved(), green)
+      {approved, _comments} = approved()
+      before = Facts.put(approved, green)
       {walk, _results} = ValidSpec.walk("c#1", before, %{})
 
       changed =
