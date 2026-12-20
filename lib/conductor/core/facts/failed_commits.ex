@@ -8,6 +8,9 @@ defmodule Conductor.Core.Facts.FailedCommits do
   start of Conductor gives the same list as a warm one, and a commit that failed while Conductor was down counts.
   A Fact with no list, while CI passes or runs, holds the list of the same pull request until the next red read. A
   new pull request starts the list again, so the list holds the commits of one pull request only.
+
+  Its red states are `failure` and `error`: the GitHost reads the list while CI on the newest commit has one of them
+  (`Conductor.Core.Lifecycle.Checks.CIEnded` names them).
   """
 
   alias Conductor.Core.Facts.PullRequest
