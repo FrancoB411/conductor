@@ -365,9 +365,17 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   defp waiting(%{waiting: waiting}), do: waiting
   defp waiting(nil), do: :unknown
 
-  # The count of the Cards ahead of each Card in the merge queue of its repo (conductor#548); none before the first
-  # Build queue.
-  defp queued(%{merging: merging}), do: BuildQueue.ahead(merging)
+  # The count of the Cards ahead of each Card in the merge queue of its repo (conductor#548), 0 for the head of an
+  # order, so each Card that the merge queue holds has a place (conductor#600); none before the first Build queue.
+  defp queued(%{merging: merging}) do
+    ahead = BuildQueue.ahead(merging)
+
+    for %{order: order} <- merging,
+        %{card: card} <- order,
+        into: %{},
+        do: {card, ahead[card] || 0}
+  end
+
   defp queued(_queue), do: %{}
 
   # The count of the Cards ahead of each Card in the build queue (conductor#575); none before the first Build queue.

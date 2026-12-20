@@ -44,8 +44,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, "pending")
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     stop_line(card, @t0, "Done.")
+    reconcile()
     StopsPass.run(DateTime.add(@t0, 10))
     assert [%Stop{cause: "ci-running", ended_at: nil}] = stops(card)
 
@@ -59,6 +60,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     # The Engineer stops again: the ci-running Stop ends, and the next one starts. Its words do not count
     # (conductor#94), so the next one is ci-running too.
     stop_line(card, DateTime.add(@t0, 60), "Which one do you want?")
+    reconcile()
 
     log = capture_log(fn -> StopsPass.run(DateTime.add(@t0, 70)) end)
 
@@ -127,8 +129,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.ci_passed(card)
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     stop_line(card, @t0, "Done.")
+    reconcile()
     StopsPass.run(DateTime.add(@t0, 10))
     assert %{acting: nil} = lane(card)
 
