@@ -70,6 +70,7 @@ read a record for the why.
 | An unread Fact | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md) | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
+| A branch update that Gitea refuses with a 5xx | [Oban tries the update again](20261220203754-oban-tries-a-failed-branch-update.md) |  |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
 | The Action log of each Card | [The Action log](20261206042638-action-log.md) |  |
 | A Delay | [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md) | [0026](0026-record-stops-before-checks.md) |
