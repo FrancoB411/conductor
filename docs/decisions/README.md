@@ -125,3 +125,4 @@ read a record for the why.
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |
 | The Performance measures and the merge history | [Today's measures on read](20261219180010-todays-measures-on-read.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md), [0026](0026-record-stops-before-checks.md) |
 | The merge budget and the green time | [The merge budget reads Gitea](20261220044155-the-merge-budget-reads-gitea.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) |
+| The speed checks: the work budget in CI and the page load time | [Count work in CI, time real loads](20261220063609-speed-checks-count-work-and-time-real-loads.md) |  |

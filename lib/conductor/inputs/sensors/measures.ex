@@ -6,7 +6,8 @@ defmodule Conductor.Inputs.Sensors.Measures do
   week before. For each one it reads, through the GitHost Adapter, the pull requests that Gitea merged in the period
   and the statuses of master on each merge commit; and through the AI Session Adapter, the prompts of the TechLead chat
   log in the period, of which it keeps those that `Conductor.Core.EngineerState.from/2` names as the Owner's
-  (conductor#524). It sends them as one `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
+  (conductor#524). It also reads the page loads of the period that `Conductor.Inputs.PageLoads` keeps
+  (conductor#611). It sends them as one `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
   system: the Clock is the one reader of the time (conductor#126).
 
   With today it also sends the merges of the merge budget (conductor#537). They are the newest 100 merges of
@@ -15,7 +16,8 @@ defmodule Conductor.Inputs.Sensors.Measures do
   times. So a late read or a restart of Conductor gives the same budget.
 
   A failed read of the Git host sends nothing: the next read tries the period again. A chat log that cannot be read
-  gives the Owner's messages as not measured, so the other measures of the period still count.
+  gives the Owner's messages as not measured, so the other measures of the period still count. So does a store of page
+  loads that does not answer, for the page loads.
   """
 
   require Logger
@@ -25,6 +27,7 @@ defmodule Conductor.Inputs.Sensors.Measures do
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.MeasureInputs
+  alias Conductor.Inputs.PageLoads
   alias Conductor.Runtime.StateKeeper
 
   # The days back, and the newest merges, that the merge budget reads (`Conductor.Core.Stops.merge_budget/1`).
@@ -71,7 +74,8 @@ defmodule Conductor.Inputs.Sensors.Measures do
       to: to,
       merges: merges,
       budget_merges: budget,
-      owner_messages: owner_messages(from, to)
+      owner_messages: owner_messages(from, to),
+      page_loads: page_loads(from, to)
     }
 
   # Each merge from `from` (included) to `to` (excluded), the oldest first. The Git host gives each merged pull request
@@ -139,6 +143,18 @@ defmodule Conductor.Inputs.Sensors.Measures do
           "The Measures Sensor could not read the TechLead chat log: #{inspect(reason)}"
         )
 
+        :not_measured
+    end
+  end
+
+  # Each page load of the period, as `{start of its hour, seconds}`: `PageLoads` keeps today only.
+  defp page_loads(from, to) do
+    case PageLoads.between(from, to) do
+      {:ok, loads} ->
+        loads
+
+      {:error, reason} ->
+        Logger.error("The Measures Sensor could not read the page loads: #{inspect(reason)}")
         :not_measured
     end
   end

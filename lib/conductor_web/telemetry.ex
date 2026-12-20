@@ -55,6 +55,12 @@ defmodule ConductorWeb.Telemetry do
         unit: {:native, :millisecond}
       ),
 
+      # The background load of each page (conductor#611; ConductorWeb.LoadInBackground).
+      summary("conductor.page.load.stop.duration",
+        tags: [:page],
+        unit: {:native, :millisecond}
+      ),
+
       # Database Metrics
       summary("conductor.repo.query.total_time",
         unit: {:native, :millisecond},

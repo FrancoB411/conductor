@@ -1,7 +1,7 @@
 defmodule Conductor.Core.Measures do
   @moduledoc """
-  The six Performance measures of Conductor, as pure functions (conductor#94, conductor#581): how fast and how reliably
-  Conductor moves Cards. The Owner decided them on 2026-12-18, with their goals, in `test/visual/designs/progress-motion.html`.
+  The seven Performance measures of Conductor, as pure functions (conductor#94, conductor#581, conductor#611): how
+  fast and how reliably Conductor moves Cards. The Owner decided them on 2026-12-18, with their goals, in `test/visual/designs/progress-motion.html`.
   Each measure names its goal of dendral/guides `goals.md`, Speed or Reliability, and the Owner's target. Conductor
   computes each value from data it reads; no person types one.
 
@@ -10,6 +10,7 @@ defmodule Conductor.Core.Measures do
   | `cards_merged` | The Cards that Gitea merged, per hour of the period. | Speed | 2 or more |
   | `lead_time` | The median of the seconds from the start of each merged Card to its merge. | Speed | under 3.5 h |
   | `ci_wait` | The 90th percentile of the seconds of the `ci-running` Stops of each merged Card. | Speed | under 20 min |
+  | `page_load` | The 90th percentile of the seconds of the background load of each page. | Speed | under 2 s |
   | `delays` | The Stops that became a Delay in the period. | Reliability | 0 |
   | `change_failure_rate` | The share of the merges whose merge commit on master has a red status. | Reliability | under 15% |
   | `owner_messages_per_card` | The lines that the Owner typed in the TechLead chat, per merged Card. | Reliability | under 1 |
@@ -18,14 +19,15 @@ defmodule Conductor.Core.Measures do
   the first start of its Engineer. Each merge deploys, so a red master after a merge is a failed change; a merge commit
   whose CI still runs counts as not red.
 
-  A measure with no data is `:not_measured`, never zero: a period with no merge has no lead time, and a chat log that
-  Conductor could not read has no Owner messages. A count stays a count: a period with no merge has 0 Cards merged.
+  A measure with no data is `:not_measured`, never zero: a period with no merge has no lead time, a chat log that
+  Conductor could not read has no Owner messages, and an hour with no page load has no page load time. A count stays
+  a count: a period with no merge has 0 Cards merged.
 
   `hourly/2` slices today into hours from the Owner's midnight (conductor#417). The two counts, `cards_merged` and
-  `delays`, cover only their hour. The four others cover the Cards merged from the Owner's midnight to the end of that
-  hour, so an hour with no merge breaks no line. A period is a day or an ISO week of the Owner's time zone: it starts
-  at the Owner's midnight (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at
-  a summer-time switch lasts 23 or 25 hours.
+  `delays`, and `page_load` cover only their hour. The four others cover the Cards merged from the Owner's midnight
+  to the end of that hour, so an hour with no merge breaks no line. A period is a day or an ISO week of the Owner's
+  time zone: it starts at the Owner's midnight (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to`
+  stay UTC times. A day at a summer-time switch lasts 23 or 25 hours.
   """
 
   alias Conductor.Core.Events.MeasuresChanged
@@ -40,7 +42,8 @@ defmodule Conductor.Core.Measures do
   @typedoc """
   The data of one period: its times; the merges that Gitea made in it; the start of each merged Card; the Stops of the
   merged Cards; the time of each Stop that became a Delay; and the time of each line that the Owner typed in the
-  TechLead chat (`:not_measured` when the chat log was not read). The functions keep only what falls in the period.
+  TechLead chat (`:not_measured` when the chat log was not read); and each page load, as the start of its hour and its
+  seconds (conductor#611). The functions keep only what falls in the period.
   """
   @type inputs :: %{
           required(:from) => DateTime.t(),
@@ -50,6 +53,7 @@ defmodule Conductor.Core.Measures do
           required(:stops) => [stop()],
           required(:delays) => [DateTime.t()],
           required(:owner_messages) => [DateTime.t()] | :not_measured,
+          optional(:page_loads) => [{DateTime.t(), number()}] | :not_measured,
           optional(atom()) => term()
         }
 
@@ -68,13 +72,14 @@ defmodule Conductor.Core.Measures do
     {"cards_merged", "Speed", 2},
     {"lead_time", "Speed", 12_600},
     {"ci_wait", "Speed", 1200},
+    {"page_load", "Speed", 2},
     {"delays", "Reliability", 0},
     {"change_failure_rate", "Reliability", 0.15},
     {"owner_messages_per_card", "Reliability", 1}
   ]
 
   # The measures that count only what falls in their own hour.
-  @counts ~w(cards_merged delays)
+  @own_hour ~w(cards_merged delays page_load)
 
   @doc """
   The periods whose measures the first Clock Fact after their end saves: the Owner's day before the Owner's day of
@@ -128,8 +133,10 @@ defmodule Conductor.Core.Measures do
 
   @doc """
   The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when
-  `today` holds another period, other merges or other Owner lines than `saved`. It gives none for nil. The end of the read (`to`) changes at each read, so
-  it gives no Event.
+  `today` holds another period, other merges or other Owner lines than `saved`. It gives none for nil. The end of the
+  read (`to`) changes at each read, so it gives no Event. New page loads give no Event (conductor#611): each load of
+  the Progress page records one, so an Event would make each open page load again at each read, without end. The
+  page shows them at its next load.
   """
   @spec changed(struct() | nil, struct() | nil) :: [MeasuresChanged.t()]
   def changed(_saved, nil), do: []
@@ -140,7 +147,7 @@ defmodule Conductor.Core.Measures do
   defp key(nil), do: nil
   defp key(fact), do: {fact.period, fact.merges, fact.owner_messages}
 
-  @doc "The six measures of the period of `inputs`, in the order of the table above."
+  @doc "The seven measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]
   def compute(inputs) do
     merges = for merge <- inputs.merges, within?(merge.merged_at, inputs), do: merge
@@ -154,6 +161,9 @@ defmodule Conductor.Core.Measures do
   defp value("lead_time", merges, _cards, inputs), do: lead_time(merges, inputs.starts)
   defp value("ci_wait", _merges, cards, inputs), do: ci_wait(cards, inputs)
 
+  defp value("page_load", _merges, _cards, inputs),
+    do: page_load(Map.get(inputs, :page_loads, []), inputs)
+
   defp value("delays", _merges, _cards, inputs),
     do: Enum.count(inputs.delays, &within?(&1, inputs))
 
@@ -164,8 +174,8 @@ defmodule Conductor.Core.Measures do
 
   @doc """
   The measures of each hour of the period of `inputs`, from its start to `now`, the oldest hour first. The two counts
-  cover only their hour; the four others are `compute/1` of the inputs from the start of the period to the end of
-  that hour.
+  and `page_load` cover only their hour; the four others are `compute/1` of the inputs from the start of the period to
+  the end of that hour.
   """
   @spec hourly(inputs(), DateTime.t()) :: [point()]
   def hourly(%{from: from} = inputs, now) do
@@ -179,7 +189,7 @@ defmodule Conductor.Core.Measures do
   end
 
   # The measure of an hour: a count of that hour only, or the measure since the start of the period.
-  defp of_hour(%{name: name} = own, _since) when name in @counts, do: own
+  defp of_hour(%{name: name} = own, _since) when name in @own_hour, do: own
   defp of_hour(_own, since), do: since
 
   defp within?(at, %{from: from, to: to}),
@@ -210,6 +220,16 @@ defmodule Conductor.Core.Measures do
       end
 
     p90(waits)
+  end
+
+  # The 90th percentile of the seconds of each page load of the period.
+  defp page_load(:not_measured, _inputs), do: :not_measured
+
+  defp page_load(loads, inputs) do
+    case for({at, seconds} <- loads, within?(at, inputs), do: seconds) do
+      [] -> :not_measured
+      seconds -> Float.round(p90(seconds) * 1.0, 2)
+    end
   end
 
   defp failure_rate([]), do: :not_measured
