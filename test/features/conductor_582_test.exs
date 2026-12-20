@@ -75,14 +75,15 @@ defmodule Conductor.Features.Conductor582Test do
     end
   end
 
-  defthen ~r/^the tray shows the sections Speed and Reliability with three measures each\z/,
+  # conductor#611 adds "Page load (p90)" to the section Speed.
+  defthen ~r/^the tray shows the section Speed with four measures and the section Reliability with three\z/,
           _,
           %{view: view} do
     assert has_element?(view, "#performance-speed h3", "Speed")
     assert has_element?(view, "#performance-reliability h3", "Reliability")
 
     for {section, names} <- [
-          {"speed", ~w(cards_merged lead_time ci_wait)},
+          {"speed", ~w(cards_merged lead_time ci_wait page_load)},
           {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
         ] do
       doc = LazyHTML.from_fragment(render(element(view, "#performance-#{section}")))

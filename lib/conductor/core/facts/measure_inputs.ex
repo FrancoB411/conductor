@@ -11,6 +11,8 @@ defmodule Conductor.Core.Facts.MeasureInputs do
     state of master's statuses on its merge commit (nil for none).
   - `owner_messages`: the time of each line that the Owner typed in the TechLead chat log in the period, or
     `:not_measured` when the log could not be read.
+  - `page_loads` (conductor#611): each page load of the period that Conductor keeps, as the start of its hour and its
+    seconds, or `:not_measured` when the store of page loads did not answer. Conductor keeps the loads of today only.
   """
 
   @type t :: %__MODULE__{
@@ -18,9 +20,10 @@ defmodule Conductor.Core.Facts.MeasureInputs do
           from: DateTime.t(),
           to: DateTime.t(),
           merges: [%{card: String.t(), merged_at: DateTime.t(), ci: String.t() | nil}],
-          owner_messages: [DateTime.t()] | :not_measured
+          owner_messages: [DateTime.t()] | :not_measured,
+          page_loads: [{DateTime.t(), number()}] | :not_measured
         }
 
   @enforce_keys [:period, :from, :to, :merges, :owner_messages]
-  defstruct [:period, :from, :to, :merges, :owner_messages]
+  defstruct [:period, :from, :to, :merges, :owner_messages, page_loads: []]
 end

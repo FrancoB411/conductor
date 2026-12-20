@@ -6,11 +6,13 @@ defmodule Conductor.Inputs.Sensors.Measures do
   week before. For each one it reads, through the GitHost Adapter, the pull requests that Gitea merged in the period
   and the statuses of master on each merge commit; and through the AI Session Adapter, the prompts of the TechLead chat
   log in the period, of which it keeps those that `Conductor.Core.EngineerState.from/2` names as the Owner's
-  (conductor#524). It sends them as one `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
+  (conductor#524). It also reads the page loads of the period that `Conductor.Inputs.PageLoads` keeps
+  (conductor#611). It sends them as one `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
   system: the Clock is the one reader of the time (conductor#126).
 
   A failed read of the Git host sends nothing: the next read tries the period again. A chat log that cannot be read
-  gives the Owner's messages as not measured, so the other measures of the period still count.
+  gives the Owner's messages as not measured, so the other measures of the period still count. So does a store of page
+  loads that does not answer, for the page loads.
   """
 
   require Logger
@@ -19,6 +21,7 @@ defmodule Conductor.Inputs.Sensors.Measures do
   alias Conductor.Adapters.GitHost
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.MeasureInputs
+  alias Conductor.Inputs.PageLoads
   alias Conductor.Runtime.StateKeeper
 
   @doc "Reads and sends the inputs of today and of each due period. A failed read logs one line and sends nothing."
@@ -41,7 +44,8 @@ defmodule Conductor.Inputs.Sensors.Measures do
           from: from,
           to: to,
           merges: merges,
-          owner_messages: owner_messages(from, to)
+          owner_messages: owner_messages(from, to),
+          page_loads: page_loads(from, to)
         }
 
         StateKeeper.update(fact)
@@ -104,6 +108,18 @@ defmodule Conductor.Inputs.Sensors.Measures do
           "The Measures Sensor could not read the TechLead chat log: #{inspect(reason)}"
         )
 
+        :not_measured
+    end
+  end
+
+  # Each page load of the period, as `{start of its hour, seconds}`: `PageLoads` keeps today only.
+  defp page_loads(from, to) do
+    case PageLoads.between(from, to) do
+      {:ok, loads} ->
+        loads
+
+      {:error, reason} ->
+        Logger.error("The Measures Sensor could not read the page loads: #{inspect(reason)}")
         :not_measured
     end
   end

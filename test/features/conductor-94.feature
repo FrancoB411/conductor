@@ -1,5 +1,5 @@
 Feature: Conductor measures its own performance
-  Scenario: Conductor computes the six measures for a week
+  Scenario: Conductor computes the seven measures for a week
     Given a week with 3 merged Cards, one with a red master, and one Delay
     When the week's measures run
     Then Conductor saves the Cards merged per hour, lead time, CI wait per Card, Delays, change failure rate and Owner messages per Card for that week

@@ -1,7 +1,7 @@
 defmodule ConductorWeb.ProgressMeasures do
   @moduledoc """
-  Today's six Performance measures of the Progress page (conductor#182, conductor#581, conductor#582). It gives them
-  in the words and numbers of the `measure` part of `ConductorWeb.ScreenComponents`.
+  Today's seven Performance measures of the Progress page (conductor#182, conductor#581, conductor#582,
+  conductor#611). It gives them in the words and numbers of the `measure` part of `ConductorWeb.ScreenComponents`.
 
   For each measure of `Conductor.Core.Measures`, it gives these items:
 
@@ -24,6 +24,7 @@ defmodule ConductorWeb.ProgressMeasures do
     {"cards_merged", "Cards merged per hour", "Speed", :at_least, {1, 3.5}},
     {"lead_time", "Lead time (Build to merge)", "Speed", :under, {5400, 11_520}},
     {"ci_wait", "CI wait per Card (p90)", "Speed", :under, {300, 1080}},
+    {"page_load", "Page load (p90)", "Speed", :under, {0.3, 1.5}},
     {"delays", "Delays (Stops past budget)", "Reliability", :at_most, {0, 1}},
     {"change_failure_rate", "Change failure rate", "Reliability", :under, {0, 0.15}},
     {"owner_messages_per_card", "Owner messages per Card", "Reliability", :under, {0, 1}}
@@ -33,6 +34,7 @@ defmodule ConductorWeb.ProgressMeasures do
   @far %{
     "lead_time" => {:over, 5 * 3600},
     "ci_wait" => {:over, 30 * 60},
+    "page_load" => {:over, 5},
     "delays" => {:at_least, 3},
     "change_failure_rate" => {:over, 0.25},
     "owner_messages_per_card" => {:over, 2}
@@ -42,7 +44,7 @@ defmodule ConductorWeb.ProgressMeasures do
   @merges_from_hour 9
 
   @doc """
-  The six measures of `today`, the Owner's day and its hours, the oldest first. Each measure has its value at the
+  The seven measures of `today`, the Owner's day and its hours, the oldest first. Each measure has its value at the
   newest hour, and the value and the state of each hour. A measure with no value at the newest hour is "not measured". `tile` is
   the place of the measure on the page, from 0.
   """
@@ -145,6 +147,10 @@ defmodule ConductorWeb.ProgressMeasures do
   defp note("lead_time", now, unit, _sum, goal), do: "#{now} #{unit} median now · #{goal}"
   defp note("ci_wait", now, unit, _sum, goal), do: "#{now} #{unit} p90 now · #{goal}"
 
+  # Conductor keeps the page loads of today only, so the note says so.
+  defp note("page_load", now, unit, _sum, goal),
+    do: "#{now} #{unit} p90 this hour · #{goal} · today"
+
   defp note("change_failure_rate", now, _unit, _sum, goal),
     do: "#{now}% of merges today · #{goal}"
 
@@ -165,6 +171,7 @@ defmodule ConductorWeb.ProgressMeasures do
   # A value as its number and its unit.
   defp value(name, seconds) when name in ~w(lead_time ci_wait), do: span(seconds)
   defp value("cards_merged", n), do: {decimal(n), "/h"}
+  defp value("page_load", seconds), do: {decimal(seconds), "s"}
   defp value("change_failure_rate", n), do: {decimal(n * 100), "%"}
   defp value(_name, n), do: {decimal(n), ""}
 

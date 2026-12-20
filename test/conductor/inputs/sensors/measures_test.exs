@@ -1,7 +1,8 @@
 defmodule Conductor.Inputs.Sensors.MeasuresTest do
   # conductor#524: the Measures Sensor reads each prompt of the TechLead chat log from the AI Session Adapter, and
   # keeps only those that `Conductor.Core.EngineerState.from/2` names as the Owner's. conductor#581: it reads the merges
-  # of the period from the GitHost and the statuses of master on each merge commit. The StateKeeper, the test GitHost
+  # of the period from the GitHost and the statuses of master on each merge commit. conductor#611: it reads the page
+  # loads of the period that `Conductor.Inputs.PageLoads` keeps. The StateKeeper, the test GitHost
   # and the test Engineer give their answers through Mimic, in this process only.
   use ExUnit.Case, async: true
 
@@ -9,6 +10,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.MeasureInputs
+  alias Conductor.Inputs.PageLoads
   alias Conductor.Inputs.Sensors.Measures
   alias Conductor.Runtime.StateKeeper
 
@@ -121,5 +123,33 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
 
     assert capture_log(fn -> assert Measures.read() == :ok end) =~
              ~s[could not read the merges of 2026-12-17: {"conductor#1", :down}]
+  end
+
+  test "the Measures Sensor reads the page loads of the period; a store that does not answer gives not measured" do
+    loads = [{DateTime.add(@from, 9 * 3600), 1.2}, {DateTime.add(@from, 9 * 3600), 0.4}]
+    Mimic.stub(PageLoads, :between, fn @from, @to -> {:ok, loads} end)
+    Mimic.stub(Fake, :merged_since, fn _since -> {:ok, []} end)
+    Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:ok, []} end)
+
+    Mimic.stub(StateKeeper, :measures_due, fn ->
+      {:ok, [%{period: "2026-12-17", from: @from, to: @to}]}
+    end)
+
+    test = self()
+
+    Mimic.stub(StateKeeper, :update, fn fact ->
+      send(test, {:fact, fact})
+      :ok
+    end)
+
+    assert Measures.read() == :ok
+    assert_received {:fact, %MeasureInputs{page_loads: ^loads}}
+
+    Mimic.stub(PageLoads, :between, fn _from, _to -> {:error, {:exit, :noproc}} end)
+
+    assert capture_log(fn -> assert Measures.read() == :ok end) =~
+             "could not read the page loads"
+
+    assert_received {:fact, %MeasureInputs{page_loads: :not_measured}}
   end
 end
