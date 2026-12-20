@@ -526,13 +526,15 @@ defmodule ConductorWeb.ScreenComponents do
   @doc """
   A measure as a tile of the Dendral Dashboard (conductor#582, `test/visual/designs/progress-motion.html`, item 8): its
   label, its value with the dot of its state and its unit, its chart over today's hours (`trend_line/1`), and its note
-  in the mono font. With no value it shows a dash; `measured={false}` says the measure is not counted yet. With a
-  `dom_id`, the tile, its value, its chart and its note have the element ids `<dom_id>`, `<dom_id>-value`,
-  `<dom_id>-chart` and `<dom_id>-note` (not `id`: Phoenix Storybook fills an `id`). The tile carries its state in
-  `data-state`, so a reader finds a measure that misses its goal (conductor#581), and its place on the page in
-  `data-tile`: each next tile draws in 90 ms later (`assets/css/progress_motion.css`).
+  in the mono font. With no value it shows a dash; `measured={false}` says the measure is not counted yet. The tile,
+  its value, its chart and its note have the element ids `<id>`, `<id>-value`, `<id>-chart` and `<id>-note`; `id` must
+  be unique on the page, as the chart's `clipPath`s need. Phoenix Storybook fills `id` in each state of the story: an
+  attribute of the story's own adds a new atom, and the code of a state lists the attributes in the order of their
+  atoms, which changes from run to run. The tile carries its state in `data-state`, so a reader finds a measure that
+  misses its goal (conductor#581), and its place on the page in `data-tile`: each next tile draws in 90 ms later
+  (`assets/css/progress_motion.css`).
   """
-  attr :dom_id, :string, default: nil
+  attr :id, :string, required: true
   attr :tile, :integer, default: 0, doc: "the place of the tile on the page, from 0"
   attr :label, :string, required: true
   attr :value, :string, default: nil
@@ -553,11 +555,11 @@ defmodule ConductorWeb.ScreenComponents do
 
   @spec measure(map()) :: Phoenix.LiveView.Rendered.t()
   def measure(assigns) do
-    assigns = assign(assigns, :chart, (assigns.dom_id || "measure") <> "-chart")
+    assigns = assign(assigns, :chart, assigns.id <> "-chart")
 
     ~H"""
     <article
-      id={@dom_id}
+      id={@id}
       class="grid min-w-0 gap-1.5 rounded-box border border-line bg-base-100 px-4 pb-3 pt-3.5"
       data-measure
       data-state={@state}
@@ -571,7 +573,7 @@ defmodule ConductorWeb.ScreenComponents do
       </p>
       <p
         :if={!@measured}
-        id={@dom_id && @dom_id <> "-value"}
+        id={@id <> "-value"}
         class="progress-fade text-2xl font-bold text-idle"
         data-fade="value"
       >
@@ -579,7 +581,7 @@ defmodule ConductorWeb.ScreenComponents do
       </p>
       <p
         :if={@measured}
-        id={@dom_id && @dom_id <> "-value"}
+        id={@id <> "-value"}
         class="progress-fade flex items-center gap-2 text-2xl font-bold tabular-nums"
         data-fade="value"
       >
@@ -597,7 +599,7 @@ defmodule ConductorWeb.ScreenComponents do
         state={@state}
       />
       <p
-        id={@dom_id && @dom_id <> "-note"}
+        id={@id <> "-note"}
         class="progress-fade font-mono text-xs text-muted"
         data-fade="note"
       >

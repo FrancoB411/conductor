@@ -12,6 +12,22 @@ defmodule Conductor.StoryPages do
   alias Conductor.DesignValues
   alias Phoenix.ConnTest
 
+  @doc """
+  Loads each module of Conductor, one at a time in the order of their names. `test/test_helper.exs` calls it before
+  the first test, and `test/visual/stories.exs` before it saves the pages.
+
+  The code of a state on a story page lists its attributes in the order of their atoms, and the VM makes an atom when
+  it first loads a module that names it. Without this load, the test that runs first decides the order, and the code
+  of a state such as `top_bar` public changes from run to run (conductor#582). After it, the order changes only with
+  the code.
+  """
+  def load_modules do
+    for module <- Enum.sort(Application.spec(:conductor, :modules)),
+        do: Code.ensure_loaded!(module)
+
+    :ok
+  end
+
   @doc "The folder of the saved pages."
   def out, do: Path.expand("../visual/out/stories", __DIR__)
 

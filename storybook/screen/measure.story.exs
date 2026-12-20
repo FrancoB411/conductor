@@ -1,6 +1,6 @@
 defmodule Storybook.Screen.Measure do
   # A Performance measure as a tile of the Dashboard (conductor#582): no data yet, on its goal, an hour off its goal,
-  # an hour far off its goal, and not measured.
+  # an hour far off its goal, and not measured. Phoenix Storybook gives each state its own `id`.
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.ScreenComponents.measure/1
@@ -11,7 +11,6 @@ defmodule Storybook.Screen.Measure do
       %Variation{
         id: :empty,
         attributes: %{
-          dom_id: "measure-empty",
           label: "Lead time (Build to merge)",
           detail: "not counted yet today"
         }
@@ -19,7 +18,6 @@ defmodule Storybook.Screen.Measure do
       %Variation{
         id: :on_goal,
         attributes: %{
-          dom_id: "measure-on-goal",
           label: "Owner messages per Card",
           value: "0.5",
           detail: "0.5 per Card now · goal under 1",
@@ -32,7 +30,6 @@ defmodule Storybook.Screen.Measure do
       %Variation{
         id: :off_goal,
         attributes: %{
-          dom_id: "measure-off-goal",
           label: "Lead time (Build to merge)",
           value: "3.6",
           unit: "h",
@@ -56,7 +53,6 @@ defmodule Storybook.Screen.Measure do
       %Variation{
         id: :far_off_goal,
         attributes: %{
-          dom_id: "measure-far-off",
           label: "CI wait per Card (p90)",
           value: "31",
           unit: "min",
@@ -81,7 +77,6 @@ defmodule Storybook.Screen.Measure do
       %Variation{
         id: :not_measured,
         attributes: %{
-          dom_id: "measure-not-measured",
           label: "Owner messages per Card",
           measured: false,
           detail: "no value yet today"

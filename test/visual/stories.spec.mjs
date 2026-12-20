@@ -7,7 +7,7 @@
 import { test, expect } from "@playwright/test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { pinned, serve, stories } from "./serve.mjs"
+import { pinned, serve, stillLayers, stories } from "./serve.mjs"
 
 const { pages } = JSON.parse(readFileSync(join(stories, "index.json"), "utf8"))
 let server
@@ -28,6 +28,7 @@ for (const { story, file, target, themes = ["dark"], no_side_scroll: noSideScrol
     // The Storybook scrolls its story in a box of the window's height, beside its fixed side menu. The picture takes
     // the whole list of states at the full width of the window, with no side menu: it shows the part, not the menu.
     await page.addStyleTag({ content: "#psb-sidebar-container { display: none } #psb-main { position: static } #psb-live-container, #psb-story-live { height: auto !important; overflow: visible !important }" })
+    await page.addStyleTag({ content: stillLayers })
     // A part of the Engineers panel takes the full width, and its state's code (its whole data set) would fill the
     // picture: the picture shows the part only.
     if (noSideScroll) await page.addStyleTag({ content: `${target} [id$="-code"] { display: none }` })

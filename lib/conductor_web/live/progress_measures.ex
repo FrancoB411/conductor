@@ -61,7 +61,7 @@ defmodule ConductorWeb.ProgressMeasures do
     {value, unit} = shown(name, number)
 
     %{
-      dom_id: "measure-" <> name,
+      id: "measure-" <> name,
       tile: tile,
       label: label,
       group: group,

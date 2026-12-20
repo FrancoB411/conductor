@@ -3,6 +3,7 @@
 #
 # Run from the repo root, after `mix tailwind conductor`: `MIX_ENV=test mix run test/visual/stories.exs`. The test env
 # serves the Storybook through the endpoint, with no server and no work of Conductor's own.
+:ok = Conductor.StoryPages.load_modules()
 %{pages: pages, states: states} = Conductor.StoryPages.save()
 
 IO.puts(

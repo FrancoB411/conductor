@@ -396,7 +396,7 @@ defmodule ConductorWeb.ProgressRowsTest do
 
     # Before the Measures Sensor read today: no hour.
     assert %{detail: "not counted yet today", measured: false} =
-             Map.new(ProgressRows.of(read()).measures, &{&1.dom_id, &1})["measure-lead_time"]
+             Map.new(ProgressRows.of(read()).measures, &{&1.id, &1})["measure-lead_time"]
   end
 
   # conductor#582: a time of a day or more shows in days, and a lead time far over its goal is red.
@@ -452,7 +452,7 @@ defmodule ConductorWeb.ProgressRowsTest do
 
   # The measures of the page for `today`, by their element ids.
   defp measures_of(today),
-    do: Map.new(ProgressRows.of(%{read() | today: today}).measures, &{&1.dom_id, &1})
+    do: Map.new(ProgressRows.of(%{read() | today: today}).measures, &{&1.id, &1})
 
   defp measure(name, value, target),
     do: %{name: name, goal: "Speed", target: target, value: value}
