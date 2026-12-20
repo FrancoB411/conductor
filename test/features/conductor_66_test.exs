@@ -1,22 +1,24 @@
 defmodule Conductor.Features.Conductor66Test do
   # dendral/conductor#66: when CI ends red on a Card's pull request, Conductor tells the Card's Engineer once, by a
   # prompt that names the red commit. While CI runs, Conductor waits. A second red commit gets the Fresh Start.
-  # Each step runs the board reconcile on the test GitHost (test/support/adapters/git_host/fake.ex) and the test Engineer
-  # (test/support/fake_ai_session.ex), then runs the Commands it picked. The keys that the Claude Code Engineer types are
-  # unit tests (test/conductor/adapters/ai_session/claude_code_test.exs).
+  # Each step reads the Card through the real Gitea Adapter on the Gitea twin (test/support/adapters/git_host/gitea/twin.ex)
+  # and the real GitHost Sensor, with the test Engineer (test/support/fake_ai_session.ex), then runs the Commands it
+  # picked. The twin gives the red commits from the commit statuses (conductor#544). The keys that the Claude Code
+  # Engineer types are unit tests (test/conductor/adapters/ai_session/claude_code_test.exs).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
-  # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and ObanUniqueJob writes to
-  # the shared sandbox.
+  # Not async: the steps name the Gitea module as the GitHost Adapter in the app's config, the StateKeeper and the test
+  # Engineer are named processes, and ObanUniqueJob writes to the shared sandbox.
   use Cabbage.Feature, async: false, file: "conductor-66.feature"
 
-  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
-
-  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
   alias Conductor.Test.ApprovalComments
+  alias Conductor.Test.CardText
 
   # The walk of a Card that CIEnded stops: Build, with no fix, so the CommandPicker picks no fix Command.
   @waits %{
@@ -28,7 +30,12 @@ defmodule Conductor.Features.Conductor66Test do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    BoardActions.start_board()
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    start_supervised!(FakeAISession)
+    card = Twin.add_card()
+    Twin.write_card(card, CardText.valid())
+    {:ok, %{card: card}}
   end
 
   # Scenario: Conductor waits while CI runs
@@ -37,17 +44,17 @@ defmodule Conductor.Features.Conductor66Test do
            _,
            %{card: card} do
     drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
+    Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
     {:ok, %{ci_states: [nil, "pending"]}}
   end
 
-  # The reconcile walks the Card once with its CI as it is, or once with each CI state the Given names; it keeps each
+  # Each tick walks the Card once with its CI as it is, or once with each CI state the Given names; it keeps each
   # walk.
   defwhen ~r/^the StateKeeper walks the Card\z/, _, %{card: card} = context do
     walks =
       for ci <- Map.get(context, :ci_states, [:as_is]) do
-        if ci != :as_is, do: Fake.set_ci(card, ci)
-        reconcile()
+        if ci not in [:as_is, nil], do: Twin.ci(card, ci)
+        tick(card)
         StateKeeperReads.walk(card)
       end
 
@@ -67,14 +74,14 @@ defmodule Conductor.Features.Conductor66Test do
 
   defgiven ~r/^a Card in Build with one red commit, its head\z/, _, %{card: card} do
     drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
-    Fake.ci_failed(card)
+    Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
+    Twin.ci(card, "failure")
     :ok
   end
 
-  defwhen ~r/^the StateKeeper walks the Card two times\z/, _, _ do
-    reconcile()
-    reconcile()
+  defwhen ~r/^the StateKeeper walks the Card two times\z/, _, %{card: card} do
+    tick(card)
+    tick(card)
   end
 
   defthen ~r/^Conductor picks TellEngineer one time, with the head commit as its fingerprint\z/,
@@ -91,12 +98,12 @@ defmodule Conductor.Features.Conductor66Test do
     drag_into_build(card)
     # The Engineer is between turns, so the Fresh Start types at once (conductor#274).
     HookPass.send(card, "Stop", DateTime.utc_now(), %{})
-    Fake.open_pull_request(card, "commit-1")
-    Fake.ci_failed(card)
-    reconcile()
-    Fake.push(card, "commit-2")
-    reconcile()
-    Fake.ci_failed(card)
+    Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
+    Twin.ci(card, "failure")
+    tick(card)
+    Twin.push(card, "commit-2", "")
+    tick(card)
+    Twin.ci(card, "failure")
     :ok
   end
 
@@ -116,16 +123,16 @@ defmodule Conductor.Features.Conductor66Test do
 
   defgiven ~r/^a Card that Conductor told about a red commit\z/, _, %{card: card} do
     drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
-    Fake.ci_failed(card)
-    reconcile()
+    Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
+    Twin.ci(card, "failure")
+    tick(card)
     assert FakeAISession.prompts() == [{card, "commit-1"}]
     :ok
   end
 
   defwhen ~r/^the Engineer pushes a new commit and its CI starts\z/, _, %{card: card} do
-    Fake.push(card, "commit-2")
-    reconcile()
+    Twin.push(card, "commit-2", "")
+    tick(card)
   end
 
   defthen ~r/^the walk stops at CIEnded again\z/, _, %{card: card} do
@@ -133,6 +140,19 @@ defmodule Conductor.Features.Conductor66Test do
     assert picked(card) == [{"tell_engineer", "commit-1"}]
     assert FakeAISession.prompts() == [{card, "commit-1"}]
     :ok
+  end
+
+  # The Owner drags the Card into Build, so its Engineer starts.
+  defp drag_into_build(card) do
+    Twin.move(card, "Build")
+    tick(card)
+  end
+
+  # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
+  defp tick(card) do
+    :ok = BoardActions.read_column(card)
+    :ok = Sensors.GitHost.read(card)
+    Oban.drain_queue(queue: :default)
   end
 
   # Each Command that ObanUniqueJob keeps for `card`, other than the start of its Engineer, the moves of the Card and

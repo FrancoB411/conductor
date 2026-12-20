@@ -157,21 +157,11 @@ defmodule Conductor.Adapters.GitHost.Fake do
 
   @doc "The combined CI state of the newest commit of the Card's pull request becomes `ci`, such as nil or `\"pending\"`."
   @spec set_ci(String.t(), String.t() | nil) :: :ok
-  def set_ci(card, ci),
-    do: change(card, &update_in(&1, [:pull_request], fn pull -> ci(pull, ci) end))
+  def set_ci(card, ci), do: change(card, &put_in(&1, [:pull_request, :ci], ci))
 
   @doc "CI fails on the newest commit of the Card's pull request."
   @spec ci_failed(String.t()) :: :ok
-  def ci_failed(card), do: set_ci(card, "failure")
-
-  # The pull request with the CI result `ci` on its newest commit. A red result also puts the commit in the red
-  # commits of the pull request, oldest first, which `pull_request/1` gives as `failed` (conductor#544).
-  defp ci(pull, ci) when ci in ~w(failure error) do
-    red = Map.get(pull, :red, [])
-    %{pull | ci: ci} |> Map.put(:red, if(pull.head in red, do: red, else: red ++ [pull.head]))
-  end
-
-  defp ci(pull, ci), do: %{pull | ci: ci}
+  def ci_failed(card), do: change(card, &put_in(&1, [:pull_request, :ci], "failure"))
 
   @doc "The Engineer pushes `head` as the newest commit of the Card's pull request. CI has not reported on it yet."
   @spec push(String.t(), String.t()) :: :ok
@@ -316,19 +306,9 @@ defmodule Conductor.Adapters.GitHost.Fake do
     do: {:ok, Agent.get(__MODULE__, &as_gitea(get_in(&1, [card, :pull_request])))}
 
   defp as_gitea(%{number: number, head: head} = pull) when is_integer(number),
-    do:
-      pull
-      |> Map.put_new(:ci_commit, head)
-      |> Map.put_new(:base, "master-0")
-      |> Map.put(:failed, failed(pull))
-      |> Map.delete(:red)
+    do: pull |> Map.put_new(:ci_commit, head) |> Map.put_new(:base, "master-0")
 
   defp as_gitea(pull), do: pull
-
-  # As the Gitea Adapter does (conductor#544): the red commits of the pull request while CI on its newest commit is red,
-  # nil otherwise.
-  defp failed(%{ci: ci} = pull) when ci in ~w(failure error), do: Map.get(pull, :red, [])
-  defp failed(_pull), do: nil
 
   # The log of each failed CI job of the newest commit of the Card's pull request, as the test set them with
   # put_job_logs/2, while its CI is red (conductor#341); a function that the test set runs instead.
