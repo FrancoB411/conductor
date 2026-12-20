@@ -8,7 +8,8 @@ defmodule Conductor.Core.EngineerState do
   - `UserPromptSubmit` starts a turn: the session works, and the state names the sender of the prompt (`from/2`).
   - `Stop` ends a turn: the session is idle, between turns, and the state holds its last message.
   - A dialog opens at a `Notification` of a permission dialog (`permission_prompt`), and at the `PreToolUse` of an
-    `AskUserQuestion` dialog: the session asks.
+    `AskUserQuestion` dialog: the session asks. A `permission_prompt` while a dialog is open keeps the dialog's hook,
+    its time and its text (conductor#536): Claude Code sends it about 6 s after the question, for the same dialog.
   - A dialog closes only at `UserPromptSubmit`, or at the `PostToolUse` of the main agent: the Owner answered, and the
     tool ran.
   - A hook of a subagent (its input has an `agent_id`) changes no state. So the end of a subagent's tool never closes a
@@ -37,6 +38,8 @@ defmodule Conductor.Core.EngineerState do
   alias Conductor.Core.Facts.EngineerHook
   alias Conductor.Core.Stops.Known
 
+  # The hooks after which a session works, and the hooks of an open dialog: the one list of each (conductor#536).
+  @working ~w(UserPromptSubmit PostToolUse)
   @asking ~w(Notification PreToolUse)
 
   # The errors of a `StopFailure` that say the session lost its login (code.claude.com/docs/en/hooks, "StopFailure").
@@ -110,6 +113,17 @@ defmodule Conductor.Core.EngineerState do
   def from("UserPromptSubmit", _input), do: "owner"
   def from(_hook, _input), do: nil
 
+  @doc """
+  The state of the session of `engineer` from its newest hook that set a state (conductor#536): `:working` after a
+  prompt or a tool that ran, `:asking` while a dialog is open, `:idle` after the end of a turn, and nil before its
+  first such hook or with no session. `Conductor.Core.Stops` reads it.
+  """
+  @spec state(Engineer.t() | nil) :: :working | :asking | :idle | nil
+  def state(%Engineer{hook: hook}) when hook in @working, do: :working
+  def state(%Engineer{hook: hook}) when hook in @asking, do: :asking
+  def state(%Engineer{hook: hook}) when is_binary(hook), do: :idle
+  def state(_engineer), do: nil
+
   @doc "True when the session of `engineer` ended its turn and waits for a prompt: the state of `Stop`."
   @spec between_turns?(Engineer.t() | nil) :: boolean()
   def between_turns?(%Engineer{hook: "Stop"}), do: true
@@ -134,6 +148,14 @@ defmodule Conductor.Core.EngineerState do
   defp state(engineer, %EngineerHook{hook: "StopFailure", error: error} = hook)
        when error in @login_errors,
        do: put(engineer, hook, text: hook.text, logged_out: true)
+
+  # A later notice of an open dialog keeps the dialog's start (conductor#536).
+  defp state(
+         %Engineer{hook: open} = engineer,
+         %EngineerHook{hook: "Notification", notification: "permission_prompt"}
+       )
+       when open in @asking,
+       do: engineer
 
   defp state(
          engineer,
