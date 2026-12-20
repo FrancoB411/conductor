@@ -127,8 +127,8 @@ defmodule Conductor.Core.Measures do
   defp start(date), do: OwnerTime.start_of_day(date)
 
   @doc """
-  The Event of the today Fact going from `saved` to `today` (conductor#582): one `MeasuresChanged` when `today` holds
-  another period, merges or Owner lines than `saved`; none for nil. The end of the read (`to`) changes at each read, so
+  The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when
+  `today` holds another period, other merges or other Owner lines than `saved`. It gives none for nil. The end of the read (`to`) changes at each read, so
   it gives no Event.
   """
   @spec changed(struct() | nil, struct() | nil) :: [MeasuresChanged.t()]

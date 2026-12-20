@@ -261,7 +261,7 @@ defmodule ConductorWeb.ProgressLive do
     """
   end
 
-  # The two sections of the Performance tray, each with its goal of dendral/guides `goals.md` (conductor#582).
+  # The two sections of the Performance tray, each with the goal it measures (conductor#582).
   defp sections,
     do: [
       {"Speed", "speed", gettext("How fast Cards reach master")},

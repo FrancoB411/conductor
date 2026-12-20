@@ -16,9 +16,9 @@ defmodule Conductor.StoryPages do
   Loads each module of Conductor, one at a time in the order of their names. `test/test_helper.exs` calls it before
   the first test, and `test/visual/stories.exs` before it saves the pages.
 
-  The code of a state on a story page lists its attributes in the order of their atoms, and the VM makes an atom when
-  it first loads a module that names it. Without this load, the test that runs first decides the order, and the code
-  of a state such as `top_bar` public changes from run to run (conductor#582). After it, the order changes only with
+  The code of a state on a story page lists its attributes in the order of their atoms. The VM makes an atom when it
+  first loads a module that names it. Without this load, the test that runs first decides the order. Then the code of
+  a state such as `top_bar` public changes from run to run (conductor#582). After it, the order changes only with
   the code.
   """
   def load_modules do

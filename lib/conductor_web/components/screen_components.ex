@@ -583,13 +583,17 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  A measure as a dashboard tile (conductor#582, `test/visual/designs/progress-motion.html`, item 8): its label, its
-  value with the dot of its state and its unit, its chart over today's hours (`trend_line/1`), and its note in the mono
-  font. With no value it shows a dash; `measured={false}` says the measure is not counted yet. The tile, its value,
-  its chart and its note have the element ids `<id>`, `<id>-value`, `<id>-chart` and `<id>-note`; `id` must be unique
-  on the page, as the chart's `clipPath`s need. The tile carries its state in `data-state`, so a reader finds a measure that
-  misses its goal (conductor#581), and its place on the page in `data-tile`: each next tile draws in 90 ms later
-  (`assets/css/progress_motion.css`).
+  A measure as a dashboard tile (conductor#582, `test/visual/designs/progress-motion.html`, item 8). The tile shows
+  its label, its value with the dot of its state and its unit, and its chart over today's hours (`trend_line/1`). It
+  ends with its note in the mono font.
+
+  With no value, the tile shows a dash. `measured={false}` says that Conductor does not count the measure yet.
+
+  The tile, its value, its chart and its note have the element ids `<id>`, `<id>-value`, `<id>-chart` and `<id>-note`.
+  The chart's `clipPath`s need a unique `id` on the page.
+
+  The tile holds its state in `data-state`, so a reader finds a measure that misses its goal (conductor#581). It holds
+  its place on the page in `data-tile`. Each next tile draws in 90 ms later (`assets/css/progress_motion.css`).
   """
   attr :id, :string, required: true
   attr :tile, :integer, default: 0, doc: "the place of the tile on the page, from 0"
@@ -667,21 +671,27 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  The chart of a measure over today's hours, as a dashboard sparkline (conductor#582): a grey normal band, a
-  faint shade behind each run of hours off goal, a line in the color of the state of each hour, a tick at each hour
-  (long at each sixth hour), a dot at the end in the state of now, and the axis 12 AM, 6 AM, 12 PM and "now". The first
-  hour is at the left, from midnight, and now is at the right. The line from an hour to the next one has the state of
-  the first: an hour off goal from 1 PM is amber from 1 PM to 2 PM. With fewer than two hours of value it draws
-  nothing.
+  The chart of a measure over today's hours, as a dashboard sparkline (conductor#582). It has these parts:
 
-  Two stretched SVGs draw the band and the shades, then the line and the ticks, with one `clipPath` of the line for
-  each run of one state. A window over the line, `data-reveal`, slides in from the left while its content slides back
-  the same distance, so the line and its ticks show from left to right (`assets/css/progress_motion.css`). The draw-in
-  moves only HTML layers with `transform` and `opacity`, so the browser lays out nothing while it plays. A third SVG
-  with no `viewBox` places the end dot, and the axis SVG its labels, with attributes in percent, so they keep their
-  shape at each width; the chart is 56 px high, as its `viewBox`, so a `y` of the first is a pixel of the third. The
-  content security policy forbids a `style` attribute, so no element has one. `id` names the `clipPath`s; it must be
-  unique on the page.
+    * a grey normal band, and a faint shade behind each run of hours off goal;
+    * a line in the color of the state of each hour;
+    * a tick at each hour, long at each sixth hour;
+    * a dot at the end, in the state of now;
+    * the axis 12 AM, 6 AM, 12 PM and "now".
+
+  The first hour is at the left, from midnight, and now is at the right. The line from an hour to the next one has the
+  state of the first. So an hour off goal from 1 PM is amber from 1 PM to 2 PM. With fewer than two hours of value, the
+  chart draws nothing.
+
+  Two stretched SVGs draw the band and the shades, then the line and the ticks. Each run of one state has one
+  `clipPath` of the line. A window over the line, `data-reveal`, slides in from the left. Its content slides back the
+  same distance, so the line and its ticks show from left to right (`assets/css/progress_motion.css`). The draw-in
+  moves only HTML layers with `transform` and `opacity`, so the browser lays out nothing while it plays.
+
+  A third SVG with no `viewBox` places the end dot. The axis SVG places its labels. Both use attributes in percent, so
+  they keep their shape at each width. The chart is 56 px high, as its `viewBox`, so a `y` of the chart is a pixel of
+  the third SVG. The content security policy forbids a `style` attribute, so no element has one. `id` names the
+  `clipPath`s, so it must be unique on the page.
   """
   attr :id, :string, required: true
   attr :label, :string, default: nil, doc: "the name of the measure, for a screen reader"
@@ -870,8 +880,8 @@ defmodule ConductorWeb.ScreenComponents do
     """
   end
 
-  # The chart of `values` (one for each hour, nil for none) on a box 300 wide and 56 high: 0 at 5 above the foot, and
-  # the highest of the values and the band at 5 under the top, with room. Hour `i` of `n` is at `300 * i / (n - 1)`.
+  # The chart of `values` (one for each hour, nil for none) on a box 300 wide and 56 high. 0 is at 5 above the foot.
+  # The highest of the values and the band is at 5 under the top, with room. Hour `i` of `n` is at `300 * i / (n - 1)`.
   # Each run is a stretch of hours of one state, from its first hour to the hour after its last one.
   @chart_width 300
   @chart_height 56

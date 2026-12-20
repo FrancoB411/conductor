@@ -12,8 +12,9 @@ defmodule ConductorWeb.ProgressMeasures do
   "Cards merged per hour" is on goal at each hour before 9 AM, so a quiet night is no hour off goal.
   """
 
-  # The label of each measure of `Conductor.Core.Measures`, in its order, its section, how its value meets the Owner's
-  # target (`:at_least`, `:at_most` or `:under`), and its normal band, in the units of its value.
+  # Each measure of `Conductor.Core.Measures`, in its order. Each row holds its label and its section. Then it holds
+  # how its value meets the Owner's target (`:at_least`, `:at_most` or `:under`). It ends with its normal band, in the
+  # units of its value.
   @labels [
     {"cards_merged", "Cards merged per hour", "Speed", :at_least, {1, 3.5}},
     {"lead_time", "Lead time (Build to merge)", "Speed", :under, {5400, 11_520}},

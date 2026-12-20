@@ -383,8 +383,8 @@ defmodule ConductorWeb.ProgressRowsTest do
            } =
              measures["measure-lead_time"]
 
-    # "2 or more" meets 2; "under 20 min" misses 25 min; "under 15%" meets 10%; "0" meets 0 (conductor#582: the value,
-    # its unit and a note of now and the goal).
+    # "2 or more" meets 2. "under 20 min" misses 25 min. "under 15%" meets 10%. "0" meets 0. Each measure shows the
+    # value, its unit, and a note of now and the goal (conductor#582).
     assert %{value: "2", unit: "/h", state: :success, detail: "2 this hour · 2 today · goal 2+/h"} =
              measures["measure-cards_merged"]
 

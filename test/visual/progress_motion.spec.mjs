@@ -446,9 +446,9 @@ function recordCss() {
   )
 }
 
-// The draw-in of the Performance charts (conductor#582, mockup item 8): in each tile, one clip edge shows the line and
-// its hour ticks from the left in 900 ms, 120 ms after the tile starts; the band, the shades and the labels fade in
-// over 380 ms; the end dot shows as the edge reaches it. Each next tile starts 90 ms later. Reduced motion: no CSS
+// The draw-in of the Performance charts (conductor#582, mockup item 8). In each tile, one clip edge shows the line and
+// its hour ticks from the left in 900 ms. The edge starts 120 ms after the tile starts. The band, the shades and the
+// labels fade in over 380 ms. The end dot shows as the edge reaches it. Each next tile starts 90 ms later. Reduced motion: no CSS
 // animation starts, and each chart shows whole.
 test("the charts draw in from the left", async ({ page }) => {
   await page.addInitScript(recordCss)
@@ -500,7 +500,7 @@ test("the charts draw in from the left", async ({ page }) => {
 
   for (const m of found.all) expect(m.props.every((p) => ["transform", "opacity"].includes(p)), `${m.part}: ${m.props}`).toBe(true)
 
-  // The window slides in from the left and its content slides back in step, on the same timing: the edge moves
+  // The window slides in from the left, and its content slides back in step, on the same timing. So the edge moves
   // from the left side of the chart to its right side.
   const draws = found["progress-draw"]
   const holds = found["progress-draw-hold"]
@@ -532,9 +532,9 @@ test("the charts draw in from the left", async ({ page }) => {
   for (const p of pops) expect(p.delay, "the end dot shows as the edge reaches it").toBeCloseTo(120 + 90 * p.tile + 900 - 80, 3)
 })
 
-// The merged-today count of the page head (conductor#582, mockup item 2): at a merge that the Measures Sensor read, the
-// count rolls up digit by digit, as each `data-roll` text of the page does, and equals the sum of the hours of "Cards
-// merged per hour". Reduced motion: the count shows the new value at once.
+// The merged-today count of the page head (conductor#582, mockup item 2). The Measures Sensor reads a merge. Then the
+// count rolls up digit by digit, as each `data-roll` text of the page does. The count equals the sum of the hours of
+// "Cards merged per hour". Reduced motion: the count shows the new value at once.
 test("the merged-today count rolls up at a merge", async ({ page }) => {
   await open(page)
   const reduced = await reducedMotion(page)

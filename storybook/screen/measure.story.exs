@@ -1,6 +1,6 @@
 defmodule Storybook.Screen.Measure do
-  # A Performance measure as a tile of the Dashboard (conductor#582): no data yet, on its goal, an hour off its goal,
-  # an hour far off its goal, and not measured. Phoenix Storybook gives each state its own `id`.
+  # A Performance measure as a dashboard tile (conductor#582). Its states are: no data yet, on its goal, an hour off
+  # its goal, an hour far off its goal, and not measured. Phoenix Storybook gives each state its own `id`.
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.ScreenComponents.measure/1

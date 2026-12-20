@@ -80,7 +80,7 @@ export function pinned() {
 }
 
 // A still picture of a page with the Performance charts (conductor#582) draws their moving parts with no layer of their
-// own. assets/css/progress_motion.css gives each one a layer for the life of the page, so a press during the draw-in
+// own. assets/css/progress_motion.css gives each one a layer for the life of the page. So a press during the draw-in
 // lays out nothing. A picture has no motion, and under load Chromium draws the text of such a layer a few pixels
 // differently in some runs. Its rule comes after the app's, so it wins.
 export const stillLayers = ".progress-draw, .progress-draw-hold, .progress-fade, .progress-pop { will-change: auto }"

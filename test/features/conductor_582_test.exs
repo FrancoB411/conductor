@@ -1,13 +1,14 @@
 defmodule Conductor.Features.Conductor582Test do
-  # dendral/conductor#582: the Progress page draws today's six Performance measures as dashboard sparklines, in the
-  # sections Speed and Reliability, and its head counts the Cards merged today. The look and the
-  # motion are items 2 and 8 of the mockup that the Owner approved (test/visual/designs/progress-motion.html).
+  # conductor#582: the Progress page draws today's six Performance measures as dashboard sparklines. It shows them in
+  # the sections Speed and Reliability, and its head counts the Cards merged today. The look and the motion are items
+  # 2 and 8 of the mockup that the Owner approved (test/visual/designs/progress-motion.html).
   #
-  # The scenarios of the hours draw the real page (`ConductorWeb.ProgressLive.render/1`) from the hours that the one
-  # Query of today would give, as `ConductorWeb.ProgressPages` does: a line that goes off goal and back needs hours
-  # that no few merges give. Each Then step reads the chart by its data attributes. The scenarios of the motion start
-  # Conductor on a free port (Conductor.MenuBrowser), with 27 merges today that the real Measures Sensor read, and run
-  # one test of test/visual/progress_motion.spec.mjs in a real browser. The step "merge" of the spec merges one more
+  # The scenarios of the hours draw the real page (`ConductorWeb.ProgressLive.render/1`). They give it the hours that
+  # the one Query of today would give, as `ConductorWeb.ProgressPages` does. A line that goes off goal and back needs
+  # hours that a few merges cannot give. Each Then step reads the chart by its data attributes.
+  #
+  # The scenarios of the motion start Conductor on a free port (Conductor.MenuBrowser). The real Measures Sensor reads
+  # 27 merges of today. Each scenario runs one test of test/visual/progress_motion.spec.mjs in a real browser. The step "merge" of the spec merges one more
   # Card on the test GitHost and runs the Measures Sensor again.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper and the test GitHost are named processes, and the browser's LiveView processes and the
@@ -97,7 +98,7 @@ defmodule Conductor.Features.Conductor582Test do
   defgiven ~r/^"Lead time" is on goal from 12 AM to 1 PM, off goal from 1 PM to 3 PM, and on goal after\z/,
            _,
            _ do
-    # The hours of 1 PM and 2 PM hold a lead time of 4 h, over the goal of 3.5 h; the others hold 2 h or 3 h.
+    # The hours of 1 PM and 2 PM hold a lead time of 4 h, over the goal of 3.5 h. The others hold 2 h.
     lead = fn hour -> if hour in [13, 14], do: 4 * 3600, else: 2 * 3600 end
     {:ok, %{hours: hours(17, %{"lead_time" => lead})}}
   end
@@ -252,8 +253,8 @@ defmodule Conductor.Features.Conductor582Test do
 
   defp at(hour, minute), do: DateTime.add(@midnight, hour * 3600 + minute * 60)
 
-  # `count` hours of today from midnight, as the Query of today gives them: each measure on goal, but those of `by`,
-  # whose function gives the value of each hour.
+  # `count` hours of today from midnight, as the Query of today gives them. Each measure is on goal, except each
+  # measure of `by`. The function of such a measure gives its value of each hour.
   defp hours(count, by) do
     for hour <- 0..(count - 1) do
       measures =
