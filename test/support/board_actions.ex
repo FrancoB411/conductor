@@ -40,6 +40,14 @@ defmodule Conductor.BoardActions do
     {:ok, %{card: card}}
   end
 
+  @doc "Adds a new Card of its own to the test GitHost, and moves it into Build, so its Engineer runs. The Card."
+  def new_card_in_build do
+    card = "conductor##{System.unique_integer([:positive])}"
+    Fake.add_card(card)
+    drag_into_build(card)
+    card
+  end
+
   @doc "Moves `card` into Build on the test GitHost, runs the board reconcile, and runs each Command it picks."
   def drag_into_build(card) do
     Fake.move(card, "Build")

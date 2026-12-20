@@ -10,7 +10,7 @@ defmodule Conductor.Features.Conductor275Test do
   # Not async: the test turns the TechLead on in the app's config, and restarts the StateKeeper, a named process.
   use Cabbage.Feature, async: false, file: "conductor-275.feature"
 
-  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  import Conductor.BoardActions, only: [drag_into_build: 1, new_card_in_build: 0, reconcile: 0]
   import ExUnit.CaptureLog, only: [capture_log: 1]
 
   alias Conductor.Adapters.Activepieces.Flow
@@ -68,7 +68,7 @@ defmodule Conductor.Features.Conductor275Test do
   end
 
   defwhen ~r/^an Engineer opens a dialog with a question\z/, _, _ do
-    other = new_card()
+    other = new_card_in_build()
     opens_dialog(other, later(@t0, 40))
     pass(later(@t0, 50))
     {:ok, %{other: other}}
@@ -121,9 +121,9 @@ defmodule Conductor.Features.Conductor275Test do
     # The TechLead is in a turn while the 3 Waits start, so Conductor types them in one list when the turn ends.
     tech_lead_line("UserPromptSubmit", later(@t0, -60), "a task")
     red_ci(card)
-    dialog = new_card()
+    dialog = new_card_in_build()
     opens_dialog(dialog, @t0)
-    quiet = new_card()
+    quiet = new_card_in_build()
     ci_running(quiet)
     pass(later(@t0, 5))
     tech_lead_line("Stop", later(@t0, 8))
@@ -159,7 +159,7 @@ defmodule Conductor.Features.Conductor275Test do
   end
 
   defthen ~r/^the next list no longer marks its items new\z/, _, %{card: card, dialog: dialog} do
-    other = new_card()
+    other = new_card_in_build()
     opens_dialog(other, later(@t0, 50))
     pass(later(@t0, 60))
     assert [_first, list] = typed()
@@ -337,14 +337,6 @@ defmodule Conductor.Features.Conductor275Test do
     pass(later(@t0, 50 + 10 * 60))
 
     assert delay_comments(card) == []
-  end
-
-  # A Card of its own in Build, whose Engineer runs.
-  defp new_card do
-    card = "conductor##{System.unique_integer([:positive])}"
-    Fake.add_card(card)
-    drag_into_build(card)
-    card
   end
 
   # The Card is in Build with a red pull request, and its Engineer ends its turn at t0: the Wait `ci-failed`.
