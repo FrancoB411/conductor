@@ -9,6 +9,8 @@ defmodule Conductor.Features.Conductor537Test do
   # named process.
   use Cabbage.Feature, async: false, file: "conductor-537.feature"
 
+  import Conductor.MergeBudgetSteps, only: [merge_not_run: 1, restart: 0]
+
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
@@ -16,8 +18,6 @@ defmodule Conductor.Features.Conductor537Test do
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
-  alias Conductor.Runtime.StateKeeper
-  alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.Test.CardText
 
@@ -120,37 +120,21 @@ defmodule Conductor.Features.Conductor537Test do
     {:ok, %{found: for({file, source} <- sources, source =~ "merge_times", do: {file, source})}}
   end
 
-  defthen ~r/^the reader finds only the shortcut tag that marks the table for card conductor#615\z/,
+  defthen ~r/^the reader finds no line that names the table, since card conductor#615 drops it\z/,
           _,
           %{sources: sources, found: found} do
-    assert [{_file, source}] = found
-    [tag] = Regex.run(~r/shortcut: \[sc-[0-9a-f]{8}\][^\n]*(?:\n[^\n]+)*/, source)
-    assert tag =~ "`merge_times`"
-    assert tag =~ "conductor#615"
-
-    # The table's name shows in the tag only, and no module names the old helpers.
-    assert length(String.split(source, "merge_times")) == length(String.split(tag, "merge_times"))
+    # conductor#615 deleted the shortcut tag that named the table, with the migration that drops it. No module names
+    # the old helpers either.
+    assert found == []
     assert for({file, text} <- sources, text =~ ~r/\bMerge(Table|Time)\b/, do: file) == []
     :ok
   end
 
-  # A merge of a reversible pull request at `merged_at`, 15 minutes after its CI turned green.
-  defp merged(merged_at) do
-    card = Twin.add_card()
-    Twin.open_pull_request(card, "head-#{System.unique_integer([:positive])}")
-    Twin.ci(card, "success", DateTime.add(merged_at, -@wait))
-    Twin.owner_merges(card, merged_at)
-  end
+  defp merged(merged_at), do: Twin.merged_after_green(merged_at, @wait)
 
-  # A Card in Review whose CI turned green at `green_at`. The GitHost Sensor reads it at `read_at` (default `green_at`),
-  # with a Clock Fact at that time. No Command runs after the move into Review, so nobody merges the Card.
+  # A Card in Review whose CI turned green at `green_at`. The GitHost Sensor reads it at `read_at` (default `green_at`).
   defp in_review(green_at, options \\ []) do
-    card = Twin.add_card()
-    Twin.write_card(card, CardText.valid())
-    Twin.move(card, "Build")
-    Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
-    Twin.ci(card, "success", green_at)
-    Twin.move(card, "Review")
+    card = Twin.green_in_review(CardText.valid(), green_at)
     :ok = Sensors.GitHost.read(card)
     :ok = BoardActions.read_column(card)
     Oban.drain_queue(queue: :default)
@@ -158,17 +142,5 @@ defmodule Conductor.Features.Conductor537Test do
     card
   end
 
-  defp merge_not_run(card) do
-    {:ok, stops} = Stops.of_card(card)
-    for %Stop{cause: "merge-not-run"} = stop <- stops, do: stop
-  end
-
   defp at(hour, minute), do: DateTime.add(@day, hour * 3600 + minute * 60)
-
-  # A deploy restarts Conductor: the StateKeeper starts again from the saved Facts and the `stops` table.
-  defp restart do
-    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    :ok
-  end
 end
