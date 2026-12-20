@@ -51,8 +51,12 @@ defmodule Conductor.Features.Conductor438Test do
     assert "test/conductor_web/storybook_visual_test.exs" in files
     assert "test/features/conductor_364_test.exs" in files
 
+    # The step reads the files of each part once: each read walks `test/**`, so a read per file of the suite took
+    # more than 60 s on a loaded CI runner (conductor#537).
+    part_files = Map.new(E2eParts.numbers(), &{&1, MapSet.new(E2eParts.files(&1))})
+
     for file <- files do
-      parts = for number <- E2eParts.numbers(), file in E2eParts.files(number), do: number
+      parts = for {number, part} <- Enum.sort(part_files), file in part, do: number
 
       assert length(parts) == 1,
              "#{file} is in the parts #{inspect(parts)}, not in exactly one part"
