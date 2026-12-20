@@ -1039,16 +1039,31 @@ defmodule Conductor.Core.StopsTest do
     test "A Fact of the Card that changes the Cause ends the Stop now, by card-changed" do
       idle = engineer("Stop", text: "Pushed.")
 
-      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed", began_at: @now}}] =
+      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-running", began_at: @now}}] =
                Stops.changes(
-                 open("ci-running", DateTime.add(@before, 60)),
-                 view(engineer: idle, ci: "failure"),
+                 open("ci-failed", DateTime.add(@before, 60)),
+                 view(engineer: idle, ci: "pending"),
                  @now
                )
     end
 
     test "A Card with no session whose Cause changes ends the Stop now, by card-changed" do
-      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-failed"}}] =
+      assert [{:end, @now, "card-changed"}, {:start, %{cause: "ci-running"}}] =
+               Stops.changes(open("ci-failed", @before), view(ci: "pending"), @now)
+    end
+
+    # conductor#536: CI ends a ci-running Stop, also after a later hook of the Engineer.
+    test "CI's end of a ci-running Stop names CI, the ender of its Cause" do
+      idle = engineer("Stop", text: "Pushed.")
+
+      assert [{:end, @now, "ci"}, {:start, %{cause: "ci-failed", began_at: @now}}] =
+               Stops.changes(
+                 open("ci-running", DateTime.add(@before, 60)),
+                 view(engineer: idle, ci: "failure"),
+                 @now
+               )
+
+      assert [{:end, @now, "ci"}, {:start, %{cause: "ci-failed"}}] =
                Stops.changes(open("ci-running", @before), view(ci: "failure"), @now)
     end
 
@@ -1352,19 +1367,19 @@ defmodule Conductor.Core.StopsTest do
     end
 
     test "Boundaries: a Stop becomes a Delay at its time budget, and only once" do
-      at_budget = DateTime.add(@now, 600)
+      at_budget = DateTime.add(@now, 900)
 
-      assert Stops.notices(open("no-reason", @now), [], DateTime.add(at_budget, -1)) == [:shown]
-      assert Stops.notices(open("no-reason", @now), [], at_budget) == [:shown, :delayed]
+      assert Stops.notices(open("ci-failed", @now), [], DateTime.add(at_budget, -1)) == [:shown]
+      assert Stops.notices(open("ci-failed", @now), [], at_budget) == [:shown, :delayed]
 
-      delayed = Map.put(open("no-reason", @now), :delayed_at, at_budget)
+      delayed = Map.put(open("ci-failed", @now), :delayed_at, at_budget)
       assert Stops.notices(delayed, [], DateTime.add(at_budget, 10)) == [:shown]
     end
 
     test "Each Cause has its time budget; merge-not-run is a Delay at once" do
       budgets = %{
-        "no-reason" => 600,
         "owner-decision" => 1800,
+        "pull-request-unlinked" => 1800,
         "ci-running" => 1800,
         "ci-failed" => 900,
         "conductor-error" => 1800,
@@ -1375,6 +1390,29 @@ defmodule Conductor.Core.StopsTest do
           do: assert(Stops.time_left(open(cause, @before), @before) == budget, cause)
 
       assert Stops.notices(open("merge-not-run", @now), [], @now) == [:delayed]
+
+      # conductor#536: no-reason is no Cause, so its old Stops get no budget.
+      assert Stops.time_left(open("no-reason", @before), @now) == nil
+    end
+
+    # conductor#536: the budget keys in config are the one list of Causes.
+    test "Each budget key in config is one Cause, with its words and its pill" do
+      budgets = Application.fetch_env!(:conductor, Stops)[:budgets]
+      assert map_size(budgets) > 0
+
+      for cause <- Map.keys(budgets) do
+        assert is_binary(Stops.words(cause)), cause
+        assert {word, kind} = Stops.pill(cause)
+        assert is_binary(word) and is_atom(kind), cause
+      end
+
+      # Each Cause that a Rule starts is a budget key; no-reason is none since conductor#492.
+      refute Map.has_key?(budgets, "no-reason")
+      assert Map.has_key?(budgets, "pull-request-unlinked")
+
+      # not-acknowledged has words and a pill, but no budget: it is no Stop.
+      assert Stops.words("not-acknowledged") == "not seen by the TechLead"
+      refute Map.has_key?(budgets, "not-acknowledged")
     end
 
     test "Interfaces: session-not-ended has no time budget, so it never becomes a Delay" do

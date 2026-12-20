@@ -72,8 +72,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     Repo.query!("DROP TRIGGER stops_busy")
     StopsPass.run(DateTime.add(@t0, 80))
 
+    # CI ends a ci-running Stop, so its end names CI, also after a later turn of the Engineer (conductor#536).
     assert [
-             %Stop{cause: "ci-running", ended_by: "engineer"},
+             %Stop{cause: "ci-running", ended_by: "ci"},
              %Stop{cause: "ci-running", text: "Which one do you want?"}
            ] = stops(card)
   end

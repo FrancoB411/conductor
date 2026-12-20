@@ -18,6 +18,9 @@ defmodule Conductor.Core.Refusals do
 
   alias Conductor.Core.Facts.Refusal
 
+  @typedoc "A refusal with the line of its Card that names its call, as `named/2` gives it."
+  @type named :: Refusal.t()
+
   @verbs ~w(install add get run update upgrade remove the and for with from into)
 
   # A word: a letter, digit or one of `_ @ /` first and a letter or digit last, with `. : + -` between.
@@ -68,7 +71,7 @@ defmodule Conductor.Core.Refusals do
       iex> Conductor.Core.Refusals.named(%{refusal | command: "rm -rf /tmp/x", description: "Clean up"}, body)
       nil
   """
-  @spec named(Refusal.t(), String.t()) :: Refusal.t() | nil
+  @spec named(Refusal.t(), String.t()) :: named() | nil
   def named(%Refusal{} = refusal, body) do
     case line(body, refusal) do
       nil -> nil
