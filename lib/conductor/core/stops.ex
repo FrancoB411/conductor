@@ -53,7 +53,8 @@ defmodule Conductor.Core.Stops do
      budget is the 90th percentile of the time from green CI to merge over the last 100 merges of reversible pull
      requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94). It counts from the later of the
      green CI and the StateKeeper's first Clock Fact (`known_from`, conductor#516): a restart forgets the merges that
-     Conductor ran, so the GitHost Sensor gets a whole budget to read them.
+     Conductor ran, so the GitHost Sensor gets a whole budget to read them. Before the Measures Sensor reads the merges
+     from Gitea, the budget is unknown: the Card keeps an open `merge-not-run` Stop and starts none (conductor#537).
   10. The Engineer of a Card in Build starts (`started`, conductor#472, conductor#533). The Build queue does not hold
      the Card. Its newest completed Command that moves it is a `start_engineer` or a `restart_engineer`. No `Engineers`
      Fact names the session yet, or the session sent no hook yet. The start budget (`start_budget`, 5 minutes) runs
@@ -232,8 +233,8 @@ defmodule Conductor.Core.Stops do
     and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
     than the pull request's head.
   - `irreversible?`: whether the Card has the label `change/irreversible`.
-  - `merge_budget`: the merge budget in seconds from the merge history (`merge_budget/1`). 10 minutes when it is
-    missing.
+  - `merge_budget`: the merge budget in seconds from the merges that Gitea holds (`merge_budget/1`). 10 minutes when
+    it is missing. `:unknown` before the Measures Sensor reads them (conductor#537).
   - `waiting?`: whether the newest Build queue holds the Card, so it waits its turn for an Engineer. `:unknown`
     before the first Build queue.
   - `place`: the count of the Cards ahead of it in the build queue (conductor#575).
@@ -264,7 +265,7 @@ defmodule Conductor.Core.Stops do
           optional(:blockers) => [blocker()],
           optional(:unreported) => unreported() | :unknown | nil,
           optional(:irreversible?) => boolean(),
-          optional(:merge_budget) => pos_integer(),
+          optional(:merge_budget) => pos_integer() | :unknown,
           optional(:waiting?) => boolean() | :unknown,
           optional(:place) => non_neg_integer() | nil,
           optional(:queued) => non_neg_integer() | nil,
@@ -326,12 +327,12 @@ defmodule Conductor.Core.Stops do
   """
   @spec changes(open() | nil, view(), DateTime.t()) :: [change()]
   def changes(nil, view, now) do
-    {cause, since} = cause(view, now)
+    {cause, since} = view |> cause(now) |> budget_known(nil)
     start(cause, since || now, view)
   end
 
   def changes(open, view, now) do
-    {cause, since} = cause(view, now)
+    {cause, since} = view |> cause(now) |> budget_known(open)
 
     # None while an unread Fact hides the Cause, but the end of a refusal's Stop that the Engineer moved past
     # (conductor#512).
@@ -340,6 +341,12 @@ defmodule Conductor.Core.Stops do
       cause -> moved(open, {cause, since}, view, now)
     end
   end
+
+  # A green Card whose merge budget is unknown (conductor#537): an open `merge-not-run` Stop stays, as its end is
+  # unknown. With any other open Stop, or none, the Card is within its budget, so no Stop starts.
+  defp budget_known({"merge-not-run", :unknown}, %{cause: "merge-not-run"}), do: {:unknown, nil}
+  defp budget_known({"merge-not-run", :unknown}, _open), do: {nil, nil}
+  defp budget_known(cause, _open), do: cause
 
   # The changes when the Cause is known: the end at the time that the new state began, the new text of the same Cause,
   # or the end now.
@@ -602,6 +609,14 @@ defmodule Conductor.Core.Stops do
 
   # The merge budget counts from the green CI, or from Conductor's start when that is later (conductor#516): a restart
   # forgets the merges that Conductor ran, so it waits a whole budget for the GitHost Sensor to read them.
+  # Before the Measures Sensor reads the merges from Gitea, the budget is unknown (conductor#537), so the end of the
+  # budget is unknown. `budget_known/2` keeps an open `merge-not-run` Stop and starts none.
+  defp rules(
+         %{stage: :review, ci: "success", green_since: %DateTime{}, merge_budget: :unknown},
+         _now
+       ),
+       do: {"merge-not-run", :unknown}
+
   defp rules(%{stage: :review, ci: "success", green_since: %DateTime{} = green} = view, now) do
     over =
       green
