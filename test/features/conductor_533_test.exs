@@ -69,6 +69,10 @@ defmodule Conductor.Features.Conductor533Test do
     # The StateKeeper reads the Card state that it saved: no Sensor read the Card again yet.
     assert StateKeeperReads.walk(card).stage == :build
     StopsPass.run(@t0)
+
+    # A restart keeps no read, so the Poller reads the Card once before the Stop Rules know its Facts (conductor#600).
+    # The new read gives the same push time: the wait does not start again.
+    tick(card)
     StopsPass.run(later(2 * 60))
     :ok
   end
@@ -161,6 +165,8 @@ defmodule Conductor.Features.Conductor533Test do
     tick(card)
 
     HookPass.send(card, "Stop", pushed, %{"last_assistant_message" => "Pushed."})
+    # The Poller reads the Card after the hook, so the Stop Rules know its Facts (conductor#600).
+    tick(card)
     card
   end
 

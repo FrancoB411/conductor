@@ -121,7 +121,7 @@ flowchart TB
 Before GitHost allows a merge, CI runs automated checks to protect code structure and rule parity:
 
 - **Module boundaries (the `boundary` compiler):** The build fails on each crossing that [Boundary](boundary.md#how-conductor-keeps-the-rules) lists.
-- **Style and safety rules (Credo):** Custom Credo checks block unsafe patterns, such as a permission defined outside the policy, an API action with no permission, or a GitHost call inside the loop.
+- **One policy:** Each action that the code asks the Authorizer, and each Command, is an action of the policy. So the Authorizer refuses no shipped action to every role (kept by `test/conductor/authorizer/policy_test.exs`). Only the Authorizer defines a permission: no other module uses LetMe or builds the refusal `{:error, :unauthorized}` (kept by `test/conductor/authorizer/policy_test.exs`). The CommandPicker and the StateKeeper make no GitHost call, because their boundaries do not depend on the Adapters ([Boundary](boundary.md#how-conductor-keeps-the-rules)) (kept by the boundary compiler, which `mix.exs` runs).
 - **Event publisher test:** A test fails the build when a module other than the StateKeeper publishes a Card Event ([Signal Loop and State](loop-and-state.md#5-events-checks-and-commands)).
 - **Shortcut tag validation:** CI checks every shortcut tag on every commit ([Validation and Review](validation-and-review.md#6-shortcut-tags)).
 - **Rule and term parity:** Tests verify that each Check and Command is a bold term of `guides/ubiquitous-language.md` (`test/architecture/term_parity_test.exs`), and that every Transition module names only Check modules that exist (`test/architecture/transition_parity_test.exs`).

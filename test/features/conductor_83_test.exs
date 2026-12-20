@@ -53,8 +53,9 @@ defmodule Conductor.Features.Conductor83Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, "pending")
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     ends_turn(card, @t0, "Pushed. CI runs.")
+    reconcile()
     pass(later(@t0, 10))
     assert [%Stop{cause: "ci-running", began_at: @t0}] = stops(card)
     :ok
@@ -135,8 +136,9 @@ defmodule Conductor.Features.Conductor83Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.ci_failed(card)
-    reconcile()
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     ends_turn(card, @t0, "I read the red CI log.")
+    reconcile()
     pass(later(@t0, 10))
     pass(later(@t0, 5 * 60))
     assert [%Stop{cause: "ci-failed", delayed_at: nil}] = stops(card)

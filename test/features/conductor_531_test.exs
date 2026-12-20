@@ -124,10 +124,11 @@ defmodule Conductor.Features.Conductor531Test do
     card = build_card("red")
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.ci(card, "failure")
-    tick(card)
 
-    assert %{stage: :build, check: CIGreen} = StateKeeperReads.walk(card)
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
+    tick(card)
+    assert %{stage: :build, check: CIGreen} = StateKeeperReads.walk(card)
     {:ok, %{card: card}}
   end
 

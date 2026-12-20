@@ -300,9 +300,10 @@ defmodule Conductor.Features.Conductor275Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.ci_failed(card)
-    reconcile()
 
+    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "I read the red CI log."})
+    reconcile()
   end
 
   # The Engineer of `card` asks a question in a dialog at `at`: the Wait `owner-decision`.
