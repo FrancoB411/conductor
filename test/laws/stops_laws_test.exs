@@ -31,6 +31,14 @@ defmodule Conductor.Laws.StopsTest do
   - No Card is stopped by a refusal that the Engineer moved past (conductor#512): over a run of hooks of the Engineer's
     session through `Conductor.Core.EngineerState`, a Card whose Engineer sent a later hook after a refusal starts no
     `guard-refused` Stop and keeps none open; a Card whose Engineer is stuck on it is stopped with `guard-refused`.
+  - Conductor is late from the end of one acting budget (conductor#536): a `conductor-error` Stop of a Command in
+    flight, or of a Card that waits on Conductor's next Command, starts at the end of the acting budget from the start
+    of that wait, and never before Conductor's start.
+  - A Stop that no person ends names the ender of its Cause (conductor#536): a Stop whose Cause CI, the Build queue or
+    Conductor ends (`Known.ender/2`) ends by that ender, when no prompt, no dialog answer and no close of the Card ends
+    it.
+
+  The laws draw each Cause from the budget keys in config, the one list of Causes (conductor#536).
 
   The property runs the whole path of a Clock Fact: the runs of the Commands go through
   `StateKeeper.StopView.keep_done/3` and `StateKeeper.StopView.keep_acted/3` (conductor#496), an `Engineers` Fact after them through `StateKeeper.StopView.seen_running/2`, the
@@ -70,10 +78,22 @@ defmodule Conductor.Laws.StopsTest do
   # Conductor's start after a restart, a minute before the Clock Fact (conductor#516).
   @restart ~U[2026-12-16 17:05:52Z]
 
-  # The Causes that the Card's Facts give (conductor#600).
-  @of_facts ~w(ci-running ci-failed merge-not-run owner-decision pull-request-unlinked no-reason)
+  # The Causes that the Card's Facts give (conductor#600), as the law AnUnreadCardStartsNoStopFromItsFacts states them.
+  # The law names its own list: a law that read `Known`'s list would prove that list against itself.
+  @of_facts [
+    "ci-running",
+    "ci-failed",
+    "merge-not-run",
+    "owner-decision",
+    "pull-request-unlinked",
+    "no-reason"
+  ]
 
-  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run merge-waiting session-not-ended conductor-error engineer-waiting engineer-not-started logged-out no-reason)
+  # The Causes: the budget keys in config, the one list of Causes (conductor#536).
+  @causes Map.keys(Application.compile_env!(:conductor, [Stops, :budgets]))
+
+  # The acting budget in seconds (`config :conductor, Conductor.Core.Stops, acting_budget:`).
+  @acting_budget Application.compile_env!(:conductor, [Stops, :acting_budget])
 
   #   Rule: A green Card that waits its turn has a Stop that names its place, and no Delay (conductor#548)
   #     Given any open Card in Build with green CI, an idle Engineer or none, and any count of Cards ahead of it in the
@@ -212,7 +232,7 @@ defmodule Conductor.Laws.StopsTest do
       if merged?(runs, state) and stage(state) == :review and not restarted?,
         do:
           assert(
-            started -- ~w(merge-not-run owner-decision no-reason) == started,
+            started -- ["merge-not-run", "owner-decision", "no-reason"] == started,
             inspect({state, runs})
           )
 
@@ -343,7 +363,7 @@ defmodule Conductor.Laws.StopsTest do
       # A Stop's Cause matches the Check that stops the walk (conductor#531): only a walk that stops at
       # RequiredChecksReported, CIEnded or CIGreen gives a Stop of CI.
       if entry(state).walk[:check] not in [RequiredChecksReported, CIEnded, CIGreen],
-        do: refute(Enum.any?(started, &(&1 in ~w(ci-running ci-failed))), seen)
+        do: refute(Enum.any?(started, &(&1 in ["ci-running", "ci-failed"])), seen)
 
       # Each stopped state is true now and names someone who can end it (conductor#516): it starts no earlier than
       # Conductor's start, and a wait past its time reaches the TechLead's to-do list.
@@ -368,7 +388,11 @@ defmodule Conductor.Laws.StopsTest do
       # A Command still running in Review gives no Stop of a merge or of Conductor within the acting budget
       # (conductor#516).
       if stage(state) == :review and not state.closed? and acting == :fresh,
-        do: refute(Enum.any?(started, &(&1 in ~w(merge-not-run conductor-error no-reason))), seen)
+        do:
+          refute(
+            Enum.any?(started, &(&1 in ["merge-not-run", "conductor-error", "no-reason"])),
+            seen
+          )
 
       # An idle Engineer with a background job waits on no person, and with no Command that fails or hangs. A code
       # review that spent its fix tries still waits on the Owner (Rule 7, conductor#165), whatever the Engineer runs.
@@ -391,6 +415,166 @@ defmodule Conductor.Laws.StopsTest do
       if just_moved?(state, acted) and acting != :hangs, do: assert(started == [], seen)
     end
   end
+
+  #   Rule: Conductor is late from the end of one acting budget (conductor#536)
+  #     Given any Card state, any Command in flight, any newest Command and any start of Conductor
+  #     When a conductor-error Stop starts from a wait: a Command in flight, or no Command while the Card waits on
+  #     Conductor's next Command
+  #     Then it starts at the end of the acting budget from that wait's start, and never before Conductor's start
+  #   Scenario: A Command hangs (conductor#536)
+  #   Scenario: A Card waits on Conductor's next Command too long (conductor#536)
+  property "Conductor is late from the end of one acting budget" do
+    check all(
+            {state, view} <- one_of([stop_view(), wait_view()]),
+            later <- member_of([0, 300, 700, 3600]),
+            max_runs: 2_000
+          ) do
+      now = DateTime.add(@now, later)
+      seen = inspect({state, view, later})
+
+      for {:start, %{cause: "conductor-error"} = stop} <- Stops.changes(nil, view, now),
+          view.conductor_error == nil do
+        assert stop.began_at ==
+                 latest([DateTime.add(wait_start(view), @acting_budget), view.known_from]),
+               seen
+
+        assert DateTime.compare(stop.began_at, now) != :gt, seen
+      end
+    end
+  end
+
+  # A Card state through the whole path of a Clock Fact (`StateKeeper.StopView.of/2`): a Card that the StateKeeper
+  # read, with a known Build queue, any Engineer, any newest Command, any Command in flight and any start of Conductor.
+  defp stop_view do
+    gen all(
+          state <- one_of([card_state(), no_ci_state()]),
+          acting_age <- one_of([constant(nil), member_of([60, 599, 600, 601, 3600])]),
+          hook_age <- integer(0..3600),
+          acted <- acted(),
+          known_from <- member_of([nil, @green, @restart])
+        ) do
+      state = %{
+        state
+        | read?: true,
+          waiting: if(state.waiting == :unknown, do: [], else: state.waiting)
+      }
+
+      {state, read_view(state, acted, known_from, hook_age, acting_age)}
+    end
+  end
+
+  # The view of `state` through `StateKeeper.StopView.of/2`, with its newest Command, Conductor's start, the age of the
+  # Engineer's newest hook and the age of the Command in flight.
+  defp read_view(state, acted, known_from, hook_age, acting_age) do
+    @card
+    |> StopView.of(%{
+      known(state, %{})
+      | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted)),
+        known_from: known_from
+    })
+    |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age))
+    |> Map.put(:acting, acting_since(acting_age))
+  end
+
+  # The view of a Card that no Rule names (`Conductor.Core.Stops.view/0`): a Card in Build or Review whose walk stops
+  # at no Check that names a Cause, with an idle Engineer or none, and with or without a Command in flight. The
+  # whole path above rarely gives one, as most generated Facts name a Cause.
+  defp wait_view do
+    gen all(
+          stage <- member_of([:build, :review]),
+          engineer <- idle_engineer(),
+          acted <- moved(),
+          acting <- in_flight(),
+          known_from <- member_of([nil, @green, @restart])
+        ) do
+      {:wait, waiting_card(stage, engineer, acted, acting, known_from)}
+    end
+  end
+
+  # The view of a Card whose idle Engineer, or none, waits on a green pull request, and whose walk names no Cause.
+  defp waiting_card(stage, engineer, acted, acting, known_from),
+    do: %{
+      stage: stage,
+      over: nil,
+      ci: "success",
+      pull: 12,
+      engineer: engineer,
+      green_since: nil,
+      conductor_error: nil,
+      stopped_at: nil,
+      waiting?: false,
+      acted: acted,
+      acting: acting,
+      known_from: known_from
+    }
+
+  # An Engineer that ended its turn up to an hour before @now, or none.
+  defp idle_engineer, do: one_of([constant(nil), map(integer(0..3600), &idle_engineer/1)])
+
+  defp idle_engineer(age),
+    do: %Engineer{
+      card: @card,
+      session: "card-conductor-491",
+      hook: "Stop",
+      at: DateTime.add(@now, -age)
+    }
+
+  # The Card's newest Command that moves it, done within or past the acting budget, or none.
+  defp moved, do: one_of([constant(nil), map(member_of([5, 599, 600, 1200]), &moved/1)])
+
+  defp moved(age), do: %{command: "move_card", at: DateTime.add(@now, -age), done?: true}
+
+  #   Rule: A Stop that no person ends names the ender of its Cause (conductor#536)
+  #     Given any Card state and any open Stop whose Cause CI, the Build queue or Conductor ends (`Known.ender/2`)
+  #     When a Clock Fact ends that Stop, and no prompt, no dialog answer and no close of the Card ends it
+  #     Then the Stop names the ender of its Cause
+  #   Scenario: CI ends the wait (conductor#536)
+  property "a Stop that no person ends names the ender of its Cause" do
+    machine_causes = for cause <- @causes, Known.ender(cause, false) != "tech-lead", do: cause
+
+    check all(
+            state <- one_of([card_state(), no_ci_state()]),
+            open <- member_of(machine_causes),
+            acting <- member_of([nil, :fresh, :hangs]),
+            hook_age <- integer(0..3600),
+            acted <- acted(),
+            max_runs: 2_000
+          ) do
+      view =
+        @card
+        |> StopView.of(%{
+          known(state, %{})
+          | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted)),
+            started: started_job(acted)
+        })
+        |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age))
+        |> Map.put(:acting, acting(acting))
+
+      prompt? = match?(%Engineer{hook: "UserPromptSubmit"}, view.engineer)
+      seen = inspect({state, open, acting, hook_age, acted})
+
+      for {:end, _at, by} <- Stops.changes(open_stop(open), view, @now),
+          view.over == nil and not prompt?,
+          do: assert(by == Known.ender(open, false), seen)
+    end
+  end
+
+  # The start of the wait of a Card: the queue of its Command in flight, or else the latest of its state's start (the
+  # Engineer's newest hook), its newest Command, and Conductor's start.
+  defp wait_start(%{acting: %{since: since}}), do: since
+
+  defp wait_start(view),
+    do: latest([view.engineer && view.engineer.at, view.acted && view.acted.at, view.known_from])
+
+  # The latest of `times`, which may hold nil.
+  defp latest(times), do: times |> Enum.reject(&is_nil/1) |> Enum.max(DateTime)
+
+  # A Command in flight, queued within or past the acting budget, or none.
+  defp in_flight, do: map(member_of([nil, 60, 599, 600, 601, 3600]), &acting_since/1)
+
+  # A Command in flight, queued `age` seconds before the Clock Fact; none for nil.
+  defp acting_since(nil), do: nil
+  defp acting_since(age), do: %{command: "fresh_start", since: DateTime.add(@now, -age)}
 
   #   Rule: A Card that the walk stops has an open Stop (conductor#531)
   #     Given any Facts of a Card in Build or Review whose walk stops at a Check, and its Engineer idle, asking, logged
@@ -441,7 +625,9 @@ defmodule Conductor.Laws.StopsTest do
       seen = inspect({check, result, cause})
       if cause == "ci-running", do: assert(check in [RequiredChecksReported, CIEnded], seen)
       if cause == "ci-failed", do: assert(check == CIGreen, seen)
-      assert cause in @causes, seen
+
+      # no-reason is no Cause: `Known.named/2` gives the Card that no Check names its Cause (conductor#536).
+      assert cause == "no-reason" or cause in @causes, seen
     end
   end
 
