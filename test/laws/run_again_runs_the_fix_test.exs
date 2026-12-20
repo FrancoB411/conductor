@@ -20,6 +20,7 @@ defmodule Conductor.Laws.RunAgainRunsTheFixTest do
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
+  alias Conductor.LawCases
   alias Conductor.Test.CoreGenerators
 
   # A time that no generated request or review names, so the request is newer than each saved result.
@@ -33,7 +34,7 @@ defmodule Conductor.Laws.RunAgainRunsTheFixTest do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
             {before, saved} = Lifecycle.walk(card, facts, saved),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       for check <- stopping(before), do: assert_runs_fix(card, facts, saved, before, check)
     end

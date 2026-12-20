@@ -10,7 +10,7 @@ defmodule Conductor.Features.Conductor275Test do
   # Not async: the test turns the TechLead on in the app's config, and restarts the StateKeeper, a named process.
   use Cabbage.Feature, async: false, file: "conductor-275.feature"
 
-  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  import Conductor.BoardActions, only: [drag_into_build: 1, new_card_in_build: 0, reconcile: 0]
   import ExUnit.CaptureLog, only: [capture_log: 1]
 
   alias Conductor.Adapters.Activepieces.Flow
@@ -21,6 +21,7 @@ defmodule Conductor.Features.Conductor275Test do
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
@@ -67,7 +68,7 @@ defmodule Conductor.Features.Conductor275Test do
   end
 
   defwhen ~r/^an Engineer opens a dialog with a question\z/, _, _ do
-    other = new_card()
+    other = new_card_in_build()
     opens_dialog(other, later(@t0, 40))
     pass(later(@t0, 50))
     {:ok, %{other: other}}
@@ -114,13 +115,24 @@ defmodule Conductor.Features.Conductor275Test do
 
   # Scenario: The TechLead's turn records the list as read
 
-  defgiven ~r/^Conductor typed a list into the TechLead's session\z/, _, %{card: card} do
-    tech_lead_line("Stop", later(@t0, -60))
+  defgiven ~r/^Conductor typed a list with 2 Waits that need the TechLead to act, and 1 quiet ci-running Wait\z/,
+           _,
+           %{card: card} do
+    # The TechLead is in a turn while the 3 Waits start, so Conductor types them in one list when the turn ends.
+    tech_lead_line("UserPromptSubmit", later(@t0, -60), "a task")
     red_ci(card)
+    dialog = new_card_in_build()
+    opens_dialog(dialog, @t0)
+    quiet = new_card_in_build()
+    ci_running(quiet)
+    pass(later(@t0, 5))
+    tech_lead_line("Stop", later(@t0, 8))
     pass(later(@t0, 10))
     assert [list] = typed()
+    assert list =~ dialog
+    assert list =~ quiet <> " "
     [fingerprint] = Regex.run(@fingerprint, list)
-    {:ok, %{list: list, fingerprint: fingerprint}}
+    {:ok, %{list: list, fingerprint: fingerprint, dialog: dialog, quiet: quiet}}
   end
 
   defwhen ~r/^the state line shows the turn of that list start and end\z/, _, %{list: list} do
@@ -131,23 +143,29 @@ defmodule Conductor.Features.Conductor275Test do
     :ok
   end
 
-  defthen ~r/^Conductor records the list's fingerprint as read, with the time\z/,
+  defthen ~r/^Conductor records the list's fingerprint and the key of each Wait that needs action as read, with the time\z/,
           _,
-          %{fingerprint: fingerprint} do
+          %{fingerprint: fingerprint, card: card, dialog: dialog} do
     {:ok, actions} = StateKeeper.actions_of("tech-lead")
     assert [read] = Enum.filter(actions, &(&1.command == "read_to_do"))
-    assert read.result =~ fingerprint
+
+    # The first line holds the list's fingerprint, then one line holds the key of each Wait that needs action
+    # (conductor#534): the quiet ci-running Wait has no line.
+    assert [first | keys] = String.split(read.result, "\n")
+    assert first == "read " <> fingerprint
+    assert Enum.sort(keys) == Enum.sort([key(card), key(dialog)])
     # The time of the read is the time of the Stop of the TechLead's turn.
     assert read.at == later(@t0, 40)
   end
 
-  defthen ~r/^the next list no longer marks its items new\z/, _, %{card: card} do
-    other = new_card()
+  defthen ~r/^the next list no longer marks its items new\z/, _, %{card: card, dialog: dialog} do
+    other = new_card_in_build()
     opens_dialog(other, later(@t0, 50))
     pass(later(@t0, 60))
     assert [_first, list] = typed()
     assert list =~ card <> " "
     refute list =~ "NEW " <> card <> " "
+    refute list =~ "NEW " <> dialog <> " "
     assert list =~ "NEW " <> other <> " "
   end
 
@@ -258,6 +276,40 @@ defmodule Conductor.Features.Conductor275Test do
     assert delay_comments(card) == []
   end
 
+  # conductor#534: a read_to_do row written before conductor#534 holds the fingerprint only, and no key.
+  test "After a restart, a read row of the old form marks no Wait read and logs no error", %{
+    card: card
+  } do
+    tech_lead_line("Stop", later(@t0, -60))
+    red_ci(card)
+    pass(later(@t0, 10))
+    assert [list] = typed()
+    [fingerprint] = Regex.run(@fingerprint, list)
+
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+
+    :ok =
+      ActionTable.write(
+        %{
+          card: "tech-lead",
+          command: "read_to_do",
+          reason: "An old read.",
+          result: "read " <> fingerprint
+        },
+        later(@t0, 30)
+      )
+
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    log = capture_log(fn -> pass(later(@t0, 40)) end)
+
+    refute log =~ "[error]"
+
+    # The Wait counts as unread: 10 minutes after the restart, it reaches the Owner.
+    pass(later(@t0, 40 + 10 * 60))
+    {:ok, items} = StateKeeper.to_do(:owner)
+    assert [%{cause: "not-acknowledged"}] = Enum.filter(items, &(&1.card == card))
+  end
+
   test "After a restart, a failed read of the Action log is tried again at the next Clock Fact",
        %{
          card: card
@@ -287,14 +339,6 @@ defmodule Conductor.Features.Conductor275Test do
     assert delay_comments(card) == []
   end
 
-  # A Card of its own in Build, whose Engineer runs.
-  defp new_card do
-    card = "conductor##{System.unique_integer([:positive])}"
-    Fake.add_card(card)
-    drag_into_build(card)
-    card
-  end
-
   # The Card is in Build with a red pull request, and its Engineer ends its turn at t0: the Wait `ci-failed`.
   defp red_ci(card) do
     drag_into_build(card)
@@ -304,6 +348,21 @@ defmodule Conductor.Features.Conductor275Test do
     # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "I read the red CI log."})
     reconcile()
+  end
+
+  # The Card is in Build with a pull request whose CI runs, and its Engineer ends its turn at t0: the quiet Wait
+  # `ci-running`.
+  defp ci_running(card) do
+    Fake.open_pull_request(card, "commit-1")
+    Fake.set_ci(card, "pending")
+    reconcile()
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
+  end
+
+  # The key of the one Stop of `card`, as the TechLead's list names it: its Card, its Cause and its start.
+  defp key(card) do
+    assert [stop] = stops(card)
+    Enum.join([card, stop.cause, DateTime.to_iso8601(stop.began_at)], " ")
   end
 
   # The Engineer of `card` asks a question in a dialog at `at`: the Wait `owner-decision`.

@@ -150,7 +150,12 @@ defmodule Conductor.Core.ToDoReadsTest do
       {reads, event} = typed([item("conductor#1")])
       assert {reads, []} = ToDoReads.line(reads, prompt(2, event.fingerprint))
       assert {_reads, [read]} = ToDoReads.line(reads, stop(1))
-      assert read == %{fingerprint: event.fingerprint, at: at(1)}
+
+      assert read == %{
+               fingerprint: event.fingerprint,
+               keys: [ToDo.key(item("conductor#1"))],
+               at: at(1)
+             }
     end
 
     test "Boundaries: a Stop at the time of the typing reads nothing, a later one reads the list" do
@@ -171,16 +176,75 @@ defmodule Conductor.Core.ToDoReadsTest do
     end
 
     test "After a restart, the last list read stays read, and a changed list marks only its new item" do
-      one = [item("conductor#1")]
-      reads = ToDoReads.restore(ToDoReads.new(), ToDo.fingerprint(one))
+      # conductor#534: the TechLead read 3 Waits, and a 4th joined the list during the restart.
+      three = [item("conductor#1"), item("conductor#2"), item("conductor#3")]
+      reads = ToDoReads.restore(ToDoReads.new(), Enum.map(three, &ToDo.key/1))
 
-      assert {reads, [], []} = ToDoReads.clock(reads, one, stop(-10), {@t0, @within})
-      assert {reads, [], []} = ToDoReads.clock(reads, one, stop(-10), {at(@within), @within})
+      assert {reads, [], []} = ToDoReads.clock(reads, three, stop(-10), {@t0, @within})
+      assert {reads, [], []} = ToDoReads.clock(reads, three, stop(-10), {at(@within), @within})
 
-      both = one ++ [item("conductor#2")]
+      four = three ++ [item("conductor#4")]
 
       assert {_reads, [event], []} =
-               ToDoReads.clock(reads, both, stop(-10), {at(@within + 1), @within})
+               ToDoReads.clock(reads, four, stop(-10), {at(@within + 1), @within})
+
+      assert event.text =~ "NEW conductor#4 "
+
+      for card <- ~w(conductor#1 conductor#2 conductor#3),
+          do: refute(event.text =~ "NEW #{card} ")
+    end
+
+    test "After a restart, a Wait whose key no read row holds stays unread" do
+      one = [item("conductor#1")]
+      reads = ToDoReads.restore(ToDoReads.new(), Enum.map(one, &ToDo.key/1))
+      three = one ++ [item("conductor#2"), item("conductor#3")]
+
+      assert {reads, [event], []} = ToDoReads.clock(reads, three, stop(-10), {@t0, @within})
+      assert event.text =~ "NEW conductor#2 "
+      assert event.text =~ "NEW conductor#3 "
+      refute event.text =~ "NEW conductor#1 "
+
+      # Only the 2 new Waits wait for a read; the read Wait never reaches the Owner.
+      assert {_reads, [], late} = ToDoReads.clock(reads, three, stop(-10), {at(@within), @within})
+      assert Enum.map(late, fn {late, _at} -> late.card end) == ["conductor#2", "conductor#3"]
+    end
+
+    test "A key of a Wait that is no longer on the list marks nothing read" do
+      gone = %{item("conductor#1") | since: at(-60)}
+      reads = ToDoReads.restore(ToDoReads.new(), [ToDo.key(gone)])
+
+      assert {reads, [event], []} =
+               ToDoReads.clock(reads, [item("conductor#1")], stop(-10), {@t0, @within})
+
+      assert event.text =~ "NEW conductor#1 "
+      assert reads.seen == MapSet.new()
+    end
+
+    test "The TechLead's turn reads the key of each Wait that needs action, and no quiet Wait" do
+      items = [item("conductor#1"), item("conductor#2"), item("conductor#3", "ci-running")]
+      {reads, event} = typed(items)
+      assert {_reads, [read]} = ToDoReads.line(reads, stop(30))
+
+      assert read == %{
+               fingerprint: event.fingerprint,
+               keys: Enum.map(Enum.take(items, 2), &ToDo.key/1),
+               at: at(30)
+             }
+    end
+
+    test "After a restart, a quiet Wait that the TechLead read and that now needs action is typed as new" do
+      quiet = item("conductor#2", "ci-running")
+      {reads, _event} = typed([item("conductor#1"), quiet])
+      {_reads, [read]} = ToDoReads.line(reads, stop(30))
+
+      reads = ToDoReads.restore(ToDoReads.new(), read.keys)
+
+      # "No CI started after" passes: the same Stop, so the same key, now needs the TechLead to act.
+      past = %{quiet | text: "No CI started on commit abc after 5 min."}
+      assert Stops.needs_action?(past)
+
+      assert {_reads, [event], []} =
+               ToDoReads.clock(reads, [item("conductor#1"), past], stop(30), {at(40), @within})
 
       assert event.text =~ "NEW conductor#2 "
       refute event.text =~ "NEW conductor#1 "
