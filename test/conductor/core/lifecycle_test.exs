@@ -11,6 +11,7 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
   alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
@@ -191,6 +192,35 @@ defmodule Conductor.Core.LifecycleTest do
     for review <- [nil, failed, stopped] do
       assert walk(Map.put(merged, :code_review, review)).stage == :done
     end
+  end
+
+  # conductor#630 with conductor#590: the review runs before the branch update, and a passed review carries over it.
+  test "a passed review carries over the branch update, so the update commit merges with no second review" do
+    reviewed = %{
+      column: "Build",
+      approved: @approved,
+      card: @reversible,
+      pull_request: %{@open | ci: "success", behind: "m2"},
+      code_review: @passed
+    }
+
+    # The review of abc passed, so the walk reaches MasterCurrent, whose fix the merge queue runs.
+    assert %{stage: :build, check: MasterCurrent, fix: :update_branch} = walk(reviewed)
+
+    # The update gives the commit upd, and CI passes on it. The review of abc does not count for upd: the walk stops at
+    # CodeReviewPassed, whose fix, ReviewCode, writes the pass of abc again for upd with no call to the Reviewer.
+    updated = %{reviewed | pull_request: %{@open | head: "upd", ci_commit: "upd", ci: "success"}}
+
+    assert walk(updated) == %{
+             stage: :build,
+             fix: :review_code,
+             fingerprint: fp(CodeReviewPassed, updated),
+             check: CodeReviewPassed
+           }
+
+    # With the carried pass of upd, the walk goes to the merge.
+    carried = %{updated | code_review: %{@passed | commit: "upd"}}
+    assert %{stage: :review, check: PullRequestMerged, fix: :merge_pull_request} = walk(carried)
   end
 
   # conductor#193: ReviewToDone holds no copy of a BuildToReview Check, so a new head in Review stops the walk at

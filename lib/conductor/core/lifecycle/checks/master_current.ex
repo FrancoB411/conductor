@@ -9,7 +9,7 @@ defmodule Conductor.Core.Lifecycle.Checks.MasterCurrent do
   never drops the update for a newer master. A request to run this Check again updates the branch at once.
 
   It waits on outside work, the update of the branch on the GitHost in the merge queue's turn, so the walk runs it after
-  the code review (conductor#630; docs/decisions/20261220222500-review-before-the-branch-update.md): a review takes
+  the code review (conductor#630; docs/decisions/20261220223331-review-before-the-branch-update.md): a review takes
   about one minute, and an update costs a merge-queue turn and a second CI run.
   """
 
