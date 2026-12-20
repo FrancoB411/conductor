@@ -3,15 +3,15 @@
 **Date:** Fri 2026-12-18
 
 **Status:** accepted. The Owner decided the order of sources in the restart plan of
-[card 545: Conductor reads each Card from Gitea, and each done Command and each request to run a Check again from the job queue, after a restart, instead of from a saved copy and from memory](https://git.dendral.net/dendral/conductor/issues/545).
-It replaces [0011](0011-facts-in-sqlite.md), and item 3 of
+[card 545](https://git.dendral.net/dendral/conductor/issues/545).
+It replaces [0011](0011-facts-in-sqlite.md). It also replaces item 3 of
 [A request to run a Check again is a Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md).
 
 ## Context
 
-[0011](0011-facts-in-sqlite.md) saved the Facts of each open Card in the `card_states` table, so a restart published no
-Event and ran no Command a second time. Since then ObanUniqueJob keeps each job with the key of its Card, Command and
-fingerprint for good, so the job queue drops a repeated Command by itself.
+[0011](0011-facts-in-sqlite.md) saved the Facts of each open Card in the `card_states` table. So a restart published
+no Event and ran no Command a second time. Since then, ObanUniqueJob keeps each job with the key of its Card, Command
+and fingerprint. So the job queue drops a repeated Command by itself.
 
 Each other copy was a second source that could disagree with its first:
 
@@ -28,27 +28,28 @@ Each other copy was a second source that could disagree with its first:
 
 ## Decision
 
-1. **The order of sources.** Conductor keeps each fact in one source, in this order: the Card on Gitea, then the job
-   queue in SQLite, then memory only for what neither can hold.
+1. **The order of sources.** Conductor keeps each fact in one source. The first source is the Card on Gitea. The
+   second is the job queue in SQLite. Memory holds only what neither can hold.
 2. **The StateKeeper starts empty.** It reads and writes no `card_states` row. The Sensors read each Card from Gitea
    after a start. The table stays, unread, for a RollBack, until
    [card 546](https://git.dendral.net/dendral/conductor/issues/546) drops it.
-3. **The Stops read each done Command from the job queue.** ObanUniqueJob keeps the result text and the time of the
-   last Clock Fact of each run in its job's `meta`: Oban completes a job both for `done` and for `done: <what>`, and
-   stamps its own times with the system clock. `CommandResults.done?/1` is the one reader of a done result.
-4. **No floor of Conductor's start.** The Stops time each wait from Gitea, the job queue and the hooks, so a restart
+3. **The Stops read each done Command from the job queue.** ObanUniqueJob keeps two values of each run in its job's
+   `meta`: the result text and the time of the last Clock Fact. Oban completes a job both for `done` and for
+   `done: <what>`, so the job state does not tell a done result. Oban stamps its own times with the system clock, not
+   with the Clock. `CommandResults.done?/1` is the one reader of a done result.
+4. **No floor of Conductor's start.** The Stops time each wait from Gitea, the job queue and the hooks. So a restart
    gives the same Stops.
 5. **A request to run a Check again lives in its fix job.** The fix job names the Check and the time of the request.
-   When a Fact names a Card that the StateKeeper does not hold, it puts the request of each Check of the Card's stored
-   jobs first.
+   A Fact can name a Card that the StateKeeper does not hold. Then the StateKeeper first reads the request of each
+   Check from the Card's stored jobs.
 6. **Lifeline puts back an orphaned job after 12 minutes**: the review limit of 10 minutes, plus 2.
 
 ## Alternatives
 
-- **Keep the saved copy, and save the Command results too.** Rejected: each saved copy is a second source of a fact
-  that Gitea or the job queue already holds.
+- **Keep the saved copy, and save the Command results too.** Rejected: each saved copy is a second source. Gitea or
+  the job queue already holds the fact.
 - **A marker comment on the Card for each request to run a Check again.** Rejected: it adds one marker kind and one
-  Command, and the fix job holds the request already.
+  Command. The fix job holds the request already.
 - **Keep the request in memory.** Rejected by item 1: the job queue can hold it.
 - **Treat each completed job as done.** Rejected: a merge that only updated a branch behind master completes too, and
   is no merge.
@@ -58,6 +59,6 @@ Each other copy was a second source that could disagree with its first:
 - After a start, the first walk of each Card publishes its `CardChanged`. ObanUniqueJob drops each Command that ran.
 - A Card in Draft loses its `blocked` and `spec-invalid` Stops after a start, until a later Card reads the Cards in
   Draft.
-- A Card with no known state start and no done Command in the job queue has no time to wait from, so it gets no
-  `conductor-error` Stop from the fallback of Rule 18 of `Conductor.Core.Stops`.
+- Some Cards have no known state start and no done Command in the job queue. Such a Card has no time to wait from.
+  So the fallback of Rule 18 of `Conductor.Core.Stops` gives it no `conductor-error` Stop.
 - The daily delete of the Action log waits for the first `BuildOrder` Fact after a start.
