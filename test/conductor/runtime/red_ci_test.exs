@@ -114,6 +114,9 @@ defmodule Conductor.Runtime.RedCITest do
     Fake.ci_passed(card)
     tick()
 
+    # The code review of the green commit runs in Build, and the next tick reads its Pass (conductor#630).
+    tick()
+
     assert FakeAISession.prompts() == [{card, "commit-1"}]
     assert FakeAISession.fresh_starts() == []
     assert Fake.column(card) == {:ok, "Review"}

@@ -14,7 +14,12 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     end still waits at `CIEnded`, and the same branch, current with master, still waits on that job. Since conductor#548
     the green branch gets no update from its own Event: its stop at `MasterCurrent` has no fingerprint, so
     `CommandPicker.update/1` picks nothing, and only the merge queue of the Build queue pass updates it in its turn.
-    A request to run `MasterCurrent` again still updates it at once.
+    A request to run `MasterCurrent` again still updates it at once. Since conductor#630 the green branch reaches
+    `MasterCurrent` only once `NoShortcuts` and `CodeReviewPassed` passed.
+  - `ReviewBeforeBranchUpdate` (conductor#630; card-lifecycle.md, `BuildToReview`): the code review runs after the
+    first green CI and before the branch update. The walk of a green branch behind master stops at `MasterCurrent`,
+    whose fix updates the branch, only when the code review passed its newest commit; while no review of that commit
+    exists, the walk stops in Build at `NoShortcuts` or at `CodeReviewPassed`, whose fix runs the review.
   - `ApprovalDecidesMovedIntoBuild` (conductor#560; docs/laws/core.md, Law 1.4.5): `Conductor.Core.Approval` alone
     decides that the Owner moved a Card out of Draft, by one rule, and `MovedIntoBuild` passes exactly on that approval.
   """
@@ -29,15 +34,22 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Facts
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.CheckTemplate
   alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
+  alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.Checks.Shipped
+  alias Conductor.Core.Lifecycle.Transitions.BuildToReview
+  alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
   alias Conductor.Core.Work
   alias Conductor.LawCases
   alias Conductor.Test.CoreGenerators
@@ -145,8 +157,16 @@ defmodule Conductor.Laws.LifecycleLawsTest do
       if List.keymember?(ran, RequiredChecksReported, 0) do
         assert {RequiredChecksReported, :pass} in ran
 
+        # A green branch reaches MasterCurrent only after its review (conductor#630): `ReviewBeforeBranchUpdate`.
         if ci == "success" do
-          assert %{stage: :build, check: MasterCurrent, fix: :update_branch} = walk
+          assert %{stage: :build, check: check} = walk
+          assert check in [NoShortcuts, CodeReviewPassed, MasterCurrent], inspect(walk)
+        else
+          assert %{stage: :build, check: CIEnded, fix: nil} = walk
+        end
+
+        if match?(%{check: MasterCurrent}, walk) do
+          assert %{fix: :update_branch} = walk
 
           # With no request to run MasterCurrent again, the Card's own Event updates no branch (conductor#548). A
           # request to run it again still updates the branch at once (conductor#204).
@@ -159,8 +179,6 @@ defmodule Conductor.Laws.LifecycleLawsTest do
 
           if match?(%{check: MasterCurrent}, walk_again),
             do: assert([%{command: :update_branch}] = own_updates(card, walk_again, head))
-        else
-          assert %{stage: :build, check: CIEnded, fix: nil} = walk
         end
       end
 
@@ -172,6 +190,89 @@ defmodule Conductor.Laws.LifecycleLawsTest do
       refute match?(%{check: MasterCurrent}, walk), inspect(walk)
     end
   end
+
+  #   Rule: The code review runs after the first green CI and before the branch update (conductor#630)
+  #     Given any Card state whose open pull request passed CI on its newest commit and lacks a commit of master
+  #     And no code review, or a review of that commit with any verdict
+  #     When the walk runs
+  #     Then the walk stops at MasterCurrent, whose fix updates the branch, only when NoShortcuts and CodeReviewPassed
+  #     passed that commit, and with no review of that commit it stops in Build at NoShortcuts or CodeReviewPassed
+  property "ReviewBeforeBranchUpdate: a green branch behind master gets its update only after its review passed" do
+    check all(
+            {card, facts, saved} <- CoreGenerators.history(),
+            head <- member_of(["a1b2c3d", "0f9e8d7"]),
+            verdict <- member_of([nil, "pass", "fail", "stop"]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      behind = facts |> green_behind(head) |> reviewed(card, head, verdict)
+      {walk, results} = Lifecycle.walk(card, behind, saved)
+      ran = Lifecycle.ran(behind, results)
+
+      if match?(%{check: MasterCurrent}, walk) do
+        assert {NoShortcuts, :pass} in ran, inspect(walk)
+        assert {CodeReviewPassed, :pass} in ran, inspect(walk)
+        assert verdict == "pass"
+      end
+
+      if verdict == nil and List.keymember?(ran, CIGreen, 0) and {CIGreen, :pass} in ran do
+        assert %{stage: :build, check: check} = walk
+        assert check in [NoShortcuts, CodeReviewPassed], inspect(walk)
+      end
+    end
+  end
+
+  # The walk runs CIGreen, then NoShortcuts and CodeReviewPassed, then MasterCurrent (conductor#630), and ReviewToDone
+  # holds neither Check of the review.
+  test "BuildToReview runs the code review between CIGreen and MasterCurrent" do
+    order = CheckTemplate.order(BuildToReview.checks())
+    at = fn check -> Enum.find_index(order, &(&1 == check)) end
+
+    assert at.(CIGreen) < at.(NoShortcuts)
+    assert at.(NoShortcuts) < at.(CodeReviewPassed)
+    assert at.(CodeReviewPassed) < at.(MasterCurrent)
+    assert List.last(order) == MasterCurrent
+    refute NoShortcuts in ReviewToDone.checks()
+    refute CodeReviewPassed in ReviewToDone.checks()
+  end
+
+  # `facts` with an open pull request whose CI passed on `head`, with every required check of `head` reported, and
+  # that lacks a commit of master.
+  defp green_behind(facts, head) do
+    pull_request =
+      facts[:pull_request] ||
+        %Conductor.Core.Facts.PullRequest{card: CoreGenerators.card(), number: 1}
+
+    facts
+    |> Facts.put(
+      struct!(pull_request,
+        number: pull_request.number || 1,
+        head: head,
+        ci: "success",
+        ci_commit: head,
+        merged: false,
+        behind: "9999999"
+      )
+    )
+    |> Facts.put(%Conductor.Core.Facts.RequiredChecks{
+      card: CoreGenerators.card(),
+      commit: head,
+      required: ["PR QA / test (pull_request)"],
+      reported: ["PR QA / test (pull_request)"]
+    })
+  end
+
+  # `facts` with no code review when `verdict` is nil, and else with a review of `head` that gave `verdict`.
+  defp reviewed(facts, _card, _head, nil), do: Map.delete(facts, :code_review)
+
+  defp reviewed(facts, card, head, verdict),
+    do:
+      Facts.put(facts, %CodeReview{
+        card: card,
+        commit: head,
+        round: 1,
+        verdict: verdict,
+        blocking: if(verdict == "pass", do: [], else: ["DOD 1"])
+      })
 
   # The Commands of the update of a branch that the Card's own Event of `walk` gives: `CommandPicker.update/1` of the
   # `CardChanged` that the EventBus hands it.

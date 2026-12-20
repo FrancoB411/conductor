@@ -9,17 +9,21 @@ defmodule Conductor.Core.MasterCurrentTest do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.ValidSpec
 
   # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
   @approved %Card{card: "c#1"}
 
-  # A Card in Build whose pull request at abc passed CI, and lacks the master commit m2.
+  # A Card in Build whose pull request at abc passed CI and the code review, and lacks the master commit m2. The review
+  # comes before MasterCurrent (conductor#630).
   @behind %{
     column: "Build",
     approved: @approved,
+    code_review: %CodeReview{card: "c#1", commit: "abc", round: 1, verdict: "pass", blocking: []},
     pull_request: %PullRequest{
       card: "c#1",
       number: 1,
@@ -34,7 +38,9 @@ defmodule Conductor.Core.MasterCurrentTest do
     assert MasterCurrent.check(@behind) == :fail
     assert MasterCurrent.check(put_in(@behind.pull_request.behind, nil)) == :pass
     assert MasterCurrent.fix() == :update_branch
-    refute MasterCurrent.outside_work?()
+
+    # It waits on the update of the branch, so the walk runs it after the code review (conductor#630).
+    assert MasterCurrent.outside_work?()
   end
 
   test "the walk stops a green branch behind master at MasterCurrent, and the merge queue gives its update" do
@@ -43,6 +49,13 @@ defmodule Conductor.Core.MasterCurrentTest do
     assert {%{stage: :build, check: MasterCurrent, fix: :update_branch, fingerprint: nil},
             _results} =
              ValidSpec.walk("c#1", @behind, %{})
+  end
+
+  test "a green branch behind master with no review of its newest commit gets the review first, and no update" do
+    unreviewed = Map.delete(@behind, :code_review)
+
+    assert {%{stage: :build, check: CodeReviewPassed, fix: :review_code}, _results} =
+             ValidSpec.walk("c#1", unreviewed, %{})
   end
 
   test "a red CI goes to the Engineer first: the walk stops at CIGreen, before MasterCurrent" do

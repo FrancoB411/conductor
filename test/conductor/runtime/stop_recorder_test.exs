@@ -279,6 +279,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
       Fake.open_pull_request(card, "commit-1")
       Fake.ci_passed(card)
       reconcile()
+
+      # The code review of the green commit runs in Build, and the next pass reads its Pass (conductor#630).
+      reconcile()
       StopsPass.run(@t0)
 
       assert log(card, "merge_pull_request", "done", %{"head" => "commit-1"}) == :ok
