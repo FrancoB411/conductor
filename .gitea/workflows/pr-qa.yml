@@ -277,12 +277,13 @@ jobs:
           nix develop --command bash -c
           "mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }"
 
-      # --slowest prints the 12 slowest tests in the log, so a reader sees where the time of the job goes (conductor#613).
+      # No --slowest: it turns on --trace, which runs one test at a time. The broken copies then take twice as long
+      # (conductor#613).
       - if: steps.changes.outputs.code == 'true'
         name: The laws
         run: >-
           nix develop --command bash -c
-          "mix test --only laws ${{ steps.mutants.outputs.only }} --timeout 600000 --slowest 12"
+          "mix test --only laws ${{ steps.mutants.outputs.only }} --timeout 600000"
 
   checks:
     # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks, e2e,
