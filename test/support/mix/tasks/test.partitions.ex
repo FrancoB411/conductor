@@ -13,7 +13,8 @@ defmodule Mix.Tasks.Test.Partitions do
 
   At the same time, the whole-suite check runs the one test that needs every test file in one BEAM
   (`Conductor.TestPartitions.whole_suite_args/0`). The task fails and names each partition that failed, and the
-  whole-suite check if it failed. It compiles once first, so the runs start on a compiled app.
+  whole-suite check if it failed. It compiles once first, so the runs start on a compiled app, and it installs the
+  Tailwind and esbuild binaries once, so no two partitions download one at the same time.
   """
   use Mix.Task
   use Conductor.Boundaries.Declare, classify_to: Conductor
@@ -25,6 +26,11 @@ defmodule Mix.Tasks.Test.Partitions do
     {opts, rest} = OptionParser.parse!(args, strict: [partitions: :integer, cover: :boolean])
     count = Keyword.get(opts, :partitions, TestPartitions.count())
     Mix.Task.run("compile")
+
+    # The partitions that build the site (Conductor.BuiltSite) each download a missing Tailwind or esbuild binary. One
+    # partition then ran the binary while another wrote it, and failed with :eacces. So the task installs them once.
+    Mix.Task.run("tailwind.install", ["--if-missing"])
+    Mix.Task.run("esbuild.install", ["--if-missing"])
 
     run = &TestPartitions.run(count, &1, max_cases(rest, count), whole_suite_check: true)
 
