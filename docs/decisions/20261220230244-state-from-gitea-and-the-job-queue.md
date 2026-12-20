@@ -1,5 +1,7 @@
 # Conductor Reads Its State From Gitea and the Job Queue, Not From a Saved Copy or Memory
 
+**Date:** Fri 2026-12-18
+
 **Status:** accepted. The Owner decided the order of sources in the restart plan of
 [card 545: Conductor reads each Card from Gitea, and each done Command and each request to run a Check again from the job queue, after a restart, instead of from a saved copy and from memory](https://git.dendral.net/dendral/conductor/issues/545).
 It replaces [0011](0011-facts-in-sqlite.md), and item 3 of

@@ -53,7 +53,7 @@ Deploy keeps at most nine files in `~/conductor`: a build log, a server log, an 
 
 ### The Jobs Table
 
-Oban keeps each Command as a job in its jobs table, `oban_jobs`, which `ObanUniqueJob` owns. A job stays while its Card is open, so the Card's start job keeps a second start out. After 1,000 Card runs the table holds about 900 jobs, about 3 MB: the jobs of the open Cards, and the jobs of the last 30 days that name no Card, such as the redraw of the roadmap. Two removers keep it there. When a Card steps into Done, the StateKeeper deletes its row and its jobs that ran in one transaction, and after each later Poller pass it deletes the jobs that the Card's Done Commands left, until no job of the Card waits. Oban's Pruner deletes each job that ran more than 30 days ago.
+Oban keeps each Command as a job in its jobs table, `oban_jobs`, which `ObanUniqueJob` owns. A job stays while its Card is open, so the Card's start job keeps a second start out. After 1,000 Card runs the table holds about 900 jobs, about 3 MB: the jobs of the open Cards, and the jobs of the last 30 days that name no Card, such as the redraw of the roadmap. Two removers keep it there. When a Card steps into Done, the StateKeeper deletes its jobs that ran. After each later Poller pass, it deletes the jobs that the Card's Done Commands left, until no job of the Card waits. While the Card's Engineer still runs, its jobs stay: the Stops read the done `stop_engineer` job from them ([conductor#545](https://git.dendral.net/dendral/conductor/issues/545)). Oban's Pruner deletes each job that ran more than 30 days ago.
 
 ---
 
