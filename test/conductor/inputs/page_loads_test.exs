@@ -71,4 +71,19 @@ defmodule Conductor.Inputs.PageLoadsTest do
     {:ok, loads} = PageLoads.between(DateTime.add(now, -3600), DateTime.add(now, 3600))
     assert [{_hour, 1.25}] = loads
   end
+
+  test "a second attach changes nothing: the app keeps one handler" do
+    assert PageLoads.attach() == :ok
+
+    assert [_one] =
+             :telemetry.list_handlers([:conductor, :page, :load, :stop])
+             |> Enum.filter(&(&1.id == PageLoads))
+  end
+
+  test "the store gives an error, not a crash, when its process does not answer" do
+    on_exit(fn -> Supervisor.restart_child(Conductor.Supervisor, PageLoads) end)
+    :ok = Supervisor.terminate_child(Conductor.Supervisor, PageLoads)
+
+    assert {:error, {:exit, _reason}} = day()
+  end
 end
