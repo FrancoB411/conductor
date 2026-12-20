@@ -101,6 +101,8 @@ defmodule Conductor.MixProject do
         {Conductor.Runtime.Deploy.Lock, :start_link, 1},
         # The supervisor of the app calls it, through child_spec/1.
         {ConductorWeb.Telemetry, :start_link, 1},
+        # The supervisor of the app calls it, through child_spec/1 (conductor#611).
+        {Conductor.Inputs.PageLoads, :start_link, 1},
         # scripts/check-shortcut-tags.sh calls it with plain elixir, before Mix fetches any dependency (conductor#119).
         {Conductor.ShortcutTags, :check, 1},
         # scripts/check-shortcut-tags.sh --card calls it with plain elixir, as check/1 above (conductor#311).
@@ -128,6 +130,8 @@ defmodule Conductor.MixProject do
         # Telemetry calls it at the end of each read of a pull Sensor, by the capture that attach/0 gives it
         # (conductor#205).
         {Conductor.Inputs.SensorReads, :handle_event, 4},
+        # Telemetry calls it at the end of each page load, by the capture that attach/0 gives it (conductor#611).
+        {Conductor.Inputs.PageLoads, :handle_event, 4},
         # Plug.Parsers of the endpoint calls it by its {module, function, args}, and mix_unused sees no call.
         {Conductor.Inputs.API.RawBody, :read_body, 2},
         # Phoenix makes the functions of the API router and calls them by name.

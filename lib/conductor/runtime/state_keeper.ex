@@ -319,7 +319,7 @@ defmodule Conductor.Runtime.StateKeeper do
   def roadmap, do: read_stops(:roadmap)
 
   @doc """
-  Today's six Performance measures by the hour, computed at this read (conductor#581; `Conductor.Core.Measures`): the
+  Today's seven Performance measures by the hour, computed at this read (conductor#581; `Conductor.Core.Measures`): the
   Owner's day and each hour from the Owner's midnight to the last Clock Fact, from the newest today `MeasureInputs`
   Fact and the StateKeeper's tables. No hour before the Measures Sensor read today. A failed read gives
   `{:error, reason}`, as `stops_of/1` does.

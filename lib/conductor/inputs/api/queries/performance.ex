@@ -14,7 +14,7 @@ defmodule Conductor.Inputs.API.Queries.Performance do
     with its value, its goal (Speed or Reliability) and its target. The period is a day of the Owner's time zone, such
     as `2026-12-06`, or an ISO week, such as `2026-W49`; with no period, the newest saved week. A measure with no data
     has the value `"not measured"`. The Measures Sensor and the StateKeeper compute every value; no Command writes one.
-  - `today/1` (conductor#581): today's six measures by the hour, which the StateKeeper computes at each read, for the
+  - `today/1` (conductor#581): today's seven measures by the hour, which the StateKeeper computes at each read, for the
     Progress page: the Owner's day, and each hour from the Owner's midnight with its measures. A measure with no data
     has the value `:not_measured`.
 
@@ -41,6 +41,9 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   The time of the Punch list and its Causes, when the Authorizer allows `scope` to read it; `{:error, reason}` when the
   StateKeeper cannot read the Stops.
   """
+  # Its own work budget (conductor#611): about 1.5 times the 2,966,833 reductions at master, with the data of 1,000
+  # Card runs. The StateKeeper ranks every Stop that its table keeps.
+  @doc work_budget: 4_500_000
   @spec punch_list(Scope.t()) :: {:ok, map()} | {:error, term()}
   def punch_list(%Scope{} = scope) do
     with :ok <- Authorizer.authorize(scope, :read_punch_list, :punch_list),
@@ -58,7 +61,7 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   end
 
   @doc """
-  Today's six measures by the hour (`StateKeeper.today/0`), when the Authorizer allows `scope` to read the measures;
+  Today's seven measures by the hour (`StateKeeper.today/0`), when the Authorizer allows `scope` to read the measures;
   `{:error, reason}` when the StateKeeper cannot read them. Before the Measures Sensor read today, no hour.
   """
   @spec today(Scope.t()) :: {:ok, map()} | {:error, term()}

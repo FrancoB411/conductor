@@ -21,20 +21,16 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and Mimic's global mode
   # replaces each function for every process.
   use ExUnit.Case, async: false
+
+  require Conductor.FullSize
   use Mimic
 
-  import Conductor.BoardActions, only: [drag_into_build: 1]
   import ConductorWeb.DisplayLoads, only: [loaded: 1]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 
-  alias Conductor.Adapters.GitHost.Fake
-  alias Conductor.BoardActions
   alias Conductor.Inputs.API.Queries
-  alias Conductor.Inputs.EngineerRuns
-  alias Conductor.MilestoneWorld
   alias Conductor.Runtime.StateKeeper
-  alias Conductor.Runtime.Storage.FullRuns
   alias ConductorWeb.LaneComponents
 
   @endpoint ConductorWeb.Endpoint
@@ -42,7 +38,7 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
   # Mon 2026-12-07, 10:00 AM EST.
   @t0 ~U[2026-12-07 15:00:00Z]
 
-  @running Enum.map(1..5, &"conductor##{60_300 + &1}")
+  @running Conductor.FullSize.running()
 
   # The reads of the background load of each page: each Query with the count of its reads. The Progress page reads the
   # to-do list once with each Role's Scope: the Owner's and the TechLead's. A page with no entry reads no Query.
@@ -62,14 +58,7 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
-    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _board} = BoardActions.start_board()
-    MilestoneWorld.record(MilestoneWorld.full_size(@t0))
-    for card <- @running, do: Fake.add_card(card)
-    EngineerRuns.run(@running, @t0, &drag_into_build/1)
-    FullRuns.insert(@t0)
-    :ok
+    Conductor.FullSize.start(@t0)
   end
 
   # The paths of the live routes of Conductor's pages: one test for each, so each starts with no expectation of Mimic.
