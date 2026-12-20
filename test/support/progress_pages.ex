@@ -68,7 +68,15 @@ defmodule ConductorWeb.ProgressPages do
   defp page(data, error) do
     top = data.lanes |> Enum.map(& &1.card) |> List.first()
 
-    %{flash: %{}, data: data, error: error, top: top, menu_open: false, __changed__: nil}
+    %{
+      flash: %{},
+      data: data,
+      error: error,
+      top: top,
+      loaded: true,
+      menu_open: false,
+      __changed__: nil
+    }
     |> ConductorWeb.ProgressLive.render()
     |> Phoenix.LiveViewTest.rendered_to_string()
     |> html()

@@ -12,6 +12,7 @@ defmodule ConductorWeb.ProgressTopTest do
   import Conductor.BoardActions, only: [drag_into_build: 1]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.BoardActions
   alias Conductor.Inputs.EngineerRuns
@@ -41,17 +42,20 @@ defmodule ConductorWeb.ProgressTopTest do
 
   test "a press keeps its card on top across a reconnect, and the tray names the milestone of that card" do
     {:ok, view, _html} = live(build_conn(), "/progress")
+    _html = loaded(view)
     assert on_top(view) == {"cli#893", "Milestone 2: All commands"}
 
     view |> element("#lanes-stack-#{ProgressRows.dom("site#30")} button") |> render_click()
     assert on_top(view) == {"site#30", "Milestone 1: First fees"}
 
     {:ok, again, _html} = live(build_conn(), assert_patch(view))
+    _html = loaded(again)
     assert on_top(again) == {"site#30", "Milestone 1: First fees"}
   end
 
   test "a URL that names a Card with no running Engineer puts the first card on top, with its own tray" do
     {:ok, view, _html} = live(build_conn(), "/progress?top=site%2399")
+    _html = loaded(view)
     assert on_top(view) == {"cli#893", "Milestone 2: All commands"}
   end
 

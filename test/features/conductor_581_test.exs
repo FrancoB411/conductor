@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor581Test do
 
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -319,6 +320,7 @@ defmodule Conductor.Features.Conductor581Test do
   defp open(conn, now) do
     MeasuresPass.run(now)
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     {:ok, today} = Performance.today(Scope.for_account(LinuxUserHeader.owner(), :owner))
     assert today.period == "2026-12-17"
     %{view: view, today: today}

@@ -30,6 +30,7 @@ defmodule Conductor.MilestoneWorld do
            %{
              String.t() => {boolean(), [String.t()]} | {boolean(), [String.t()], String.t() | nil}
            }}
+          | {pos_integer(), String.t(), map(), DateTime.t()}
 
   @doc """
   Records the Dependencies Fact of `milestones`. Each open Card is on the Board in Draft, with the key of its milestone,
@@ -37,8 +38,8 @@ defmodule Conductor.MilestoneWorld do
   """
   @spec record([milestone()]) :: :ok
   def record(milestones) do
-    members = Map.new(milestones, fn {_id, title, cards} -> {title, members(cards)} end)
-    counts = Map.new(milestones, fn {id, title, cards} -> {title, count(id, title, cards)} end)
+    members = Map.new(milestones, &{elem(&1, 1), members(elem(&1, 2))})
+    counts = Map.new(milestones, &{elem(&1, 1), count(&1)})
     roadmap = counts[milestones |> hd() |> elem(1)]
 
     fact = %Dependencies{
@@ -51,6 +52,28 @@ defmodule Conductor.MilestoneWorld do
     :ok = StateKeeper.update(%{fact | members: members, other_blockers: other_blockers(members)})
   end
 
+  @doc """
+  The milestones of a roadmap at full size (conductor#603): 12 open milestones and 30 shipped ones, closed one a day
+  before `t0`, each of 5 Cards.
+  """
+  @spec full_size(DateTime.t()) :: [milestone()]
+  def full_size(t0) do
+    open =
+      for m <- 1..12,
+          do:
+            {m, "Open milestone #{m}",
+             Map.new(1..5, &{"conductor##{60_000 + m * 10 + &1}", {true, []}})}
+
+    shipped =
+      for m <- 1..30,
+          do:
+            {100 + m, "Shipped milestone #{m}",
+             Map.new(1..5, &{"conductor##{61_000 + m * 10 + &1}", {false, []}}),
+             DateTime.add(t0, -m * 86_400)}
+
+    open ++ shipped
+  end
+
   defp members(cards),
     do:
       Map.new(cards, fn {card, held} ->
@@ -61,7 +84,11 @@ defmodule Conductor.MilestoneWorld do
   defp with_column({open, blockers}), do: {open, blockers, nil}
   defp with_column({_open, _blockers, _column} = held), do: held
 
-  defp count(id, title, cards) do
+  # A closed milestone, with the time of its close (conductor#603: the Shipped panel at full size).
+  defp count({id, title, cards, closed_at}),
+    do: %{count({id, title, cards}) | state: "closed", closed_at: closed_at}
+
+  defp count({id, title, cards}) do
     closed = Enum.count(cards, fn {_card, held} -> not elem(held, 0) end)
 
     %{

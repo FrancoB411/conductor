@@ -27,7 +27,7 @@ defmodule ConductorWeb.LaneComponents do
   use Phoenix.Component
   use Gettext, backend: ConductorWeb.Gettext
 
-  import ConductorWeb.ScreenComponents, only: [panel: 1]
+  import ConductorWeb.ScreenComponents, only: [loading_mark: 1, panel: 1, skeleton_bars: 1]
 
   alias ConductorWeb.MilestoneLayout
   alias Phoenix.LiveView.JS
@@ -560,14 +560,15 @@ defmodule ConductorWeb.LaneComponents do
   A milestone drawer of the Milestones panel (conductor#485): one row, closed by default, with an arrow, the
   milestone's place in the priority order, its full name, which wraps, its small bar and its done/total count. A drawer
   of the Shipped panel (conductor#499) has no place, and shows its close date beside its count. Open, it
-  shows the milestone's graph (`milestone_graph/1`), with no scroll box of its own. The drawer keeps the state that the
+  shows the milestone's graph (`milestone_graph/1`), with no scroll box of its own. A row with `layouts: :pending`
+  shows the skeleton of a graph, marked "Loading", until the page draws its graph in the background (conductor#603). The drawer keeps the state that the
   browser gives it when the page draws again. A press on its head rolls the graph down or up inside its clip, and the
   drawers and panels below glide in step (`assets/js/progress_motion.js`, conductor#569).
   """
   attr :row, :map,
     required: true,
     doc:
-      "`:id`, `:place` (nil for none), `:name`, `:href`, `:closed`, `:total`, `:running` and `:graph` (`milestone_graph/1`), and maybe `:layouts` and `:closed_on`"
+      "`:id`, `:place` (nil for none), `:name`, `:href`, `:closed`, `:total`, `:running` and `:graph` (`milestone_graph/1`), and maybe `:layouts` (`:pending` while the page draws them) and `:closed_on`"
 
   attr :picked, :string, default: nil, doc: "the id of the picked Card"
   attr :open, :boolean, default: false
@@ -600,7 +601,33 @@ defmodule ConductorWeb.LaneComponents do
       </summary>
       <div data-drawer-clip class="overflow-clip">
         <div data-drawer class="mx-auto max-w-4xl pt-6 pb-4">
-          <.milestone_graph {@row.graph} picked={@picked} layouts={@row[:layouts]} />
+          <div
+            :if={@row[:layouts] == :pending}
+            data-graph-pending
+            aria-busy="true"
+            class="flex flex-col items-center gap-5 py-4"
+          >
+            <%!-- The skeleton of a graph: a row of grey Graph cards above the milestone node. --%>
+            <div class="grid w-full grid-cols-2 gap-4 sm:grid-cols-3" aria-hidden="true">
+              <div
+                :for={_n <- 1..3}
+                class="h-16 rounded-box bg-base-300 animate-pulse motion-reduce:animate-none last:max-sm:hidden"
+              >
+              </div>
+            </div>
+            <div
+              class="h-10 w-40 rounded-box bg-base-300 animate-pulse motion-reduce:animate-none"
+              aria-hidden="true"
+            >
+            </div>
+            <.loading_mark />
+          </div>
+          <.milestone_graph
+            :if={@row[:layouts] != :pending}
+            {@row.graph}
+            picked={@picked}
+            layouts={@row[:layouts]}
+          />
         </div>
       </div>
     </details>
@@ -624,6 +651,10 @@ defmodule ConductorWeb.LaneComponents do
   attr :picked, :string, default: nil, doc: "the id of the picked Card"
   attr :open, :string, default: nil, doc: "the id of a drawer that is open when the page loads"
 
+  attr :loading, :boolean,
+    default: false,
+    doc: "the page loads the rows: the panel shows its skeleton"
+
   @spec milestones_panel(map()) :: Phoenix.LiveView.Rendered.t()
   def milestones_panel(assigns) do
     ~H"""
@@ -633,6 +664,7 @@ defmodule ConductorWeb.LaneComponents do
       count={@count || gettext("in priority order")}
       empty={@empty || gettext("No open milestone.")}
       show_empty={@rows == []}
+      loading={@loading}
     >
       <div :if={@rows != []} class="divide-y divide-line">
         <.milestone_drawer :for={row <- @rows} row={row} picked={@picked} open={row.id == @open} />
@@ -656,37 +688,47 @@ defmodule ConductorWeb.LaneComponents do
     default: false,
     doc: "the page could not read its source, so the times are old"
 
+  attr :loading, :boolean,
+    default: false,
+    doc:
+      "the page loads the lanes: the panel shows its skeleton, marked \"Loading\" (conductor#603)"
+
   @spec engineers_panel(map()) :: Phoenix.LiveView.Rendered.t()
   def engineers_panel(assigns) do
     ~H"""
     <section
       id={@id}
+      aria-busy={@loading && "true"}
       class="@container min-w-0 rounded-box border border-line bg-base-100 p-4 font-sans text-base-content"
     >
       <header class="mb-4 grid gap-2.5 border-b border-line pb-3">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 class="m-0 text-lg font-bold">{gettext("Engineers")}</h2>
-          <p class="m-0 text-sm text-muted">
+          <.loading_mark :if={@loading} />
+          <p :if={!@loading} class="m-0 text-sm text-muted">
             {count(@lanes)}
           </p>
         </div>
       </header>
-      <%= if @lanes == [] do %>
-        <p class="py-6 text-center text-sm text-muted">{gettext("No cards in development")}</p>
-      <% else %>
-        <%!-- Its own stacking context: the z-index of a Lane card or the tray orders them only among each other, so
+      <%= cond do %>
+        <% @loading -> %>
+          <.skeleton_bars />
+        <% @lanes == [] -> %>
+          <p class="py-6 text-center text-sm text-muted">{gettext("No cards in development")}</p>
+        <% true -> %>
+          <%!-- Its own stacking context: the z-index of a Lane card or the tray orders them only among each other, so
              the sticky top bar and the side drawer stay above them when the page scrolls (conductor#465). --%>
-        <div class={["isolate", @stale && "opacity-60"]}>
-          <.lane_stack
-            id={"#{@id}-stack"}
-            lanes={@lanes}
-            top={@top}
-            open={@tray != nil}
-            pick={@pick}
-            preview={@preview}
-          />
-          <.dependency_tray :if={@tray} pick={@pick} {@tray} />
-        </div>
+          <div class={["isolate", @stale && "opacity-60"]}>
+            <.lane_stack
+              id={"#{@id}-stack"}
+              lanes={@lanes}
+              top={@top}
+              open={@tray != nil}
+              pick={@pick}
+              preview={@preview}
+            />
+            <.dependency_tray :if={@tray} pick={@pick} {@tray} />
+          </div>
       <% end %>
     </section>
     """

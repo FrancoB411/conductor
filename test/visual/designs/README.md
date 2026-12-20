@@ -64,7 +64,7 @@ The parts that repeat across the approved screens are the function components of
 | Side menu (`side_menu/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/side_menu.story.exs` | progress, controls |
 | Hero scene (`hero_scene/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/hero_scene.story.exs` | still |
 | Page title (`page_title/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/page_title.story.exs` | title, with_line, long |
-| Panel (`panel/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/panel.story.exs` | empty, one, short, long |
+| Panel (`panel/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/panel.story.exs` | loading, empty, one, short, long |
 | To-do row (`to_do_row/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/to_do_row.story.exs` | delay, wait, long |
 | Alert (`notice/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/notice.story.exs` | error, saved, long |
 | Number field (`number_field/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/number_field.story.exs` | start, with_unit, invalid |
@@ -104,6 +104,8 @@ today: the error notice covers the info notice.
 | Flash group (`flash_group/1`) | `ConductorWeb.Layouts` | `storybook/screen/flash_group.story.exs` | empty, both |
 | Icon (`icon/1`) | `ConductorWeb.CoreComponents` | `storybook/screen/icon.story.exs` | default, accent, muted, spinning |
 | App layout (`app/1`) | `ConductorWeb.Layouts` | `storybook/screen/app.story.exs` | progress, controls, menu_open |
+| Loading mark (`loading_mark/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/loading_mark.story.exs` | default |
+| Skeleton bars (`skeleton_bars/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/skeleton_bars.story.exs` | default |
 
 ## Components of the Engineers panel
 
@@ -126,9 +128,9 @@ in chat with the TechLead: "The PR looks good. You can merge it." The approval h
 | Lane stack (`lane_stack/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/lane_stack.story.exs` | trimmed, long_title, other_repo |
 | Graph card (`graph_card/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/graph_card.story.exs` | working, ci, draft, pending, done, picked, hotspot, other_milestone, no_milestone |
 | Dependency tray (`dependency_tray/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/dependency_tray.story.exs` | milestone_link, no_milestone |
-| Engineers panel (`engineers_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/engineers_panel.story.exs` | empty, usability, parity |
+| Engineers panel (`engineers_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/engineers_panel.story.exs` | empty, usability, parity, loading |
 | Milestones panel (`milestones_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestones_panel.story.exs` | empty, few, picked, shipped_empty, shipped |
-| Milestone drawer (`milestone_drawer/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_drawer.story.exs` | closed, open, no_cards, one_card, all_done, none_done, long_name, shipped |
+| Milestone drawer (`milestone_drawer/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_drawer.story.exs` | closed, open, no_cards, one_card, all_done, none_done, long_name, shipped, loading |
 | Milestone graph (`milestone_graph/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_graph.story.exs` | hotspot, other_milestone, no_milestone, two_repos, wide, picked |
 | Milestone bar (`milestone_bar/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_bar.story.exs` | empty, part, all_done |
 

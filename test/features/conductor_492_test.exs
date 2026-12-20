@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor492Test do
   import Ecto.Query, only: [from: 2]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -92,6 +93,7 @@ defmodule Conductor.Features.Conductor492Test do
           %{card: card, conn: conn} do
     assert %{acting: %{command: "fresh_start"}} = lane(card)
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#{pill(card)}[data-acting]")
     :ok
   end
@@ -141,6 +143,7 @@ defmodule Conductor.Features.Conductor492Test do
     # The Card moves: its pill stays "Working", and its lane names the wait.
     assert %{words: "waiting on its background job", job?: true, cause: nil} = lane(card)
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, pill(card), "Working")
     :ok
   end
@@ -272,6 +275,7 @@ defmodule Conductor.Features.Conductor492Test do
     HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go. <!-- from=tech-lead -->"})
     StopsPass.run(later(@t0, 10))
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     refute has_element?(view, "#{pill(card)}[data-acting]")
     assert has_element?(view, pill(card), "Working")
     :ok
@@ -289,6 +293,7 @@ defmodule Conductor.Features.Conductor492Test do
           _,
           %{card: card, conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#{pill(card)}.status-pill[data-acting] .status-pill-dot")
     :ok
   end
@@ -296,6 +301,7 @@ defmodule Conductor.Features.Conductor492Test do
   defthen ~r/^the pill stays a dot until the new state arrives\z/, _, %{card: card, conn: conn} do
     StopsPass.run(later(@t0, 5 * 60))
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#{pill(card)}[data-acting]")
     :ok
   end
@@ -307,6 +313,7 @@ defmodule Conductor.Features.Conductor492Test do
     assert StateKeeperReads.facts(card).column == "Review"
     StopsPass.run(later(@t0, 6 * 60))
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     refute has_element?(view, "#{pill(card)}[data-acting]")
     assert has_element?(view, "#{pill(card)}.text-success .status-pill-label", "Working")
     :ok

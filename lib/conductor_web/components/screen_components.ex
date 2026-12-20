@@ -454,6 +454,10 @@ defmodule ConductorWeb.ScreenComponents do
 
   @doc """
   A panel: a titled box with its count on the right. With no content it shows its `empty` line.
+
+  While its page loads (`loading`, conductor#603), the panel says "Loading" in place of its count, and three grey bars
+  that pulse stand in for its content: the skeleton of the panel. A drawer of a milestone graph uses the same bars
+  (`ConductorWeb.LaneComponents.milestone_drawer/1`).
   """
   attr :id, :string, required: true
   attr :title, :string, required: true
@@ -464,21 +468,76 @@ defmodule ConductorWeb.ScreenComponents do
     default: false,
     doc: "show the empty line, as for a slot that holds nothing, such as a list with no item"
 
+  attr :loading, :boolean,
+    default: false,
+    doc: "the page loads the content: the panel shows its skeleton, marked \"Loading\""
+
+  attr :class, :string, default: nil, doc: "more classes of the box, such as `@container`"
   slot :inner_block
 
   @spec panel(map()) :: Phoenix.LiveView.Rendered.t()
   def panel(assigns) do
     ~H"""
-    <section id={@id} class="min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6">
+    <section
+      id={@id}
+      aria-busy={@loading && "true"}
+      class={["min-w-0 rounded-box border border-line bg-base-100 p-4 sm:p-6", @class]}
+    >
       <header class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-3">
         <h2 class="text-lg font-bold">{@title}</h2>
-        <p :if={@count} class="text-sm text-muted">{@count}</p>
+        <.loading_mark :if={@loading} />
+        <p :if={@count && !@loading} class="text-sm text-muted">{@count}</p>
       </header>
-      <p :if={@inner_block == [] or @show_empty} class="py-6 text-center text-sm text-muted">
-        {@empty}
-      </p>
-      {render_slot(@inner_block)}
+      <%= if @loading do %>
+        <.skeleton_bars />
+      <% else %>
+        <p :if={@inner_block == [] or @show_empty} class="py-6 text-center text-sm text-muted">
+          {@empty}
+        </p>
+        {render_slot(@inner_block)}
+      <% end %>
     </section>
+    """
+  end
+
+  @doc """
+  The word "Loading" of a skeleton, with a dot that pulses: the panel and the drawer of a graph say it while the page
+  loads their content. Its `role="status"` lets a screen reader say it.
+  """
+  attr :id, :string, default: nil
+
+  @spec loading_mark(map()) :: Phoenix.LiveView.Rendered.t()
+  def loading_mark(assigns) do
+    ~H"""
+    <p
+      id={@id}
+      role="status"
+      data-loading
+      class="inline-flex items-center gap-2 text-sm text-muted"
+    >
+      <span
+        class="size-2 rounded-full bg-idle animate-pulse motion-reduce:animate-none"
+        aria-hidden="true"
+      ></span>
+      {gettext("Loading")}
+    </p>
+    """
+  end
+
+  @doc "The grey bars of a skeleton: three rows of falling width, as the rows of a list, that pulse."
+  @spec skeleton_bars(map()) :: Phoenix.LiveView.Rendered.t()
+  def skeleton_bars(assigns) do
+    ~H"""
+    <div data-skeleton class="flex flex-col gap-4 py-5" aria-hidden="true">
+      <div
+        :for={width <- ["w-full", "w-5/6", "w-2/3"]}
+        class={[
+          "h-4 rounded-full bg-base-300 animate-pulse motion-reduce:animate-none",
+          width
+        ]}
+      >
+      </div>
+    </div>
     """
   end
 

@@ -20,6 +20,11 @@ defmodule ConductorWeb.Progress do
   alias Conductor.Scope
   alias ConductorWeb.ProgressRows
 
+  require Logger
+
+  # A load that takes longer, in ms, logs one warning line.
+  @slow 2_000
+
   @doc "What the page shows before its first read: nothing."
   @spec empty() :: map()
   def empty,
@@ -43,21 +48,57 @@ defmodule ConductorWeb.Progress do
   @doc """
   What the page shows for `scope`, the Owner's Scope: `{:ok, data}`, or `{:error, reason}` when a Query fails, such as
   a StateKeeper that does not answer.
+
+  It times each read (conductor#603): it logs the time of each read at debug level, and one warning line with the time
+  of each read when the load takes more than 2 seconds. So the log names a slow read.
   """
   @spec load(Scope.t()) :: {:ok, map()} | {:error, term()}
   def load(%Scope{} = scope) do
-    with {:ok, lanes} <- lanes(scope),
-         {:ok, roadmap} <- roadmap(scope),
-         {:ok, to_do} <- to_do(scope),
-         {:ok, today} <- Performance.today(scope),
-         do:
-           {:ok,
-            ProgressRows.of(
-              lanes
-              |> Map.merge(roadmap)
-              |> Map.merge(to_do)
-              |> Map.put(:today, today)
-            )}
+    {result, times} =
+      read_all(
+        [
+          lanes: fn -> lanes(scope) end,
+          roadmap: fn -> roadmap(scope) end,
+          to_do: fn -> to_do(scope) end,
+          today: fn -> today(scope) end
+        ],
+        %{},
+        []
+      )
+
+    log(times)
+    result
+  end
+
+  # Runs each read in order, and stops at the first that fails. Gives the result and the time of each read, in ms.
+  defp read_all([], read, times), do: {{:ok, ProgressRows.of(read)}, Enum.reverse(times)}
+
+  defp read_all([{name, read} | reads], acc, times) do
+    {micros, result} = :timer.tc(read)
+    ms = div(micros, 1000)
+    Logger.debug("The Progress page read #{name} in #{ms} ms.")
+
+    case result do
+      {:ok, part} -> read_all(reads, Map.merge(acc, part), [{name, ms} | times])
+      {:error, _reason} = error -> {error, Enum.reverse([{name, ms} | times])}
+    end
+  end
+
+  # One warning line, with the time of each read, for a load of more than 2 seconds.
+  defp log(times) do
+    total = times |> Enum.map(&elem(&1, 1)) |> Enum.sum()
+
+    if total > @slow do
+      each = Enum.map_join(times, ", ", fn {name, ms} -> "#{name} #{ms} ms" end)
+      Logger.warning("The Progress page took #{total} ms to load: #{each}.")
+    end
+
+    :ok
+  end
+
+  # Today's six measures by the hour.
+  defp today(scope) do
+    with {:ok, today} <- Performance.today(scope), do: {:ok, %{today: today}}
   end
 
   # The lanes, and the time of the last Clock Fact.

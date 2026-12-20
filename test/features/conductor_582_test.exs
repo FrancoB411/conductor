@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor582Test do
 
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
+  import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -68,6 +69,7 @@ defmodule Conductor.Features.Conductor582Test do
 
       true ->
         {:ok, view, _html} = live(conn, "/progress")
+        _html = loaded(view)
         {:ok, %{view: view}}
     end
   end
@@ -185,6 +187,7 @@ defmodule Conductor.Features.Conductor582Test do
   defgiven ~r/^the top of the Progress page shows "Merged today 27"\z/, _, %{conn: conn} do
     browser = browser()
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#merged-today", "27")
     {:ok, %{browser: browser}}
   end
@@ -202,6 +205,7 @@ defmodule Conductor.Features.Conductor582Test do
     conn: conn
   } do
     {:ok, view, _html} = live(conn, "/progress")
+    _html = loaded(view)
     assert has_element?(view, "#merged-today", "28")
     assert has_element?(view, "#measure-cards_merged-note", "28 today")
     :ok
@@ -295,6 +299,7 @@ defmodule Conductor.Features.Conductor582Test do
       data: ProgressRows.of(read),
       error: false,
       top: nil,
+      loaded: true,
       menu_open: false,
       __changed__: nil
     }
