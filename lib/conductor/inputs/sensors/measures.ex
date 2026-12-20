@@ -3,8 +3,9 @@ defmodule Conductor.Inputs.Sensors.Measures do
   Reads what the Performance measures need from the outside world (conductor#94, conductor#581;
   `Conductor.Core.Measures`), on its own Poller. At each read it asks the StateKeeper for the periods to read. The
   first is the tray's window: the last 24 hours to the last Clock Fact (conductor#619). The others are the due periods
-  that are not saved yet: the Owner's day before, and the ISO week before. For each period it reads, through the
-  GitHost Adapter, the pull requests that Gitea merged in the period and the statuses of master on each merge commit.
+  that are not saved yet: the Owner's day before, and the ISO week before. For each period it reads two things through
+  the GitHost Adapter. They are the pull requests that Gitea merged in the period, and the statuses of master on each
+  merge commit.
   It also reads, through the AI Session Adapter, the prompts of the TechLead chat log in the period. It keeps the
   prompts that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524). It sends them as one `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
   system: the Clock is the one reader of the time (conductor#126).
