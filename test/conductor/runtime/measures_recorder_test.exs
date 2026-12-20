@@ -1,13 +1,10 @@
-defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
-  # dendral/conductor#94: the StateKeeper records the merge history of each Card at its Clock Facts, from the Facts of
-  # the test GitHost: the move into Build, the green CI and the merge. The green time lives in the table, so the merge
-  # budget holds over a restart. The Measures Sensor saves each due period once, and the StateKeeper keeps today in
-  # memory and computes it at each read (conductor#581).
+defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
+  # dendral/conductor#94: the Measures Sensor saves each due period once, and the StateKeeper keeps today in memory and
+  # computes it at each read (conductor#581). Since conductor#537 the merge budget reads Gitea's times, not a table:
+  # test/conductor/core/stops_test.exs and test/features/conductor_537_test.exs test it.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
 
-  import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
-  import Ecto.Query, only: [from: 2]
   import ExUnit.CaptureLog
 
   alias Conductor.Adapters.GitHost.Fake
@@ -21,7 +18,6 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
   alias Conductor.Runtime.StateKeeper.PerformanceRecorder
   alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.Measure
-  alias Conductor.Runtime.Storage.MergeTime
   alias Conductor.Runtime.Storage.Repo
 
   @t0 ~U[2026-12-02 10:00:00Z]
@@ -32,81 +28,6 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
   end
 
   defp later(seconds), do: DateTime.add(@t0, seconds)
-  defp rows(card), do: Repo.all(from(row in MergeTime, where: row.card == ^card))
-
-  test "a Card's move into Build, its green CI and its merge each get their time", %{card: card} do
-    drag_into_build(card)
-    StopsPass.run(@t0)
-    assert [%MergeTime{build_at: @t0, green_at: nil, merged_at: nil}] = rows(card)
-
-    Fake.open_pull_request(card, "commit-1")
-    Fake.ci_passed(card)
-    reconcile()
-    StopsPass.run(later(60))
-    StopsPass.run(later(120))
-    assert [%MergeTime{green_at: green}] = rows(card)
-    assert green == later(60)
-
-    Fake.owner_merges(card)
-    reconcile()
-    StopsPass.run(later(300))
-
-    assert [%MergeTime{build_at: @t0, merged_at: merged, reversible: true}] = rows(card)
-    assert merged == later(300)
-    # conductor#581: the table no longer writes the title, and nothing marks a failed Deploy.
-    assert [%MergeTime{title: nil, deploy_failed: false}] = rows(card)
-  end
-
-  test "CI that is no longer green clears the green time, and a Card back in Draft loses its open row",
-       %{card: card} do
-    drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
-    Fake.ci_passed(card)
-    reconcile()
-    StopsPass.run(@t0)
-    assert [%MergeTime{green_at: @t0}] = rows(card)
-
-    Fake.ci_failed(card)
-    reconcile()
-    StopsPass.run(later(60))
-    assert [%MergeTime{green_at: nil}] = rows(card)
-
-    Fake.move(card, "Draft")
-    reconcile()
-    StopsPass.run(later(120))
-    assert rows(card) == []
-  end
-
-  test "an open row of a Card that the StateKeeper does not hold goes" do
-    Repo.insert!(%MergeTime{card: "conductor#999999999", build_at: @t0})
-    StopsPass.run(@t0)
-    assert rows("conductor#999999999") == []
-  end
-
-  test "a merge keeps the newest 100 merges of its kind", %{card: card} do
-    for n <- 1..100,
-        do:
-          Repo.insert!(%MergeTime{
-            card: "c##{n}",
-            build_at: @t0,
-            merged_at: DateTime.add(@t0, -n * 60)
-          })
-
-    drag_into_build(card)
-    StopsPass.run(@t0)
-    Fake.open_pull_request(card, "commit-1")
-    Fake.ci_passed(card)
-    reconcile()
-    Fake.owner_merges(card)
-    reconcile()
-    StopsPass.run(later(60))
-
-    # Only merges count: the StateKeeper can still hold a Card of an earlier test in Build, with an open row.
-    merges = from(row in MergeTime, where: not is_nil(row.merged_at))
-    assert Repo.aggregate(merges, :count) == 100
-    assert rows("c#100") == []
-    assert [%MergeTime{}] = rows(card)
-  end
 
   test "the Measures Sensor saves each due period once, and a failed read of the Git host saves nothing" do
     # Gitea merged c#1 one minute after its move into Build.

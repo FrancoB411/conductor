@@ -1,14 +1,18 @@
 defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @moduledoc """
-  The helper of the StateKeeper that records and reads how well Conductor works (conductor#94): the merge history of
-  the Cards (`StateKeeper.MergeTable`), from which the merge budget comes (`Conductor.Core.Stops.merge_budget/1`), the
-  Punch list of the Stops (`Conductor.Core.PunchList`), and the six Performance measures (`Conductor.Core.Measures`,
-  conductor#581): those of the last 24 hours by the hour (conductor#619), computed at each read from the newest today
-  `MeasureInputs` Fact in memory, and
-  those of each due day and week, computed once and saved by `StateKeeper.MeasureTable`. Only the StateKeeper's helpers
+  The helper of the StateKeeper that records and reads how well Conductor works (conductor#94). It gives the green time
+  of each Card in Review and the merge budget (`Conductor.Core.Stops.merge_budget/1`), from the times that Gitea
+  stamped (conductor#537). It gives the Punch list of the Stops (`Conductor.Core.PunchList`), and the six Performance
+  measures (`Conductor.Core.Measures`, conductor#581). It computes those of the last 24 hours by the hour at each read
+  (conductor#619), from the newest today `MeasureInputs` Fact in memory. It computes those of each due day and week once, and
+  `StateKeeper.MeasureTable` saves them. Only the StateKeeper's helpers
   call it, so the StateKeeper stays the one owner of the tables (guides/architecture/boundary.md, rule 11). Each
   function takes the time of the last Clock Fact from its caller. A failed read or write gives `:error`; its table logs
   it.
+
+  shortcut: [sc-537a1f0d] the table `merge_times` stays in the database, and no code reads or writes it. So the old
+  copy of a deploy and a RollBack still find it (guides/architecture/changing-code.md); the upgrade path is the
+  Contract Card that drops it, conductor#615
   """
 
   alias Conductor.Core.Measures
@@ -16,7 +20,6 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   alias Conductor.Core.Stops
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.MeasureTable
-  alias Conductor.Runtime.StateKeeper.MergeTable
   alias Conductor.Runtime.StateKeeper.ProgressView
   alias Conductor.Runtime.StateKeeper.StopTable
 
@@ -27,16 +30,29 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @type event :: %{required(:period) => binary(), optional(atom()) => term()}
 
   @doc """
-  At a Clock Fact at `now`, writes the merge history of `cards`, the StateKeeper's Cards (`StateKeeper.MergeTable`), and
-  gives the green time of each Card in Review with green CI, and the merge budget. It reads the merge times only while
-  a Card is green.
+  The green time of each Card of `cards`, the StateKeeper's Cards, whose CI is green. It is the time that Gitea stamped
+  on its green CI, from its `PullRequest` Fact. And the merge budget, from the merges of `today`, the today
+  `MeasureInputs` Fact kept (conductor#537): the seconds from green CI to merge of each one. Before the first today Fact, such as after a
+  restart, the budget is `:unknown`. Then no `merge-not-run` Stop starts until the Measures Sensor reads Gitea again.
   """
-  @spec merge_times(map(), DateTime.t()) ::
-          {:ok, %{green: %{binary() => DateTime.t()}, merge_budget: pos_integer()}} | :error
-  def merge_times(cards, now) do
-    with {:ok, green} <- MergeTable.update(cards, now),
-         {:ok, waits} <- if(green == %{}, do: {:ok, []}, else: MergeTable.waits()),
-         do: {:ok, %{green: green, merge_budget: Stops.merge_budget(waits)}}
+  @spec merge_waits(map(), struct() | nil) ::
+          %{green: %{binary() => DateTime.t()}, merge_budget: pos_integer() | :unknown}
+  def merge_waits(cards, today) do
+    green =
+      for {card, %{facts: %{pull_request: %{green_at: at}}}} <- cards,
+          is_integer(at),
+          into: %{},
+          do: {card, DateTime.from_unix!(at)}
+
+    %{green: green, merge_budget: budget(today)}
+  end
+
+  defp budget(nil), do: :unknown
+
+  defp budget(today) do
+    today.budget_merges
+    |> Enum.map(&max(DateTime.diff(&1.merged_at, &1.green_at), 0))
+    |> Stops.merge_budget()
   end
 
   @doc """

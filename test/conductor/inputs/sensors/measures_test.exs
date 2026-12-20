@@ -71,7 +71,8 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
       %{card: "conductor#4", merged_at: "2026-12-18T05:00:00Z", merge_commit: "ghi"}
     ]
 
-    since = DateTime.to_iso8601(@from)
+    # Today's read starts 7 days back, for the merges of the merge budget (conductor#537).
+    since = @to |> DateTime.add(-7 * 86_400) |> DateTime.to_iso8601()
     Mimic.stub(Fake, :merged_since, fn ^since -> {:ok, merges} end)
 
     Mimic.stub(Fake, :merge_statuses, fn "conductor#1", "abc" ->
@@ -98,6 +99,104 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
              %{card: "conductor#1", merged_at: DateTime.add(@from, 3600), ci: "failure"},
              %{card: "conductor#2", merged_at: DateTime.add(@from, 7200), ci: nil}
            ]
+  end
+
+  # conductor#537: today's Fact also holds the merges of the merge budget, with the times that Gitea stamped. They are
+  # the newest merges of reversible pull requests with green CI, of the last 7 days. A due period's Fact holds none.
+  test "today's Fact holds the merges of the merge budget, the newest first, and a due period's Fact none" do
+    green = fn seconds -> DateTime.to_unix(DateTime.add(@from, seconds)) end
+
+    merges = [
+      %{
+        card: "conductor#1",
+        merged_at: "2026-12-17T06:00:00Z",
+        merge_commit: nil,
+        green_at: green.(3000),
+        labels: []
+      },
+      # A merge of the day before still counts in the budget, not in the measures of today.
+      %{
+        card: "conductor#2",
+        merged_at: "2026-12-16T06:00:00Z",
+        merge_commit: nil,
+        green_at: green.(-86_400),
+        labels: []
+      },
+      %{
+        card: "conductor#3",
+        merged_at: "2026-12-17T07:00:00Z",
+        merge_commit: nil,
+        green_at: green.(6000),
+        labels: []
+      },
+      # An irreversible Card, a merge with no green CI, and a Git host that gives neither count in no budget.
+      %{
+        card: "conductor#4",
+        merged_at: "2026-12-17T08:00:00Z",
+        merge_commit: nil,
+        green_at: green.(9000),
+        labels: ["change/irreversible"]
+      },
+      %{
+        card: "conductor#5",
+        merged_at: "2026-12-17T09:00:00Z",
+        merge_commit: nil,
+        green_at: nil,
+        labels: []
+      },
+      %{card: "conductor#6", merged_at: "2026-12-17T10:00:00Z", merge_commit: nil}
+    ]
+
+    Mimic.stub(Fake, :merged_since, fn _since -> {:ok, merges} end)
+    Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:ok, []} end)
+
+    yesterday = %{period: "2026-12-16", from: DateTime.add(@from, -86_400), to: @from}
+
+    Mimic.stub(StateKeeper, :measures_due, fn ->
+      {:ok, [%{period: "2026-12-17", from: @from, to: @to}, yesterday]}
+    end)
+
+    test = self()
+
+    Mimic.stub(StateKeeper, :update, fn fact ->
+      send(test, {:fact, fact})
+      :ok
+    end)
+
+    assert Measures.read() == :ok
+
+    assert_received {:fact,
+                     %MeasureInputs{period: "2026-12-17", merges: today, budget_merges: budget}}
+
+    assert length(today) == 5
+
+    assert budget == [
+             %{
+               card: "conductor#3",
+               green_at: DateTime.add(@from, 6000),
+               merged_at: DateTime.add(@from, 7200)
+             },
+             %{
+               card: "conductor#1",
+               green_at: DateTime.add(@from, 3000),
+               merged_at: DateTime.add(@from, 3600)
+             },
+             %{
+               card: "conductor#2",
+               green_at: DateTime.add(@from, -86_400),
+               merged_at: DateTime.add(@from, 3600 - 86_400)
+             }
+           ]
+
+    assert_received {:fact, %MeasureInputs{period: "2026-12-16", merges: [_], budget_merges: []}}
+  end
+
+  test "before the first Clock Fact the StateKeeper gives no period, and the Measures Sensor reads nothing" do
+    Mimic.stub(StateKeeper, :measures_due, fn -> {:ok, []} end)
+    Mimic.stub(Fake, :merged_since, fn _since -> flunk("read the merges") end)
+    Mimic.stub(StateKeeper, :update, fn fact -> flunk("sent #{inspect(fact)}") end)
+
+    assert Measures.read() == :ok
   end
 
   test "a failed read of the merges, or of master's statuses on a merge commit, sends no Fact" do
