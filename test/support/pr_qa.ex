@@ -6,6 +6,7 @@ defmodule Conductor.PrQa do
   `mix precommit` run. The runner of CI runs each step with `sh -e`.
   """
 
+  import Conductor.TestGit
   import ExUnit.Assertions
 
   @workflow ".gitea/workflows/pr-qa.yml"
@@ -68,6 +69,45 @@ defmodule Conductor.PrQa do
 
     assert code == 0, out
     read_outputs(output)
+  end
+
+  @doc """
+  Runs the real step "Broken-copy inputs changed?" of the job law-mutants in the clone `ci`, with its env, for the
+  event `event` and the base `base` (conductor#613, conductor#629). Returns its outputs as a map.
+  """
+  def mutants_step!(ci, tmp, event, base) do
+    step = Enum.find(steps!("law-mutants"), &(&1["name"] == "Broken-copy inputs changed?"))
+    assert step, "#{@workflow}: the job law-mutants has no step \"Broken-copy inputs changed?\""
+    env = [{"EVENT", event}, {"BASE", base}, {"INPUTS", step["env"]["INPUTS"]}]
+    outputs!(step["run"], ci, tmp, env)
+  end
+
+  @doc "A clone in `tmp` of a repo whose HEAD is the newest commit of master, as the nightly run checks it out."
+  def master_clone!(tmp) do
+    work = Path.join(tmp, "work")
+    origin = Path.join(tmp, "origin.git")
+    ci = Path.join(tmp, "ci")
+    git!(tmp, ["init", "--quiet", "--initial-branch=master", work])
+    File.write!(Path.join(work, "app.ex"), "1\n")
+    commit!(work, "master")
+    git!(tmp, ["clone", "--quiet", "--bare", work, origin])
+    git!(tmp, ["clone", "--quiet", origin, ci])
+    ci
+  end
+
+  @doc "A clone in `tmp` whose HEAD is a pull request that changes each file of `paths` of master."
+  def pull_request_clone!(tmp, paths) do
+    ci = master_clone!(tmp)
+    git!(ci, ["checkout", "--quiet", "-b", "engineer/1-x"])
+
+    for path <- paths do
+      file = Path.join(ci, path)
+      File.mkdir_p!(Path.dirname(file))
+      File.write!(file, "changed\n")
+    end
+
+    commit!(ci, "change " <> Enum.join(paths, " "))
+    ci
   end
 
   @doc "The outputs that a step wrote in the file `output`, as the runner's GITHUB_OUTPUT, as a map."

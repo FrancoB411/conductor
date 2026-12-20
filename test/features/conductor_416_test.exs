@@ -41,8 +41,8 @@ defmodule Conductor.Features.Conductor416Test do
   @mix_parts ["checks", "e2e-1", "e2e-2", "suite"]
 
   # The jobs that the gate needs: both parts of the browser tests, and the job e2e, their check (conductor#438), and the
-  # image job, which builds the image of each part (conductor#589).
-  @gate_needs ["image", "checks", "e2e-1", "e2e-2", "e2e", "suite", "laws"]
+  # image job, which builds the image of each part (conductor#589), and the job law-mutants (conductor#629).
+  @gate_needs ["image", "checks", "e2e-1", "e2e-2", "e2e", "suite", "laws", "law-mutants"]
 
   # e2e-2 runs the steps of e2e-1 with another PART (test/features/conductor_438_test.exs), so it runs its commands too.
   @twins %{"e2e-2" => "e2e-1"}
