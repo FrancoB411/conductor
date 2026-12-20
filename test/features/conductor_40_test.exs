@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor40Test do
   alias Conductor.DeployPage
   alias Conductor.DeployWorld
   alias Conductor.FakeAISession
+  alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Tester
   alias Conductor.Runtime.StateKeeper
@@ -219,15 +220,31 @@ defmodule Conductor.Features.Conductor40Test do
     :ok
   end
 
-  defthen ~r/^the StateKeeper of Green gives the Card's Stage before its first reconcile, and no Command is picked again\z/,
+  defthen ~r/^the StateKeeper of Green gives the Card's Stage at its first reconcile, and no Command runs again\z/,
           _,
           %{card: card, starts: starts} do
+    # Green's StateKeeper starts with no Card, and reads each Card from Gitea at its first reconcile (conductor#545).
+    assert StateKeeperReads.facts(card) == %{}
+    :ok = Board.read_all()
     assert StateKeeperReads.stage(card) == :review
 
-    # The CommandPicker picks only from an Event, and Green published none: ObanUniqueJob holds no new Command.
-    assert %{success: 0, failure: 0} = Oban.drain_queue(queue: :default)
+    # The first walk publishes the Card's Event, and ObanUniqueJob drops each Command that Blue ran: none runs again.
+    # The walk may pick a Command that Blue never ran, such as the merge of the green Card.
+    ran = ran_jobs(card)
+    Oban.drain_queue(queue: :default)
+    assert ran_jobs(card) -- ran == Enum.uniq(ran_jobs(card) -- ran)
+    assert MapSet.disjoint?(MapSet.new(ran_jobs(card) -- ran), MapSet.new(ran))
     assert FakeAISession.starts() == starts
   end
+
+  # Each Command of `card` that ran, by its name and fingerprint, the key of ObanUniqueJob.
+  defp ran_jobs(card),
+    do:
+      for(
+        %Oban.Job{state: "completed", args: %{"card" => ^card} = args} <-
+          Conductor.Runtime.Storage.Repo.all(Oban.Job),
+        do: {args["command"], args["fingerprint"]}
+      )
 
   # Scenario: The start command starts no second copy
 

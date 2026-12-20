@@ -355,7 +355,7 @@ The StateKeeper counts failed commits, not fix tries. What happens at a third fa
 When the work of a Card ends, the Conductor ends its Engineer, so the Owner's sidebar shows only the Engineers of Cards that are not done:
 
 1. One rule says when the work of a Card is over: its Walk gives `Done`, the Card is in the `Done` column (also with no merge), the Owner takes the Card off the Board, or its issue is closed in any column. The Stops give `session-not-ended` by the same rule, once the Stop Command of step 2 is done and the session still runs ([conductor#491](https://git.dendral.net/dendral/conductor/issues/491)). The StateKeeper publishes a `WorkEnded` Event when the work ends. It publishes it again at each Poller pass that finds the Card's Engineer running, so an end that the Conductor missed, while it was down or a Sensor failed, still stops the Engineer. An Engineer runs only for a Card whose work goes on (kept by `test/conductor/runtime/work_over_law_test.exs`).
-   A Card that the StateKeeper does not keep, such as after a start with no saved copy, has no work end until the Board Sensor reads it from Gitea: the Engineers Sensor can send its Fact before the first Board read. So the Board Sensor reads the Card of each running Engineer that the StateKeeper does not keep, and the Card's column on Gitea decides ([conductor#541](https://git.dendral.net/dendral/conductor/issues/541)). A restart ends no Engineer whose Card's work goes on (kept by `test/conductor/runtime/work_over_law_test.exs`). Conductor ends an Engineer of a Card it does not hold only after it reads the Card from Gitea (kept by `test/conductor/runtime/state_keeper_restart_test.exs`).
+   A Card that the StateKeeper does not keep, such as after a start, has no work end until the Board Sensor reads it from Gitea: the Engineers Sensor can send its Fact before the first Board read. So the Board Sensor reads the Card of each running Engineer that the StateKeeper does not keep, and the Card's column on Gitea decides ([conductor#541](https://git.dendral.net/dendral/conductor/issues/541)). A restart ends no Engineer whose Card's work goes on (kept by `test/conductor/runtime/work_over_law_test.exs`). Conductor ends an Engineer of a Card it does not hold only after it reads the Card from Gitea (kept by `test/conductor/runtime/state_keeper_restart_test.exs`).
 2. For every `WorkEnded`, whether the Engineer runs or not, the CommandPicker picks the **Stop Command**. Its fingerprint is the Card, so ObanUniqueJob ends each Engineer once, however many passes pick it. A Command runs once per Card and cause (kept by `test/conductor/runtime/oban_unique_job_test.exs`).
 3. For a Card off the Board, the EventBus first cancels the queued Commands of the Card, so no other Command runs for it.
 4. The AI Session Adapter types `/exit` into the Engineer's session, so the AI Coding Tool quits and the Engineer leaves the sidebar. It ends the session only when the tool does not quit in time. With no session, it ends nothing. Then it deletes the Card's Linux user with its home and clone, whatever the clone holds: the Card's work lives in its pushed branch and its pull request. Each Card's Linux user lives only while its Card works (kept by `test/laws/every_work_end_deletes_the_user_test.exs`).
@@ -388,8 +388,12 @@ changes. So the Owner or the TechLead runs any Check of a Card again with one Co
    first, or the fix that has nothing new to run. The StateKeeper keeps no request for a Check that the walk does not
    reach, so no fix runs later on Facts that nobody asked about (kept by `test/features/conductor_473_test.exs`).
 
-The StateKeeper keeps the request in memory only, as it keeps the saved results. Each TechLead session gets the list of
-the Checks that it can run again at its start: ClaudeCode writes a SessionStart hook into the TechLead's settings, and
+The StateKeeper keeps the request with the Card's Facts in memory, and the job queue holds it after its fix runs: the
+fix job names the Check and the time of the request. A restart reads each request from there when the Card's first
+Fact comes, so a request whose review waits in Oban keeps the Card at that Check
+([conductor#545](https://git.dendral.net/dendral/conductor/issues/545)) (kept by
+`test/conductor/runtime/state_keeper_restart_test.exs`). Each TechLead session gets the list of the Checks that it can
+run again at its start: ClaudeCode writes a SessionStart hook into the TechLead's settings, and
 the API answers that hook with the list.
 
 ---

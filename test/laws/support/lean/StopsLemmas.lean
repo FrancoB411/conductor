@@ -19,9 +19,9 @@ Each proof splits the inputs into their values: each Cause by its kind, each Sta
 Build queue and of the required checks. Then Lean evaluates the translated `Known.cause/2` on each case (`rfl`). It
 splits the Build queue and the required checks only for `no-reason`, the one Cause whose result reads them.
 
-`NoStateFallsToNoReason` rests on `Known.named/2`, `Known.ender/2` and `Known.began/2` (conductor#516): it splits each
-Cause and each value of `over`, and `began_not_before` proves the start of a Stop for each integer start, by the order
-of the integers. It also rests on `Known.waits_on/2` (conductor#531): `waits_on_names_its_check` splits the clauses of
+`NoStateFallsToNoReason` rests on `Known.named/2` and `Known.ender/2` (conductor#516): it splits each Cause and each
+value of `over`. conductor#545 deleted `Known.began/2`, the floor of Conductor's start, so the law reads no start. It
+also rests on `Known.waits_on/2` (conductor#531): `waits_on_names_its_check` splits the clauses of
 `waits_on/2`, so a Cause of CI comes only from a Check of CI, for every Check and every result. conductor#496 names the waiter of three more Card states, and
 times the wait on Conductor's next Command from the Card's newest Command, in `Conductor.Core.Stops`, which reads times
 and which Lynx does not translate. `named/2` stays, so the law holds with no new lemma: the property of
@@ -181,28 +181,6 @@ end AnUnreadCardStartsNoStopFromItsFacts
 namespace NoStateFallsToNoReason
 open StopsCommon
 
-theorem integer_or_nil_cases {t : Lynx.Term} (h : «integer_or_nil?/1» t = .ok Lynx.Term.true) :
-    t = .atom "nil" ∨ ∃ y, t = .integer y := by
-  cases t <;> simp [«integer_or_nil?/1», Erlang.erlang.«==/2», Erlang.erlang.«is_integer/1»,
-    Lynx.Except.orElse] at h ⊢
-  rename_i a; by_cases h1 : a = "nil" <;> simp_all
-
-/-- A Stop starts no earlier than Conductor's start (conductor#516): for each integer start of the Rules and each
-integer or unknown start of Conductor, `Known.began/2` gives a time that `not_before?/2` accepts. -/
-theorem began_not_before {start known : Lynx.Term}
-    (hs : Erlang.erlang.«is_integer/1» start = .ok Lynx.Term.true)
-    (hk : «integer_or_nil?/1» known = .ok Lynx.Term.true) :
-    (do
-      let b ← Elixir.Conductor.Core.Stops.Known.«began/2» start known
-      «not_before?/2» b known) = .ok Lynx.Term.true := by
-  cases start <;> simp [Erlang.erlang.«is_integer/1»] at hs
-  rename_i x
-  rcases integer_or_nil_cases hk with rfl | ⟨y, rfl⟩
-  · rfl
-  · by_cases h : x < y <;>
-      simp [Elixir.Conductor.Core.Stops.Known.«began/2», «not_before?/2», Lynx.Except.guard, h, bind,
-        Except.bind, pure, Except.pure] <;> omega
-
 /-- A Stop's Cause matches the Check that stops the walk (conductor#531): for each Check and each result,
 `Known.waits_on/2` gives `ci-running` only for `RequiredChecksReported` or `CIEnded`, and `ci-failed` only for
 `CIGreen`. Each clause of `waits_on/2` gives its Cause, and its last clause gives `no-reason`, which names no CI. -/
@@ -214,25 +192,19 @@ theorem waits_on_names_its_check (check result : Lynx.Term) :
   split <;> first | rfl | decide
 
 /-- Each Cause by its kind and each value of `over`: `Known.named/2` never gives `no-reason`, and `Known.ender/2`
-names who ends the Stop; with `began_not_before`, the Stop starts no earlier than Conductor's start; with
-`waits_on_names_its_check`, a Cause of CI comes only from a Check of CI. -/
-theorem proof (kind over start known check result : Lynx.Term)
-    (requires : «no_state_falls_to_no_reason:requires/6» kind over start known check result =
-      .ok Lynx.Term.true) :
-    «no_state_falls_to_no_reason:ensures/6» kind over start known check result = .ok Lynx.Term.true := by
-  change Lynx.Except.andAlso (Lynx.Except.andAlso (Lynx.Except.andAlso (Lynx.Except.andAlso
+names who ends the Stop; with `waits_on_names_its_check`, a Cause of CI comes only from a Check of CI. -/
+theorem proof (kind over check result : Lynx.Term)
+    (requires : «no_state_falls_to_no_reason:requires/4» kind over check result = .ok Lynx.Term.true) :
+    «no_state_falls_to_no_reason:ensures/4» kind over check result = .ok Lynx.Term.true := by
+  change Lynx.Except.andAlso (Lynx.Except.andAlso
     (Lynx.Except.andAlso («kind?/1» kind) (Erlang.erlang.«is_boolean/1» over) true)
-    (Erlang.erlang.«is_integer/1» start) true) («integer_or_nil?/1» known) true) («check?/1» check) true)
-    («result?/1» result) true = _ at requires
-  obtain ⟨h5, _hr⟩ := andAlso_true requires
-  obtain ⟨h4, _hch⟩ := andAlso_true h5
-  obtain ⟨h3, hk⟩ := andAlso_true h4
-  obtain ⟨h2, hs⟩ := andAlso_true h3
+    («check?/1» check) true) («result?/1» result) true = _ at requires
+  obtain ⟨h3, _hr⟩ := andAlso_true requires
+  obtain ⟨h2, _hch⟩ := andAlso_true h3
   obtain ⟨hkind, hb⟩ := andAlso_true h2
-  have hc := began_not_before hs hk
   have hw := waits_on_names_its_check check result
-  unfold «no_state_falls_to_no_reason:ensures/6»
-  rw [hc, hw]
+  unfold «no_state_falls_to_no_reason:ensures/4»
+  rw [hw]
   rcases kind_cases hkind with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
   rcases boolean_cases hb with rfl | rfl <;> rfl
 

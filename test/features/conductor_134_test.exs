@@ -7,7 +7,8 @@ defmodule Conductor.Features.Conductor134Test do
   # "The full test suite" is the app of `mix test` started from that shell: the Given loads its config, as
   # Conductor.Application does, and starts the Pollers that config gives. The suite runs for minutes, so a 10 s tick
   # comes inside a scenario; here a tick comes every 5 ms, so a pass can come during each of the 50 runs. A run is the
-  # hand-over of the scenario: a Card in Review, then Blue's StateKeeper stops and Green's starts from the database.
+  # hand-over of the scenario: a Card in Review, then Blue's StateKeeper stops, and Green's starts with no Card and
+  # reads the Card at its first reconcile (conductor#545).
   # The seed of a run picks the pause before the hand-over, so the Poller passes come at a different point each run.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: StartCommand.config/2 sets process-wide env vars, and the runs restart the StateKeeper.
@@ -84,6 +85,7 @@ defmodule Conductor.Features.Conductor134Test do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
 
     with {:ok, _pid} <- Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper),
+         :ok <- BoardActions.reconcile(),
          do: StateKeeperReads.stage(card)
   end
 end

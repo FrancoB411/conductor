@@ -85,8 +85,7 @@ defmodule Conductor.Core.Approval do
   A Card in Draft, or on no column of the Board (`nil`), has no approval: the Owner's next move into Build approves it
   again. Its newest approval marker goes into `:withdrawn`, so that marker counts no more. The Board Sensor reads the
   column of a Card that left Build and Review, so the `Column` Fact of Draft or of no column comes (conductor#58,
-  conductor#98). Facts with no column, such as a saved row whose column a migration removed (conductor#79), have no
-  approval either. Facts with no `:card` Fact and no marker get no approval yet.
+  conductor#98). Facts with no column have no approval either. Facts with no `:card` Fact and no marker get no approval yet.
   """
   @spec approve(map()) :: map()
   def approve(%{column: column} = facts) when column not in @not_moved do

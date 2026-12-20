@@ -179,6 +179,17 @@ defmodule Conductor.Test.APIRequests do
     |> Map.fetch!("saved")
   end
 
+  @doc """
+  The TechLead's request to run the Check named `check` of `card` again, through the real Endpoint (conductor#204):
+  the reply.
+  """
+  @spec run_check_again(String.t(), String.t()) :: Plug.Conn.t()
+  def run_check_again(card, check) do
+    ConnTest.build_conn()
+    |> as(LinuxUserHeader.conductor(), Tokens.tech_lead())
+    |> post_json("/api/commands/run_check_again", %{card: card, check: check})
+  end
+
   @doc "The MCP request `method` with `params`, through the real Endpoint's MCP route."
   @spec mcp(Plug.Conn.t(), String.t(), map()) :: Plug.Conn.t()
   def mcp(conn, method, params),

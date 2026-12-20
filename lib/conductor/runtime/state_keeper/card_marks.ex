@@ -85,14 +85,19 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
   end
 
   @doc """
-  Deletes the jobs that ran of each Done Card that published an Event since its last delete, once a Poller pass. The
-  Commands that Done picks run after the step into Done, so their jobs go here. The Card stays marked while a job of
-  it waits, so its jobs go when the last one ran, and a later Event marks it again (conductor#196).
+  Deletes the jobs that ran of each Done Card that published an Event since its last delete, once a Poller pass, with
+  the `Engineers` Fact `fact`. The Commands that Done picks run after the step into Done, so their jobs go here. The
+  Card stays marked while a job of it waits, so its jobs go when the last one ran, and a later Event marks it again
+  (conductor#196). The jobs of a Card whose Engineer the Fact still finds stay too: the Stops read its done Stop
+  Command from them, and give `session-not-ended` (conductor#545).
   """
-  @spec delete_done_jobs(%{String.t() => map()}) :: %{String.t() => map()}
-  def delete_done_jobs(cards) do
+  @spec delete_ran_jobs(%{String.t() => map()}, %{required(:engineers) => list()}) ::
+          %{String.t() => map()}
+  def delete_ran_jobs(cards, %{engineers: engineers}) do
+    running = for %{card: card} <- engineers, do: card
+
     for {card, entry} <- cards, into: %{} do
-      if entry.jobs? and match?(%{stage: :done}, entry.walk),
+      if entry.jobs? and match?(%{stage: :done}, entry.walk) and card not in running,
         do: {card, %{entry | jobs?: CardTable.delete_jobs(card) == :waiting}},
         else: {card, entry}
     end

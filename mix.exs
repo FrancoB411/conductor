@@ -76,6 +76,12 @@ defmodule Conductor.MixProject do
         # Each reader of the Board columns calls it when it compiles, into a module attribute, and mix_unused sees no
         # call at compile time (conductor#587).
         {Conductor.Core.CommandPicker, :columns, 2},
+        # The CommandPicker's move reads it inside its module; the Lean law LaterFollowsTheStageOrder proves it, so it
+        # stays public (conductor#545).
+        {Conductor.Core.CommandPicker, :later?, 2},
+        # known/3 reads the done jobs through it; the laws of the Stops run generated done jobs through it, so it stays
+        # public (conductor#545).
+        {Conductor.Runtime.StateKeeper.StopView, :of_jobs, 1},
         # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time (conductor#574).
         {Conductor.Runtime.CommandModules, :names, 0},
         # The Authorizer calls it when it compiles, and mix_unused sees no call at compile time (conductor#126).
