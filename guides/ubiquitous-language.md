@@ -115,7 +115,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
 - The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIEnded**, **CIGreen**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed**, **Reversible**, **PullRequestMerged** and **Shipped**. **Shipped** runs after the merge: it reads the smoke tests on the merge commit, and in its Expand step it only warns.
 - **Off the Board** (Thing): A Card that the Owner removed from the Board. The Board Sensor sends a `Column` Fact of no column for it, and its work ends.
-- **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
+- **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the list that the GitHost Sensor reads from the commit statuses on Gitea.
 
 ### Commands
 

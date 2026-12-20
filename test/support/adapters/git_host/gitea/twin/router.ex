@@ -119,6 +119,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "pulls", number, "files"], "GET"),
     do: {:pull_files, %{"org" => org, "repo" => repo, "number" => number}}
 
+  # The commits of a pull request (conductor#544).
+  defp match(["api", "v1", "repos", org, repo, "pulls", number, "commits"], "GET"),
+    do: {:pull_commits, %{"org" => org, "repo" => repo, "number" => number}}
+
   defp match(["api", "v1", "repos", org, repo, "pulls"], "GET"),
     do: {:pulls, %{"org" => org, "repo" => repo}}
 

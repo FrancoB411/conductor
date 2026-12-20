@@ -10,6 +10,7 @@ defmodule Conductor.Adapters.GitHost.GiteaPagesTest do
     only: [with_gitea_stub: 2, with_page_size: 2, with_archive_limit: 2, requests: 1]
 
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Plug.Conn
   alias Req.Test
@@ -36,6 +37,23 @@ defmodule Conductor.Adapters.GitHost.GiteaPagesTest do
         assert "conductor#17" in cards and "app-template#23" in cards
         assert length(cards) == 9
       end)
+    end)
+  end
+
+  # dendral/conductor#544: the commits of a pull request come page by page. With a page size of 2, the three commits
+  # fill page 1, and page 2 holds the oldest, whose CI failed.
+  test "page 2 of the commits: the failed commits hold the red commit of the second page" do
+    Twin.new_org()
+    card = Twin.add_card()
+    Twin.open_pull_request(card, "c0ffee1")
+    Twin.ci(card, "failure")
+    Twin.push(card, "c0ffee2", "")
+    Twin.ci(card, "success")
+    Twin.push(card, "c0ffee3", "")
+    Twin.ci(card, "failure")
+
+    with_page_size(2, fn ->
+      assert {:ok, %{failed: ["c0ffee1", "c0ffee3"]}} = Gitea.pull_request(card)
     end)
   end
 
