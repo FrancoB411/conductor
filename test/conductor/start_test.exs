@@ -4,6 +4,7 @@ defmodule Conductor.StartTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Start
+  alias Conductor.Start.Program
   alias Conductor.StartCommand
   alias Conductor.Test.OldSession
 
@@ -414,29 +415,31 @@ defmodule Conductor.StartTest do
     end
 
     test "with no AI_TOOL_PROGRAM, the check runs the claude of PATH", %{tmp_dir: tmp} do
-      assert Start.check_program(%{"PATH" => tool(tmp, "claude", 0)}) == :ok
+      assert Program.check(%{"PATH" => tool(tmp, "claude", 0)}) == :ok
     end
 
     test "AI_TOOL_PROGRAM names the program by its full path", %{tmp_dir: tmp} do
       program = Path.join(tool(tmp, "my-tool", 0), "my-tool")
-      assert Start.check_program(%{"PATH" => "/no/such/folder", "AI_TOOL_PROGRAM" => program}) == :ok
+
+      assert Program.check(%{"PATH" => "/no/such/folder", "AI_TOOL_PROGRAM" => program}) ==
+               :ok
     end
 
     test "exceptions: no claude on PATH names PATH and the setting", %{tmp_dir: tmp} do
-      assert {:error, reason} = Start.check_program(%{"PATH" => tmp})
+      assert {:error, reason} = Program.check(%{"PATH" => tmp})
       assert reason =~ "no claude on PATH"
       assert reason =~ "AI_TOOL_PROGRAM"
     end
 
     test "exceptions: a program that fails --version names its exit code", %{tmp_dir: tmp} do
       program = Path.join(tool(tmp, "claude", 1), "claude")
-      assert {:error, reason} = Start.check_program(%{"AI_TOOL_PROGRAM" => program})
+      assert {:error, reason} = Program.check(%{"AI_TOOL_PROGRAM" => program})
       assert reason =~ "#{program} --version exited 1"
     end
 
     test "exceptions: a failed check starts nothing and stops no old Conductor", %{tmp_dir: tmp} do
       assert {:error, reason} =
-               start(tmp, program: &Start.check_program/1, env: %{"HOME" => tmp, "PATH" => tmp})
+               start(tmp, program: &Program.check/1, env: %{"HOME" => tmp, "PATH" => tmp})
 
       assert reason =~ "Conductor does not start"
       refute_received {:built, _, _}

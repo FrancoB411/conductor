@@ -83,7 +83,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 ### Runtime
 
 - **Poller** (Actor): Runs one job again and again at an interval, such as the read of the Board; one run is a Poller pass ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
-- **Start command** (Thing): `make start`, which starts the Conductor.
+- **Start command** (Thing): `conductor start`, which starts the Conductor through the unit `conductor` of systemd. `make start` runs it too, and `conductor stop` stops the Conductor.
 - **Setting** (Thing): A runtime value that the Owner saves through the API, such as the Engineer limit. Each reader reads the saved value at its next pass, so the Conductor does not restart. The Controls page shows each one ([UI and Operations](architecture/ui-and-operations.md#3-controls-and-token-tracking)).
 
 ### Card lifecycle

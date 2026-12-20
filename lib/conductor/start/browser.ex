@@ -7,7 +7,8 @@ defmodule Conductor.Start.Browser do
   first: `wslview`, then `explorer.exe`. Then `xdg-open`, then `open` (macOS). With no opener, or when Conductor does
   not answer in time, the start says the URL to open, and the start does not fail.
 
-  The start at boot opens no browser: the systemd unit (`priv/systemd/conductor.service`) sets `CONDUCTOR_BROWSER=off`.
+  A start by systemd opens no browser: the unit (`priv/systemd/conductor.service`) sets `CONDUCTOR_BROWSER=off`, and
+  `conductor start` prints the address instead (conductor#622).
 
   **Bound:** it writes nothing. It waits at most `:wait_ms` for each start.
   """

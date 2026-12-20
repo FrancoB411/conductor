@@ -11,7 +11,7 @@ defmodule Conductor.Features.Conductor622Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-622.feature"
 
-  alias Conductor.Start
+  alias Conductor.Start.Program
   alias Conductor.StartCommand
 
   @moduletag :tmp_dir
@@ -58,7 +58,10 @@ defmodule Conductor.Features.Conductor622Test do
 
   # The one-time setup of the Owner: `sudo scripts/setup-session-helper.sh on <conductor user>`.
   defp setup_once(%{start: start, env: env}, settings \\ []) do
-    StartCommand.env_file(start, ["GITEA_TOKEN=read-622", "CONDUCTOR_REPO=#{start.origin}"] ++ settings)
+    StartCommand.env_file(
+      start,
+      ["GITEA_TOKEN=read-622", "CONDUCTOR_REPO=#{start.origin}"] ++ settings
+    )
 
     assert {out, 0} =
              System.cmd(Path.expand("scripts/setup-session-helper.sh"), ["on", @user],
@@ -77,7 +80,11 @@ defmodule Conductor.Features.Conductor622Test do
       )
 
   defp conductor(%{root: root, env: env}, verb),
-    do: System.cmd(Path.join(root, "usr/local/bin/conductor"), [verb], env: env, stderr_to_stdout: true)
+    do:
+      System.cmd(Path.join(root, "usr/local/bin/conductor"), [verb],
+        env: env,
+        stderr_to_stdout: true
+      )
 
   defp path(%{root: root}, file), do: Path.join(root, file)
 
@@ -91,13 +98,17 @@ defmodule Conductor.Features.Conductor622Test do
   # Engineer runs that helper first (Conductor.Adapters.AISession.ClaudeCode.CardUser).
   defp assert_engineer_start_allowed(ctx) do
     rule = File.read!(rule(ctx))
-    assert rule =~ "\n#{@user} ALL=(root) NOPASSWD: sha256:#{sha256(helper(ctx))} #{helper(ctx)} *\n"
+
+    assert rule =~
+             "\n#{@user} ALL=(root) NOPASSWD: sha256:#{sha256(helper(ctx))} #{helper(ctx)} *\n"
+
     assert rule =~ "\n#{@user} ALL=(%dendral-cards) NOPASSWD: ALL\n"
     assert File.read!(helper(ctx)) == File.read!("priv/adapters/shell/session-user-root.sh")
 
-    if visudo = System.find_executable("visudo") || existing("/usr/sbin/visudo") do
-      assert {_out, 0} = System.cmd(visudo, ["-cf", rule(ctx)], stderr_to_stdout: true)
-    end
+    visudo = System.find_executable("visudo") || existing("/usr/sbin/visudo")
+
+    if visudo,
+      do: assert({_out, 0} = System.cmd(visudo, ["-cf", rule(ctx)], stderr_to_stdout: true))
   end
 
   defp existing(file), do: if(File.exists?(file), do: file)
@@ -105,7 +116,12 @@ defmodule Conductor.Features.Conductor622Test do
   # A process of `program` and `args` that the test owns: `{port, os pid}`.
   defp process(program, args) do
     port =
-      Port.open({:spawn_executable, program}, [:binary, :exit_status, :stderr_to_stdout, args: args])
+      Port.open({:spawn_executable, program}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: args
+      ])
 
     {:os_pid, pid} = Port.info(port, :os_pid)
     on_exit(fn -> System.cmd("bash", ["-c", "kill #{pid} 2>/dev/null || true"]) end)
@@ -131,20 +147,24 @@ defmodule Conductor.Features.Conductor622Test do
   defgiven ~r/^Conductor ran the TechLead and one Engineer before a reboot\z/, _, ctx do
     setup_once(ctx)
     # The one-time setup enabled the unit, so systemd starts it at each boot.
-    assert File.read!(ctx.env |> Map.new() |> Map.fetch!("FAKE_SYSTEMD_LOG")) =~ "enable conductor\n"
+    assert File.read!(ctx.env |> Map.new() |> Map.fetch!("FAKE_SYSTEMD_LOG")) =~
+             "enable conductor\n"
+
     {:ok, %{}}
   end
 
   defwhen ~r/^systemd starts the service conductor at boot\z/, _, ctx do
     assert {out, 0} = systemctl(ctx, ["start", "conductor"])
+
     # The unit ran scripts/start.sh, which ran mix conductor.start in the devShell of Blue. Its logic runs here, with the
     # real check of the AI Coding Tool's program.
-    started = StartCommand.start(ctx.start, program: &Start.check_program/1)
+    started = StartCommand.start(ctx.start, program: &Program.check/1)
     {:ok, %{out: out, started: started}}
   end
 
   defthen ~r/^Conductor starts the TechLead\z/, _, %{start: start, out: out, started: started} do
     assert started.result == :ok, inspect({out, started.said})
+
     # The new session of Conductor gets the unit's PATH, which holds ~/.local/bin: so the TechLead's claude runs
     # (conductor#622, "Why It Matters": the user unit's PATH had no ~/.local/bin).
     env_file = File.read!(StartCommand.run_dir(start) <> ".env")
@@ -186,14 +206,18 @@ defmodule Conductor.Features.Conductor622Test do
 
   defthen ~r/^Conductor starts the Engineer of a Card in Build\z/, _, %{out: out} = ctx do
     assert_engineer_start_allowed(ctx)
+
     # The running unit reloaded: the root step, then the start again, which names the state of the Lock.
     assert out =~ "conductor: no copy holds the Lock"
+    assert out =~ "conductor: the start page: http://127.0.0.1:4010"
     assert lines(ctx.start.mix_log) |> Enum.count(&(&1 =~ "conductor.start")) == 2
   end
 
   # Scenario: The start refuses with no program of the AI Coding Tool
 
-  defgiven ~r/^the setting AI_TOOL_PROGRAM names a file that does not exist\z/, _, %{tmp_dir: tmp} = ctx do
+  defgiven ~r/^the setting AI_TOOL_PROGRAM names a file that does not exist\z/,
+           _,
+           %{tmp_dir: tmp} = ctx do
     missing = Path.join(tmp, "no-such-tool/claude")
     setup_once(ctx, ["AI_TOOL_PROGRAM=#{missing}"])
     {:ok, %{missing: missing}}
@@ -203,10 +227,10 @@ defmodule Conductor.Features.Conductor622Test do
           _,
           %{out: out, code: code, missing: missing} = ctx do
     assert code == 0, out
-    started = StartCommand.start(ctx.start, program: &Start.check_program/1)
+    started = StartCommand.start(ctx.start, program: &Program.check/1)
     assert {:error, reason} = started.result
     assert reason =~ "AI_TOOL_PROGRAM names #{missing}"
-    assert "start: " <> reason in started.said
+    assert ("start: " <> reason) in started.said
     # The start stopped before the build: no release was built, and no session started.
     refute Enum.any?(lines(ctx.start.mix_log), &(&1 =~ "release"))
     refute File.exists?(ctx.start.tmux_log)
@@ -235,8 +259,11 @@ defmodule Conductor.Features.Conductor622Test do
     assert lock_free?(ctx)
   end
 
-  defthen ~r/^the sessions of the two Engineers keep running\z/, _, %{engineers: engineers} = ctx do
+  defthen ~r/^the sessions of the two Engineers keep running\z/,
+          _,
+          %{engineers: engineers} = ctx do
     for pid <- engineers, do: assert(File.exists?("/proc/#{pid}"))
+
     # systemd ends only the unit's main process at a stop, never the tmux servers that the start began.
     unit = File.read!(path(ctx, "etc/systemd/system/conductor.service"))
     assert StartCommand.unit_settings(unit)["KillMode"] == ["process"]
@@ -261,7 +288,26 @@ defmodule Conductor.Features.Conductor622Test do
           %{out: out, code: code} = ctx do
     assert code == 0, out
     assert out =~ "Active: active"
-    assert out =~ "conductor: blue works at commit #{String.slice(ctx.start.master, 0, 7)}, port 4011."
+
+    assert out =~
+             "conductor: blue works at commit #{String.slice(ctx.start.master, 0, 7)}, port 4011."
+  end
+
+  # Success Criteria: the boot start of the user unit is gone. The Card users' helper keeps its own `enable-linger`:
+  # it turns on lingering for each Card's user, for rootless Podman, and starts no Conductor.
+  test "no file of lib/ or priv/ names the boot start of the user unit" do
+    helper = "priv/adapters/shell/session-user-root.sh"
+
+    named =
+      for file <- Path.wildcard("{lib,priv}/**/*"),
+          File.regular?(file),
+          text = File.read!(file),
+          word <- ["Start.Boot", "boot-off", "enable-linger"],
+          String.contains?(text, word),
+          {file, word} != {helper, "enable-linger"},
+          do: {file, word}
+
+    assert named == []
   end
 
   defp lines(file) do

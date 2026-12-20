@@ -4,8 +4,7 @@ defmodule Conductor.Start do
   conductor runs `scripts/start.sh`, which runs `mix conductor.start`, so `run/1`, in the copy Blue,
   `~/conductor/blue`, in its devShell, when no copy of Conductor holds the lock (scripts/start.sh checks it first).
   `run/1` warns with no merge token and makes the Engineer folder. It checks that the program of the AI Coding Tool
-  runs (`check_program/1`). A program that does not run stops the start, and the start names the setting and the
-  program. It builds the release of Blue (`Conductor.Start.Release`), so a commit that does not build leaves the old
+  runs. A program that does not run stops the start, and the start names the setting and the program. It builds the release of Blue (`Conductor.Start.Release`), so a commit that does not build leaves the old
   Conductor running. It stops the `tmux` session `conductor` only, and waits at most `:wait_ms` for each old process to
   exit, so two Pollers never run at once. On the first start of Blue, it copies the database of the old run copy,
   `~/conductor-run/conductor_dev.db`, to DATABASE_PATH. Then it takes the secret key of the release, migrates with the
@@ -14,11 +13,11 @@ defmodule Conductor.Start do
 
   Each outside effect is an option that a test replaces: `:env` (default `System.get_env/0`), `:run` (default
   `~/conductor/blue`), `:cmd` (`(program, args) -> {output, exit code}`), `:build` and `:migrate` (each
-  `(run copy, env) -> :ok | {:error, reason}`), `:program` (`(env) -> :ok | {:error, reason}`, default
-  `check_program/1`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?` (default: `/proc/<pid>`
-  exists; the CI image has no `kill` program). `:browser` (`(env) -> [line]`) has no default: `mix conductor.start`
-  gives it `Conductor.Start.Browser.open/2` with the real tools, which opens the start page once Conductor started
-  (conductor#363).
+  `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
+  (default: `/proc/<pid>` exists; the CI image has no `kill` program). `:program` (`(env) -> :ok | {:error, reason}`)
+  and `:browser` (`(env) -> [line]`) have no default. `mix conductor.start` gives `:program`
+  `Conductor.Start.Program.check/1` (conductor#622), and `:browser` `Conductor.Start.Browser.open/2` with the real
+  tools, which opens the start page once Conductor started (conductor#363).
 
   **Bound:** the start writes three things. The Engineer folder: `ClaudeCode.Clone` and `ClaudeCode.Settings` state
   the bound of what it holds. The database, copied once from the old run copy: each module that owns a table states its
@@ -65,39 +64,6 @@ defmodule Conductor.Start do
         File.rm(o.env_file)
         o.say.("start: " <> reason)
         error
-    end
-  end
-
-  @doc """
-  Checks that the program of the AI Coding Tool runs (conductor#622): the program that AI_TOOL_PROGRAM names, or
-  `claude` on the PATH of `env`, run once with `--version`. Gives `:ok`, or `{:error, reason}` that names the setting
-  and the program. The TechLead, each Engineer and each code review run this program.
-  """
-  @spec check_program(map()) :: :ok | {:error, String.t()}
-  # The program comes from Conductor's settings file or the PATH of the workstation, never from a Card or a user.
-  # sobelow_skip ["CI.System"]
-  def check_program(env) do
-    {name, named_by} =
-      case present(env, "AI_TOOL_PROGRAM") do
-        nil -> {"claude", "AI_TOOL_PROGRAM is not set, and no claude on PATH"}
-        program -> {program, "AI_TOOL_PROGRAM names #{program}, and no such program runs"}
-      end
-
-    case :os.find_executable(to_charlist(name), to_charlist(env["PATH"] || "")) do
-      false ->
-        {:error,
-         "#{named_by}. Set AI_TOOL_PROGRAM to the full path of the AI Coding Tool's program (.env.example). " <>
-           "Conductor does not start."}
-
-      path ->
-        case System.cmd(to_string(path), ["--version"], stderr_to_stdout: true) do
-          {_out, 0} ->
-            :ok
-
-          {out, code} ->
-            {:error,
-             "#{path} --version exited #{code}: #{String.trim(out)}. Check AI_TOOL_PROGRAM. Conductor does not start."}
-        end
     end
   end
 
@@ -188,7 +154,6 @@ defmodule Conductor.Start do
       build: &Release.build/2,
       migrate: &Release.migrate/2,
       # coveralls-ignore-stop
-      program: &check_program/1,
       say: &IO.puts/1,
       wait_ms: 15_000,
       alive?: &File.exists?("/proc/#{&1}")
