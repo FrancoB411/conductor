@@ -171,7 +171,7 @@ repair() {
     echo "# Conductor's Card users and its unit (conductor#107, conductor#622): written by scripts/setup-session-helper.sh."
     echo "$user ALL=(root) NOPASSWD: sha256:$sha $helper *"
     echo "$user ALL=(%dendral-cards) NOPASSWD: ALL"
-    echo "$user ALL=(root) NOPASSWD: /usr/bin/systemctl reload-or-restart conductor, /usr/bin/systemctl stop conductor, /usr/bin/journalctl --unit=conductor --lines=40 --no-pager"
+    echo "$user ALL=(root) NOPASSWD: /usr/bin/systemctl reload-or-restart conductor, /usr/bin/systemctl stop conductor"
   } >"$rule"
   if ! cmp -s "$rule" "$drop_in"; then
     if [ -z "$test_mode" ] || command -v visudo >/dev/null; then
