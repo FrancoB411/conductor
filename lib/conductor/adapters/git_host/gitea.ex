@@ -67,6 +67,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # The target url of a commit status that a Gitea Actions job wrote: `/<org>/<repo>/actions/runs/<n>/jobs/<n>`.
   @actions_run ~r{/actions/runs/\d+/jobs/\d+\z}
 
+  # The red CI results of a commit, as `Conductor.Core.Lifecycle.Checks.CIEnded` names them (conductor#544).
+  @red_ci ~w(failure error)
+
   @impl true
   @doc "The column of the Board project that holds the Card, or `{:error, :not_in_project}`."
   @spec column(String.t()) :: {:ok, String.t()} | {:error, term()}
@@ -887,9 +890,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   result is `pending`. While the result is `success`, `green_at` is the newest time that Gitea stamped on those
   statuses (conductor#537).
 
-  While the result is `failure`, `failed` names each commit of the pull request whose CI result is `failure`, oldest
-  first (conductor#544): one more read of the commits of the pull request, and one read of the statuses of each commit
-  but the newest. While the result is any other, `failed` is nil, with no call.
+  While the result is red, `failure` or `error`, `failed` names each commit of the pull request whose CI result is red,
+  oldest first (conductor#544): one more read of the commits of the pull request, page by page, and one read of the
+  statuses of each commit but the newest. While the result is any other, `failed` is nil, with no call.
   """
   @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
@@ -933,7 +936,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # Gitea's order of the list does not count: the line of the pull request runs from its newest commit through the first
   # parent of each commit, so a merge of master into the branch keeps the commits of the branch, and the commits of
   # master stay out, as Gitea lists none of them. nil with no call while CI on the newest commit did not fail.
-  defp failed(repo, %{"number" => number, "head" => %{"sha" => head}}, "failure") do
+  defp failed(repo, %{"number" => number, "head" => %{"sha" => head}}, ci) when ci in @red_ci do
     with {:ok, commits} <-
            all("/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/commits",
              verification: false,
@@ -957,12 +960,12 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp parent([%{"sha" => sha} | _rest], by_sha) when is_map_key(by_sha, sha), do: sha
   defp parent(_parents, _by_sha), do: nil
 
-  # The red commits, oldest first: `older`, newest first, whose CI result `ci/1` counts as `failure`, before `red`.
+  # The red commits, oldest first: `older`, newest first, whose CI result is red (`@red_ci`), before `red`.
   defp red_commits(_repo, [], red), do: {:ok, red}
 
   defp red_commits(repo, [sha | older], red) do
     with {:ok, statuses} <- commit_statuses(repo, sha) do
-      red = if ci(statuses) == "failure", do: [sha | red], else: red
+      red = if ci(statuses) in @red_ci, do: [sha | red], else: red
       red_commits(repo, older, red)
     end
   end

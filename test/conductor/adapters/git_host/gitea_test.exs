@@ -608,7 +608,6 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     end)
   end
 
-  # Pull request 74 names conductor#70 with no close keyword: Gitea links it with `none`.
   # dendral/conductor#544: the failed commits come from the commit statuses of each commit of the pull request.
   describe "the failed commits of a pull request" do
     setup do
@@ -641,6 +640,24 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       end
     end
 
+    # The data state `error`: Gitea writes it for a job that could not run. It is red, as `failure` is.
+    test "error head: a head whose CI gave an error is red, and names each red commit", %{
+      card: card
+    } do
+      push(card, "c0ffee2", "error")
+
+      assert {:ok, %{ci: "failure", failed: ["c0ffee1", "c0ffee2"]}} = Gitea.pull_request(card)
+    end
+
+    test "error older commit: an older commit whose CI gave an error counts as failed", %{
+      card: card
+    } do
+      Twin.ci(card, "error")
+      push(card, "c0ffee2", "failure")
+
+      assert {:ok, %{failed: ["c0ffee1", "c0ffee2"]}} = Gitea.pull_request(card)
+    end
+
     test "a failed read of the commits fails the read of the pull request", %{card: card} do
       Twin.fail(card, :pull_commits, 500)
       assert {:error, _why} = Gitea.pull_request(card)
@@ -652,6 +669,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     Twin.ci(card, ci)
   end
 
+  # Pull request 74 names conductor#70 with no close keyword: Gitea links it with `none`.
   test "a Card that no pull request closes has no pull request" do
     with_gitea_stub("gitea_pull_request_none", fn ->
       assert Gitea.pull_request("conductor#70") == {:ok, nil}

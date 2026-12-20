@@ -103,6 +103,47 @@ defmodule Conductor.Features.Conductor544Test do
     :ok
   end
 
+  # Beyond the scenarios: the Success Criteria of conductor#544.
+
+  # Code/technical: the same pull request gives the same failed commits on a warm start and on an empty start.
+  test "a warm start and an empty start read the same failed commits of the same pull request" do
+    card = card_in_build()
+    red_commit(card, "c0ffee1")
+    red_commit(card, "c0ffee2")
+
+    restart()
+    ticks(card, 1)
+    warm = failed_commits(card)
+
+    empty_start(card)
+    ticks(card, 1)
+
+    assert warm == ["c0ffee1", "c0ffee2"]
+    assert failed_commits(card) == warm
+  end
+
+  # User-facing: a Deploy while a Card has two failed commits, then the Engineer pushes a third red commit. The Engineer
+  # gets a Fresh Start for it, and no prompt of a red CI. The Deploy starts Conductor with no saved copy, as after card
+  # conductor#545.
+  test "after a Deploy, a third red commit gives a Fresh Start and no prompt of a red CI" do
+    card = card_in_build()
+    red_commit(card, "c0ffee1")
+    ticks(card, 1)
+    red_commit(card, "c0ffee2")
+    ticks(card, 1)
+    assert FakeAISession.fresh_starts() == [card]
+
+    empty_start(card)
+    ticks(card, 1)
+    HookPass.send(card, "Stop", DateTime.utc_now(), %{})
+
+    red_commit(card, "c0ffee3")
+    ticks(card, 2)
+
+    assert FakeAISession.fresh_starts() == [card, card]
+    assert FakeAISession.prompts() == [{card, "c0ffee1"}]
+  end
+
   # A Card in Build whose Engineer runs and waits between turns, so a Fresh Start types at once (conductor#274).
   defp card_in_build do
     card = Twin.add_card()
