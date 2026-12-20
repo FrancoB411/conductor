@@ -2,8 +2,9 @@
 # A stand-in for systemctl in the tests of the unit conductor (conductor#622): no test changes the systemd of the
 # machine. It writes each call to the file FAKE_SYSTEMD_LOG. It runs the lines of the unit file FAKE_SYSTEMD_UNIT as
 # systemd runs them, as the test's user: each Environment= line first, then the Exec lines of the call, in order. A `+`
-# (run as root) is dropped: the root step runs in its test mode. The state of the unit (inactive, active or failed) is
-# the file FAKE_SYSTEMD_STATE.
+# (run as root) is dropped: the root step runs in its test mode. As systemd does, it writes what the Exec lines say into
+# the journal of the unit, the file FAKE_SYSTEMD_JOURNAL, which the journalctl of the test prints. The state of the unit
+# (inactive, active or failed) is the file FAKE_SYSTEMD_STATE.
 #   start: ExecStartPre, then ExecStart, when the unit is not active.   stop: ExecStop.
 #   reload-or-restart: ExecReload when the unit is active, else the start.
 #   status, is-active, show --property=User --value: read the unit.   daemon-reload, enable, disable: log only.
@@ -19,7 +20,7 @@ run() {
   while IFS= read -r line; do
     line=${line#+}
     ( while IFS= read -r env; do export "${env?}"; done < <(values Environment)
-      eval "$line" ) || return 1
+      eval "$line" ) >> "${FAKE_SYSTEMD_JOURNAL:-/dev/null}" 2>&1 || return 1
   done < <(values "$1")
 }
 

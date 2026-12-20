@@ -57,7 +57,13 @@ defmodule Conductor.SetupSessionHelperTest do
   defp command(tmp), do: Path.join(tmp, "usr/local/bin/conductor")
   defp unit(tmp), do: Path.join(tmp, "etc/systemd/system/conductor.service")
 
-  defp visudo, do: System.find_executable("visudo") || existing("/usr/sbin/visudo")
+  # visudo of the machine. A missing visudo gives no verdict, so the test fails: the stage ci of the Dockerfile installs
+  # the package sudo, which holds it.
+  defp visudo,
+    do:
+      System.find_executable("visudo") || existing("/usr/sbin/visudo") ||
+        flunk("no visudo on PATH or in /usr/sbin: install the package sudo")
+
   defp existing(file), do: if(File.exists?(file), do: file)
 
   test "on installs the root copy, the unit and each part of the root step, and pins the helper by its sha256",
@@ -130,8 +136,7 @@ defmodule Conductor.SetupSessionHelperTest do
     assert {out, 0} = root_step(tmp)
     assert out =~ "root step: wrote #{rule(tmp)}\n"
 
-    if visudo(),
-      do: assert({_out, 0} = System.cmd(visudo(), ["-cf", rule(tmp)], stderr_to_stdout: true))
+    assert {_out, 0} = System.cmd(visudo(), ["-cf", rule(tmp)], stderr_to_stdout: true)
   end
 
   test "the root step states its bound, and writes at most four files and nothing when each part matches",
@@ -145,6 +150,23 @@ defmodule Conductor.SetupSessionHelperTest do
     Enum.each([helper(tmp), tools(tmp), rule(tmp), command(tmp)], &File.rm!/1)
     assert {out, 0} = root_step(tmp)
     assert out |> String.split("\n") |> Enum.count(&(&1 =~ "root step: wrote")) == 4
+  end
+
+  test "on removes the old user unit of the start at boot, so only the unit conductor starts Conductor",
+       %{
+         tmp_dir: tmp
+       } do
+    user = Path.join(tmp, "home/conductor/.config/systemd/user")
+    File.mkdir_p!(Path.join(user, "default.target.wants"))
+    File.write!(Path.join(user, "conductor.service"), "[Service]\nExecStart=make start\n")
+    File.ln_s!("../conductor.service", Path.join(user, "default.target.wants/conductor.service"))
+
+    assert {out, 0} = setup_helper(tmp, ["on", "conductor"])
+    assert out =~ "removed the old user unit #{user}/conductor.service"
+    refute File.exists?(Path.join(user, "conductor.service"))
+
+    assert {:error, :enoent} =
+             File.read_link(Path.join(user, "default.target.wants/conductor.service"))
   end
 
   test "the root step warns when the root copy differs from the copy Blue", %{tmp_dir: tmp} do

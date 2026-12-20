@@ -16,7 +16,7 @@ defmodule Conductor.Start do
   `(run copy, env) -> :ok | {:error, reason}`), `:say` (prints one line), `:wait_ms` (default 15 000) and `:alive?`
   (default: `/proc/<pid>` exists; the CI image has no `kill` program). `:program` (`(env) -> :ok | {:error, reason}`)
   and `:browser` (`(env) -> [line]`) have no default. `mix conductor.start` gives `:program`
-  `Conductor.Start.Program.check/1` (conductor#622), and `:browser` `Conductor.Start.Browser.open/2` with the real
+  `Conductor.Start.Program.check/2` (conductor#622), and `:browser` `Conductor.Start.Browser.open/2` with the real
   tools, which opens the start page once Conductor started (conductor#363).
 
   **Bound:** the start writes three things. The Engineer folder: `ClaudeCode.Clone` and `ClaudeCode.Settings` state

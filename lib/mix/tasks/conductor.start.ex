@@ -18,6 +18,9 @@ defmodule Mix.Tasks.Conductor.Start do
   alias Conductor.Start.Browser
   alias Conductor.Start.Program
 
+  # The longest run of the AI Coding Tool's `--version` at a start.
+  @program_secs 30
+
   # The config only: this command must never start Conductor itself, or a second Poller would run.
   @requirements ["app.config"]
 
@@ -28,7 +31,7 @@ defmodule Mix.Tasks.Conductor.Start do
   def run([]) do
     with {:error, _} <-
            Conductor.Start.run(
-             program: &Program.check/1,
+             program: &Program.check(&1, @program_secs),
              browser: &Browser.open(&1, Browser.tools())
            ),
          do: exit({:shutdown, 1})

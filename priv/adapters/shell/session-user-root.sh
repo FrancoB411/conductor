@@ -18,7 +18,7 @@
 # Conductor's copy (conductor#107): dendral-platform scripts/session-user-root.sh at 8c267e5, with these comment lines
 # added, a lock around the subuid and subgid lines (subid_lock), and new error lines that name Conductor's setup.
 # Conductor's root step (scripts/setup-session-helper.sh repair, conductor#622) installs it at each start of Conductor,
-# with its own sudo rule, pinned by its sha256; it shares no helper with dendral-platform.
+# with its own sudo rule, pinned by its sha256; it shares no helper with another repo's script.
 # **Bound:** one Linux user and one home for each Card whose Engineer runs or whose clone holds work that is not
 #   pushed, a line of /etc/subuid and of /etc/subgid each, and the image archives of SHARED_IMAGES
 #   (guides/architecture/capacity.md).

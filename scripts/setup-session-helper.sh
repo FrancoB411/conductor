@@ -87,6 +87,16 @@ podman_path() {
   if [ -n "$test_mode" ] || [[ "$p" =~ ^/nix/store/[A-Za-z0-9._+/-]+$ ]]; then echo "$p"; fi
 }
 
+# The user unit of the start at boot before conductor#622: with lingering on, it would still run make start at each boot,
+# next to the system unit. The Conductor user deletes it from its own home, so root follows no link of that home.
+old_user_unit() {
+  local dir=$1/.config/systemd/user
+  [ -e "$dir/conductor.service" ] || [ -L "$dir/default.target.wants/conductor.service" ] || return 0
+  if [ -n "$test_mode" ]; then rm -f "$dir/conductor.service" "$dir/default.target.wants/conductor.service"
+  else runuser -u "$user" -- rm -f "$dir/conductor.service" "$dir/default.target.wants/conductor.service"; fi
+  say "removed the old user unit $dir/conductor.service: the unit conductor of systemd starts Conductor at boot now"
+}
+
 on() {
   check_user
   local home repo src podman
@@ -118,6 +128,7 @@ on() {
   mv -f "$unit.new" "$unit"
 
   "$root_copy/setup-session-helper.sh" repair "$user"
+  old_user_unit "$home"
   systemctl_run daemon-reload
   systemctl_run enable conductor
   say "installed the unit $unit for $user. Run conductor start to start Conductor."

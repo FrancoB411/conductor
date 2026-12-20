@@ -76,8 +76,22 @@ defmodule Conductor.Start.BrowserTest do
     end
   end
 
-  test "the start at boot opens no browser" do
-    assert Browser.open(Map.put(@env, "CONDUCTOR_BROWSER", "off"), tools(["xdg-open"])) == []
+  test "a start by systemd opens no browser, and says the address of the start page from the config" do
+    deploy = Application.fetch_env!(:conductor, Conductor.Runtime.Deploy)
+
+    Application.put_env(
+      :conductor,
+      Conductor.Runtime.Deploy,
+      Keyword.put(deploy, :front_door, 4010)
+    )
+
+    try do
+      assert Browser.open(Map.put(@env, "CONDUCTOR_BROWSER", "off"), tools(["xdg-open"])) ==
+               ["start: open the start page: http://127.0.0.1:4010/"]
+    after
+      Application.put_env(:conductor, Conductor.Runtime.Deploy, deploy)
+    end
+
     refute_received {:ran, _, _}
 
     unit = File.read!("priv/systemd/conductor.service")

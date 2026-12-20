@@ -5,12 +5,13 @@
 #
 #   conductor start    starts Conductor, or, when the unit runs, runs its root step and its start again
 #   conductor stop     stops the copy that holds the Lock; the sessions of the TechLead and the Engineers keep running
-#   conductor status   names the state of the unit, the copy that holds the Lock, its port and its commit
+#   conductor status   names the state of the unit, the copy that holds the Lock and its commit
 #
 # The unit, /etc/systemd/system/conductor.service (priv/systemd/conductor.service), runs Conductor as its own user.
 # start and stop run systemctl with sudo: the Owner's own sudo, or the sudo rule of the Conductor user that the root
 # step writes. `stop-copy` is the stop of the unit (ExecStop), as the Conductor user: it ends the release of the copy
-# of the Lock with TERM, and waits until the Lock frees.
+# of the Lock with TERM, and waits until the Lock frees. The command names no port: config/config.exs is the one home of
+# each port, and the start writes the address of the start page into the journal of the unit (Conductor.Start.Browser).
 set -euo pipefail
 
 say() { echo "conductor: $*"; }
@@ -27,14 +28,13 @@ as_conductor() {
   if [ "$(id -un)" = "$user" ]; then "$@"; else sudo -u "$user" -- "$@"; fi
 }
 
-# The line of the Lock: "<copy> works at commit <commit>, port <port>", or that no copy holds it. Run as the user.
+# The line of the Lock: "<copy> works at commit <commit>", or that no copy holds it. Run as the user.
 lock_line() {
   local lock copy commit
   lock=$(lock_of "$HOME")
   if [ -e "$lock" ] && ! flock -n "$lock" true; then
     read -r copy commit < "$lock" || true
-    case "$copy" in blue) port=4011 ;; green) port=4012 ;; *) port=unknown ;; esac
-    echo "conductor: $copy works at commit ${commit:0:7}, port $port."
+    echo "conductor: $copy works at commit ${commit:0:7}."
   else
     echo "conductor: no copy holds the Lock: Conductor does not work."
   fi
@@ -68,13 +68,16 @@ stop_copy() {
 
 case "${1:-}" in
   start)
-    if ! sudo systemctl reload-or-restart conductor; then
-      say "the start failed. The last lines of its log:"
-      sudo journalctl --unit=conductor --lines=40 --no-pager || true
-      exit 1
-    fi
+    # systemd writes what the root step and the start say into the journal of the unit: the command prints the lines of
+    # this start, so the Owner reads each part that the root step wrote, a refusal, and the address of the start page.
+    # journalctl runs without sudo: a member of the group adm or systemd-journal reads the journal. No sudo rule names
+    # journalctl, because its pager would run as root.
+    since=$(date '+%Y-%m-%d %H:%M:%S')
+    rc=0
+    sudo systemctl reload-or-restart conductor || rc=$?
+    journalctl --unit=conductor --since="$since" --output=cat --no-pager || true
+    [ "$rc" = 0 ] || die "the start failed: the lines above say why."
     as_conductor "$0" lock-line
-    say "the start page: http://127.0.0.1:4010"
     ;;
   stop)
     sudo systemctl stop conductor

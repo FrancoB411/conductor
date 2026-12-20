@@ -415,31 +415,54 @@ defmodule Conductor.StartTest do
     end
 
     test "with no AI_TOOL_PROGRAM, the check runs the claude of PATH", %{tmp_dir: tmp} do
-      assert Program.check(%{"PATH" => tool(tmp, "claude", 0)}) == :ok
+      assert Program.check(%{"PATH" => tool(tmp, "claude", 0)}, 30) == :ok
     end
 
     test "AI_TOOL_PROGRAM names the program by its full path", %{tmp_dir: tmp} do
       program = Path.join(tool(tmp, "my-tool", 0), "my-tool")
 
-      assert Program.check(%{"PATH" => "/no/such/folder", "AI_TOOL_PROGRAM" => program}) ==
+      assert Program.check(%{"PATH" => "/no/such/folder", "AI_TOOL_PROGRAM" => program}, 30) ==
                :ok
     end
 
     test "exceptions: no claude on PATH names PATH and the setting", %{tmp_dir: tmp} do
-      assert {:error, reason} = Program.check(%{"PATH" => tmp})
+      assert {:error, reason} = Program.check(%{"PATH" => tmp}, 30)
       assert reason =~ "no claude on PATH"
       assert reason =~ "AI_TOOL_PROGRAM"
     end
 
     test "exceptions: a program that fails --version names its exit code", %{tmp_dir: tmp} do
       program = Path.join(tool(tmp, "claude", 1), "claude")
-      assert {:error, reason} = Program.check(%{"AI_TOOL_PROGRAM" => program})
+      assert {:error, reason} = Program.check(%{"AI_TOOL_PROGRAM" => program}, 30)
       assert reason =~ "#{program} --version exited 1"
+    end
+
+    test "exceptions: a program that does not end names the time limit", %{tmp_dir: tmp} do
+      bin = Path.join(tmp, "bin")
+      File.mkdir_p!(bin)
+      program = Path.join(bin, "claude")
+      File.write!(program, "#!/bin/sh\nexec sleep 10\n")
+      File.chmod!(program, 0o755)
+
+      assert {:error, reason} = Program.check(%{"AI_TOOL_PROGRAM" => program}, 1)
+      assert reason =~ "#{program} --version did not end in 1 s"
+    end
+
+    test "with no AI_TOOL_PROGRAM, the check runs the default of the config, its one home", %{
+      tmp_dir: tmp
+    } do
+      default = Application.fetch_env!(:conductor, :ai_tool_program)
+      assert Program.check(%{"PATH" => tool(tmp, default, 0)}, 30) == :ok
+
+      assert File.read!("lib/conductor/start/program.ex") =~
+               "fetch_env!(:conductor, :ai_tool_program)"
+
+      refute File.read!("lib/conductor/start/program.ex") =~ ~s("claude")
     end
 
     test "exceptions: a failed check starts nothing and stops no old Conductor", %{tmp_dir: tmp} do
       assert {:error, reason} =
-               start(tmp, program: &Program.check/1, env: %{"HOME" => tmp, "PATH" => tmp})
+               start(tmp, program: &Program.check(&1, 30), env: %{"HOME" => tmp, "PATH" => tmp})
 
       assert reason =~ "Conductor does not start"
       refute_received {:built, _, _}

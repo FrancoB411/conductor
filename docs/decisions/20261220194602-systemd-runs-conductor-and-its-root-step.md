@@ -12,7 +12,7 @@ It replaces [the start at boot from a systemd user unit](20261205203757-start-at
 
 On Sun 2026-12-20 the workstation rebooted at 2:01 AM, and no TechLead and no Engineer ran for 7 hours. The user unit
 started Conductor, but its PATH had no `~/.local/bin`, the folder of `claude`. So each session failed with exit 127.
-At 8:37 AM a script of Dendral-Platform deleted the sudo rule and the helper that each Engineer's start needs. Only the
+At 8:37 AM another repo's script deleted the sudo rule and the helper that each Engineer's start needs. Only the
 Owner could install them again, by hand. No command stopped Conductor.
 
 ## Decision
@@ -42,5 +42,7 @@ Owner could install them again, by hand. No command stopped Conductor.
 - A reboot or a stray script stops the Engineers only until the next start.
 - `make boot-off`, `make boot-on`, `mix conductor.boot` and `Conductor.Start.Boot` go. To turn the start at boot off,
   the Owner runs `sudo systemctl disable conductor`.
-- A start by systemd opens no browser: `conductor start` prints the address of the start page.
-- Conductor no longer shares the helper and its sudo rule with Dendral-Platform's `workspace-sudo.sh`.
+- A start by systemd opens no browser. The start writes the address of the start page into the journal of the unit,
+  and `conductor start` prints the lines of its start.
+- `conductor status` names no port: `config/config.exs` stays the one home of each port.
+- Conductor no longer shares the helper and its sudo rule with another repo's script.

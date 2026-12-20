@@ -90,6 +90,8 @@ defmodule Conductor.StartCommand do
       "CONDUCTOR_REPO" => ctx.origin,
       "FAKE_TMUX_LOG" => ctx.tmux_log,
       "FAKE_TMUX_SESSIONS" => ctx.sessions,
+      "FAKE_TMUX_SCREENS" => nil,
+      "FAKE_TMUX_QUITS" => nil,
       "FAKE_MIX_LOG" => ctx.mix_log,
       "FAKE_MIX_ENV" => ctx.mix_env,
       "FAKE_NIX_LOG" => ctx.nix_log
@@ -123,10 +125,14 @@ defmodule Conductor.StartCommand do
 
   # The options of `start/2`: each outside effect a stand-in that reports to `test`.
   defp start_options(ctx, test) do
+    # No screens and no quit: a test that also starts an Engineer sets them for the whole VM (conductor#622), and the
+    # start's tmux must return at once, as a real new-session -d does.
     tmux_env = [
       {"FAKE_TMUX_LOG", ctx.tmux_log},
       {"FAKE_TMUX_SESSIONS", ctx.sessions},
-      {"FAKE_TMUX_PANES", ctx.panes}
+      {"FAKE_TMUX_PANES", ctx.panes},
+      {"FAKE_TMUX_SCREENS", nil},
+      {"FAKE_TMUX_QUITS", nil}
     ]
 
     cmd = fn program, args ->

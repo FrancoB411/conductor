@@ -31,7 +31,8 @@ the default tools, Gitea and Claude Code, and works with others too. The
    value is. When the AI coding tool is not `claude` on `PATH`, set `AI_TOOL_PROGRAM` to the full path of its program.
 4. As the account with sudo, in the clone of step 1, run the one-time setup once. It installs the unit `conductor` of
    systemd, the command `conductor`, and the root-owned copy of the root step
-   ([Security and Policy](architecture/security-and-policy.md)). The Conductor user must be able to read the clone:
+   ([Security and Policy](architecture/security-and-policy.md)). It deletes the old user unit of the start at boot,
+   so only the unit `conductor` starts Conductor. The Conductor user must be able to read the clone:
 
    ```sh
    sudo scripts/setup-session-helper.sh on <conductor user>
@@ -59,14 +60,14 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 - The start stops and gives the name of each setting that has no value. It also stops when no Nix is on `PATH`.
 - When a copy of Conductor works, `conductor start` names it and starts no second copy.
 - `conductor stop` stops the copy that works. The sessions of the TechLead and of each Engineer keep running.
-- `conductor status` names the state of the unit, the copy that works, its port and its commit. Port 4010 is the
-  front door of Conductor: the copy that works answers there.
-- `journalctl -u conductor` shows the output of each start, root step and stop. When a start fails,
-  `conductor start` prints its last lines.
+- `conductor status` names the state of the unit, the copy that works and its commit.
+- `journalctl -u conductor` shows the output of each start, root step and stop. `conductor start` prints the lines of
+  its own start. Your account reads them as a member of the group `adm` or `systemd-journal`.
 - On WSL, Windows must start WSL at boot too
   ([UI and Operations, section 4, step 7](architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback)).
-- The start page is http://127.0.0.1:4010. It links to the Progress page, the Controls page and the Docs. The unit
-  sets `CONDUCTOR_BROWSER=off`, so the start opens no browser: no person may sit at the screen.
+- The start page is the front door of Conductor: the copy that works answers there. It links to the Progress page, the
+  Controls page and the Docs. The unit sets `CONDUCTOR_BROWSER=off`, so the start opens no browser. The start writes
+  the address of the start page into the journal instead, and `conductor start` prints it.
 - The start reads `~/conductor/.env`, and each copy of Conductor reads it again when it starts. To change a setting,
   edit the file.
 - Run Conductor on one machine only. When a second machine also runs the Poller, each Card gets a second Engineer.

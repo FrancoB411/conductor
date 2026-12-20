@@ -7,8 +7,9 @@ defmodule Conductor.Start.Browser do
   first: `wslview`, then `explorer.exe`. Then `xdg-open`, then `open` (macOS). With no opener, or when Conductor does
   not answer in time, the start says the URL to open, and the start does not fail.
 
-  A start by systemd opens no browser: the unit (`priv/systemd/conductor.service`) sets `CONDUCTOR_BROWSER=off`, and
-  `conductor start` prints the address instead (conductor#622).
+  A start by systemd opens no browser: the unit (`priv/systemd/conductor.service`) sets `CONDUCTOR_BROWSER=off`. The
+  start then says the address of the start page into the journal of the unit, and `conductor start` prints that line
+  (conductor#622).
 
   **Bound:** it writes nothing. It waits at most `:wait_ms` for each start.
   """
@@ -33,7 +34,8 @@ defmodule Conductor.Start.Browser do
   Opens the start page in the browser when it answers, by the env `env` of the start: the lines that the start says.
   """
   @spec open(%{String.t() => String.t()}, tools()) :: [String.t()]
-  def open(%{"CONDUCTOR_BROWSER" => "off"}, _tools), do: []
+  def open(%{"CONDUCTOR_BROWSER" => "off"} = env, _tools),
+    do: ["start: open the start page: #{start_page(env)}"]
 
   def open(env, tools) do
     url = start_page(env)
