@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor427Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
-  import ConductorWeb.DisplayLoads, only: [loaded: 1]
+  import ConductorWeb.DisplayLoads, only: [loaded: 1, open_drawer: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -81,7 +81,9 @@ defmodule Conductor.Features.Conductor427Test do
   defwhen ~r/^the Owner opens the Progress page at 390 px wide\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
-    doc = LazyHTML.from_fragment(render(view))
+
+    # The browser opens the drawer, and the drawer asks the page for its graph (conductor#603).
+    doc = LazyHTML.from_fragment(open_drawer(view, "milestone-1"))
 
     # The page as the browser gets it, with the app's stylesheet, opened at 390 px with its drawer open by
     # test/visual/drawer_fits.mjs.

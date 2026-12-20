@@ -9,14 +9,16 @@ defmodule Storybook.Screen.Panel do
 
   def variations do
     [
+      # The template gives `loading`: the snippet prints the attributes of the map in the order in which the VM made
+      # their atoms, and that order of `:loading` differs from one run to the next. The other four keep one order.
       %Variation{
         id: :loading,
+        template: "<.psb-variation loading={true} />",
         attributes: %{
           id: "owner-to-do",
           title: "Needs you",
           count: "0 Delays",
-          empty: "Nothing needs you.",
-          loading: true
+          empty: "Nothing needs you."
         }
       },
       %Variation{
