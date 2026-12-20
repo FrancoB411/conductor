@@ -179,7 +179,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   - `green`: the time since each Card in Review has its pull request green.
   - `unreported`: the newest commit of each Card whose walk stops at a required check with no status (conductor#122).
-  - `merge_budget`: the merge budget from the merge history (conductor#94).
+  - `merge_budget`: the merge budget from the newest merges that Gitea holds (conductor#94, conductor#537).
   - `waiting`: the Cards that the newest Build queue holds (conductor#359). `:unknown` before the first one
     (conductor#491).
   - `queued` and `places`: the count of the Cards ahead of each Card in the merge queue of its repo (conductor#548),

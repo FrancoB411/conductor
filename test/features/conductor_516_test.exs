@@ -99,9 +99,12 @@ defmodule Conductor.Features.Conductor516Test do
   defwhen ~r/^the merge budget passes after Conductor's start\z/, _, %{card: card, start: start} do
     # The first Clock Fact after the start; then the merge budget after the green CI passes, and then the budget after
     # the start.
-    # The GitHost Sensor reads the same pull request after the first Clock Fact (conductor#600).
+    # The GitHost Sensor reads the same pull request after the first Clock Fact (conductor#600), with the time that
+    # Gitea stamped on its green CI (conductor#537). The test GitHost gives no such time, so the step sends the Fact as
+    # the Gitea Adapter gives it.
     StopsPass.run(start)
-    :ok = StateKeeper.update(StateKeeperReads.facts(card).pull_request)
+    pull_request = StateKeeperReads.facts(card).pull_request
+    :ok = StateKeeper.update(%{pull_request | green_at: DateTime.to_unix(@green_at)})
     StopsPass.run(later(@green_at, @merge_budget + 60))
     assert for(%Stop{cause: "merge-not-run"} = stop <- stops(card), do: stop) == []
 

@@ -25,9 +25,8 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
     # The StateKeeper's helper for the `session_states` table, the state of each AI session from its hooks: only the
     # StateKeeper's SessionStates calls it (conductor#121).
     "lib/conductor/runtime/state_keeper/session_table.ex",
-    # The StateKeeper's helpers for the `merge_times` table, the merge history, and the `measures` table, the
-    # Performance measures: only the StateKeeper's PerformanceRecorder calls them (conductor#94).
-    "lib/conductor/runtime/state_keeper/merge_table.ex",
+    # The StateKeeper's helper for the `measures` table, the Performance measures: only the StateKeeper's
+    # PerformanceRecorder calls it (conductor#94).
     "lib/conductor/runtime/state_keeper/measure_table.ex",
     # The StateKeeper's helper for the `settings` table, the runtime Settings: only the StateKeeper's EngineerQueue and
     # Settings call it (conductor#203).

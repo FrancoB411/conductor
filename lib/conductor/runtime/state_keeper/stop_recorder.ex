@@ -22,11 +22,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   size). In the same daily delete it has `StateKeeper.ActionTable` delete the old Action log (conductor#59;
   `Conductor.Runtime.Storage.Action` states the size). It writes each entry of the Action log at the time of the last
   Clock Fact (`log_action/2`), and reads the log of a Card (`actions_of/1`). At each Clock Fact `StateKeeper.StopWrites`
-  has the helper `StateKeeper.PerformanceRecorder` write the merge history of each Card (conductor#94): the move into
-  Build, the green CI and the merge. The time since a green pull request waits in Review comes from that history, so a
-  restart keeps it, and the merge budget comes from the newest merges. The wait of a Card in Build on a required check
-  with no status runs from the Git host's push time (conductor#533). The start of an Engineer runs from the insert
-  time of its start job. Neither time lives in memory, so a restart keeps the end of each wait. Through the same helper
+  has the helper `StateKeeper.PerformanceRecorder` give the green time of each Card and the merge budget (conductor#94,
+  conductor#537). The time since a green pull request waits in Review runs from the time that Gitea stamped on its
+  green CI, so a late read and a restart keep it. The merge budget comes from the newest merges of the today
+  `MeasureInputs` Fact. The wait of a Card in Build on a required check with no status runs from the Git host's push
+  time (conductor#533). The start of an Engineer runs from the insert time of its start job. None of these times lives
+  in memory only, so a restart keeps the end of each wait. Through the same helper
   it serves the Punch list of the Stops and the Performance measures, and saves the measures of each due period. It
   keeps the newest today `MeasureInputs` Fact in memory only, and computes today's measures from it at each read
   (conductor#581).
@@ -315,7 +316,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
     times =
       with_queue(
-        %{done: done, acted: acted, known_from: known_from},
+        %{done: done, acted: acted, known_from: known_from, today: stops.today},
         queue
       )
 

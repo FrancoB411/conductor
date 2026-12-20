@@ -104,6 +104,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     job_logs: []
   }
 
+  # The fields of the search of the org's Cards that the Gitea Adapter reads (`merged_since/1`, conductor#537).
+  @card_search [["number"], ["repository", "full_name"], ["labels"]]
+
   @doc "Each recorded real Gitea call and its answer, from every cassette, with its route (nil for an unknown call)."
   @spec recorded() :: [map()]
   def recorded do
@@ -118,6 +121,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
         call: "#{request["method"]} #{uri.path}",
         route: Router.route(request["method"], uri.path),
         query: URI.decode_query(uri.query || ""),
+        # What a search asks for, `pulls` or `issues`, from the query that the cassette keeps apart (conductor#537).
+        type: URI.decode_query(request["query_string"] || "")["type"],
         status: response["status"],
         body: response["body_json"]
       }
@@ -151,6 +156,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
         first(pull_refs(recorded.body)),
         first(pull_refs(body))
       )
+
+  def differences(
+        %{route: {:search_issues, _params}, type: "issues"} = recorded,
+        {_status, body}
+      ),
+      do: field_differences(recorded, @card_search, first(recorded.body), first(body))
 
   def differences(%{route: {route, _params}} = recorded, {_status, body}),
     do: field_differences(recorded, @reads[route], first(recorded.body), first(body))
@@ -247,6 +258,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:comments, _recorded, seed),
     do:
       post(repo_path(seed.repo, "/issues/1/comments"), %{body: "A change of an approved input."})
+
+  # The search of the org's Cards of any state (conductor#537).
+  defp send_call(:search_issues, %{type: "issues"}, _seed),
+    do:
+      get("/api/v1/repos/issues/search", %{"owner" => org(), "type" => "issues", "state" => "all"})
 
   # The search of the org's merged pull requests (conductor#581): the twin merges the seed's pull request first.
   defp send_call(:search_issues, _recorded, seed) do

@@ -26,7 +26,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # requests gives five, in Gitea's order. Each body's first line is `Closes #<n>`. The read of pull request 583 came
   # later the same day through the Gitea MCP tool, because this session had no Gitea token to record it. It holds the
   # fields that the Adapter and the Gitea twin's contract read. Its `merge_base` is the first parent of its merge
-  # commit, as in the four recorded reads.
+  # commit, as in the four recorded reads. conductor#537 added the statuses of each head and the search of the org's
+  # Cards, read on Sun 2026-12-20 through the Gitea MCP tool for the same reason. The search holds only the five
+  # merged Cards, none with a label; Gitea also gave other Cards updated since 16:00.
   test "merged_since gives each merged pull request updated since the time, with its Card and merge commit" do
     with_gitea_stub("gitea_merges", fn ->
       assert {:ok, merges} = Gitea.merged_since("2026-12-19T16:00:00Z")
@@ -36,28 +38,38 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                  %{
                    card: "conductor#589",
                    merged_at: "2026-12-19T16:01:27Z",
-                   merge_commit: "ba354a2bcd2bd446465a6bfbb2056157c1587d89"
+                   merge_commit: "ba354a2bcd2bd446465a6bfbb2056157c1587d89",
+                   green_at: DateTime.to_unix(~U[2026-12-19 16:00:07Z]),
+                   labels: []
                  },
                  %{
                    card: "conductor#505",
                    merged_at: "2026-12-19T16:22:34Z",
-                   merge_commit: "29dd0ed8f578f18612720c328b92312e9d493a98"
+                   merge_commit: "29dd0ed8f578f18612720c328b92312e9d493a98",
+                   green_at: DateTime.to_unix(~U[2026-12-19 16:21:32Z]),
+                   labels: []
                  },
                  %{
                    card: "conductor#531",
                    merged_at: "2026-12-19T16:37:53Z",
-                   merge_commit: "bfbfc726b905ae51c2265a93febb51a731c3df02"
+                   merge_commit: "bfbfc726b905ae51c2265a93febb51a731c3df02",
+                   green_at: DateTime.to_unix(~U[2026-12-19 16:36:10Z]),
+                   labels: []
                  },
                  %{
                    card: "conductor#595",
                    merged_at: "2026-12-19T16:53:47Z",
-                   merge_commit: "20cdba54d540092a7c790e7c8926c864332f65f0"
+                   merge_commit: "20cdba54d540092a7c790e7c8926c864332f65f0",
+                   green_at: DateTime.to_unix(~U[2026-12-19 16:52:49Z]),
+                   labels: []
                  },
                  # Merged after 17:00: the Measures Sensor leaves it out of the 16:00 to 17:00 period.
                  %{
                    card: "conductor#529",
                    merged_at: "2026-12-19T17:06:42Z",
-                   merge_commit: "270fc6d4d023245404c4d0e13356e84096e79bbf"
+                   merge_commit: "270fc6d4d023245404c4d0e13356e84096e79bbf",
+                   green_at: DateTime.to_unix(~U[2026-12-19 17:05:31Z]),
+                   labels: []
                  }
                ]
     end)
@@ -89,16 +101,57 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       pull.("dendral/conductor", 9, "2026-12-19T16:56:00Z", "Closes #x")
     ]
 
+    # conductor#537: the head of pull request 1 turned green at 16:05, and the search of the org's Cards gives the
+    # labels of its Card; the head of pull request 2 has no CI status.
+    job = fn state, at ->
+      %{
+        "context" => "PR QA / test (pull_request)",
+        "status" => state,
+        "description" => "",
+        "target_url" => "/dendral/conductor/actions/runs/1/jobs/1",
+        "updated_at" => at
+      }
+    end
+
     Test.stub(Gitea, fn conn ->
-      case conn.request_path do
-        "/api/v1/repos/issues/search" ->
+      conn = Conn.fetch_query_params(conn)
+
+      case {conn.request_path, conn.query_params["type"]} do
+        {"/api/v1/repos/issues/search", "issues"} ->
+          Test.json(conn, [
+            %{
+              "number" => 7,
+              "repository" => %{"full_name" => "dendral/harness"},
+              "labels" => [%{"name" => "change/irreversible"}, %{"name" => "Building"}]
+            }
+          ])
+
+        {"/api/v1/repos/issues/search", _pulls} ->
           Test.json(conn, pulls)
 
-        "/api/v1/repos/dendral/conductor/pulls/1" ->
-          Test.json(conn, %{"merged" => true, "merge_commit_sha" => "c1"})
+        {"/api/v1/repos/dendral/conductor/pulls/1", _} ->
+          Test.json(conn, %{
+            "merged" => true,
+            "merge_commit_sha" => "c1",
+            "head" => %{"sha" => "h1"}
+          })
 
-        "/api/v1/repos/dendral/conductor/pulls/2" ->
-          Test.json(conn, %{"merged" => true})
+        {"/api/v1/repos/dendral/conductor/pulls/2", _} ->
+          Test.json(conn, %{"merged" => true, "head" => %{"sha" => "h2"}})
+
+        {"/api/v1/repos/dendral/conductor/commits/h1/status", _} ->
+          Test.json(conn, %{
+            "statuses" => [
+              job.("success", "2026-12-19T16:01:00Z"),
+              %{
+                job.("success", "2026-12-19T16:05:00Z")
+                | "context" => "PR QA / e2e (pull_request)"
+              }
+            ]
+          })
+
+        {"/api/v1/repos/dendral/conductor/commits/h2/status", _} ->
+          Test.json(conn, %{"statuses" => []})
       end
     end)
 
@@ -107,15 +160,28 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
            end) ==
              {:ok,
               [
-                %{card: "harness#7", merged_at: "2026-12-19T16:10:00Z", merge_commit: "c1"},
-                %{card: "other-org/tool#8", merged_at: "2026-12-19T16:20:00Z", merge_commit: nil}
+                %{
+                  card: "harness#7",
+                  merged_at: "2026-12-19T16:10:00Z",
+                  merge_commit: "c1",
+                  green_at: DateTime.to_unix(~U[2026-12-19 16:05:00Z]),
+                  labels: ["change/irreversible", "Building"]
+                },
+                %{
+                  card: "other-org/tool#8",
+                  merged_at: "2026-12-19T16:20:00Z",
+                  merge_commit: nil,
+                  green_at: nil,
+                  # A Card of another org is in no search of the org's Cards.
+                  labels: nil
+                }
               ]}
 
     # A failed read of a pull request fails the read.
     Test.stub(Gitea, fn conn ->
       case conn.request_path do
         "/api/v1/repos/issues/search" -> Test.json(conn, Enum.take(pulls, 1))
-        _pull -> conn |> Plug.Conn.put_status(500) |> Test.json(%{"message" => "down"})
+        _pull -> conn |> Conn.put_status(500) |> Test.json(%{"message" => "down"})
       end
     end)
 
@@ -299,7 +365,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                   # The commit that the merge made on master (conductor#514).
                   merge_commit: "9da63d71ae17251ca91f8e7898857533d9917f17",
                   # A merged pull request waits on no CI, so the read gives no push time (conductor#533).
-                  pushed_at: nil
+                  pushed_at: nil,
+                  # The newest time that Gitea stamped on the green CI jobs of the head (conductor#537).
+                  green_at: DateTime.to_unix(~U[2026-11-28 18:59:16Z])
                 }}
     end)
   end

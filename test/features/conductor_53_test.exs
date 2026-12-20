@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor53Test do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StateKeeperReads
@@ -79,7 +80,8 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.ci_passed(card)
     reconcile()
     assert StateKeeperReads.stage(card) == :review
-    # The first pass sees the green pull request: the Time budget starts.
+    # Gitea stamps the green CI at the first pass: the Time budget starts.
+    green_at(card, later(@t0, 60))
     StopsPass.run(later(@t0, 60))
     assert stops(card) == []
     :ok
@@ -218,6 +220,7 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.open_pull_request(card34, "commit-1")
     Fake.ci_passed(card34)
     reconcile()
+    green_at(card34, later(pushed, 120))
     StopsPass.run(later(pushed, 120))
     StopsPass.run(~U[2026-12-01 14:35:00Z])
 
@@ -229,6 +232,13 @@ defmodule Conductor.Features.Conductor53Test do
   end
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
+
+  # The GitHost Sensor reads the Card's green pull request with the time that Gitea stamped on its green CI
+  # (conductor#537). The test GitHost gives no such time, so the step sends the Fact as the Gitea Adapter gives it.
+  defp green_at(card, at) do
+    pull_request = StateKeeperReads.facts(card).pull_request
+    :ok = StateKeeper.update(%{pull_request | green_at: DateTime.to_unix(at)})
+  end
 
   # Since conductor#478 the Card's end runs the Stop Command at once, which ends the test Engineer. A session that still
   # runs after the end is one whose end failed, or a session that a person started again: the test Engineer starts

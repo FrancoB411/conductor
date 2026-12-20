@@ -55,14 +55,14 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
   @doc """
   Writes the changes to the Stops at `now` of each Card that `cards` (the StateKeeper's Cards) holds, that one of
   `engineers` (by Card) runs on, or that has an open Stop. It reads `times`, such as `waiting`, the Cards that the
-  newest Build queue holds (conductor#359). First it writes the merge history of the Cards
-  (`StateKeeper.PerformanceRecorder.merge_times/2`, conductor#94), which gives the time since each Card in Review has
-  its pull request green, and the merge budget. Gives the `StopChanged` Event of each notice.
+  newest Build queue holds (conductor#359), and `today`, the today `MeasureInputs` Fact kept. From the Cards and that
+  Fact `StateKeeper.PerformanceRecorder.merge_waits/2` gives the time since each Card in Review has its pull request
+  green, and the merge budget (conductor#94, conductor#537). Gives the `StopChanged` Event of each notice.
   """
   @spec record(map(), map(), map(), DateTime.t()) :: [event()]
   def record(cards, engineers, times, now) do
     # A read that fails records nothing at this Clock Fact; StopTable logs it, and the next Clock Fact tries again.
-    case known(cards, engineers, times, now) do
+    case known(cards, engineers, times) do
       {:ok, open, known} ->
         for card <- Enum.uniq(Map.keys(cards) ++ Map.keys(engineers) ++ Map.keys(open)),
             event <- record_card(card, open[card], StopView.of(card, known), now, cards[card]),
@@ -73,16 +73,20 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
     end
   end
 
-  # The open Stops and what the StateKeeper knows at `now`, after the merge history of the Cards (conductor#94). It
-  # adds the newest commit of each Card whose walk stops at a required check with no status (conductor#533).
-  defp known(cards, engineers, times, now) do
-    with {:ok, merge} <- PerformanceRecorder.merge_times(cards, now),
-         do:
-           StopView.known(
-             cards,
-             engineers,
-             times |> Map.merge(merge) |> Map.put(:unreported, unreported_heads(cards))
-           )
+  # The open Stops and what the StateKeeper knows, with the green times and the merge budget (conductor#94,
+  # conductor#537). It adds the newest commit of each Card whose walk stops at a required check with no status
+  # (conductor#533).
+  defp known(cards, engineers, times) do
+    merge = PerformanceRecorder.merge_waits(cards, Map.get(times, :today))
+
+    StopView.known(
+      cards,
+      engineers,
+      times
+      |> Map.delete(:today)
+      |> Map.merge(merge)
+      |> Map.put(:unreported, unreported_heads(cards))
+    )
   end
 
   # The head of each Card of `cards` whose walk stops at RequiredChecksReported (`Stops.unreported_head/1`,
