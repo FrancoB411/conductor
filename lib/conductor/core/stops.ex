@@ -247,8 +247,8 @@ defmodule Conductor.Core.Stops do
     and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
     than the pull request's head.
   - `irreversible?`: whether the Card has the label `change/irreversible`.
-  - `merge_budget`: the merge budget in seconds from the newest merges on Gitea (`merge_budget/1`). 10 minutes when it
-    is missing.
+  - `merge_budget`: the merge budget in seconds from the merge history (`merge_budget/1`). 10 minutes when it is
+    missing.
   - `waiting?`: whether the newest Build queue holds the Card, so it waits its turn for an Engineer. `:unknown`
     before the first Build queue.
   - `place`: the count of the Cards ahead of it in the build queue (conductor#575).
