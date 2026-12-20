@@ -118,6 +118,8 @@ defmodule Conductor.Runtime.StateKeeper do
   It serves what the Progress page shows and only it knows (conductor#182), through its helper
   `StateKeeper.StopRecorder` and that helper's `StateKeeper.ProgressView`: the lane of each active Engineer (`lanes/0`), the roadmap graph of the newest
   `Dependencies` Fact (`roadmap/0`), and today's Performance measures by the hour (`today/0`, conductor#581).
+  A Measures Sensor read with a new today Fact publishes one `MeasuresChanged` Event, so the page loads again
+  (conductor#582).
 
   It gives the Engineers their turns (conductor#203): it keeps the Cards of the Build column in Board order, in memory
   only. Only the newest `BuildOrder` Fact sets it (conductor#525): a Card that a webhook reads into Build waits for the
@@ -515,9 +517,10 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # What the Measures Sensor read of one period: a Fact of no one Card (conductor#94). The StateKeeper saves the
   # Performance measures of a due period, and keeps the Fact of today in memory (conductor#581). It names the Fact by
-  # its field `owner_messages`, which no other Fact has.
+  # its field `owner_messages`, which no other Fact has. A new today Fact publishes its Event (conductor#582).
   def handle_call({:update, %{owner_messages: _messages} = fact}, _from, state) do
-    {result, stops} = StopRecorder.record_measures(state.stops, fact)
+    {result, stops, events} = StopRecorder.record_measures(state.stops, fact)
+    publish_all(events)
     {:reply, result, %{state | stops: stops}}
   end
 
