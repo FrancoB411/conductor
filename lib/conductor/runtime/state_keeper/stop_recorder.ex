@@ -173,12 +173,13 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   Records a `MeasureInputs` Fact at the time of the last Clock Fact (`StateKeeper.PerformanceRecorder.record_measures/3`):
-  it saves the measures of a due period, or keeps the Fact of today. `:error` before the first Clock Fact.
+  it saves the measures of a due period, or keeps the Fact of today, with the `MeasuresChanged` Event of a new one.
+  `:error` before the first Clock Fact.
   """
-  @spec record_measures(t(), struct()) :: {:ok | :error, t()}
+  @spec record_measures(t(), struct()) :: {:ok | :error, t(), [PerformanceRecorder.event()]}
   def record_measures(stops, fact) do
-    {result, today} = PerformanceRecorder.record_measures(stops.today, stops.now, fact)
-    {result, %{stops | today: today}}
+    {result, today, events} = PerformanceRecorder.record_measures(stops.today, stops.now, fact)
+    {result, %{stops | today: today}, events}
   end
 
   @doc "Today's measures by the hour at the time of the last Clock Fact (`StateKeeper.PerformanceRecorder.today/2`)."

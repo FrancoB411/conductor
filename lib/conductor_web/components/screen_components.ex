@@ -524,13 +524,11 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  A measure as a tile of the Dendral Dashboard (conductor#582, `test/visual/designs/progress-motion.html`, item 8): its
-  label, its value with the dot of its state and its unit, its chart over today's hours (`trend_line/1`), and its note
-  in the mono font. With no value it shows a dash; `measured={false}` says the measure is not counted yet. The tile,
-  its value, its chart and its note have the element ids `<id>`, `<id>-value`, `<id>-chart` and `<id>-note`; `id` must
-  be unique on the page, as the chart's `clipPath`s need. Phoenix Storybook fills `id` in each state of the story: an
-  attribute of the story's own adds a new atom, and the code of a state lists the attributes in the order of their
-  atoms, which changes from run to run. The tile carries its state in `data-state`, so a reader finds a measure that
+  A measure as a dashboard tile (conductor#582, `test/visual/designs/progress-motion.html`, item 8): its label, its
+  value with the dot of its state and its unit, its chart over today's hours (`trend_line/1`), and its note in the mono
+  font. With no value it shows a dash; `measured={false}` says the measure is not counted yet. The tile, its value,
+  its chart and its note have the element ids `<id>`, `<id>-value`, `<id>-chart` and `<id>-note`; `id` must be unique
+  on the page, as the chart's `clipPath`s need. The tile carries its state in `data-state`, so a reader finds a measure that
   misses its goal (conductor#581), and its place on the page in `data-tile`: each next tile draws in 90 ms later
   (`assets/css/progress_motion.css`).
   """
@@ -610,7 +608,7 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  The chart of a measure over today's hours, as the Dendral Dashboard draws it (conductor#582): a grey normal band, a
+  The chart of a measure over today's hours, as a dashboard sparkline (conductor#582): a grey normal band, a
   faint shade behind each run of hours off goal, a line in the color of the state of each hour, a tick at each hour
   (long at each sixth hour), a dot at the end in the state of now, and the axis 12 AM, 6 AM, 12 PM and "now". The first
   hour is at the left, from midnight, and now is at the right. The line from an hour to the next one has the state of

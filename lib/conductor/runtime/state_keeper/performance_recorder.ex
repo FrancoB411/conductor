@@ -19,6 +19,12 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   alias Conductor.Runtime.StateKeeper.ProgressView
   alias Conductor.Runtime.StateKeeper.StopTable
 
+  @typedoc """
+  The `MeasuresChanged` Event of a new today Fact (conductor#582). The type names it by its field `period`, so the
+  module stays within the limit of its dependencies.
+  """
+  @type event :: %{required(:period) => binary(), optional(atom()) => term()}
+
   @doc """
   At a Clock Fact at `now`, writes the merge history of `cards`, the StateKeeper's Cards (`StateKeeper.MergeTable`), and
   gives the green time of each Card in Review with green CI, and the merge budget. It reads the merge times only while
@@ -64,22 +70,23 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   @doc """
-  Records `fact`, a `MeasureInputs` Fact, at `now`, with `today`, the today Fact kept before: `{result, today}`. A Fact
-  of a due period is computed and saved, and `today` stays. A Fact of today, which has not ended, becomes the new
-  today Fact. A Fact of no due period and not of today, such as one read just before midnight, is dropped. `:error`
-  before the first Clock Fact (`now` nil), or when the save fails.
+  Records `fact`, a `MeasureInputs` Fact, at `now`, with `today`, the today Fact kept before: `{result, today,
+  events}`. A Fact of a due period is computed and saved, and `today` stays. A Fact of today, which has not ended,
+  becomes the new today Fact, with its `MeasuresChanged` Event when it holds a new merge or Owner line
+  (`Conductor.Core.Measures.changed/2`, conductor#582). A Fact of no due period and not of today, such as one read just
+  before midnight, is dropped. `:error` before the first Clock Fact (`now` nil), or when the save fails.
   """
   @spec record_measures(struct() | nil, DateTime.t() | nil, struct()) ::
-          {:ok | :error, struct() | nil}
-  def record_measures(today, nil, _fact), do: {:error, today}
+          {:ok | :error, struct() | nil, [event()]}
+  def record_measures(today, nil, _fact), do: {:error, today, []}
 
   def record_measures(today, now, fact) do
     period = %{period: fact.period, from: fact.from, to: fact.to}
 
     cond do
-      period in Measures.due(now) -> {save(fact, now), today}
-      fact.period == Measures.today(now).period -> {:ok, fact}
-      true -> {:ok, today}
+      period in Measures.due(now) -> {save(fact, now), today, []}
+      fact.period == Measures.today(now).period -> {:ok, fact, Measures.changed(today, fact)}
+      true -> {:ok, today, []}
     end
   end
 

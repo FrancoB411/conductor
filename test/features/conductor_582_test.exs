@@ -1,6 +1,6 @@
 defmodule Conductor.Features.Conductor582Test do
-  # dendral/conductor#582: the Progress page draws today's six Performance measures as the charts of the Dendral
-  # Dashboard, in the sections Speed and Reliability, and its head counts the Cards merged today. The look and the
+  # dendral/conductor#582: the Progress page draws today's six Performance measures as dashboard sparklines, in the
+  # sections Speed and Reliability, and its head counts the Cards merged today. The look and the
   # motion are items 2 and 8 of the mockup that the Owner approved (test/visual/designs/progress-motion.html).
   #
   # The scenarios of the hours draw the real page (`ConductorWeb.ProgressLive.render/1`) from the hours that the one
@@ -19,10 +19,8 @@ defmodule Conductor.Features.Conductor582Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Core.Events.LimitChanged
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.MenuBrowser
-  alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StepServer
   alias ConductorWeb.ProgressRows
@@ -231,13 +229,11 @@ defmodule Conductor.Features.Conductor582Test do
     %{url: MenuBrowser.serve(), env: [{"STEP_URL", StepServer.serve(%{"merge" => &merge/0})}]}
   end
 
-  # Gitea merges a 28th Card at 2:58 PM, and the Measures Sensor reads it a minute after 3 PM. The StateKeeper sends no
-  # Event for a read of the Measures Sensor, so the page loads its snapshot at the next Event: here the Event of a move
-  # of the Engineer limit, which goes to the subscribers only and picks no Command.
+  # Gitea merges a 28th Card at 2:58 PM, and the Measures Sensor reads it a minute after 3 PM. The StateKeeper
+  # publishes the `MeasuresChanged` Event of the new today Fact, so the page loads its snapshot again.
   defp merge do
     merged(28, DateTime.add(@now, -120))
     MeasuresPass.run(DateTime.add(@now, 60))
-    EventBus.publish(%LimitChanged{from: 6, to: 6, period: "2026-W50", text: "The limit stays."})
   end
 
   # Runs each test of `tests` of the spec in the browser project `project`, in turn, against the one world of `browser`.

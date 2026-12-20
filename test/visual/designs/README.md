@@ -163,12 +163,12 @@ motion; the Owner approved items 2 (the merged-today count) and 8 (the Performan
 | Design | Card | Approved |
 |---|---|---|
 | `progress-motion.html` | conductor#569 | Approved 2026-12-18: items 1 and 3 to 7, and reduced motion |
-| `progress-motion.html` | conductor#582 | Approved 2026-12-18: items 2 and 8 |
+| `progress-motion.html` | [conductor#582](https://git.dendral.net/dendral/conductor/issues/582) | Approved 2026-12-18: items 2 and 8 |
 
 ## Components of the Performance tray
 
-The Performance tray of the Progress page draws each of today's measures as a chart of the Dendral Dashboard
-(conductor#582). Its design is item 8 of the approved mockup `progress-motion.html`, not the screen `progress.html`, so
+The Performance tray of the Progress page draws each of today's measures as a dashboard sparkline
+([conductor#582](https://git.dendral.net/dendral/conductor/issues/582)). Its design is item 8 of the approved mockup `progress-motion.html`, not the screen `progress.html`, so
 these parts have no screen to look like. The Owner compares each story page with the mockup.
 
 | Part | Module | Story | States |
