@@ -6,13 +6,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.RequiredChecksFailClosedTest do
   sends no `RequiredChecks` Fact, so no Fact leaves out a job on files that Conductor did not read.
   """
 
-  # Not async: the test GitHost is a named process.
+  # Not async: the last test names the Gitea module as the GitHost Adapter in the app's config.
   use ExUnit.Case, async: false
 
-  alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Conductor.Adapters.GitHost.Gitea.Workflows
+  alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors.GitHost.PullRequestReader
   alias Plug.Conn
   alias Req.Test
@@ -50,12 +51,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.RequiredChecksFailClosedTest do
              {:ok, [@job]}
   end
 
+  # The Gitea Adapter reads the pull request through the Gitea twin (conductor#607).
   test "a failed read of the changed files sends no RequiredChecks Fact" do
-    start_supervised!(Fake)
-    Fake.add_card("conductor#449")
-    :ok = Fake.open_pull_request("conductor#449", "c0ffee1")
-    :ok = Fake.fail_changed_files("conductor#449", "Gitea answered 500")
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    card = Twin.add_card()
+    :ok = Twin.open_pull_request(card, "c0ffee1")
+    Twin.fail(card, :pull_files, 500)
 
-    assert_raise MatchError, fn -> PullRequestReader.read("conductor#449", "", "") end
+    assert_raise MatchError, fn -> PullRequestReader.read(card, "", nil) end
   end
 end
