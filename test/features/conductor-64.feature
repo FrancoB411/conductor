@@ -26,7 +26,7 @@ Feature: CI proves the CommandPicker's laws
     When ObanUniqueJob keeps it as a job and reads the job back
     Then ObanUniqueJob runs the Command module of that name, and both modules read the names from one list
 
-  @laws
+  @law_mutants
   Scenario: A broken law fails CI
     Given a change to the CommandPicker that breaks one law
     When CI runs

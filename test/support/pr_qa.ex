@@ -53,15 +53,16 @@ defmodule Conductor.PrQa do
 
   @doc """
   Runs the step text `script` in the clone `ci`, and returns its outputs as a map. It writes the output file in `tmp`,
-  and asserts that the step passes. The step "Code changed?" of Code Scan runs here too (conductor#555).
+  and asserts that the step passes. The step "Code changed?" of Code Scan runs here too (conductor#555). `env` holds
+  the `env:` of the step, as `[{"EVENT", "schedule"}]`.
   """
-  def outputs!(script, ci, tmp) do
+  def outputs!(script, ci, tmp, env \\ []) do
     output = Path.join(tmp, "github_output")
 
     {out, code} =
       System.cmd("sh", ["-e", "-c", script],
         cd: ci,
-        env: [{"GITHUB_OUTPUT", output}],
+        env: [{"GITHUB_OUTPUT", output} | env],
         stderr_to_stdout: true
       )
 
