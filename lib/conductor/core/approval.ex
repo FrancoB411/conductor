@@ -7,13 +7,19 @@ defmodule Conductor.Core.Approval do
 
   `approve/1` alone decides that the Owner moved the Card out of Draft, by one rule: the Card is on the Board and not
   in Draft (conductor#560). It holds no list of the later columns, so no second part of Conductor answers the question
-  (guides/architecture/loop-and-state.md, section 1). It records the approved inputs: a copy of the Card's `:card` Fact
-  as its `:approved` Fact, the first time the Facts hold the Card's text in such a column. The Check `MovedIntoBuild`
-  passes on that Fact. A Card that goes back to Draft, or off the Board, loses its copy, so the next move into Build
-  approves the Card as it then stands. `changes/1` compares the Card's newest inputs with that
-  copy. Each change goes on the Card as one comment, and the Card goes on: the Owner stops it with a move back to
-  Draft. The Check `Reversible` reads the newest label, so a Card that becomes Irreversible waits on the Owner's
-  merge.
+  (guides/architecture/loop-and-state.md, section 1). It records the approved inputs as the Card's `:approved` Fact,
+  and the Check `MovedIntoBuild` passes on that Fact.
+
+  The approved inputs live on the Card, in Conductor's marker comments (conductor#543). The first read of a moved Card
+  takes them from its `:card` Fact. `changes/1` then gives one change, the approval, and its comment holds the move
+  number, the Story digest, the label and the locked files named. The GitHost Sensor reads that comment back as the
+  `:approval_marker` Fact, and the approved inputs come from it. So a restart reads the same approval.
+
+  A Card that goes back to Draft, or off the Board, loses its approval. Its newest approval marker then counts no
+  more, so the next move into Build writes a new one. `changes/1` compares the Card's newest inputs with the approval.
+  Each change goes on the Card as one comment with its key, and the Card goes on: the Owner stops it with a move back
+  to Draft. `Conductor.Core.Events.InputChanged` reports no key that a change marker since the approval holds. The
+  Check `Reversible` reads the newest label, so a Card that becomes Irreversible waits on the Owner's merge.
 
   `unnamed_locked_files/2` gives the locked files that the Card's Implementation Plan does not name: the tool policy
   denies an Engineer each of them (guides/architecture/tool-policy.md, section 1; conductor#126).
@@ -22,10 +28,37 @@ defmodule Conductor.Core.Approval do
   alias Conductor.Core.Facts.Card
 
   @typedoc """
-  One change of an approved input: what changed (`:story`, `:label` or `:locked_file`), the key that names this
-  change of the Card once (the fingerprint of its comment), and the text of its comment.
+  One change of an approved input: what changed (`:story`, `:label` or `:locked_file`, or `:approved` for the approval
+  of a move), the key that names this change of the Card once (the fingerprint of its comment), and the text of its
+  comment.
   """
-  @type change :: %{input: :story | :label | :locked_file, key: String.t(), text: String.t()}
+  @type change :: %{
+          input: :approved | :story | :label | :locked_file,
+          key: String.t(),
+          text: String.t()
+        }
+
+  @typedoc """
+  The approved inputs, the Card's `:approved` Fact: the key of the approval marker (nil before Conductor reads it back),
+  the digest of the Story, the label, and the locked files that the Card's text named at the move.
+  """
+  @type inputs :: %{
+          key: String.t() | nil,
+          story: String.t(),
+          irreversible: boolean(),
+          named: [String.t()]
+        }
+
+  @typedoc """
+  The `:approval_marker` Fact of a Card, from Conductor's comments on it: the newest approval, or nil; the keys of the
+  changes reported after it; and the count of approvals, one for each move into Build.
+  """
+  @type marker :: %{
+          card: String.t(),
+          approval: inputs() | nil,
+          reported: [String.t()],
+          moves: non_neg_integer()
+        }
 
   # The columns of a Card that the Owner has not moved out of Draft: Draft, and no column of the Board. Every other
   # column comes after Draft: the one rule of the Owner's approval (conductor#560).
@@ -38,55 +71,140 @@ defmodule Conductor.Core.Approval do
   @locked_files Keyword.fetch!(@config, :locked_files)
   @app_template_files Keyword.fetch!(@config, :app_template_files)
 
+  # The marker of each comment of an approved input that holds a key (conductor#543): its input, its key, and the
+  # fields of an approval.
+  @marker ~r/<!-- approved-input-changed input=(\w+) key=(\S+)((?: \w+=\S*)*) -->/
+
   # The end of each comment: the Card goes on, and the Owner can stop it.
   @goes_on "The Card goes on. The Owner stops the Card with a move back to Draft."
 
   @doc """
-  `facts` with the Owner's approval recorded: the `:card` Fact copied as the `:approved` Fact, when the Card is on the
-  Board and not in Draft, and no approval is recorded yet. A Card in Draft, or on no column of the Board (`nil`), has no
-  approval: the Owner's next move into Build approves it again. The Board Sensor reads the column of a Card that left
-  Build and Review, so the `Column` Fact of Draft or of no column comes (conductor#58, conductor#98). Facts with no
-  column, such as a saved row whose column a migration removed (conductor#79), have no approval either. Facts with no
-  `:card` Fact get no approval yet: the Card's text approves the Card when it comes.
+  `facts` with the Owner's approval recorded, when the Card is on the Board and not in Draft. The `:approved` Fact is
+  the newest approval marker when it counts. Else it stays as it is, or the inputs of the `:card` Fact give it.
+
+  A Card in Draft, or on no column of the Board (`nil`), has no approval: the Owner's next move into Build approves it
+  again. Its newest approval marker goes into `:withdrawn`, so that marker counts no more. The Board Sensor reads the
+  column of a Card that left Build and Review, so the `Column` Fact of Draft or of no column comes (conductor#58,
+  conductor#98). Facts with no column, such as a saved row whose column a migration removed (conductor#79), have no
+  approval either. Facts with no `:card` Fact and no marker get no approval yet.
   """
   @spec approve(map()) :: map()
-  def approve(%{column: column, approved: _approved} = facts) when column not in @not_moved,
-    do: facts
+  def approve(%{column: column} = facts) when column not in @not_moved do
+    case counted(facts) do
+      nil -> keep_or_copy(facts)
+      approval -> Map.put(facts, :approved, approval)
+    end
+  end
 
-  def approve(%{column: column, card: %Card{} = card} = facts) when column not in @not_moved,
-    do: Map.put(facts, :approved, card)
+  def approve(%{column: _column} = facts), do: facts |> Map.delete(:approved) |> withdraw()
 
   def approve(facts), do: Map.delete(facts, :approved)
 
+  # The newest approval marker of the Card, when no read of the Card in Draft or off the Board withdrew it.
+  defp counted(%{approval_marker: %{approval: %{key: key} = approval}} = facts),
+    do: if(key == facts[:withdrawn], do: nil, else: approval)
+
+  defp counted(_facts), do: nil
+
+  defp keep_or_copy(%{approved: _approved} = facts), do: facts
+  defp keep_or_copy(%{card: %Card{} = card} = facts), do: Map.put(facts, :approved, inputs(card))
+  defp keep_or_copy(facts), do: facts
+
+  defp withdraw(%{approval_marker: %{approval: %{key: key}}} = facts),
+    do: Map.put(facts, :withdrawn, key)
+
+  defp withdraw(facts), do: facts
+
+  # The approved inputs of the Card as it stands, before Conductor writes them in a marker.
+  defp inputs(%Card{card: card, body: body} = fact),
+    do: %{
+      key: nil,
+      story: digest(story(body)),
+      irreversible: irreversible?(fact),
+      named: Enum.filter(locked_files(card), &String.contains?(body, &1))
+    }
+
   @doc """
-  The changes of the Card's approved inputs since the Owner's move into Build, each once: its Story, its label, and
-  each locked file of the Card's repo that its pull request changes and that the Card's text did not name at the move.
-  [] before the move.
+  The `:approval_marker` Fact of `card` from `comments`, the texts of Conductor's comments on it, oldest first. A
+  comment written before conductor#543 holds no key, and counts as no marker.
+  """
+  @spec marker(String.t(), [String.t()]) :: marker()
+  def marker(card, comments) do
+    comments
+    |> Enum.flat_map(&Regex.scan(@marker, &1, capture: :all_but_first))
+    |> Enum.reduce(%{card: card, approval: nil, reported: [], moves: 0}, &read_marker/2)
+  end
+
+  defp read_marker(["approved", key, fields], marker) do
+    fields =
+      Map.new(Regex.scan(~r/(\w+)=(\S*)/, fields, capture: :all_but_first), &List.to_tuple/1)
+
+    approval = %{
+      key: key,
+      story: fields["story"],
+      irreversible: fields["label"] == "irreversible",
+      named: String.split(fields["named"] || "", ",", trim: true)
+    }
+
+    %{marker | approval: approval, reported: [], moves: marker.moves + 1}
+  end
+
+  defp read_marker([_input, key, _fields], marker),
+    do: %{marker | reported: marker.reported ++ [key]}
+
+  @doc """
+  The changes of the Card's approved inputs since the Owner's move into Build: its Story, its label, and each locked
+  file of the Card's repo that its pull request changes and that the Card's text did not name at the move. [] before
+  the move, and before the GitHost Sensor read Conductor's comments on the Card. While no approval marker of the move
+  counts, the one change is the approval itself, keyed by its move number.
   """
   @spec changes(map()) :: [change()]
-  def changes(%{approved: %Card{} = approved, card: %Card{} = card} = facts),
+  def changes(%{approved: %{key: nil} = approved, approval_marker: %{moves: moves}}),
+    do: [approval(approved, moves + 1)]
+
+  def changes(%{approved: approved, approval_marker: _marker, card: %Card{} = card} = facts),
     do:
       story_change(approved, card) ++
-        label_change(approved, card) ++ locked_file_changes(approved, facts[:pull_request])
+        label_change(approved, card) ++ locked_file_changes(approved, card, facts[:pull_request])
 
   def changes(_facts), do: []
 
-  defp story_change(approved, card) do
-    story = story(card.body)
+  defp approval(approved, move) do
+    label = if approved.irreversible, do: "irreversible", else: "reversible"
+    files = for file <- approved.named, do: "`#{file}`"
 
-    if story == story(approved.body),
+    %{
+      input: :approved,
+      key: "approved:#{move}",
+      text:
+        "<!-- approved-input-changed input=approved key=approved:#{move} story=#{approved.story} " <>
+          "label=#{label} named=#{Enum.join(approved.named, ",")} -->\n" <>
+          "Conductor: the Owner moved this Card into Build, and that move approved the Card as it stands: " <>
+          "its Story (digest #{approved.story}), its label (#{String.capitalize(label)}), and " <>
+          named(files) <>
+          ". Conductor writes one comment for each later change of them. " <> @goes_on
+    }
+  end
+
+  defp named([]), do: "no locked file"
+  defp named(files), do: "the locked files that it names: " <> Enum.join(files, ", ")
+
+  defp story_change(approved, card) do
+    story = digest(story(card.body))
+
+    if story == approved.story,
       do: [],
       else: [
         change(
           :story,
-          "story:" <> digest(story),
+          "story:" <> story,
           "The Story of this Card changed after the move."
         )
       ]
   end
 
   defp label_change(approved, card) do
-    case {irreversible?(approved), irreversible?(card)} do
+    case {approved.irreversible, irreversible?(card)} do
       {same, same} ->
         []
 
@@ -110,14 +228,14 @@ defmodule Conductor.Core.Approval do
     end
   end
 
-  defp locked_file_changes(_approved, nil), do: []
+  defp locked_file_changes(_approved, _card, nil), do: []
 
-  defp locked_file_changes(approved, pull_request) do
-    locked = locked_files(approved.card)
+  defp locked_file_changes(approved, card, pull_request) do
+    locked = locked_files(card.card)
 
     pull_request.files
     |> Enum.filter(&Enum.member?(locked, &1))
-    |> Enum.reject(&String.contains?(approved.body, &1))
+    |> Enum.reject(&Enum.member?(approved.named, &1))
     |> Enum.map(
       &change(
         :locked_file,
@@ -167,7 +285,7 @@ defmodule Conductor.Core.Approval do
       input: input,
       key: key,
       text:
-        "<!-- approved-input-changed input=#{input} -->\n" <>
+        "<!-- approved-input-changed input=#{input} key=#{key} -->\n" <>
           "Conductor: the Owner moved this Card into Build, and that move approved the Card as it stood. " <>
           what <> " " <> @goes_on
     }

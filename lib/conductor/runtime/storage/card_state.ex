@@ -21,6 +21,10 @@ defmodule Conductor.Runtime.Storage.CardState do
   It does not hold the `:spec` Fact either (conductor#199), for the same RollBack: `facts/1` computes it again from the
   saved `:card` Fact, as `Conductor.Core.Facts` does.
 
+  It does not hold the approval of the Card either (conductor#543): `:approved`, `:approval_marker` and `:withdrawn`.
+  The approval lives on the Card, in Conductor's marker comments, and the GitHost Sensor reads it on each pass. A row
+  saved before conductor#543 holds an `approved` key, which `facts/1` leaves.
+
   It does not hold the `:run_again` Fact either (conductor#204): a request to run a Check again lives in memory only,
   as the saved results of the Checks do, and a restart runs each Check again.
 
@@ -84,7 +88,10 @@ defmodule Conductor.Runtime.Storage.CardState do
           :run_again,
           :comments,
           :required_checks,
-          :blockers
+          :blockers,
+          :approved,
+          :approval_marker,
+          :withdrawn
         ])
         |> Map.new(&saved/1)
         |> SavedCardText.put(facts)
@@ -95,6 +102,7 @@ defmodule Conductor.Runtime.Storage.CardState do
   def facts(%__MODULE__{card: card, facts: saved}),
     do:
       saved
+      |> Map.delete("approved")
       |> Map.new(&read(card, &1))
       |> put_spec()
       |> SavedCardText.read(card, saved)
@@ -110,9 +118,9 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   defp saved({:column, column}), do: {"column", column}
 
-  defp saved({kind, %Card{} = card}) when kind in [:card, :approved],
+  defp saved({:card, %Card{} = card}),
     do:
-      {Atom.to_string(kind),
+      {"card",
        %{
          "body" => card.body,
          "labels" => card.labels,
@@ -130,7 +138,6 @@ defmodule Conductor.Runtime.Storage.CardState do
   defp read(_card, {"column", column}), do: {:column, column}
 
   defp read(card, {"card", saved}), do: {:card, card_fact(card, saved)}
-  defp read(card, {"approved", saved}), do: {:approved, card_fact(card, saved)}
 
   defp read(_card, {"failed_commits", saved}),
     do: {:failed_commits, %FailedCommits{number: saved["number"], heads: saved["heads"]}}
