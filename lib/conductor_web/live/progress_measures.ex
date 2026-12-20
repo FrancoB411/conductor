@@ -16,7 +16,7 @@ defmodule ConductorWeb.ProgressMeasures do
 
   The state of an hour is `:success` on the Owner's goal, `:warning` off goal, and `:error` far off goal. The lines of
   far off goal come from the approved mockup (`test/visual/designs/progress-motion.html`, item 8). An hour with no value is `:idle`.
-  "Cards merged per hour" is on goal at each hour before 9 AM on the Owner's clock, so a quiet night is no hour off
+  "Cards merged per hour" is on goal at each hour before 9 AM on the Owner's clock. So a quiet night is no hour off
   goal.
   """
 
@@ -60,8 +60,8 @@ defmodule ConductorWeb.ProgressMeasures do
   end
 
   @doc """
-  The Cards merged today: the sum of "Cards merged per hour" over the hours from the Owner's midnight, the newest hour
-  at 12 AM, to now.
+  The Cards merged today. It sums "Cards merged per hour" over the hours from the Owner's midnight to now. Midnight is
+  the newest hour at 12 AM.
   """
   @spec merged_today(%{hours: [map()]}) :: non_neg_integer()
   def merged_today(%{hours: hours}),
@@ -73,8 +73,9 @@ defmodule ConductorWeb.ProgressMeasures do
       |> Enum.sum()
       |> round()
 
-  # The hours from the newest one at 12 AM on the Owner's clock. A window of 24 hours always holds one, except on the
-  # last hour of a day of 25 hours, where it gives each hour.
+  # The hours from the newest one at 12 AM on the Owner's clock. A window of 24 hours always holds one hour at 12 AM,
+  # except at the last hour of a day of 25 hours. Then each hour of the window is in that day, so it gives each hour.
+  # Only the 12 AM hour of that day falls before the window.
   defp since_midnight(hours) do
     case hours |> Enum.reverse() |> Enum.find_index(&(&1.hour == 0)) do
       nil -> hours

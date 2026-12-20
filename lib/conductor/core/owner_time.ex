@@ -61,8 +61,8 @@ defmodule Conductor.Core.OwnerTime do
   def today(%DateTime{} = at), do: at |> DateTime.shift_zone!(@zone) |> DateTime.to_date()
 
   @doc """
-  The hour of the UTC time `at` on the Owner's clock, from 0 at midnight to 23 (conductor#619): the Progress tray reads
-  it for its axis, and for its night rule of "Cards merged per hour".
+  The hour of the UTC time `at` on the Owner's clock, from 0 at midnight to 23 (conductor#619). The Progress tray reads
+  it for its axis, and for the night rule of "Cards merged per hour".
 
       iex> Conductor.Core.OwnerTime.hour(~U[2026-12-10 04:30:00Z])
       23

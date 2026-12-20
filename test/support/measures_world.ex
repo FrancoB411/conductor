@@ -8,10 +8,10 @@ defmodule Conductor.MeasuresWorld do
       statuses of its merge commit on master give `ci`;
     * `action(card, command, result, at)`: one entry of the Action log, as the StateKeeper writes it;
     * `stop(card, cause, began_at, ended_at)`: one ended Stop of `card`, as the StateKeeper writes it;
-    * `value_at(today, at, name)`: the value of the measure `name` at the hour that starts at `at`, in `today`, the
+    * `value_at(today, at, name)`: the value of the measure `name` at the hour that starts at `at`. `today` is the
       result of the Query of the tray.
 
-  The steps go into the test module, as those of `Conductor.DataCase` do: a test is in no boundary, so it writes the
+  The steps go into the test module, as those of `Conductor.DataCase` do. A test is in no boundary. So it writes the
   tables of the StateKeeper and the merges of the test GitHost.
   """
 

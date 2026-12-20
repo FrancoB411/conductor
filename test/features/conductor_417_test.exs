@@ -3,8 +3,8 @@ defmodule Conductor.Features.Conductor417Test do
   # (`owner_time_zone` in config/config.exs), not at midnight UTC. Times stay UTC; only the day boundary moves
   # (`Conductor.Core.OwnerTime.today/1` and `start_of_day/1`).
   #
-  # The scenarios read the periods that `Conductor.Core.Measures.due/1` gives the PerformanceRecorder, and the Owner's
-  # clock hour of each hour of the window that `Conductor.Core.Measures.hourly/2` gives the Progress page
+  # The scenarios read the periods that `Conductor.Core.Measures.due/1` gives the PerformanceRecorder. They also read
+  # the Owner's clock hour of each hour of the window, which `Conductor.Core.Measures.hourly/2` gives the Progress page
   # (conductor#581, conductor#619). The scenario of the old daily count of the milestone went with conductor#487.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: `Conductor.Core.Measures.due/1` reads the Owner's zone from the app's config.

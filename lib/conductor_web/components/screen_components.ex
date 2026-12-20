@@ -585,7 +585,7 @@ defmodule ConductorWeb.ScreenComponents do
   @doc """
   A measure as a dashboard tile (conductor#582, `test/visual/designs/progress-motion.html`, item 8). The tile shows
   its label, its value with the dot of its state and its unit, and its chart over the hours of the window
-  (`trend_line/1`). It ends with its note in the mono font.
+  (`trend_line/1`). The tile ends with its note in the mono font.
 
   With no value, the tile shows a dash. `measured={false}` says that Conductor does not count the measure yet.
 
@@ -610,9 +610,7 @@ defmodule ConductorWeb.ScreenComponents do
     default: [],
     doc: "the value of each hour of the window, nil for an hour with no value"
 
-  attr :clock, :list,
-    default: nil,
-    doc: "the hour of each value on the Owner's clock, 0 to 23; nil for the hours from midnight"
+  attr :clock, :list, required: true, doc: "the hour of each value on the Owner's clock, 0 to 23"
 
   attr :states, :list, default: [], doc: "the state of each hour"
   attr :band, :any, default: nil, doc: "the normal band, {low, high}, in the units of the values"
@@ -685,9 +683,8 @@ defmodule ConductorWeb.ScreenComponents do
     * a dot at the end, in the state of now;
     * the axis: 12 AM, 6 AM, 12 PM and 6 PM at their hours, and "now". A label closer than 3 hours to "now" gives way.
 
-  `clock` gives the hour of each value on the Owner's clock. Without it, the first hour is midnight. The first hour is
-  at the left, and now is at the right. The line from an hour to the next one has the
-  state of the first. So an hour off goal from 1 PM is amber from 1 PM to 2 PM. With fewer than two hours of value, the
+  `clock` gives the hour of each value on the Owner's clock. The first hour is at the left, and now is at the right.
+  The line from an hour to the next one has the state of the first. So an hour off goal from 1 PM is amber from 1 PM to 2 PM. With fewer than two hours of value, the
   chart draws nothing.
 
   Two stretched SVGs draw the band and the shades, then the line and the ticks. Each run of one state has one
@@ -707,9 +704,7 @@ defmodule ConductorWeb.ScreenComponents do
     required: true,
     doc: "the value of each hour, nil for an hour with no value"
 
-  attr :clock, :list,
-    default: nil,
-    doc: "the hour of each value on the Owner's clock, 0 to 23; nil for the hours from midnight"
+  attr :clock, :list, required: true, doc: "the hour of each value on the Owner's clock, 0 to 23"
 
   attr :states, :list, default: [], doc: "the state of each hour; idle when it is missing"
   attr :band, :any, default: nil, doc: "{low, high}, in the units of the values"
@@ -908,7 +903,7 @@ defmodule ConductorWeb.ScreenComponents do
 
     if length(measured) < 2,
       do: nil,
-      else: chart(values, clock(clock, length(values)), states, band, measured)
+      else: chart(values, clock, states, band, measured)
   end
 
   defp chart(values, clock, states, band, measured) do
@@ -981,10 +976,6 @@ defmodule ConductorWeb.ScreenComponents do
         ]
     end)
   end
-
-  # The hour of each value on the Owner's clock: the hours from midnight when the caller gives none.
-  defp clock(nil, n), do: Enum.map(0..(n - 1), &rem(&1, 24))
-  defp clock(clock, _n), do: clock
 
   # The axis: 12 AM, 6 AM, 12 PM and 6 PM at their hours on the Owner's clock (conductor#619). A label closer than 3
   # hours to "now" gives way to "now" at the right.

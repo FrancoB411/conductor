@@ -1,10 +1,10 @@
 defmodule Conductor.Features.Conductor619Test do
   # dendral/conductor#619: the Progress tray charts each of the six Performance measures over the last 24 hours, not
   # over the hours since the Owner's midnight. "Merged today" still counts from the Owner's midnight.
-  # The steps give Conductor the data it reads: the merges on the test GitHost, and the rows of the `actions` and
-  # `stops` tables as the StateKeeper writes them. Then the real Measures Sensor runs at a fixed time, and the Owner
-  # opens the page through the real Endpoint. Each Then step reads the tray by its element ids, and each hour's point
-  # through the one Query that the page reads, `Queries.Performance.today/1`.
+  # The steps give Conductor the data it reads. That data is the merges on the test GitHost, and the rows of the
+  # `actions` and `stops` tables as the StateKeeper writes them. Then the real Measures Sensor runs at a fixed time, and
+  # the Owner opens the page through the real Endpoint. Each Then step reads the tray by its element ids. It reads each
+  # hour's point through the one Query that the page reads, `Queries.Performance.today/1`.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper and the test GitHost are named processes.
   use Cabbage.Feature, async: false, file: "conductor-619.feature"
@@ -208,8 +208,8 @@ defmodule Conductor.Features.Conductor619Test do
     :ok
   end
 
-  # 6 Cards that moved into Build an hour before Gitea merged them between 2 PM and 10 PM yesterday, and 1 more at
-  # 12:40 AM today.
+  # Gitea merges 6 Cards between 2 PM and 10 PM yesterday, and 1 more at 12:40 AM today. Each Card moved into Build an
+  # hour before its merge.
   defp evening_and_night do
     for {hour, minute} <- [{-10, 10}, {-9, 30}, {-7, 0}, {-6, 45}, {-4, 20}, {-2, 50}, {0, 40}] do
       [card] = cards(1)

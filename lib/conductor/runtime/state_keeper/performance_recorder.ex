@@ -68,9 +68,9 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   @doc """
-  The window of the tray until `now`, the last 24 hours (`Conductor.Core.Measures.today/1`), then each period whose
-  measures are due at `now` (`Conductor.Core.Measures.due/1`) and not saved yet: what the Measures Sensor reads. None
-  before the first Clock Fact (`now` nil).
+  The periods that the Measures Sensor reads at `now`. The first is the tray's window, the last 24 hours
+  (`Conductor.Core.Measures.today/1`). Then come the periods whose measures are due at `now`
+  (`Conductor.Core.Measures.due/1`) and not saved yet. It gives none before the first Clock Fact (`now` nil).
   """
   @spec measures_due(DateTime.t() | nil) :: {:ok, [Measures.period()]} | :error
   def measures_due(nil), do: {:ok, []}
@@ -112,11 +112,13 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   @doc """
-  The measures of the last 24 hours by the hour at `now`, from `today`, the today Fact kept: the period and each hour of
-  the window (`Conductor.Core.Measures.today/1` and `hourly/2`, conductor#619). The kept Fact serves while it covers the
-  start of the window, so the tray stays full from a new hour to the next read of the Measures Sensor; its merges and
-  Owner lines before the window do not count. The StateKeeper's tables add the starts of the merged Cards, their Stops
-  and the Delays of the window. No hour before the first Clock Fact, nor before the Measures Sensor read the window.
+  The measures of the last 24 hours at `now`, hour by hour (conductor#619). It gives the period and each hour of the
+  window (`Conductor.Core.Measures.today/1` and `hourly/2`). It reads them from `today`, the today Fact kept.
+
+  It uses the kept Fact while that Fact covers the start of the window. So the tray stays full from a new hour to the
+  next read of the Measures Sensor. The merges and Owner lines of the Fact before the window do not count. The
+  StateKeeper's tables add the starts of the merged Cards, their Stops and the Delays of the window. It gives no hour
+  before the first Clock Fact, and none before the Measures Sensor reads the window.
   """
   @spec today(struct() | nil, DateTime.t() | nil) ::
           {:ok, %{period: binary() | nil, hours: [Measures.point()]}} | :error
@@ -133,8 +135,8 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
     end
   end
 
-  # The kept Fact covers the start of the window: it is a Fact of the window, read from that start or before, and to a
-  # time after it.
+  # The kept Fact covers the start of the window when three things are true. It is a Fact of the window. Its read
+  # starts at the start of the window or before it. Its read ends after that start.
   defp covers?(%{period: period, from: from, to: to}, %{period: period, from: start}),
     do: DateTime.compare(from, start) != :gt and DateTime.compare(to, start) == :gt
 

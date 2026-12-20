@@ -23,10 +23,10 @@ defmodule Conductor.Core.Measures do
 
   `hourly/2` slices the tray's window, the last 24 hours (`today/1`, conductor#619), into hours. The two counts,
   `cards_merged` and `delays`, cover only their hour. The four others cover the Cards merged from the start of the
-  window to the end of that hour, so an hour with no merge breaks no line, and midnight empties no chart. A saved period
-  is a day or an ISO week of the Owner's time zone: it starts at the Owner's midnight
-  (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at
-  a summer-time switch lasts 23 or 25 hours.
+  window to the end of that hour. So an hour with no merge breaks no line, and midnight empties no chart. A saved
+  period is a day or an ISO week of the Owner's time zone. It starts at the Owner's midnight
+  (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at a summer-time switch
+  lasts 23 or 25 hours.
   """
 
   alias Conductor.Core.Events.MeasuresChanged
@@ -120,10 +120,10 @@ defmodule Conductor.Core.Measures do
   end
 
   @doc """
-  The window of the tray until `now` (conductor#619): the last 24 hours, from the start of the UTC hour of `now` less 23
-  hours, so the hour of `now` is the 24th. In a zone of whole-hour offsets, such as America/New_York, each hour of the
-  window is an hour of the Owner's clock too. The today Fact keeps the one period name `last-24-hours` for each window,
-  so the newest read of the Measures Sensor always replaces the Fact before it.
+  The window of the tray until `now`, the last 24 hours (conductor#619). It starts at the start of the UTC hour of
+  `now` less 23 hours, so the hour of `now` is the 24th. In a zone of whole-hour offsets, such as America/New_York,
+  each hour of the window is an hour of the Owner's clock too. The today Fact keeps the one period name
+  `last-24-hours` for each window. So the newest read of the Measures Sensor always replaces the Fact before it.
 
       iex> Conductor.Core.Measures.today(~U[2026-12-17 15:30:00Z])
       %{period: "last-24-hours", from: ~U[2026-12-16 16:00:00Z], to: ~U[2026-12-17 15:30:00Z]}
@@ -174,9 +174,9 @@ defmodule Conductor.Core.Measures do
     do: per_card(inputs.owner_messages, cards, inputs)
 
   @doc """
-  The measures of each hour of the period of `inputs`, from its start to `now`, the oldest hour first, each with its
-  hour on the Owner's clock. The two counts cover only their hour; the four others are `compute/1` of the inputs from
-  the start of the period to the end of that hour.
+  The measures of each hour of the period of `inputs`, from its start to `now`, the oldest hour first. Each hour has
+  its hour on the Owner's clock. The two counts cover only their hour. The four others are `compute/1` of the inputs
+  from the start of the period to the end of that hour.
   """
   @spec hourly(inputs(), DateTime.t()) :: [point()]
   def hourly(%{from: from} = inputs, now) do

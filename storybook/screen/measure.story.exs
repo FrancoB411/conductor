@@ -12,7 +12,8 @@ defmodule Storybook.Screen.Measure do
         id: :empty,
         attributes: %{
           label: "Lead time (Build to merge)",
-          detail: "not counted yet"
+          detail: "not counted yet",
+          clock: []
         }
       },
       %Variation{
@@ -22,6 +23,7 @@ defmodule Storybook.Screen.Measure do
           value: "0.5",
           detail: "0.5 per Card now · goal under 1",
           values: [0, 0, 0.2, 0.6, 0.8, 0.5, 0.4, 0.5],
+          clock: Enum.to_list(0..7),
           states: List.duplicate(:success, 8),
           band: {0, 1},
           state: :success
@@ -35,6 +37,7 @@ defmodule Storybook.Screen.Measure do
           unit: "h",
           detail: "3.6 h median now · goal under 3.5 h",
           values: [3.1, 3.0, 2.8, 2.9, 3.0, 3.2, 3.6, 4.2, 3.6],
+          clock: Enum.to_list(0..8),
           states: [
             :success,
             :success,
@@ -58,6 +61,7 @@ defmodule Storybook.Screen.Measure do
           unit: "min",
           detail: "31 min p90 now · goal under 20 min",
           values: [6, 5, 9, 14, 18, 22, 17, 15, 19, 31],
+          clock: Enum.to_list(0..9),
           states: [
             :success,
             :success,
@@ -79,7 +83,8 @@ defmodule Storybook.Screen.Measure do
         attributes: %{
           label: "Owner messages per Card",
           measured: false,
-          detail: "no value in 24 h"
+          detail: "no value in 24 h",
+          clock: []
         }
       }
     ]

@@ -12,13 +12,17 @@ defmodule Storybook.Screen.TrendLine do
 
   def variations do
     [
-      %Variation{id: :empty, attributes: %{id: "trend-empty", values: []}},
-      %Variation{id: :one, attributes: %{id: "trend-one", values: [2.5], states: [:success]}},
+      %Variation{id: :empty, attributes: %{id: "trend-empty", values: [], clock: []}},
+      %Variation{
+        id: :one,
+        attributes: %{id: "trend-one", values: [2.5], clock: [0], states: [:success]}
+      },
       %Variation{
         id: :on_goal,
         attributes: %{
           id: "trend-on-goal",
           values: [0.5, 0.4, 0.6, 0.8, 0.5, 0.4, 0.9],
+          clock: Enum.to_list(0..6),
           states: List.duplicate(:success, 7),
           band: {0, 1}
         }
@@ -28,6 +32,7 @@ defmodule Storybook.Screen.TrendLine do
         attributes: %{
           id: "trend-off-goal",
           values: Enum.map(@ci, &(&1 * 60)),
+          clock: Enum.to_list(0..16),
           states: Enum.map(@ci, &ci_state/1),
           band: {300, 1080}
         }
@@ -37,6 +42,7 @@ defmodule Storybook.Screen.TrendLine do
         attributes: %{
           id: "trend-far-off",
           values: [0, 0, 1, 0, 0, 3, 1, 0],
+          clock: Enum.to_list(0..7),
           states: [:success, :success, :warning, :success, :success, :error, :warning, :success],
           band: {0, 1}
         }
@@ -46,6 +52,7 @@ defmodule Storybook.Screen.TrendLine do
         attributes: %{
           id: "trend-no-value-first",
           values: [nil, nil, nil, 9000, 9600, 10_200, 13_000, 11_000],
+          clock: Enum.to_list(0..7),
           states: [:idle, :idle, :idle, :success, :success, :success, :warning, :success],
           band: {5400, 11_520}
         }
@@ -55,6 +62,7 @@ defmodule Storybook.Screen.TrendLine do
         attributes: %{
           id: "trend-no-band",
           values: [33, 33, 32, 31, 31],
+          clock: Enum.to_list(0..4),
           states: List.duplicate(:success, 5)
         }
       }
