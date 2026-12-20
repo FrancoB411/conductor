@@ -67,6 +67,30 @@ defmodule Conductor.Core.EngineerStateTest do
     refute EngineerState.between_turns?(run([ask]))
   end
 
+  # conductor#536: Claude Code sends a permission notice about 6 s after an AskUserQuestion, for the same dialog.
+  test "A later notice of an open dialog keeps the dialog's start" do
+    ask = hook("PreToolUse", 0, tool: "AskUserQuestion", text: "Which option?")
+
+    assert %Engineer{hook: "PreToolUse", at: @t0, text: "Which option?"} = run([ask, dialog(6)])
+
+    assert %Engineer{hook: "Notification", at: @t0, text: "May I run Bash?"} =
+             run([dialog(0), dialog(6)])
+
+    # A permission notice after the dialog closed opens a new dialog at its own time.
+    closed = run([ask, hook("PostToolUse", 3, tool: "AskUserQuestion"), dialog(6)])
+    assert {closed.hook, closed.at} == {"Notification", DateTime.add(@t0, 6)}
+  end
+
+  # conductor#536: the one hook state that `Conductor.Core.Stops` reads.
+  test "state/1 gives working, asking, idle, or nil before the first hook that sets a state" do
+    assert EngineerState.state(nil) == nil
+    assert EngineerState.state(run([hook("PreToolUse", 0, tool: "Bash")])) == nil
+    assert EngineerState.state(run([hook("UserPromptSubmit", 0, from: "owner")])) == :working
+    assert EngineerState.state(run([dialog(0)])) == :asking
+    assert EngineerState.state(run([dialog(0), hook("PostToolUse", 5, tool: "Bash")])) == :working
+    assert EngineerState.state(run([hook("Stop", 0, text: "Done.")])) == :idle
+  end
+
   test "a subagent's tool that ends never ends the dialog of its Engineer" do
     state = run([dialog(0), hook("PostToolUse", 5, tool: "Bash", agent_id: "ab290bf59aba92981")])
     assert {state.hook, state.at, state.seq} == {"Notification", @t0, 2}

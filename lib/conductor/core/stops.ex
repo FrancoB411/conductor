@@ -4,8 +4,9 @@ defmodule Conductor.Core.Stops do
   docs/decisions/0026-record-stops-before-checks.md). The functions are pure: the StateKeeper builds the view of each
   Card, and writes the changes in the `stops` table.
 
-  A Stop is one span of time in which a Card does not move, with one Cause. The Cause is one of a fixed list (`@causes`):
-  a Stop with any other Cause cannot start. The first Rule that matches gives it:
+  A Stop is one span of time in which a Card does not move, with one Cause. The Cause is one of the budget keys in config
+  (`config :conductor, Conductor.Core.Stops, budgets:`, conductor#536), the one list of Causes: a Stop with any other
+  Cause cannot start. The first Rule that matches gives it:
 
   1. The Card's work is over (`over`, from `Conductor.Core.Work.over/2`: Done, off the Board, not open in the
      StateKeeper, or its issue closed in any column), its session runs, and the `stop_engineer` Command that asks the
@@ -95,10 +96,11 @@ defmodule Conductor.Core.Stops do
      `conductor-error` from the end of the budget, a Delay that the TechLead acts on. The budget runs from the latest of
      the start of the Card's state, its newest Command that moves it (`acted`), and the StateKeeper's first Clock Fact
      (`known_from`), so the Stop never claims a time that did not pass; a view with none of them has no Stop. Its text
-     names that Command and its time (conductor#496). So no Card state falls to `no-reason`, which stays only in the list of Causes
-     for the Stops that it gave before. A Fact that the StateKeeper did not read yet is unknown (conductor#491): the
-     Build queue before the first one (`waiting?`), or the required checks of an older commit (`unreported`). Then the
-     Card keeps its open Stop and starts none, as a Cause would claim what nobody read.
+     names that Command and its time (conductor#496). So no Card state falls to `no-reason`: it is no Cause, and only
+     its words and its pill stay, for the Stops that it gave before (conductor#536). A Fact that the StateKeeper did
+     not read yet is unknown (conductor#491): the Build queue before the first one (`waiting?`), or the required checks
+     of an older commit (`unreported`). Then the Card keeps its open Stop and starts none, as a Cause would claim what
+     nobody read.
 
   `Conductor.Core.Stops.Known` holds the parts of Rules 1, 9, 17 and 18 that read the finished Commands, the unknown
   Facts and the background jobs, and that name the Card that no Rule names, so Lean proves their laws
@@ -111,9 +113,9 @@ defmodule Conductor.Core.Stops do
   `Conductor.Core.Stops.Known.began/2`, conductor#516): Conductor saw nothing before its start. A `guard-refused` Stop ends at the Clock Fact after the hook that moves past its refusal,
   ended by the Engineer (conductor#512).
 
-  The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState`, conductor#121): it
-  works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An Engineer whose
-  session sent no hook that sets its state gives no Stop from Rule 11 on while it starts (Rule 10), and
+  The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState.state/1`, conductor#121,
+  conductor#536): it works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An
+  Engineer whose session sent no hook that sets its state gives no Stop from Rule 11 on while it starts (Rule 10), and
   `engineer-not-started` after the start budget.
 
   Each Cause has a time budget (`@budgets`, from config, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
@@ -124,17 +126,18 @@ defmodule Conductor.Core.Stops do
   message of a Delay to the Owner, which quotes the text of a `conductor-error` Stop and of a `blocked` Stop, whose text names its blockers.
   """
 
+  alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
-  alias Conductor.Core.Facts.Refusal
   alias Conductor.Core.OwnerTime
   alias Conductor.Core.Refusals
   alias Conductor.Core.Stops.Known
 
-  @causes ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-running ci-failed merge-not-run merge-waiting session-not-ended conductor-error engineer-waiting engineer-not-started logged-out no-reason)
-
   # The time budget of each Cause in seconds, or nil for none (`config :conductor, Conductor.Core.Stops, budgets:`).
   # merge-not-run starts once the merge budget after the green CI passed, so its own budget is 0: it is a Delay at once.
   @budgets Application.compile_env!(:conductor, [__MODULE__, :budgets])
+
+  # The Causes: each budget key is one Cause (conductor#536).
+  @causes Map.keys(@budgets)
 
   # The seconds that an Engineer may take from its start to its first hook (conductor#472;
   # `config :conductor, Conductor.Core.Stops, start_budget:`).
@@ -150,66 +153,51 @@ defmodule Conductor.Core.Stops do
   @max_merges 100
   @merge_percentile 90
 
-  # The words of each Cause, as the Progress page and the to-do lists show them.
-  @words %{
-    "no-reason" => "stopped",
-    "owner-decision" => "waiting on the Owner",
-    "guard-refused" => "refused by the AI Coding Tool's guard",
-    "ci-running" => "waiting on CI",
-    "ci-failed" => "CI failed",
-    "conductor-error" => "Conductor error",
-    "merge-not-run" => "waiting on the merge",
-    "merge-waiting" => "waiting to merge",
-    "session-not-ended" => "session not ended",
-    "spec-invalid" => "Card spec invalid",
-    "blocked" => "waiting on a blocker",
-    "pull-request-unlinked" => "pull request not linked",
-    "engineer-waiting" => "waiting for an Engineer",
-    "engineer-not-started" => "Engineer did not start",
-    "logged-out" => "logged out",
-    "not-acknowledged" => "not seen by the TechLead",
-    # No Cause: a Card whose idle Engineer waits on its own background job has no Stop (conductor#492).
-    background: "waiting on its background job"
-  }
-
   # The short word and the kind of each status pill of the Engineers panel (conductor#453), in the order of the status
   # table of the approved mockup (test/visual/designs/progress-lanes.html): each Cause, and each state of a Card that
   # no Stop holds. The kind sets the color: moving, waiting on a machine, waiting on a person, something broke, not
-  # running.
+  # running. The last field holds the words of each Cause, as the Progress page and the to-do lists show them
+  # (conductor#536); nil for a state that is no Cause.
   @pills [
-    {:working, "Working", :moving},
-    {"ci-running", "CI", :machine},
-    {"merge-not-run", "Merging", :machine},
-    {"merge-waiting", "Queued", :machine},
-    {"engineer-waiting", "On deck", :machine},
-    {"owner-decision", "Owner", :person},
-    {"blocked", "Blocked", :person},
-    {"pull-request-unlinked", "No PR", :person},
-    {"not-acknowledged", "Unseen", :person},
-    {"ci-failed", "CI red", :broke},
-    {"guard-refused", "Guard", :broke},
-    {"spec-invalid", "Spec", :broke},
-    {:asking, "Asking", :person},
-    {:idle, "Idle", :not_running},
-    {"logged-out", "Logged out", :broke},
-    {"conductor-error", "Error", :broke},
-    {"engineer-not-started", "No start", :broke},
-    {"no-reason", "Stopped", :not_running},
-    {"session-not-ended", "Ended", :not_running},
-    {:draft, "Draft", :not_running},
-    {:done, "Done", :not_running},
+    {:working, "Working", :moving, nil},
+    {"ci-running", "CI", :machine, "waiting on CI"},
+    {"merge-not-run", "Merging", :machine, "waiting on the merge"},
+    {"merge-waiting", "Queued", :machine, "waiting to merge"},
+    {"engineer-waiting", "On deck", :machine, "waiting for an Engineer"},
+    {"owner-decision", "Owner", :person, "waiting on the Owner"},
+    {"blocked", "Blocked", :person, "waiting on a blocker"},
+    {"pull-request-unlinked", "No PR", :person, "pull request not linked"},
+    # Words and a pill, but no budget: an item of the TechLead's to-do list that the TechLead did not see is no Stop.
+    {"not-acknowledged", "Unseen", :person, "not seen by the TechLead"},
+    {"ci-failed", "CI red", :broke, "CI failed"},
+    {"guard-refused", "Guard", :broke, "refused by the AI Coding Tool's guard"},
+    {"spec-invalid", "Spec", :broke, "Card spec invalid"},
+    {:asking, "Asking", :person, nil},
+    {:idle, "Idle", :not_running, nil},
+    {"logged-out", "Logged out", :broke, "logged out"},
+    {"conductor-error", "Error", :broke, "Conductor error"},
+    {"engineer-not-started", "No start", :broke, "Engineer did not start"},
+    # No Cause since conductor#492: the words and the pill of the Stops that it gave before.
+    {"no-reason", "Stopped", :not_running, "stopped"},
+    {"session-not-ended", "Ended", :not_running, "session not ended"},
+    {:draft, "Draft", :not_running, nil},
+    {:done, "Done", :not_running, nil},
     # A merged Card, by the result of its Check Shipped (conductor#514): its smoke tests on master have not reported
     # yet, or they passed. They come after the mockup's table, which has no row for them.
-    {:deploying, "Deploying", :machine},
-    {:shipped, "Shipped", :not_running}
+    {:deploying, "Deploying", :machine, nil},
+    {:shipped, "Shipped", :not_running, nil}
   ]
-  @pill_of Map.new(@pills, fn {state, word, kind} -> {state, {word, kind}} end)
+  @pill_of Map.new(@pills, fn {state, word, kind, _words} -> {state, {word, kind}} end)
+  @words_of for {cause, _word, _kind, words} <- @pills,
+                words != nil,
+                into: %{},
+                do: {cause, words}
 
   # The Causes whose Delay only the Owner can end (conductor#275): a refusal of the AI Coding Tool's guard (only the
   # Owner grants), a blocker (the Owner's own move), and an item of the TechLead's list that the TechLead did not see.
   # `owner-decision` is the Owner's only for a Card in Review, whose code review spent its budget (conductor#165). The
   # TechLead can end each other Delay.
-  @owner_causes ~w(guard-refused blocked not-acknowledged)
+  @owner_causes ["guard-refused", "blocked", "not-acknowledged"]
 
   # The start of the text of a `ci-running` Stop past "No CI started after" (conductor#122): its wait passed.
   @no_ci_started "No CI started on commit "
@@ -222,9 +210,6 @@ defmodule Conductor.Core.Stops do
 
   # The longest text that a Stop keeps, so a row stays small.
   @text_length 4000
-
-  @working ~w(UserPromptSubmit PostToolUse)
-  @asking ~w(Notification PreToolUse)
 
   @typedoc """
   What the StateKeeper knows of one Card at a Clock Fact. nil means none, unless a line says otherwise.
@@ -241,7 +226,7 @@ defmodule Conductor.Core.Stops do
   - `stopped_at`: the Check that stops its walk, and its result (conductor#531).
   - `spec`: the syntactic rules that the text of a Card in Build or Review breaks. [] for none.
   - `refused`: the refusal of its AI Coding Tool's guard that its Engineer is stuck on, with the Card's line that
-    names it (conductor#512).
+    names it (conductor#512): a `Conductor.Core.Facts.Refusal`, as the Engineer's state holds it.
   - `blockers`: the open blockers of a Card in Build or Review. [] for none.
   - `unreported`: the required checks with no status on the newest commit of a Card in Build. It holds that commit
     and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
@@ -275,7 +260,7 @@ defmodule Conductor.Core.Stops do
           required(:conductor_error) => String.t() | nil,
           optional(:stopped_at) => {module(), :pass | :fail | :wait | nil} | nil,
           optional(:spec) => [String.t()],
-          optional(:refused) => Refusal.t() | nil,
+          optional(:refused) => map() | nil,
           optional(:blockers) => [blocker()],
           optional(:unreported) => unreported() | :unknown | nil,
           optional(:irreversible?) => boolean(),
@@ -449,7 +434,9 @@ defmodule Conductor.Core.Stops do
 
   @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`, or of the state `:background`.)
   @spec words(String.t() | :background) :: String.t()
-  def words(cause), do: Map.fetch!(@words, cause)
+  # No Cause: a Card whose idle Engineer waits on its own background job has no Stop (conductor#492).
+  def words(:background), do: "waiting on its background job"
+  def words(cause), do: Map.fetch!(@words_of, cause)
 
   @typedoc "A state of a status pill: a Cause, or a state of a Card that no Stop holds."
   @type pill_state ::
@@ -542,8 +529,9 @@ defmodule Conductor.Core.Stops do
 
   # The view with `unread?` only when the Cause can come from the Card's Facts (conductor#600): an Engineer on a dialog
   # waits on the Owner by its newest hook itself, which is no old Fact.
-  defp unread(%{engineer: %Engineer{hook: hook}} = view, "owner-decision") when hook in @asking,
-    do: Map.put(view, :unread?, false)
+  defp unread(view, "owner-decision") do
+    if asking?(view.engineer), do: Map.put(view, :unread?, false), else: view
+  end
 
   defp unread(view, _cause), do: view
 
@@ -551,11 +539,8 @@ defmodule Conductor.Core.Stops do
   # `conductor-error` from the end of the budget. The budget runs from the latest of the start of its state, its
   # newest Command, and the StateKeeper's first Clock Fact (conductor#496). With none of them known, no Stop.
   defp next(since, view, now) do
-    over = waits_from(since, view) && DateTime.add(waits_from(since, view), @acting_budget)
-
-    if over != nil and DateTime.compare(now, over) != :lt,
-      do: {Known.named("no-reason", true), over},
-      else: {Known.named("no-reason", false), nil}
+    over = late(waits_from(since, view), now)
+    {Known.named("no-reason", over != nil), over}
   end
 
   # The time from which a Card waits on Conductor's next Command: the latest of `since`, the time of the Card's newest
@@ -593,9 +578,14 @@ defmodule Conductor.Core.Stops do
   # moves keeps its own state and time, and an open dialog of the Engineer stays the Owner's.
   defp rules(%{acting: %{since: since}, engineer: engineer} = view, now) do
     case rules(%{view | acting: nil}, now) do
-      {nil, _since} = moves -> moves
-      {"owner-decision", _since} = asks when engineer.hook in @asking -> asks
-      _waits -> in_flight(since, now)
+      {nil, _since} = moves ->
+        moves
+
+      {"owner-decision", _since} = asks ->
+        if asking?(engineer), do: asks, else: in_flight(since, now)
+
+      _waits ->
+        in_flight(since, now)
     end
   end
 
@@ -632,21 +622,38 @@ defmodule Conductor.Core.Stops do
 
   defp rules(%{engineer: %Engineer{hook: nil}}, _now), do: {nil, nil}
 
-  defp rules(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @working,
-    do: {nil, at}
-
-  defp rules(%{engineer: %Engineer{hook: hook, at: at}}, _now) when hook in @asking,
-    do: {"owner-decision", at}
-
   defp rules(%{engineer: engineer} = view, now) do
-    cause = idle(engineer, view)
-    {cause, since(cause, view, now, engineer && engineer.at)}
+    case EngineerState.state(engineer) do
+      :working ->
+        {nil, engineer.at}
+
+      :asking ->
+        {"owner-decision", engineer.at}
+
+      _idle ->
+        cause = idle(engineer, view)
+        {cause, since(cause, view, now, engineer && engineer.at)}
+    end
   end
+
+  defp asking?(engineer), do: EngineerState.state(engineer) == :asking
 
   # No Stop within the acting budget from the queue of the Command; past it, `conductor-error` from its end.
   defp in_flight(since, now) do
-    over = DateTime.add(since, @acting_budget)
-    if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"conductor-error", over}
+    case late(since, now) do
+      nil -> {nil, nil}
+      over -> {"conductor-error", over}
+    end
+  end
+
+  # The one late timer of Conductor (conductor#536): the end of the acting budget from `from`, once `now` reached it;
+  # nil within the budget, or when `from` is unknown. A Command in flight and a Card that waits on Conductor's next
+  # Command both read it.
+  defp late(nil, _now), do: nil
+
+  defp late(from, now) do
+    over = DateTime.add(from, @acting_budget)
+    if DateTime.compare(now, over) == :lt, do: nil, else: over
   end
 
   # No Stop within the start budget; past it, the Engineer did not start, from the end of the budget.
@@ -837,8 +844,9 @@ defmodule Conductor.Core.Stops do
 
   # Who or what ended `open`: the Engineer, which moved past the refusal of a `guard-refused` Stop (conductor#512); the
   # sender of the prompt that started a turn; the Owner, who answered the dialog of an
-  # asking Stop, after which a tool ran; the Engineer, which worked by itself and stopped again; the close of the Card
-  # or the end of its session; or another Fact of the Card.
+  # asking Stop, after which a tool ran; the close of the Card or the end of its session; CI, the Build queue or
+  # Conductor, which ends the Stop's Cause (`Known.ender/2`, conductor#536); the Engineer, which worked by itself and
+  # stopped again; or another Fact of the Card.
   defp ended_by(open, cause, view) do
     if moved_past?(open, view), do: "engineer", else: ended_by_fact(open, cause, view)
   end
@@ -849,14 +857,22 @@ defmodule Conductor.Core.Stops do
   defp ended_by_fact(%{cause: "owner-decision"}, nil, %{engineer: %Engineer{hook: "PostToolUse"}}),
        do: "owner"
 
-  defp ended_by_fact(_open, nil, %{engineer: %Engineer{hook: "PostToolUse"}}), do: "engineer"
+  defp ended_by_fact(open, _cause, %{over: over}) when over != nil, do: closed_by(open)
 
-  defp ended_by_fact(open, cause, %{over: over, engineer: engineer}) do
-    cond do
-      cause != nil and after?(time(engineer), open.began_at) -> "engineer"
-      over != nil -> closed_by(open)
-      true -> "card-changed"
+  defp ended_by_fact(open, cause, %{engineer: engineer}) do
+    case ender(open) do
+      "tech-lead" -> ended_by_engineer(open, cause, engineer)
+      machine -> machine
     end
+  end
+
+  # The Engineer, which worked by itself and stopped again, or another Fact of the Card.
+  defp ended_by_engineer(_open, nil, %Engineer{hook: "PostToolUse"}), do: "engineer"
+
+  defp ended_by_engineer(open, cause, engineer) do
+    if cause != nil and after?(time(engineer), open.began_at),
+      do: "engineer",
+      else: "card-changed"
   end
 
   # True when `open` is the Stop of a refusal, and the Card's Engineer is stuck on no refusal: a later hook moved it
