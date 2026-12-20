@@ -1,5 +1,7 @@
 # The Progress Tray Charts the Last 24 Hours
 
+**Date:** 2026-12-20
+
 **Status:** accepted. The Owner decided it on 2026-12-20: "Why don't we make it rolling 24 hours?" The TechLead wrote
 the design in
 [card 619: The Progress tray charts each measure over the last 24 hours, instead of the hours since the Owner's midnight](https://git.dendral.net/dendral/conductor/issues/619).

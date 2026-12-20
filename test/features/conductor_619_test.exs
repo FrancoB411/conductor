@@ -53,7 +53,8 @@ defmodule Conductor.Features.Conductor619Test do
     assert Enum.map(today.hours, & &1.at) == for(hour <- -22..1, do: at(hour, 0))
 
     for name <- @names do
-      assert has_element?(view, "#measure-#{name}-chart"), "no chart of #{name}"
+      assert has_element?(view, "#measure-#{name}-chart [data-run]"),
+             "no line in the chart of #{name}"
     end
 
     :ok
