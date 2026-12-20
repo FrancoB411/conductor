@@ -4,7 +4,6 @@ defmodule Conductor.StartTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Start
-  alias Conductor.Start.Boot
   alias Conductor.StartCommand
   alias Conductor.Test.OldSession
 
@@ -32,14 +31,7 @@ defmodule Conductor.StartTest do
         :ok
       end,
       say: &send(test, {:said, &1}),
-      boot:
-        &Boot.at_start(
-          &1,
-          StartCommand.boot_tools("yes", fn
-            {:systemctl, args} -> send(test, {:systemctl, args})
-            _ -> :ok
-          end)
-        ),
+      program: fn _env -> :ok end,
       browser: fn _env -> [] end
     ]
 
@@ -411,114 +403,44 @@ defmodule Conductor.StartTest do
     end
   end
 
-  describe "the start at boot (conductor#215)" do
-    test "each start installs the unit of the run copy and enables it", %{tmp_dir: tmp} do
-      assert :ok = start(tmp, [])
-      assert_received {:systemctl, ["daemon-reload"]}
-      assert_received {:systemctl, ["enable", "conductor.service"]}
-
-      assert File.read!(tmp <> "/.config/systemd/user/conductor.service") ==
-               File.read!("priv/systemd/conductor.service")
+  describe "the program of the AI Coding Tool (conductor#622)" do
+    # A folder of `tmp` that holds `name`, a program that exits with `code`.
+    defp tool(tmp, name, code) do
+      bin = Path.join(tmp, "bin")
+      File.mkdir_p!(bin)
+      File.write!(Path.join(bin, name), "#!/bin/sh\nexit #{code}\n")
+      File.chmod!(Path.join(bin, name), 0o755)
+      bin
     end
 
-    test "a machine with no systemd starts Conductor, with a warning", %{tmp_dir: tmp} do
-      assert :ok =
-               start(tmp,
-                 boot:
-                   &Boot.at_start(&1, %{systemctl: fn _args -> {"no systemctl on PATH", 127} end})
-               )
-
-      lines = said()
-
-      assert ("start: warning: Conductor does not start at boot: systemctl --user daemon-reload exited 127: " <>
-                "no systemctl on PATH") in lines
-
-      assert Enum.any?(lines, &(&1 =~ "start: Conductor runs at"))
+    test "with no AI_TOOL_PROGRAM, the check runs the claude of PATH", %{tmp_dir: tmp} do
+      assert Start.check_program(%{"PATH" => tool(tmp, "claude", 0)}) == :ok
     end
 
-    test "a unit folder that cannot be written is a warning that names the file", %{tmp_dir: tmp} do
-      File.write!(tmp <> "/.config", "a file, not a folder")
-      assert :ok = start(tmp, [])
-      refute_received {:systemctl, _}
-      assert [warning] = Enum.filter(said(), &(&1 =~ "warning: Conductor does not start at boot"))
-      assert warning =~ "/.config/systemd/user/conductor.service was not written"
-    end
-  end
-
-  describe "the root step and the opt-out of the boot start (conductor#293)" do
-    # The tools that each pass, with lingering on, and each call sent to the test.
-    defp tools(overrides \\ %{}) do
-      test = self()
-      Map.merge(StartCommand.boot_tools("yes", &send(test, &1)), overrides)
+    test "AI_TOOL_PROGRAM names the program by its full path", %{tmp_dir: tmp} do
+      program = Path.join(tool(tmp, "my-tool", 0), "my-tool")
+      assert Start.check_program(%{"PATH" => "/no/such/folder", "AI_TOOL_PROGRAM" => program}) == :ok
     end
 
-    defp env(tmp), do: %{"HOME" => tmp, "USER" => "ada"}
-
-    test "lingering on: the start says nothing of the boot start", %{tmp_dir: tmp} do
-      assert Boot.at_start(env(tmp), tools()) == []
-      assert_received {:loginctl, ["show-user", "ada", "--property=Linger", "--value"]}
+    test "exceptions: no claude on PATH names PATH and the setting", %{tmp_dir: tmp} do
+      assert {:error, reason} = Start.check_program(%{"PATH" => tmp})
+      assert reason =~ "no claude on PATH"
+      assert reason =~ "AI_TOOL_PROGRAM"
     end
 
-    test "exceptions: a loginctl that fails is a warning, and the unit stays enabled", %{
-      tmp_dir: tmp
-    } do
-      assert [
-               "warning: loginctl show-user ada exited 1: Failed to get user: No such user. Lingering was not checked."
-             ] =
-               Boot.at_start(
-                 env(tmp),
-                 tools(%{loginctl: fn _ -> {"Failed to get user: No such user\n", 1} end})
-               )
-
-      assert_received {:systemctl, ["enable", "conductor.service"]}
+    test "exceptions: a program that fails --version names its exit code", %{tmp_dir: tmp} do
+      program = Path.join(tool(tmp, "claude", 1), "claude")
+      assert {:error, reason} = Start.check_program(%{"AI_TOOL_PROGRAM" => program})
+      assert reason =~ "#{program} --version exited 1"
     end
 
-    test "off with no unit installed writes the marker and calls no systemctl", %{tmp_dir: tmp} do
-      assert [line] = Boot.off(env(tmp), tools())
-      assert line =~ "make boot-on"
-      assert File.exists?(tmp <> "/conductor/boot-off")
-      refute_received {:systemctl, _}
-    end
+    test "exceptions: a failed check starts nothing and stops no old Conductor", %{tmp_dir: tmp} do
+      assert {:error, reason} =
+               start(tmp, program: &Start.check_program/1, env: %{"HOME" => tmp, "PATH" => tmp})
 
-    test "exceptions: a disable that fails is a warning, and the boot start stays off at the next start",
-         %{
-           tmp_dir: tmp
-         } do
-      assert [] = Boot.at_start(env(tmp), tools())
-
-      failing =
-        tools(%{
-          systemctl: fn args ->
-            {"Failed to disable", if(args == ["disable", "conductor.service"], do: 1, else: 0)}
-          end
-        })
-
-      assert [
-               "warning: systemctl --user disable conductor.service exited 1: Failed to disable",
-               _off
-             ] =
-               Boot.off(env(tmp), failing)
-
-      assert [line] = Boot.at_start(env(tmp), tools())
-      assert line =~ "the boot start is off"
-    end
-
-    test "exceptions: on with no systemd says why, and deletes the marker", %{tmp_dir: tmp} do
-      Boot.off(env(tmp), tools())
-      none = %{systemctl: fn _ -> {"no systemctl on PATH", 127} end}
-
-      assert [
-               "warning: Conductor does not start at boot: systemctl --user daemon-reload exited 127: no systemctl on PATH"
-             ] =
-               Boot.on(env(tmp), none)
-
-      refute File.exists?(tmp <> "/conductor/boot-off")
-    end
-
-    test "the Mix task: an argument other than off or on gives the usage line" do
-      assert_raise Mix.Error, "usage: mix conductor.boot off|on", fn ->
-        Mix.Tasks.Conductor.Boot.run(["sideways"])
-      end
+      assert reason =~ "Conductor does not start"
+      refute_received {:built, _, _}
+      refute File.exists?(tmp <> "/conductor/blue.env")
     end
   end
 end

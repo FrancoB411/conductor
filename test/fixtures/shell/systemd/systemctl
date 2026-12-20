@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# A stand-in for systemctl in the tests of the unit conductor (conductor#622): no test changes the systemd of the
+# machine. It writes each call to the file FAKE_SYSTEMD_LOG. It runs the lines of the unit file FAKE_SYSTEMD_UNIT as
+# systemd runs them, as the test's user: each Environment= line first, then the Exec lines of the call, in order. A `+`
+# (run as root) is dropped: the root step runs in its test mode. The state of the unit (inactive, active or failed) is
+# the file FAKE_SYSTEMD_STATE.
+#   start: ExecStartPre, then ExecStart, when the unit is not active.   stop: ExecStop.
+#   reload-or-restart: ExecReload when the unit is active, else the start.
+#   status, is-active, show --property=User --value: read the unit.   daemon-reload, enable, disable: log only.
+set -uo pipefail
+
+echo "$*" >> "$FAKE_SYSTEMD_LOG"
+state() { cat "$FAKE_SYSTEMD_STATE" 2>/dev/null || echo inactive; }
+values() { sed -n "s/^$1=//p" "$FAKE_SYSTEMD_UNIT"; }
+
+# Runs each line of the setting `$1`, in order, until one fails.
+run() {
+  local line
+  while IFS= read -r line; do
+    line=${line#+}
+    ( while IFS= read -r env; do export "${env?}"; done < <(values Environment)
+      eval "$line" ) || return 1
+  done < <(values "$1")
+}
+
+start() {
+  if run ExecStartPre && run ExecStart; then echo active > "$FAKE_SYSTEMD_STATE"
+  else echo failed > "$FAKE_SYSTEMD_STATE"; echo "Job for conductor.service failed." >&2; exit 1; fi
+}
+
+case "$1" in
+  start) [ "$(state)" = active ] || start ;;
+  reload-or-restart)
+    if [ "$(state)" = active ]; then run ExecReload || { echo "Job for conductor.service failed." >&2; exit 1; }
+    else start; fi ;;
+  stop) run ExecStop; echo inactive > "$FAKE_SYSTEMD_STATE" ;;
+  status)
+    echo "* conductor.service - $(values Description)"
+    echo "     Active: $(state)"
+    [ "$(state)" = active ] || exit 3 ;;
+  is-active) state; [ "$(state)" = active ] ;;
+  show) values User ;;
+  daemon-reload|enable|disable) ;;
+  *) echo "stand-in systemctl: $1 is not stood in for" >&2; exit 1 ;;
+esac

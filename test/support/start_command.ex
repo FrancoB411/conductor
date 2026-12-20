@@ -2,7 +2,7 @@ defmodule Conductor.StartCommand do
   @moduledoc """
   Runs the start command in a temporary home, for the tests of conductor#31, conductor#39 and conductor#43.
 
-  The start command has two parts. `run/3` runs `make start` (scripts/start.sh, the bootstrap), and `start/2` runs
+  The start command has two parts. `run/3` runs scripts/start.sh, the bootstrap that the unit conductor runs, and `start/2` runs
   `Conductor.Start.run/1`, the logic of `mix conductor.start`, with the env vars that the bootstrap gave the Mix task.
   The home holds Conductor's own `.env` (`~/conductor/.env`) and run copy, and the remote of master is a local bare repo with one commit.
   The stand-in `tmux` (test/fixtures/shell/tmux) records each call, the stand-in `mix`
@@ -24,7 +24,7 @@ defmodule Conductor.StartCommand do
   @names ~w(GITEA_URL GITEA_TOKEN GITEA_REVIEWER_TOKEN GITEA_ORG GITEA_PROJECT ENGINEER_REPO_BASE CONDUCTOR_OWNER
             ENGINEER_FOLDER BOARD_POLLER_ENABLED PORT CONDUCTOR_COPY CONDUCTOR_STANDBY DATABASE_PATH
             PHX_SERVER PHX_HOST SECRET_KEY_BASE POOL_SIZE DNS_CLUSTER_QUERY GITEA_WEBHOOK_SECRET CONDUCTOR_REPO
-            NO_CI_STARTED_AFTER
+            NO_CI_STARTED_AFTER AI_TOOL_PROGRAM
             harness_gitea_tech_lead_token harness_gitea_reviewer_token)
 
   @doc "A new home in `tmp`: the remote of master with one commit, and the files of the two stand-ins."
@@ -69,10 +69,19 @@ defmodule Conductor.StartCommand do
   def env_path(home), do: Path.join(home, "conductor/.env")
 
   @doc """
-  Runs `make start` in the folder `dir` with the env vars of `env` and every GITEA_ and token name unset:
-  `{output, exit code}`. The stand-ins come first on PATH, the stand-in `nix` too, so no test runs a real devShell.
+  Runs scripts/start.sh of the folder `dir`, as the unit conductor runs it (conductor#622), with the env vars of
+  `env/2`: `{output, exit code}`.
   """
   def run(ctx, env \\ [], dir \\ File.cwd!()) do
+    System.cmd(Path.join(dir, "scripts/start.sh"), [], stderr_to_stdout: true, env: env(ctx, env))
+  end
+
+  @doc """
+  The env vars of a start in the home of `ctx`, as a list for `System.cmd/3`: the stand-ins first on PATH, the stand-in
+  `nix` too, so no test runs a real devShell; the files of each stand-in; the vars of `env` on top; and every setting
+  and token name of the test's shell unset.
+  """
+  def env(ctx, env \\ []) do
     unset = Map.new(@names, &{&1, nil})
 
     defaults = %{
@@ -86,15 +95,12 @@ defmodule Conductor.StartCommand do
       "FAKE_NIX_LOG" => ctx.nix_log
     }
 
-    System.cmd("make", ["--no-print-directory", "-C", dir, "start"],
-      stderr_to_stdout: true,
-      env: unset |> Map.merge(defaults) |> Map.merge(Map.new(env)) |> Enum.to_list()
-    )
+    unset |> Map.merge(defaults) |> Map.merge(Map.new(env)) |> Enum.to_list()
   end
 
   @doc """
-  Runs `make start` (`run/3`), then, when it passes, the Mix task's logic (`start/2`): `%{out, code, started}`, with
-  `started` nil when `make start` fails.
+  Runs scripts/start.sh (`run/3`), then, when it passes, the Mix task's logic (`start/2`): `%{out, code, started}`,
+  with `started` nil when scripts/start.sh fails.
   """
   def make_start(ctx, env \\ [], dir \\ File.cwd!(), opts \\ []) do
     {out, code} = run(ctx, env, dir)
@@ -104,31 +110,19 @@ defmodule Conductor.StartCommand do
   @doc """
   Runs `Conductor.Start.run/1` as `mix conductor.start` runs it in the run copy: with the env vars that start.sh gave
   the stand-in `mix`, the stand-in `tmux`, a build of the release that writes `<run copy> release` to the mix log,
-  and a migration that writes `<run copy> migrate` there, and a stand-in `systemctl` and `loginctl` that change no
-  systemd (`boot_tools/2`), and a browser step that opens nothing. `opts` replace the options of the run, such as `:wait_ms` or `:env`; `:linger` is the
-  lingering that the stand-in `loginctl` gives, `"yes"` by default. It gives `%{result, said, calls, systemctl,
-  loginctl}`: the result, each line the run said, each command it ran, as `[program | args]`, and the arguments of each
-  `systemctl --user` and each `loginctl`.
+  a migration that writes `<run copy> migrate` there, a check of the AI Coding Tool's program that passes, and a
+  browser step that opens nothing. `opts` replace the options of the run, such as `:wait_ms`, `:env` or `:program`.
+  It gives `%{result, said, calls}`: the result, each line the run said, and each command it ran, as
+  `[program | args]`.
   """
   def start(ctx, opts \\ []) do
     test = self()
-    {linger, opts} = Keyword.pop(opts, :linger, "yes")
-    result = Conductor.Start.run(Keyword.merge(start_options(ctx, test, linger), opts))
-    boot = received(:start_boot)
-
-    %{
-      result: result,
-      said: received(:start_said),
-      calls: received(:start_cmd),
-      systemctl: for({:systemctl, args} <- boot, do: args),
-      loginctl: for({:loginctl, args} <- boot, do: args)
-    }
+    result = Conductor.Start.run(Keyword.merge(start_options(ctx, test), opts))
+    %{result: result, said: received(:start_said), calls: received(:start_cmd)}
   end
 
   # The options of `start/2`: each outside effect a stand-in that reports to `test`.
-  defp start_options(ctx, test, linger) do
-    tools = boot_tools(linger, &send(test, {:start_boot, &1}))
-
+  defp start_options(ctx, test) do
     tmux_env = [
       {"FAKE_TMUX_LOG", ctx.tmux_log},
       {"FAKE_TMUX_SESSIONS", ctx.sessions},
@@ -150,27 +144,9 @@ defmodule Conductor.StartCommand do
       build: fn run, _env -> File.write!(ctx.mix_log, "#{run} release\n", [:append]) end,
       migrate: fn run, _env -> File.write!(ctx.mix_log, "#{run} migrate\n", [:append]) end,
       say: &send(test, {:start_said, &1}),
-      boot: &Conductor.Start.Boot.at_start(&1, tools),
+      program: fn _env -> :ok end,
       browser: fn _env -> [] end
     ]
-  end
-
-  @doc """
-  A stand-in `systemctl --user` and `loginctl` for `Conductor.Start.Boot`, which change no systemd of the machine. Each
-  passes. `loginctl` gives `linger` as the lingering of the user. `report` gets `{:systemctl, args}` or
-  `{:loginctl, args}` for each call.
-  """
-  def boot_tools(linger \\ "yes", report \\ fn _call -> :ok end) do
-    %{
-      systemctl: fn args ->
-        report.({:systemctl, args})
-        {"", 0}
-      end,
-      loginctl: fn args ->
-        report.({:loginctl, args})
-        {linger <> "\n", 0}
-      end
-    }
   end
 
   defp received(tag) do
