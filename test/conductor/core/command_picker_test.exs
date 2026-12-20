@@ -18,7 +18,7 @@ defmodule Conductor.Core.CommandPickerTest do
   # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
   @approved %Card{card: "c#1"}
 
-  doctest CommandPicker, only: [later?: 2]
+  doctest CommandPicker, only: [later?: 2, columns: 2]
 
   test "an Event that names the merge as its fix gives one merge Command of its newest commit" do
     event = %CardChanged{
@@ -241,6 +241,13 @@ defmodule Conductor.Core.CommandPickerTest do
 
     for column <- ["Draft", "Build", "Review", "Done"],
         do: refute(CommandPicker.later?(:gone, column))
+  end
+
+  # conductor#587: each module reads the Board columns from `columns/2`.
+  test "columns/2 gives the column of each Stage from one Stage to another, and none when the second comes first" do
+    assert CommandPicker.columns(:draft, :done) == ["Draft", "Build", "Review", "Done"]
+    assert CommandPicker.columns(:build, :build) == ["Build"]
+    assert CommandPicker.columns(:review, :build) == []
   end
 
   test "a Stage that is not one of the four gives no move" do

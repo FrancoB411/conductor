@@ -21,6 +21,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.ProgressView
+  alias Conductor.Runtime.StateKeeper.RoadmapRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
   @typedoc """
@@ -164,6 +165,6 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @doc "The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`)."
   defdelegate lanes(cards, engineers, dependencies, now), to: ProgressView
 
-  @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.ProgressView.roadmap/1`)."
-  defdelegate roadmap(dependencies), to: ProgressView
+  @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.RoadmapRecorder.roadmap/1`)."
+  defdelegate roadmap(dependencies), to: RoadmapRecorder
 end

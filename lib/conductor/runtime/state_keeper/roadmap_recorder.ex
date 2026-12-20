@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
   @moduledoc """
   The helper of the StateKeeper that reads the roadmap graph, for the Progress page (conductor#182). Only
-  `StateKeeper.ProgressView` calls it. It reads no table: the graph comes from the newest `Dependencies` Fact.
+  `StateKeeper.PerformanceRecorder` calls it. It reads no table: the graph comes from the newest `Dependencies` Fact.
 
   - `roadmap/1`: the roadmap graph of the newest `Dependencies` Fact (`Conductor.Core.Roadmap.groups/1`), and for each
     open Card on the Board, in any repo, its milestone and its neighbours (`Conductor.Core.Roadmap.neighbours/2`), for

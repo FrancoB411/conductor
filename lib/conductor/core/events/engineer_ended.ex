@@ -14,6 +14,7 @@ defmodule Conductor.Core.Events.EngineerEnded do
   does nothing when the label is off.
   """
 
+  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Work
 
   @type t :: %__MODULE__{card: String.t(), ended: String.t()}
@@ -21,8 +22,8 @@ defmodule Conductor.Core.Events.EngineerEnded do
   @enforce_keys [:card, :ended]
   defstruct [:card, :ended]
 
-  # The columns of a Card whose Engineer works.
-  @columns ["Build", "Review"]
+  # The columns of a Card whose Engineer works, from the one column list of the CommandPicker (conductor#587).
+  @columns CommandPicker.columns(:build, :review)
 
   @doc """
   The Event of `card`, with its `facts` and `walk`, when an `Engineers` Fact says whether its Engineer runs

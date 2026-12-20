@@ -106,7 +106,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           deploy_failed: map() | nil,
           today: struct() | nil,
           scores: ScoreRecorder.t(),
-          sensors: StopView.sensor_reads(),
+          sensors: ToDoRecorder.sensor_reads(),
           to_do: ToDoRecorder.t(),
           done: %{binary() => StopView.done()},
           acted: %{binary() => StopView.acted()},
@@ -204,7 +204,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "Counts the end of one read of a pull Sensor, a `SensorRead` Fact (conductor#205)."
   @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()
   def keep_sensor_read(stops, fact),
-    do: %{stops | sensors: StopView.put_read(stops.sensors, fact)}
+    do: %{stops | sensors: ToDoRecorder.put_read(stops.sensors, fact)}
 
   @doc "Keeps the `ReviewScores` Fact `fact` of a Card, for the next Clock Fact (conductor#210)."
   @spec keep_scores(t(), ScoreRecorder.fact()) :: t()
@@ -339,14 +339,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   end
 
   @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.StopView`): the unreachable Sensors
+  The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.ToDoRecorder`): the unreachable Sensors
   (conductor#205) and the last failed Deploy (conductor#213) first, then the open Stops at the time of the last Clock
   Fact, none before the first one. The Owner's list ends with each Wait that the TechLead did not see in time
   (`not-acknowledged`, conductor#275). `:error` when the read fails.
   """
-  @spec to_do(t(), StopView.role()) :: {:ok, [StopView.item() | map()]} | :error
+  @spec to_do(t(), ToDoRecorder.role()) :: {:ok, [ToDoRecorder.item() | map()]} | :error
   def to_do(stops, role) do
-    with {:ok, items} <- StopView.to_do(stops.now, stops.deploy_failed, stops.sensors, role),
+    with {:ok, items} <- ToDoRecorder.to_do(stops.now, stops.deploy_failed, stops.sensors, role),
          do: {:ok, items ++ not_acknowledged(stops, role)}
   end
 
