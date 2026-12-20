@@ -262,7 +262,8 @@ defmodule Conductor.Laws.StopsTest do
     check all(
             state <- green_in_review(),
             open <- member_of([nil | @causes]),
-            budget <- member_of([:unknown, 600])
+            budget <- member_of([:unknown, 600]),
+            max_runs: LawCases.max_runs(100)
           ) do
       known = %{known(state, %{}) | merge_budget: budget}
 
@@ -460,7 +461,7 @@ defmodule Conductor.Laws.StopsTest do
     check all(
             {state, view} <- one_of([stop_view(), wait_view()]),
             later <- member_of([0, 300, 700, 3600]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       now = DateTime.add(@now, later)
       seen = inspect({state, view, later})
@@ -571,7 +572,7 @@ defmodule Conductor.Laws.StopsTest do
             acting <- member_of([nil, :fresh, :hangs]),
             hook_age <- integer(0..3600),
             acted <- acted(),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       view =
         @card
