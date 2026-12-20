@@ -46,8 +46,8 @@ defmodule ConductorWeb.ProgressMeasures do
 
   @doc """
   The six measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
-  value at the newest hour, and the value, the state and the Owner's clock hour of each hour. A measure with no value at the newest hour is "not measured". `tile` is
-  the place of the measure on the page, from 0.
+  value at the newest hour, and the value, the state and the Owner's clock hour of each hour. A measure with no value
+  at the newest hour is "not measured". `tile` is the place of the measure on the page, from 0.
   """
   @spec of(%{period: String.t() | nil, hours: [map()]}) :: [map()]
   def of(%{hours: hours} = today) do

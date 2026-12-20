@@ -1,7 +1,7 @@
 defmodule Storybook.Screen.TrendLine do
   # The chart of a measure over the hours of a window (conductor#582, conductor#619). Its states are: no hour, one hour
-  # (nothing to draw), each hour on goal, a run off goal, and an hour far off goal. Two more states show a first stretch with no value,
-  # and a chart with no band.
+  # (nothing to draw), each hour on goal, a run off goal, and an hour far off goal. Two more states show a first
+  # stretch with no value, and a chart with no band.
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.ScreenComponents.trend_line/1

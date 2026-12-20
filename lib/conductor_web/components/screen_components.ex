@@ -584,8 +584,8 @@ defmodule ConductorWeb.ScreenComponents do
 
   @doc """
   A measure as a dashboard tile (conductor#582, `test/visual/designs/progress-motion.html`, item 8). The tile shows
-  its label, its value with the dot of its state and its unit, and its chart over the hours of the window (`trend_line/1`). It
-  ends with its note in the mono font.
+  its label, its value with the dot of its state and its unit, and its chart over the hours of the window
+  (`trend_line/1`). It ends with its note in the mono font.
 
   With no value, the tile shows a dash. `measured={false}` says that Conductor does not count the measure yet.
 

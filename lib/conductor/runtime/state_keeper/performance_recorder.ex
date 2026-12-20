@@ -4,11 +4,10 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   of each Card in Review and the merge budget (`Conductor.Core.Stops.merge_budget/1`), from the times that Gitea
   stamped (conductor#537). It gives the Punch list of the Stops (`Conductor.Core.PunchList`), and the six Performance
   measures (`Conductor.Core.Measures`, conductor#581). It computes those of the last 24 hours by the hour at each read
-  (conductor#619), from the newest today `MeasureInputs` Fact in memory. It computes those of each due day and week once, and
-  `StateKeeper.MeasureTable` saves them. Only the StateKeeper's helpers
-  call it, so the StateKeeper stays the one owner of the tables (guides/architecture/boundary.md, rule 11). Each
-  function takes the time of the last Clock Fact from its caller. A failed read or write gives `:error`; its table logs
-  it.
+  (conductor#619), from the newest today `MeasureInputs` Fact in memory. It computes those of each due day and week
+  once, and `StateKeeper.MeasureTable` saves them. Only the StateKeeper's helpers call it, so the StateKeeper stays
+  the one owner of the tables (guides/architecture/boundary.md, rule 11). Each function takes the time of the last
+  Clock Fact from its caller. A failed read or write gives `:error`; its table logs it.
 
   shortcut: [sc-537a1f0d] the table `merge_times` stays in the database, and no code reads or writes it. So the old
   copy of a deploy and a RollBack still find it (guides/architecture/changing-code.md); the upgrade path is the
@@ -69,9 +68,9 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   @doc """
-  The window of the tray until `now`, the last 24 hours (`Conductor.Core.Measures.today/1`), then each period whose measures are due at `now`
-  (`Conductor.Core.Measures.due/1`) and not saved yet: what the Measures Sensor reads. None before the first Clock Fact
-  (`now` nil).
+  The window of the tray until `now`, the last 24 hours (`Conductor.Core.Measures.today/1`), then each period whose
+  measures are due at `now` (`Conductor.Core.Measures.due/1`) and not saved yet: what the Measures Sensor reads. None
+  before the first Clock Fact (`now` nil).
   """
   @spec measures_due(DateTime.t() | nil) :: {:ok, [Measures.period()]} | :error
   def measures_due(nil), do: {:ok, []}

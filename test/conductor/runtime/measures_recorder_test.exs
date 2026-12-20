@@ -66,7 +66,7 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
 
   # conductor#581, conductor#619: the StateKeeper keeps the newest Fact of the tray's window in memory and computes the
   # hours of the last 24 hours at each read.
-  test "the Fact of the window stays in memory while it covers the window's start, and a Fact of no due period is dropped" do
+  test "the Fact of the window stays while it covers the window's start, and a Fact of no due period is dropped" do
     StopsPass.run(~U[2026-12-03 15:00:00Z])
     from = ~U[2026-12-02 16:00:00Z]
 
