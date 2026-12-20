@@ -46,8 +46,8 @@ defmodule Conductor.Laws.StopsTest do
   view through `StateKeeper.StopView.of/2`, and the changes through
   `Conductor.Core.Stops.changes/3`, with each open Stop or none. The Lean laws of the same names
   (`test/laws/support/stops_laws.ex`) prove the last step of the Rules, `Conductor.Core.Stops.Known.cause/2`, for every
-  input. The laws job runs the Lean tests (`MIX_ENV=laws mix test --only laws`); the default `mix test` runs the
-  property.
+  input. The tests of broken copies carry the tag `law_mutants` (conductor#613). The laws job runs them with
+  `MIX_ENV=laws mix test --only law_mutants`. The default `mix test` runs the property.
   """
 
   use ExUnit.Case, async: true
@@ -70,6 +70,7 @@ defmodule Conductor.Laws.StopsTest do
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
+  alias Conductor.LawCases
   alias Conductor.Laws
   alias Conductor.Runtime.StateKeeper.StopView
 
@@ -109,7 +110,7 @@ defmodule Conductor.Laws.StopsTest do
             hook <- member_of([:none, "Stop"]),
             ahead <- integer(1..6),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       state = %{
         state
@@ -159,7 +160,7 @@ defmodule Conductor.Laws.StopsTest do
             running <- integer(0..4),
             limit <- integer(1..4),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       waiting = List.insert_at(others, at, @card)
       # A branch behind master keeps the walk in Build, whatever its CI.
@@ -213,7 +214,7 @@ defmodule Conductor.Laws.StopsTest do
             seen? <- boolean(),
             restarted? <- boolean(),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       done =
         Enum.reduce(runs, %{}, fn run, done -> done |> StopView.keep_done(run, nil) |> elem(0) end)
@@ -261,7 +262,8 @@ defmodule Conductor.Laws.StopsTest do
     check all(
             state <- green_in_review(),
             open <- member_of([nil | @causes]),
-            budget <- member_of([:unknown, 600])
+            budget <- member_of([:unknown, 600]),
+            max_runs: LawCases.max_runs(100)
           ) do
       known = %{known(state, %{}) | merge_budget: budget}
 
@@ -290,7 +292,7 @@ defmodule Conductor.Laws.StopsTest do
             write <- member_of([:hook, :command]),
             hook <- member_of(["Stop", "StopFailure", "Notification", "UserPromptSubmit", nil]),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       {state, acted} =
         case write do
@@ -316,7 +318,11 @@ defmodule Conductor.Laws.StopsTest do
   #   Scenario: Conductor starts empty while a Stop is open
   #   Scenario: The Board Sensor reads the Card
   property "an unread Card keeps its open Stop, and the read of its Facts keeps its id" do
-    check all(state <- card_state(), open <- member_of(@causes), max_runs: 2_000) do
+    check all(
+            state <- card_state(),
+            open <- member_of(@causes),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
       read = StopView.of(@card, known(state, %{}))
       unread = StopView.of(@card, %{known(state, %{}) | cards: %{}})
       seen = inspect({state, open})
@@ -354,7 +360,7 @@ defmodule Conductor.Laws.StopsTest do
             open <- member_of([nil | @causes]),
             known_from <- member_of([nil, @green, @restart]),
             no_ci_for <- member_of([nil, 60, 3600]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       # The time of the newest push comes from the Git host (conductor#533). The time of the newest start comes from
       # Oban's jobs table: a done start of the Engineer is a completed start job.
@@ -455,7 +461,7 @@ defmodule Conductor.Laws.StopsTest do
     check all(
             {state, view} <- one_of([stop_view(), wait_view()]),
             later <- member_of([0, 300, 700, 3600]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       now = DateTime.add(@now, later)
       seen = inspect({state, view, later})
@@ -566,7 +572,7 @@ defmodule Conductor.Laws.StopsTest do
             acting <- member_of([nil, :fresh, :hangs]),
             hook_age <- integer(0..3600),
             acted <- acted(),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       view =
         @card
@@ -617,7 +623,7 @@ defmodule Conductor.Laws.StopsTest do
             hook <- member_of([:none, "Stop", "Notification", "StopFailure"]),
             acting <- member_of([nil, :hangs]),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       # The Facts of an open Card on the Board that the Sensors read, in a column after Draft.
       state = %{
@@ -677,7 +683,7 @@ defmodule Conductor.Laws.StopsTest do
                 min_length: 2,
                 max_length: 12
               ),
-            max_runs: 500
+            max_runs: LawCases.max_runs(500)
           ) do
       stops = run(steps)
 
@@ -695,7 +701,7 @@ defmodule Conductor.Laws.StopsTest do
     check all(
             state <- one_of([card_state(), no_ci_state()]),
             open <- member_of([nil | @causes]),
-            max_runs: 1_000
+            max_runs: LawCases.max_runs(1_000)
           ) do
       view = StopView.of(@card, known(state, %{}))
 
@@ -712,7 +718,7 @@ defmodule Conductor.Laws.StopsTest do
             state <- card_state(),
             hooks <- list_of(hook(), max_length: 8),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       engineer =
         hooks
@@ -813,7 +819,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.stuck/2` that keeps the refusal after any hook fails the law
   # NoCardIsStoppedByARefusalTheEngineerMovedPast only (conductor#512).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that keeps a refusal fails the law NoCardIsStoppedByARefusalTheEngineerMovedPast only" do
     assert {:error, failed} =
@@ -974,7 +980,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: the Lean proofs of the laws of the Stops hold, and a copy of `Known.cause/2` that gives `session-not-ended`
   # before the stop_engineer is done fails the law NoStopContradictsAFinishedCommand only.
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that breaks one law fails that law only" do
     assert {:error, failed} =
@@ -989,7 +995,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.cause/2` that ends the open Stop of a Card with no Facts fails the law
   # AnUnreadCardKeepsItsOpenStop only (conductor#542).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that ends the Stop of an unread Card fails AnUnreadCardKeepsItsOpenStop only" do
     assert {:error, failed} =
@@ -1004,7 +1010,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.cause/2` that gives a Cause of the Card's old Facts while the Card is unread fails the law
   # AnUnreadCardStartsNoStopFromItsFacts only (conductor#600).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that reads an old Fact of an unread Card fails AnUnreadCardStartsNoStopFromItsFacts only" do
     assert {:error, failed} =
@@ -1019,7 +1025,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.named/2` that keeps no-reason within the acting budget fails the law NoStateFallsToNoReason
   # only (conductor#492).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that keeps no-reason fails the law NoStateFallsToNoReason only" do
     assert {:error, failed} =
@@ -1034,7 +1040,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.waits_on/2` that gives a Cause of CI to a Check that is not that Cause's Check fails the law
   # NoStateFallsToNoReason only (conductor#531).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops whose Cause does not match the Check that stops the walk fails NoStateFallsToNoReason only" do
     assert {:error, failed} =
@@ -1050,7 +1056,7 @@ defmodule Conductor.Laws.StopsTest do
   # Unit: a copy of `Known.ender/2` that leaves a ci-running Stop to CI past "No CI started after", and a copy of
   # `Known.began/2` that starts a Stop before Conductor's start, each fail the law NoStateFallsToNoReason only
   # (conductor#516).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops whose stopped state nobody ends, or that starts before Conductor, fails NoStateFallsToNoReason only" do
     assert {:error, failed} =

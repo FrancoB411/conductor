@@ -39,6 +39,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.Checks.Shipped
   alias Conductor.Core.Work
+  alias Conductor.LawCases
   alias Conductor.Test.CoreGenerators
 
   #   Rule: A merged Card ends its Engineer
@@ -49,7 +50,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
             merge <- CoreGenerators.merge_fields(),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       facts = merged(facts, merge)
       {walk, _results} = Lifecycle.walk(card, facts, saved)
@@ -69,7 +70,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
             merge <- CoreGenerators.merge_fields(),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       {walk, results} = Lifecycle.walk(card, facts, saved)
       refute match?(%{check: Shipped}, walk), "the walk stopped at Shipped: #{inspect(walk)}"
@@ -96,7 +97,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
             failed <- member_of([[], ["verify-app"]]),
-            max_runs: 1_000
+            max_runs: LawCases.max_runs(1_000)
           ) do
       red = %{merge_commit: "merge-1", merge_ci: "failure", merge_failed: failed}
 
@@ -133,7 +134,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
             {card, facts, saved} <- CoreGenerators.history(),
             head <- member_of(["a1b2c3d", "0f9e8d7"]),
             ci <- member_of(["success", "pending", nil]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       behind = lacks_a_job(facts, {head, ci}, "9999999")
       {walk, results} = Lifecycle.walk(card, behind, saved)
@@ -195,7 +196,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
             column <- CoreGenerators.column(),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       facts = Facts.put(facts, column)
       approved? = Map.has_key?(facts, :approved)
@@ -220,7 +221,10 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   #     When the walk stops at a Check with a fix
   #     Then the fingerprint of the fix is nil, or the fingerprint of the Check where the walk stopped
   property "WalkGivesNoFixKey: the fingerprint of a fix is nil or that of the Check where the walk stopped" do
-    check all({card, facts, saved} <- CoreGenerators.history(), max_runs: 2_000) do
+    check all(
+            {card, facts, saved} <- CoreGenerators.history(),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
       {walk, _results} = Lifecycle.walk(card, facts, saved)
 
       stopped =
