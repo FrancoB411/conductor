@@ -7,7 +7,7 @@ defmodule Conductor.Repo.Migrations.AddMergeTimesAndMeasures do
   # day and each week. Expand only (ADR 0028, item 11): the old code reads neither table, so a RollBack works on the
   # new schema.
   #
-  # Since conductor#537 no code reads or writes `merge_times`: the merge budget reads each time from Gitea. The
+  # Since conductor#537, no code reads or writes `merge_times`. The merge budget reads each time from Gitea. The
   # Contract Card conductor#615 drops the table in 20261220175349_drop_merge_times.exs.
   def change do
     create table(:merge_times) do

@@ -1,16 +1,17 @@
 defmodule Conductor.Features.Conductor615Test do
-  # dendral/conductor#615: the Contract Card of conductor#537. A migration drops the table merge_times, which no code of
-  # lib/ reads or writes since conductor#537: the merge budget reads each green and merge time from Gitea
-  # (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). The first scenario runs the real
-  # migrations on a new SQLite file in a tmp folder, through a dynamic Repo, as conductor_530_test.exs does. Then it
-  # restarts the StateKeeper on the shared test database, which holds every migration, and drives the merge budget
-  # through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex), as conductor_537_test.exs does.
+  # dendral/conductor#615 is the Contract Card of conductor#537. A migration drops the table merge_times. Since
+  # conductor#537, no code of lib/ reads or writes the table. The merge budget reads each green and merge time from
+  # Gitea (guides/architecture/changing-code.md, "When Conductor Needs Two Cards").
+  # The first scenario runs the real migrations on a new SQLite file in a tmp folder, through a dynamic Repo. The test
+  # conductor_530_test.exs does the same. Then the scenario restarts the StateKeeper on the shared test database, which
+  # holds every migration. It drives the merge budget through the Gitea twin, as conductor_537_test.exs does. The twin
+  # lives in test/support/adapters/git_host/gitea/twin.ex.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps name the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper is a
   # named process.
   use Cabbage.Feature, async: false, file: "conductor-615.feature"
 
-  import Conductor.MergeBudgetWorld, only: [merge_not_run: 1, restart: 0]
+  import Conductor.MergeBudgetSteps, only: [merge_not_run: 1, restart: 0]
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
@@ -55,8 +56,8 @@ defmodule Conductor.Features.Conductor615Test do
   defgiven ~r/^a database with the merge_times table and the code of card conductor#537\z/,
            _,
            %{repo: repo} = context do
-    # Each migration before this Card, so the old migration that made the table runs before the drop. And one saved row,
-    # as the StateKeeper before conductor#537 wrote it.
+    # The test runs each migration before this Card, so the old migration that made the table runs before the drop.
+    # Then it saves one row, as the StateKeeper before conductor#537 wrote it.
     migrate(context, :up, to: @dropped - 1)
     assert Migrations.table?(repo, "merge_times")
 
@@ -94,7 +95,7 @@ defmodule Conductor.Features.Conductor615Test do
     restart()
     MeasuresPass.run(at(20, 30))
 
-    # A Card in Review turns green at 21:00: its wait to merge ends after the budget of 15 minutes, from Gitea's time.
+    # A Card in Review turns green at 21:00. Its wait to merge ends after the budget of 15 minutes, from Gitea's time.
     card = in_review(at(21, 0))
     StopsPass.run(DateTime.add(at(21, 0), @wait + 60))
     assert [%Stop{began_at: began}] = merge_not_run(card)

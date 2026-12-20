@@ -9,7 +9,7 @@ defmodule Conductor.Features.Conductor537Test do
   # named process.
   use Cabbage.Feature, async: false, file: "conductor-537.feature"
 
-  import Conductor.MergeBudgetWorld, only: [merge_not_run: 1, restart: 0]
+  import Conductor.MergeBudgetSteps, only: [merge_not_run: 1, restart: 0]
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin

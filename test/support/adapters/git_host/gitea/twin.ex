@@ -292,8 +292,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def owner_merges(card, at \\ nil), do: update(&{:ok, Answers.merge_newest(&1, card, at)})
 
   @doc """
-  A new Card whose pull request the Owner merged at `merged_at`, `wait` seconds after its CI turned green: one merge of
-  the history that the merge budget reads (conductor#537).
+  A new Card whose pull request the Owner merged at `merged_at`, `wait` seconds after its CI turned green. The merge
+  budget of conductor#537 reads such merges from the history.
   """
   @spec merged_after_green(DateTime.t(), pos_integer()) :: :ok
   def merged_after_green(merged_at, wait) do

@@ -1,9 +1,11 @@
-defmodule Conductor.MergeBudgetWorld do
+defmodule Conductor.MergeBudgetSteps do
   @moduledoc """
-  The merge budget of the StateKeeper, for the feature tests of conductor#537 and conductor#615: the `merge-not-run`
-  Stops of a Card, and a restart of the StateKeeper as a deploy restarts Conductor. The tests make the Cards and the
-  merges on the Gitea twin (`Conductor.Adapters.GitHost.Gitea.Twin.green_in_review/2` and `merged_after_green/2`), and
-  run the Sensors themselves, as the passes live in the boundary of the Sensors (`Conductor.Inputs.StopsPass`).
+  Steps on the merge budget of the StateKeeper, for the feature tests of conductor#537 and conductor#615. It reads the
+  `merge-not-run` Stops of a Card. It restarts the StateKeeper as a deploy restarts Conductor.
+
+  The tests make the Cards and the merges on the Gitea twin (`Conductor.Adapters.GitHost.Gitea.Twin.green_in_review/2`
+  and `merged_after_green/2`). The tests run the Sensors themselves, because the passes live in the boundary of the
+  Sensors (`Conductor.Inputs.StopsPass`).
   """
 
   # Its own top-level boundary: only the feature tests call it.
