@@ -15,9 +15,9 @@ Feature: The TechLead's to-do list reaches the TechLead's session at once
     Then Conductor types nothing until the turn ends
 
   Scenario: The TechLead's turn records the list as read
-    Given Conductor typed a list into the TechLead's session
+    Given Conductor typed a list with 2 Waits that need the TechLead to act, and 1 quiet ci-running Wait
     When the state line shows the turn of that list start and end
-    Then Conductor records the list's fingerprint as read, with the time
+    Then Conductor records the list's fingerprint and the key of each Wait that needs action as read, with the time
     And the next list no longer marks its items new
 
   Scenario: An item nobody reads reaches the Owner

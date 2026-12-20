@@ -15,7 +15,8 @@ defmodule Conductor.Core.ToDoReads do
   3. **Read** (`line/2`): the TechLead's state line shows the `UserPromptSubmit` of the fingerprint of the list handed
      on, then the `Stop` of that turn. The Engineers Sensor reads the line every Poller pass, so a turn shorter than a
      pass shows only its `Stop`: a `Stop` after the list was typed counts too, since Conductor typed it between turns.
-     Each item of a read list counts as seen. The TechLead writes no marker.
+     Each item of a read list that needs action counts as seen, by its key. A quiet item does not: it turns into one
+     that needs action under the same key, and the TechLead must then hear of it. The TechLead writes no marker.
   4. **Not seen** (`clock/4`, `owner_items/3`): each item that needs action waits for a read from the Clock Fact at
      which it first joins the TechLead's list. A quiet item waits for no read: Conductor does not type it, and it
      reaches the Owner as a Delay when its time budget runs out (`Conductor.Core.Stops`). An item that no read list holds `ack_within` seconds later goes on the Owner's list as
@@ -25,9 +26,9 @@ defmodule Conductor.Core.ToDoReads do
   An item is done when its Stop ends (`Conductor.Core.Stops`): an item that leaves the list leaves each record here
   too, so the value holds no more keys than the TechLead's list.
 
-  **Bound:** in memory only, a few keys for each item of the TechLead's list. A restart forgets it, except the last
-  list read, which the StateKeeper reads back from the Action log (`restore/2`): when the list is still that list,
-  its items count as seen. Each other item waits for a read again from the restart.
+  **Bound:** in memory, a few keys for each item of the TechLead's list. A restart forgets it, except the keys that the
+  TechLead read, which the StateKeeper reads back from the Action log (`restore/2`, conductor#534). Each item whose key
+  no read row holds waits for a read again from the restart. The 30-day delete of the Action log bounds that read.
   """
 
   alias Conductor.Core.Events.ToDoChanged
@@ -36,9 +37,9 @@ defmodule Conductor.Core.ToDoReads do
   alias Conductor.Core.ToDo
 
   @typedoc """
-  The list handed on, by its fingerprint and the keys of its items; the list typed, with the time; the time each item
-  waits for a read since, by key; the keys read; the keys that alerted the Owner; the fingerprint of the prompt of the
-  TechLead's turn; the items of the last Clock Fact; and the fingerprint of the last list read.
+  The list handed on, by its fingerprint and the keys of its items that need action; the list typed, with the time; the
+  time each item waits for a read since, by key; the keys read; the keys that alerted the Owner; the fingerprint of the
+  prompt of the TechLead's turn; the items of the last Clock Fact; and the fingerprint of the last list read.
   """
   @type t :: %{
           handed: %{fingerprint: String.t(), keys: [String.t()]} | nil,
@@ -54,8 +55,11 @@ defmodule Conductor.Core.ToDoReads do
   @typedoc "The TechLead's state line, as the Engineers Sensor reads it: its hook, its time and the list its prompt names."
   @type line :: %{hook: String.t() | nil, at: DateTime.t() | nil, list: String.t() | nil} | nil
 
-  @typedoc "A list that the TechLead read: its fingerprint and the time of the Stop of its turn."
-  @type read :: %{fingerprint: String.t(), at: DateTime.t()}
+  @typedoc """
+  A list that the TechLead read: its fingerprint, the key of each of its items that needs action, and the time of the
+  Stop of its turn.
+  """
+  @type read :: %{fingerprint: String.t(), keys: [String.t()], at: DateTime.t()}
 
   @doc "What Conductor knows before its first Fact: nothing typed, nothing read."
   @spec new() :: t()
@@ -72,11 +76,11 @@ defmodule Conductor.Core.ToDoReads do
     }
 
   @doc """
-  The value after a restart, with `fingerprint` the last list that the TechLead read, from the Action log (nil for
-  none): while the TechLead's list is still that list, its items count as seen, and Conductor does not type it again.
+  The value after a restart, with `keys` the key of each item that the TechLead read, from the Action log: each item
+  of the TechLead's list with one of these keys counts as seen. The next Clock Fact drops each key that no item holds.
   """
-  @spec restore(t(), String.t() | nil) :: t()
-  def restore(reads, fingerprint), do: %{reads | last_read: fingerprint}
+  @spec restore(t(), [String.t()]) :: t()
+  def restore(reads, keys), do: %{reads | seen: MapSet.union(reads.seen, MapSet.new(keys))}
 
   @doc """
   At a Clock Fact at `now`, with `items` the TechLead's list and `line` its state line: the new value, the
@@ -95,7 +99,7 @@ defmodule Conductor.Core.ToDoReads do
     alerted =
       Enum.reduce(late, reads.alerted, fn {item, _at}, set -> MapSet.put(set, ToDo.key(item)) end)
 
-    {reads, changed} = hand(%{reads | alerted: alerted}, items, keys, {line, now})
+    {reads, changed} = hand(%{reads | alerted: alerted}, items, {line, now})
     {reads, changed, late}
   end
 
@@ -116,11 +120,8 @@ defmodule Conductor.Core.ToDoReads do
   defp action_keys(items),
     do: for(item <- items, Stops.needs_action?(item), do: ToDo.key(item))
 
-  # Each item that needs action and that no read list holds waits for a read from the first Clock Fact that shows it. A
-  # list that is still the last list read counts as read.
+  # Each item that needs action and that no read list holds waits for a read from the first Clock Fact that shows it.
   defp join(reads, keys, now) do
-    reads = restored(reads, Enum.map(reads.items, &ToDo.key/1))
-
     waiting =
       for key <- keys, not MapSet.member?(reads.seen, key), into: %{} do
         {key, Map.get(reads.waiting, key, now)}
@@ -129,25 +130,11 @@ defmodule Conductor.Core.ToDoReads do
     %{reads | waiting: waiting}
   end
 
-  defp restored(%{last_read: fingerprint} = reads, keys) when is_binary(fingerprint) do
-    if ToDo.fingerprint(reads.items) == fingerprint do
-      %{
-        reads
-        | seen: MapSet.union(reads.seen, MapSet.new(keys)),
-          handed: reads.handed || %{fingerprint: fingerprint, keys: keys}
-      }
-    else
-      reads
-    end
-  end
-
-  defp restored(reads, _keys), do: reads
-
   defp alerted?(reads, item), do: MapSet.member?(reads.alerted, ToDo.key(item))
 
   # The list goes on to be typed when it holds a new item that needs action, the TechLead is between turns, and no
   # typed list waits for its read.
-  defp hand(reads, items, keys, {line, now}) do
+  defp hand(reads, items, {line, now}) do
     fingerprint = ToDo.fingerprint(items)
 
     if new_action?(reads, items) and reads.typed == nil and stop?(line) do
@@ -158,7 +145,7 @@ defmodule Conductor.Core.ToDoReads do
         at: OwnerTime.format(now)
       }
 
-      {%{reads | handed: %{fingerprint: fingerprint, keys: keys}}, [event]}
+      {%{reads | handed: %{fingerprint: fingerprint, keys: action_keys(items)}}, [event]}
     else
       {reads, []}
     end
@@ -213,7 +200,7 @@ defmodule Conductor.Core.ToDoReads do
            seen: seen,
            waiting: Map.drop(reads.waiting, handed.keys),
            last_read: handed.fingerprint
-       }, [%{fingerprint: handed.fingerprint, at: at}]}
+       }, [%{fingerprint: handed.fingerprint, keys: handed.keys, at: at}]}
     else
       {reads, []}
     end

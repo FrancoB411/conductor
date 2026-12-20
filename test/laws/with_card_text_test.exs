@@ -16,6 +16,7 @@ defmodule Conductor.Laws.WithCardTextTest do
 
   alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
+  alias Conductor.LawCases
 
   @cards ["conductor#1", "conductor#2", "dendral#3"]
   @engineer [:start_engineer, :restart_engineer, :fresh_start]
@@ -26,7 +27,7 @@ defmodule Conductor.Laws.WithCardTextTest do
   #     When the EventBus calls with_card_text on the Commands
   #     Then each Command holds its old keys with their old values, and only the keys that its module reads
   property "a BuildQueue Event adds only the keys that each Command reads, and keeps every other key" do
-    check all(commands <- list_of(command()), texts <- texts(), max_runs: 200) do
+    check all(commands <- list_of(command()), texts <- texts(), max_runs: LawCases.max_runs(200)) do
       result = CommandPicker.with_card_text(commands, %{card_texts: texts})
 
       assert length(result) == length(commands)
@@ -41,7 +42,7 @@ defmodule Conductor.Laws.WithCardTextTest do
             commands <- list_of(command()),
             card <- member_of(@cards),
             values <- values(),
-            max_runs: 200
+            max_runs: LawCases.max_runs(200)
           ) do
       event = Map.put(values, :card, card)
       result = CommandPicker.with_card_text(commands, event)
