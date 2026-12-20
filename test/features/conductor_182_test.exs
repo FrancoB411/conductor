@@ -33,6 +33,7 @@ defmodule Conductor.Features.Conductor182Test do
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StoryPages
+  alias Conductor.Test.ApprovalComments
   alias ConductorWeb.ProgressPages
 
   @endpoint ConductorWeb.Endpoint
@@ -283,7 +284,7 @@ defmodule Conductor.Features.Conductor182Test do
   defthen ~r/^the Card on the Board gets no Now: label and no Delay label\z/, _, %{card: card} do
     refute Enum.any?(Fake.labels(card), &String.starts_with?(&1, "Now: "))
     refute "Delay" in Fake.labels(card)
-    assert Fake.comments(card) == {:ok, []}
+    assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
     :ok
   end
 

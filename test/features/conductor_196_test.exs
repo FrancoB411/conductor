@@ -68,7 +68,8 @@ defmodule Conductor.Features.Conductor196Test do
     drag_into_build(card)
     pass()
     assert FakeAISession.running?(card)
-    assert commands(card, "completed") == ["start_engineer"]
+    # The move into Build also wrote the approval comment of the Card (conductor#543).
+    assert commands(card, "completed") == ["report_change", "start_engineer"]
     :ok
   end
 
@@ -89,7 +90,7 @@ defmodule Conductor.Features.Conductor196Test do
   defthen ~r/^the start_engineer job of that Card stays, and no second Engineer starts\z/,
           _,
           %{card: card} do
-    assert commands(card, "completed") == ["start_engineer"]
+    assert commands(card, "completed") == ["report_change", "start_engineer"]
     pass()
     assert FakeAISession.starts() |> Enum.filter(&(&1 == card)) == [card]
 

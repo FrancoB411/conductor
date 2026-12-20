@@ -31,6 +31,7 @@ defmodule Conductor.Features.Conductor83Test do
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.Scope
+  alias Conductor.Test.ApprovalComments
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Tokens
 
@@ -98,7 +99,7 @@ defmodule Conductor.Features.Conductor83Test do
     assert text =~ "owner-decision"
     assert text =~ "2026-12-04 10:00 AM EST"
     assert Fake.labels(card) == ["Building"]
-    assert Fake.comments(card) == {:ok, []}
+    assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
     {:ok, %{delayed: delayed}}
   end
 
@@ -126,7 +127,7 @@ defmodule Conductor.Features.Conductor83Test do
   defthen ~r/^the Owner gets no alert, and the Card no label and no comment\z/, _, %{card: card} do
     assert [%Stop{delayed_at: nil}] = stops(card)
     assert Fake.labels(card) == ["Building"]
-    assert Fake.comments(card) == {:ok, []}
+    assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
     :ok
   end
 

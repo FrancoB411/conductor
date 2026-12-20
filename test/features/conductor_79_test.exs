@@ -46,13 +46,12 @@ defmodule Conductor.Features.Conductor79Test do
     failed = %FailedCommits{number: 7, heads: ["bad0001"]}
 
     # Its text passes SpecValid (conductor#199); the row keeps no `:spec` Fact, and the read computes it again. The
-    # Owner's move into Build approved the text as it stands (conductor#84).
+    # row keeps no approval either: it lives on the Card (conductor#543).
     text = %Card{card: card, body: CardText.valid()}
 
     facts = %{
       column: "Build",
       card: text,
-      approved: text,
       spec: [],
       pull_request: pull_request,
       failed_commits: failed,

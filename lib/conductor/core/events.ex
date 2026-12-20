@@ -8,9 +8,8 @@ defmodule Conductor.Core.Events do
     names a request to run its stopping Check again (conductor#204); and one `MovedBack`, when a Check that failed
     moves the Card back to an earlier Stage (conductor#59);
   - one `InputChanged` for each new change of an input that the Owner approved with the move into Build
-    (`Conductor.Core.Approval`, conductor#84). Its key holds the time of the newest edit of the Card and the newest
-    commit of its pull request, as the GitHost Sensor read them. So a change that is undone and done again gives a
-    second comment;
+    (`Conductor.Core.Approval`, conductor#84), whose key no change marker on the Card holds since its approval. So a
+    change gets one comment, after a restart too (conductor#543);
   - one `InputArrived` for each new Input of a Card in Build: a change of its Card text, or a new Comment of the Owner
     or the TechLead (`Conductor.Core.Notices`, conductor#57);
   - one `WorkEnded` (`of_ending/4`) when the Card's work ends (`Conductor.Core.Work.over/2`: Done, off the Board, its

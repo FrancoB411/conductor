@@ -9,6 +9,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
   import Conductor.Test.CommandRuns, only: [log: 3, log: 4]
 
+  alias Conductor.Core.Approval
   alias Conductor.Core.CardSpec
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.WorkEnded
@@ -45,8 +46,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
            }
   end
 
-  # conductor#84: the Card's text and its approval at the move survive a restart, so a restart reports no change.
-  test "the Card's text, its approval and the files of its pull request are saved in the Card's row",
+  # conductor#84: the Card's text survives a restart. Its approval lives on the Card, in Conductor's marker comments,
+  # and not in the row (conductor#543).
+  test "the Card's text and the files of its pull request are saved in the Card's row, and its approval is not",
        %{
          card: card
        } do
@@ -67,11 +69,11 @@ defmodule Conductor.Runtime.StateKeeperTest do
     # The row keeps no `:spec` Fact, so the code before conductor#199 reads it after a RollBack; the read computes the
     # Fact again from the Card's text.
     refute Map.has_key?(Repo.get!(CardState, card).facts, "spec")
+    refute Map.has_key?(Repo.get!(CardState, card).facts, "approved")
 
     assert CardState.facts(Repo.get!(CardState, card)) == %{
              column: "Build",
              card: text,
-             approved: text,
              spec: CardSpec.problems(text.body),
              pull_request: pull_request
            }
@@ -172,13 +174,14 @@ defmodule Conductor.Runtime.StateKeeperTest do
     # fails closed for them, so the walk names no merge until the GitHost Sensor reads the required checks again.
     test "a row saved before conductor#408 reads no required checks, and its walk names no merge" do
       text = %Card{card: "c#1", body: CardText.valid(), labels: ["Building"]}
-      # The StateKeeper saved the Owner's approval with the Card in Review (conductor#560).
-      facts = %{column: "Review", card: text, approved: text, pull_request: @open}
+      facts = %{column: "Review", card: text, pull_request: @open}
 
       old = stored(CardState.new("c#1", facts))
       refute Map.has_key?(old.facts["card"], "required_checks")
 
-      read = CardState.facts(old)
+      # The StateKeeper's start approves the Card from its saved column and text, as CardTable does (conductor#560,
+      # conductor#543).
+      read = old |> CardState.facts() |> Approval.approve()
       refute Map.has_key?(read, :required_checks)
       assert RequiredChecksReported.check(read) == :wait
 
