@@ -9,10 +9,10 @@ defmodule Conductor.Inputs.Sensors.Measures do
   (conductor#524). It sends them as one `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
   system: the Clock is the one reader of the time (conductor#126).
 
-  With today it also sends the merges of the merge budget (conductor#537): the newest 100 merges of reversible pull
-  requests of the last 7 days with green CI, each with the time that Gitea stamped on its green CI and on its merge.
-  One read of the Git host gives them and today's merges. The StateKeeper computes the budget from these times, so a
-  late read or a restart of Conductor gives the same budget.
+  With today it also sends the merges of the merge budget (conductor#537). They are the newest 100 merges of
+  reversible pull requests of the last 7 days with green CI. Each has the time that Gitea stamped on its green CI and
+  on its merge. One read of the Git host gives them and today's merges. The StateKeeper computes the budget from these
+  times. So a late read or a restart of Conductor gives the same budget.
 
   A failed read of the Git host sends nothing: the next read tries the period again. A chat log that cannot be read
   gives the Owner's messages as not measured, so the other measures of the period still count.

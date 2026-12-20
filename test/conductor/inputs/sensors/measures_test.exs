@@ -101,8 +101,8 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
            ]
   end
 
-  # conductor#537: today's Fact also holds the merges of the merge budget, with the times that Gitea stamped: the
-  # newest merges of reversible pull requests with green CI, of the last 7 days. A due period's Fact holds none.
+  # conductor#537: today's Fact also holds the merges of the merge budget, with the times that Gitea stamped. They are
+  # the newest merges of reversible pull requests with green CI, of the last 7 days. A due period's Fact holds none.
   test "today's Fact holds the merges of the merge budget, the newest first, and a due period's Fact none" do
     green = fn seconds -> DateTime.to_unix(DateTime.add(@from, seconds)) end
 

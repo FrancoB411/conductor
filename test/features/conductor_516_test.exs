@@ -22,6 +22,7 @@ defmodule Conductor.Features.Conductor516Test do
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
@@ -101,8 +102,8 @@ defmodule Conductor.Features.Conductor516Test do
     # the start.
     # The GitHost Sensor reads the same pull request after the first Clock Fact (conductor#600), with the time that
     # Gitea stamped on its green CI (conductor#537). The test GitHost gives no such time, so the step sends the Fact as
-    # the Gitea Adapter gives it.
-    StopsPass.run(start)
+    # the Gitea Adapter gives it. The Measures Sensor reads no merges, so the budget is 10 minutes.
+    MeasuresPass.run(start)
     pull_request = StateKeeperReads.facts(card).pull_request
     :ok = StateKeeper.update(%{pull_request | green_at: DateTime.to_unix(@green_at)})
     StopsPass.run(later(@green_at, @merge_budget + 60))

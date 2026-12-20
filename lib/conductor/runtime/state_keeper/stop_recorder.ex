@@ -24,8 +24,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   Clock Fact (`log_action/2`), and reads the log of a Card (`actions_of/1`). At each Clock Fact `StateKeeper.StopWrites`
   has the helper `StateKeeper.PerformanceRecorder` give the green time of each Card and the merge budget (conductor#94,
   conductor#537). The time since a green pull request waits in Review runs from the time that Gitea stamped on its
-  green CI, so a late read and a restart keep it. The merge budget comes from the newest merges of the today
-  `MeasureInputs` Fact. The wait of a Card in Build on a required check with no status runs from the Git host's push
+  green CI. So a late read and a restart keep it. The merge budget comes from the newest merges of the today
+  `MeasureInputs` Fact, and is unknown before the first one. The wait of a Card in Build on a required check with no status runs from the Git host's push
   time (conductor#533). The start of an Engineer runs from the insert time of its start job. None of these times lives
   in memory only, so a restart keeps the end of each wait. Through the same helper
   it serves the Punch list of the Stops and the Performance measures, and saves the measures of each due period. It

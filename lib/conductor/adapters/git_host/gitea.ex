@@ -562,10 +562,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   Each merged pull request of the org that Gitea updated from `since` on, with its Card, Gitea's `merged_at` and its
   merge commit (conductor#581). One search of the org's closed pull requests updated since `since`, as
   `milestone_cards/1` searches, keeps each merged one whose body names a Card on its first line. Then one read of each
-  kept pull request gives its `merge_commit_sha`, and one read of the statuses of its head gives `green_at`, the time
-  its CI turned green, as `pull_request/1` gives it (conductor#537). One more search of the org's Cards updated since
-  `since` gives the `labels` of each merged Card: a merge closes its Card, so the Card changed after `since` too. The
-  search filters no label: Gitea ignores a label name that it does not hold, and the Sensor applies the one rule of
+  kept pull request gives its `merge_commit_sha`. One read of the statuses of its head gives `green_at`, the time its
+  CI turned green, as `pull_request/1` gives it (conductor#537). One more search of the org's Cards updated since
+  `since` gives the `labels` of each merged Card. A merge closes its Card, so the Card changed after `since` too. The
+  search filters no label, because Gitea ignores a label name that it does not hold. The Sensor applies the one rule of
   the Irreversible label (`Conductor.Core.Facts.Card.irreversible?/1`). Its spec is the callback's.
 
   The Card comes from the first line of the body. `Closes #<n>` names an issue of the pull request's own repo, the form
@@ -643,8 +643,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp card_of([owner, other], number, _org, _repo), do: "#{owner}/#{other}##{number}"
   defp card_of(_names, _number, _org, _repo), do: nil
 
-  # The merges read so far, with `merge`, the commit that its merge made on master, and the time its CI turned green on
-  # its head (conductor#537); the first failed read stops.
+  # The merges read so far, with `merge`. It adds the commit that its merge made on master, and the time its CI turned
+  # green on its head (conductor#537). The first failed read stops.
   defp with_merge_commit(org, merge, {:ok, read}) do
     with {:ok, pull} <- get("/api/v1/repos/#{org}/#{merge.repo}/pulls/#{merge.number}", []),
          {:ok, statuses} <- commit_statuses(merge.repo, get_in(pull, ["head", "sha"])) do

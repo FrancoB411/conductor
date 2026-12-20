@@ -435,9 +435,23 @@ defmodule Conductor.Core.StopsTest do
                {"merge-not-run", DateTime.add(green, 840)}
 
       # A restart keeps the green time in the saved Fact, and the next read of the same merges gives the same budget.
-      # Before that read the budget is the one of no merges.
+      # Before that read the budget is unknown, never the 10 minutes of no merges.
       assert PerformanceRecorder.merge_waits(cards, today) == times
-      assert PerformanceRecorder.merge_waits(cards, nil).merge_budget == 600
+      assert PerformanceRecorder.merge_waits(cards, nil) == %{times | merge_budget: :unknown}
+    end
+
+    # conductor#537: an unknown merge budget, before the Measures Sensor reads Gitea after a restart, starts no Stop,
+    # also long past each budget. It keeps an open merge-not-run Stop. Each other open Stop ends: the Card waits on its
+    # merge.
+    test "An unknown merge budget starts no merge-not-run Stop and keeps the open one" do
+      green = DateTime.add(@now, -7200)
+      view = view(stage: :review, ci: "success", green_since: green, merge_budget: :unknown)
+
+      assert Stops.changes(nil, view, @now) == []
+      assert Stops.changes(open("merge-not-run", DateTime.add(green, 840)), view, @now) == []
+
+      assert [{:end, @now, _by}] =
+               Stops.changes(open("conductor-error", DateTime.add(green, 60)), view, @now)
     end
 
     test "A working Engineer is not stopped, from the time of its prompt" do

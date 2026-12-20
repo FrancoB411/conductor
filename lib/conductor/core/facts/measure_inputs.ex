@@ -9,9 +9,9 @@ defmodule Conductor.Core.Facts.MeasureInputs do
     time of the read.
   - `merges`: each pull request that Gitea merged in the period, with its Card, the time of its merge, and the combined
     state of master's statuses on its merge commit (nil for none).
-  - `budget_merges`: in a Fact of today, the merges of the merge budget (conductor#537): the newest merges of reversible
-    pull requests with green CI, the newest first, each with its Card and the times that Gitea stamped on its green CI
-    and on its merge. Empty in a Fact of a due period.
+  - `budget_merges`: in a Fact of today, the merges of the merge budget (conductor#537). They are the newest merges of
+    reversible pull requests with green CI, the newest first. Each has its Card, and the times that Gitea stamped on
+    its green CI and on its merge. Empty in a Fact of a due period.
   - `owner_messages`: the time of each line that the Owner typed in the TechLead chat log in the period, or
     `:not_measured` when the log could not be read.
   """

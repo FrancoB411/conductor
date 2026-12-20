@@ -32,7 +32,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           cards: map(),
           engineers: map(),
           green: map(),
-          merge_budget: pos_integer(),
+          merge_budget: pos_integer() | :unknown,
           unreported: %{binary() => binary()},
           errors: %{binary() => FailedCommands.t()},
           acting: %{binary() => %{command: binary(), since: DateTime.t()}},
@@ -179,7 +179,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   - `green`: the time since each Card in Review has its pull request green.
   - `unreported`: the newest commit of each Card whose walk stops at a required check with no status (conductor#122).
-  - `merge_budget`: the merge budget from the newest merges that Gitea holds (conductor#94, conductor#537).
+  - `merge_budget`: the merge budget from the newest merges that Gitea holds (conductor#94, conductor#537). `:unknown`
+    before the first today `MeasureInputs` Fact.
   - `waiting`: the Cards that the newest Build queue holds (conductor#359). `:unknown` before the first one
     (conductor#491).
   - `queued` and `places`: the count of the Cards ahead of each Card in the merge queue of its repo (conductor#548),
@@ -196,7 +197,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @spec known(map(), map(), %{
           green: map(),
           unreported: %{binary() => binary()},
-          merge_budget: pos_integer(),
+          merge_budget: pos_integer() | :unknown,
           waiting: [binary()] | :unknown,
           done: %{binary() => done()},
           acted: %{binary() => acted()},

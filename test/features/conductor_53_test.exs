@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor53Test do
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
@@ -80,9 +81,11 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.ci_passed(card)
     reconcile()
     assert StateKeeperReads.stage(card) == :review
-    # Gitea stamps the green CI at the first pass: the Time budget starts.
+
+    # Gitea stamps the green CI at the first pass: the Time budget starts. The Measures Sensor reads no merges, so the
+    # budget is 10 minutes (conductor#537).
     green_at(card, later(@t0, 60))
-    StopsPass.run(later(@t0, 60))
+    MeasuresPass.run(later(@t0, 60))
     assert stops(card) == []
     :ok
   end
@@ -221,7 +224,7 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.ci_passed(card34)
     reconcile()
     green_at(card34, later(pushed, 120))
-    StopsPass.run(later(pushed, 120))
+    MeasuresPass.run(later(pushed, 120))
     StopsPass.run(~U[2026-12-01 14:35:00Z])
 
     assert causes(card34) == [{"owner-decision", "owner"}, {"merge-not-run", nil}]

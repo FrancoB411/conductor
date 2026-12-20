@@ -312,9 +312,9 @@ defmodule Conductor.Adapters.GitHost do
   @typedoc """
   One pull request that the Git host merged (conductor#581): the Card that its body closes, the time of the merge as
   the Git host writes it (RFC 3339), and the commit that the merge made on master (nil when the host names none).
-  `green_at` is the time CI turned green on its head, in Unix seconds (nil for none), and `labels` the names of the
-  labels of its Card (nil when the host did not read the Card) (conductor#537): the merge budget reads them. A Git
-  host may leave them out.
+  The merge budget reads two more fields (conductor#537). `green_at` is the time CI turned green on its head, in Unix
+  seconds (nil for none). `labels` are the names of the labels of its Card (nil when the host did not read the Card).
+  A Git host may leave them out.
   """
   @type merged :: %{
           required(:card) => card(),

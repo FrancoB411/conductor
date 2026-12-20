@@ -27,7 +27,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # later the same day through the Gitea MCP tool, because this session had no Gitea token to record it. It holds the
   # fields that the Adapter and the Gitea twin's contract read. Its `merge_base` is the first parent of its merge
   # commit, as in the four recorded reads. conductor#537 added the statuses of each head and the search of the org's
-  # Cards, read on Sun 2026-12-20 through the Gitea MCP tool for the same reason. The search holds only the five
+  # Cards. They came on Sun 2026-12-20 through the Gitea MCP tool, for the same reason. The search holds only the five
   # merged Cards, none with a label; Gitea also gave other Cards updated since 16:00.
   test "merged_since gives each merged pull request updated since the time, with its Card and merge commit" do
     with_gitea_stub("gitea_merges", fn ->

@@ -1,9 +1,9 @@
 defmodule Conductor.Features.Conductor537Test do
   # dendral/conductor#537: the merge budget reads each green and merge time from Gitea, and Conductor keeps no copy of
-  # them. Before it, the `merge_times` table held the time of the Clock Fact that first saw each change, so a slow
+  # them. Before it, the `merge_times` table held the time of the Clock Fact that first saw each change. So a slow
   # Sensor or a Conductor that was down moved the times. The steps drive the real Gitea Adapter through the Gitea twin
-  # (test/support/adapters/git_host/gitea/twin.ex), the real Measures and GitHost Sensors, and the Clock at fixed times,
-  # and restart the StateKeeper as a deploy restarts Conductor.
+  # (test/support/adapters/git_host/gitea/twin.ex). They drive the real Measures and GitHost Sensors and the Clock at
+  # fixed times. They restart the StateKeeper as a deploy restarts Conductor.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the steps name the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper is a
   # named process.
@@ -71,10 +71,16 @@ defmodule Conductor.Features.Conductor537Test do
     assert [%Stop{began_at: began}] = merge_not_run(card)
     assert began == DateTime.add(at(10, 30), @wait)
 
-    # A restart and the next read of the Measures Sensor give the same budget: Gitea holds each time.
+    # A restart forgets no budget: before the next read of the Measures Sensor, the budget is unknown, so no Card gets
+    # the 10 minutes of no merges. The open Stop stays open.
     restart()
-    MeasuresPass.run(at(11, 0))
     other = in_review(at(11, 0))
+    StopsPass.run(DateTime.add(at(11, 0), @default_budget + 60))
+    assert merge_not_run(other) == []
+    assert [%Stop{began_at: ^began, ended_at: nil}] = merge_not_run(card)
+
+    # The next read of the Measures Sensor gives the same budget: Gitea holds each time.
+    MeasuresPass.run(DateTime.add(at(11, 0), @default_budget + 90))
     StopsPass.run(DateTime.add(at(11, 0), @wait + 60))
     assert [%Stop{began_at: other_began}] = merge_not_run(other)
     assert other_began == DateTime.add(at(11, 0), @wait)
@@ -86,8 +92,8 @@ defmodule Conductor.Features.Conductor537Test do
   defgiven ~r/^CI turned green on a Card in Review at 09:00, and the GitHost Sensor first read it at 09:05\z/,
            _,
            _ do
-    # Conductor runs since 08:50.
-    StopsPass.run(at(8, 50))
+    # Conductor runs since 08:50, and the Measures Sensor reads no merges: the budget is 10 minutes.
+    MeasuresPass.run(at(8, 50))
     card = in_review(at(9, 0), read_at: at(9, 5))
     {:ok, %{card: card}}
   end

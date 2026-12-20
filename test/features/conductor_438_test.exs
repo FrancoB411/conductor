@@ -51,7 +51,7 @@ defmodule Conductor.Features.Conductor438Test do
     assert "test/conductor_web/storybook_visual_test.exs" in files
     assert "test/features/conductor_364_test.exs" in files
 
-    # The step reads the files of each part once: each read walks `test/**`, so a read per file of the suite took
+    # The step reads the files of each part once, because each read walks `test/**`. A read per file of the suite took
     # more than 60 s on a loaded CI runner (conductor#537).
     part_files = Map.new(E2eParts.numbers(), &{&1, MapSet.new(E2eParts.files(&1))})
 

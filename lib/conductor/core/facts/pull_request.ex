@@ -21,9 +21,9 @@ defmodule Conductor.Core.Facts.PullRequest do
   "No CI started after" runs from it, so a restart of Conductor keeps the end of that wait. It is nil for a merged
   pull request, and in a Fact of a Git host that does not give it.
 
-  `green_at` is the time the Git host stamped on the newest status of the CI jobs of `head` while `ci` is `success`, in
-  Unix seconds (conductor#537): the time CI turned green. The merge budget of a Card in Review runs from it, so a late
-  read or a restart of Conductor keeps it. It is nil while CI is not green, and in a Fact of a Git host that does not
+  `green_at` is the time CI turned green on `head`, in Unix seconds (conductor#537). The Git host stamped it on the
+  newest status of the CI jobs of `head`, while `ci` is `success`. The merge budget of a Card in Review runs from it.
+  So a late read or a restart of Conductor keeps it. It is nil while CI is not green, and in a Fact of a Git host that does not
   give it.
   """
 

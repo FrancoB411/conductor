@@ -6,7 +6,7 @@ defmodule Conductor.Features.Conductor94Test do
   # the merges and master's statuses on the test GitHost, and the Owner's lines of the TechLead chat log on the test
   # Engineer. Then the real Measures Sensor runs at a fixed time, and each Then step reads the API with the TechLead
   # token, as conductor#97 does. Since conductor#537 the merge budget scenarios put their merges on the Gitea twin, with
-  # the times that Gitea stamps, and drive one Card through the real Gitea Adapter and the Clock.
+  # the times that Gitea stamps. They drive one Card through the real Gitea Adapter and the Clock.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-94.feature"
@@ -347,8 +347,8 @@ defmodule Conductor.Features.Conductor94Test do
         ended_by: ended_by
       })
 
-  # Merges of reversible pull requests on the Gitea twin, one each hour before @t0, one for each wait in seconds from
-  # the green CI to the merge (conductor#537). Then the Measures Sensor reads them at @t0.
+  # Merges of reversible pull requests on the Gitea twin, one each hour before @t0 (conductor#537). Each wait in
+  # seconds from the green CI to the merge gives one merge. Then the Measures Sensor reads them at @t0.
   defp history(waits) do
     on_twin()
 
