@@ -215,6 +215,41 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
     end
   end
 
+  # Unit (conductor#545): a StateKeeper that does not answer gives the run no time, and a failed write of the result
+  # never fails the Command.
+  test "a run with no Clock time keeps its result, and a failed write keeps the Command's result",
+       %{card: card} do
+    expect(MergePullRequest, :run, 2, fn %Scope{}, _params -> :ok end)
+    expect(StateKeeper, :now, 2, fn -> exit({:timeout, {GenServer, :call, []}}) end)
+    job = merge_job(card, "c1")
+    assert ObanUniqueJob.perform(job) == :ok
+    assert Repo.get!(Oban.Job, job.id).meta == %{"result" => "done", "at" => nil}
+
+    expect(Oban.Repo, :update_all, fn _conf, _query, _opts -> raise "database is busy" end)
+    job = merge_job(card, "c2")
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn -> assert ObanUniqueJob.perform(job) == :ok end)
+
+    assert log =~ "ObanUniqueJob could not keep the result of merge_pull_request of #{card}"
+    assert Repo.get!(Oban.Job, job.id).meta == %{}
+  end
+
+  # A kept merge job of `card` at `head`, as Oban reads it from its table.
+  defp merge_job(card, head) do
+    {:ok, job} =
+      Oban.insert(
+        ObanUniqueJob.new(%{
+          command: "merge_pull_request",
+          card: card,
+          fingerprint: head,
+          head: head
+        })
+      )
+
+    Repo.get!(Oban.Job, job.id)
+  end
+
   # A run/2 that sends its params to the test process, tagged `tag`.
   defp record(tag) do
     fn %Scope{}, params ->

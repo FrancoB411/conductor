@@ -40,7 +40,7 @@ defmodule Conductor.Runtime.ObanUniqueJob.Log do
   end
 
   # The time of the last Clock Fact in Unix seconds, or nil before the first one or while the StateKeeper does not
-  # answer: the Stops then read the time that Oban stamps on the job.
+  # answer: the run then has no time for the Stops (`StateKeeper.StopTable.done/0`).
   defp clock do
     StateKeeper.now()
   rescue
