@@ -72,7 +72,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @doc """
   Records `fact`, a `MeasureInputs` Fact, at `now`, with `today`, the today Fact kept before: `{result, today,
   events}`. A Fact of a due period is computed and saved, and `today` stays. A Fact of today, which has not ended,
-  becomes the new today Fact, with its `MeasuresChanged` Event when it holds a new merge or Owner line
+  becomes the new today Fact. It gives a `MeasuresChanged` Event when it holds a new merge or a new Owner line
   (`Conductor.Core.Measures.changed/2`, conductor#582). A Fact of no due period and not of today, such as one read just
   before midnight, is dropped. `:error` before the first Clock Fact (`now` nil), or when the save fails.
   """

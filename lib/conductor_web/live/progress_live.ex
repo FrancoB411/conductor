@@ -1,9 +1,9 @@
 defmodule ConductorWeb.ProgressLive do
   @moduledoc """
-  The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2): the Owner's
-  to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel, the Milestones panel, and
-  today's six Performance measures in the sections Speed and Reliability, each as a chart of today's hours, under the
-  count of the Cards merged today in the page head (conductor#581, conductor#582). Its look is the
+  The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2). It shows the
+  Owner's to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel and the Milestones panel.
+  It shows today's six Performance measures in the sections Speed and Reliability, each as a chart of today's hours
+  (conductor#581, conductor#582). The page head shows the count of the Cards merged today. Its look is the
   approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
   `test/visual/designs/progress-lanes.html` (v39, conductor#427).
 
@@ -31,9 +31,10 @@ defmodule ConductorWeb.ProgressLive do
   Below it, the Shipped panel (conductor#499) shows each closed milestone, newest close first, each in a closed drawer
   with its close date and the graph that it had while it was open.
 
-  Each change of the page moves into place, once, from its event (conductor#569): the hook `ProgressMotion` of
-  `assets/js/progress_motion.js`, on the block of the panels, slides the Lane cards in front of a new or a merged card,
-  rolls each changed time and ETA and the count of the Cards merged today, and glows each new Delay once. The hook's
+  Each change of the page moves into place, once, from its event (conductor#569). The hook `ProgressMotion` of
+  `assets/js/progress_motion.js` sits on the block of the panels. It slides the Lane cards in front of a new or a
+  merged card. It rolls each changed time and ETA, and the count of the Cards merged today. It glows each new Delay
+  once. The hook's
   block holds the page head, so it rolls the count. The charts of the Performance tray draw in from the left once for
   each load, as a CSS animation (conductor#582). The motion of the approved mockup
   `test/visual/designs/progress-motion.html` sets each timing and curve, in `assets/css/progress_motion.css`.

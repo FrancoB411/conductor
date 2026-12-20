@@ -13,7 +13,7 @@ defmodule Mix.Tasks.Test.Partitions do
 
   At the same time, the whole-suite check runs the one test that needs every test file in one BEAM
   (`Conductor.TestPartitions.whole_suite_args/0`). The task fails and names each partition that failed, and the
-  whole-suite check if it failed. It compiles once first, so the runs start on a compiled app, and it installs the
+  whole-suite check if it failed. It compiles once first, so the runs start on a compiled app. It installs the
   Tailwind and esbuild binaries once, so no two partitions download one at the same time.
   """
   use Mix.Task

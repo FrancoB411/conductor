@@ -1,8 +1,9 @@
 defmodule Conductor.Runtime.ProgressViewTest do
   @moduledoc """
   What the StateKeeper reads for the Progress page (conductor#182; `StateKeeper.ProgressView`,
-  `Queries.Performance.today/1`): the lanes before the first Clock Fact, the time in state of a Card whose Stop ended,
-  a failed read of today's measures (conductor#581), and the Event of a new today Fact (conductor#582). A renamed
+  `Queries.Performance.today/1`). The tests read the lanes before the first Clock Fact, and the time in state of a Card
+  whose Stop ended. They read a failed read of today's measures (conductor#581), and the Event of a new today Fact
+  (conductor#582). A renamed
   table stands in for a table that the StateKeeper cannot read or write.
   """
 

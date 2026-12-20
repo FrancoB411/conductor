@@ -1,14 +1,19 @@
 defmodule ConductorWeb.ProgressMeasures do
   @moduledoc """
-  Today's six Performance measures of the Progress page (conductor#182, conductor#581, conductor#582) in the words and
-  numbers of the `measure` part of `ConductorWeb.ScreenComponents`: for each measure of `Conductor.Core.Measures`, its
-  label, its section (Speed or Reliability), its value and unit at the hour of the read, its note, and its chart over
-  today's hours: the value and the state of each hour, and the normal band. It also gives the count of the Cards merged
-  today, the sum of the hours of "Cards merged per hour". It computes no measure: the values come from the one Query
-  of today (`Queries.Performance.today/1`).
+  Today's six Performance measures of the Progress page (conductor#182, conductor#581, conductor#582). It gives them
+  in the words and numbers of the `measure` part of `ConductorWeb.ScreenComponents`.
 
-  The state of an hour is `:success` on the Owner's goal, `:warning` off goal, and `:error` far off goal, by the lines
-  of the approved mockup (`test/visual/designs/progress-motion.html`, item 8). An hour with no value is `:idle`.
+  For each measure of `Conductor.Core.Measures`, it gives these items:
+
+    * its label and its section, Speed or Reliability;
+    * its value and unit at the hour of the read, and its note;
+    * its chart over today's hours: the value and the state of each hour, and the normal band.
+
+  It also gives the count of the Cards merged today: the sum of the hours of "Cards merged per hour". It computes no
+  measure. The values come from the one Query of today (`Queries.Performance.today/1`).
+
+  The state of an hour is `:success` on the Owner's goal, `:warning` off goal, and `:error` far off goal. The lines of
+  far off goal come from the approved mockup (`test/visual/designs/progress-motion.html`, item 8). An hour with no value is `:idle`.
   "Cards merged per hour" is on goal at each hour before 9 AM, so a quiet night is no hour off goal.
   """
 
@@ -37,8 +42,8 @@ defmodule ConductorWeb.ProgressMeasures do
   @merges_from_hour 9
 
   @doc """
-  The six measures of `today`, the Owner's day and its hours, the oldest first: each with its value at the newest hour,
-  and the value and the state of each hour. A measure with no value at the newest hour is "not measured". `tile` is
+  The six measures of `today`, the Owner's day and its hours, the oldest first. Each measure has its value at the
+  newest hour, and the value and the state of each hour. A measure with no value at the newest hour is "not measured". `tile` is
   the place of the measure on the page, from 0.
   """
   @spec of(%{period: String.t() | nil, hours: [map()]}) :: [map()]

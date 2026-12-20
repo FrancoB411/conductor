@@ -160,7 +160,7 @@ fails when the page scrolls sideways. The Owner approves the ten new pictures on
 
 The mockup `progress-motion.html` shows each motion of the Progress page. Each numbered button replays one motion.
 The Owner approved the mockup on the branch `design/progress-motion`. The approval holds items 1 and 3 to 7, and reduced
-motion; the Owner approved items 2 (the merged-today count) and 8 (the Performance charts) on 2026-12-18 too. Its rules are in `progress-motion.css`, on the one theme; `designs.css` imports them.
+motion. The Owner also approved items 2 (the merged-today count) and 8 (the Performance charts) on 2026-12-18. Its rules are in `progress-motion.css`, on the one theme; `designs.css` imports them.
 
 | Design | Card | Approved |
 |---|---|---|
