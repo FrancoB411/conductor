@@ -9,10 +9,6 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   call it, so the StateKeeper stays the one owner of the tables (guides/architecture/boundary.md, rule 11). Each
   function takes the time of the last Clock Fact from its caller. A failed read or write gives `:error`; its table logs
   it.
-
-  shortcut: [sc-537a1f0d] the table `merge_times` stays in the database, and no code reads or writes it. So the old
-  copy of a deploy and a RollBack still find it (guides/architecture/changing-code.md); the upgrade path is the
-  Contract Card that drops it, conductor#615
   """
 
   alias Conductor.Core.Measures
@@ -21,6 +17,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.ProgressView
+  alias Conductor.Runtime.StateKeeper.RoadmapRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
   @typedoc """
@@ -165,6 +162,6 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @doc "The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`)."
   defdelegate lanes(cards, engineers, dependencies, now), to: ProgressView
 
-  @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.ProgressView.roadmap/1`)."
-  defdelegate roadmap(dependencies), to: ProgressView
+  @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.RoadmapRecorder.roadmap/1`)."
+  defdelegate roadmap(dependencies), to: RoadmapRecorder
 end

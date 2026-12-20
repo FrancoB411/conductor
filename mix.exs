@@ -73,6 +73,9 @@ defmodule Conductor.MixProject do
         {:_, ~r/^__.+__\??$/, :_},
         # CommandModules calls it when it compiles, and mix_unused sees no call at compile time.
         {Conductor.Core.CommandNames, :all, 0},
+        # Each reader of the Board columns calls it when it compiles, into a module attribute, and mix_unused sees no
+        # call at compile time (conductor#587).
+        {Conductor.Core.CommandPicker, :columns, 2},
         # ObanUniqueJob calls it when it compiles, and mix_unused sees no call at compile time (conductor#574).
         {Conductor.Runtime.CommandModules, :names, 0},
         # The Authorizer calls it when it compiles, and mix_unused sees no call at compile time (conductor#126).

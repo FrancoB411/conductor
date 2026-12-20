@@ -43,6 +43,7 @@ defmodule Conductor.Inputs.API.CommandRoute do
   """
 
   alias Conductor.Authorizer
+  alias Conductor.Core.CommandPicker
   alias Conductor.Inputs.API.CheckAgainRoute
   alias Conductor.Inputs.API.GrantRoute
   alias Conductor.Inputs.API.Reply
@@ -50,6 +51,9 @@ defmodule Conductor.Inputs.API.CommandRoute do
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
+
+  # The columns where an Engineer works, from the one column list of the CommandPicker (conductor#587).
+  @live CommandPicker.columns(:build, :review)
 
   @doc false
   @spec init(term()) :: term()
@@ -63,7 +67,7 @@ defmodule Conductor.Inputs.API.CommandRoute do
   The answer of the Command `name` with `params` for `scope`: the REST route sends it, and the MCP route sends it as
   the result of a tool (`Conductor.Inputs.API.MCPRoute`, conductor#311).
   """
-  @spec run(Scope.t(), String.t(), map()) :: Reply.answer()
+  @spec run(Scope.t(), binary(), map()) :: Reply.answer()
   def run(scope, "start_engineer", params), do: command(scope, :start_engineer, params)
   def run(scope, "put_in_draft", params), do: command(scope, :put_in_draft, params)
   def run(scope, "link_blocker", params), do: blocker_command(scope, :link_blocker, params)
@@ -187,7 +191,7 @@ defmodule Conductor.Inputs.API.CommandRoute do
   defp with_card_text(command), do: command
 
   defp has_engineer(card),
-    do: if(StateKeeper.column(card) in ["Build", "Review"], do: :ok, else: {:error, :no_engineer})
+    do: if(StateKeeper.column(card) in @live, do: :ok, else: {:error, :no_engineer})
 
   # The fingerprint is the one of ADR 0005, item 2: a second start of the same Card is dropped.
   # A start of an Engineer holds the Card text and the Epic of its Card (conductor#526).

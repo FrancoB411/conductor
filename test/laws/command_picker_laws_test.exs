@@ -113,6 +113,38 @@ defmodule Conductor.Laws.CommandPickerTest do
   end
 
   @tag :laws
+  # conductor#587: "Events and the CommandPicker use one column order", and each module reads the Board columns from
+  # `columns/2`. For any two Stages, `columns/2` gives each column that `later?/2` puts from the first Stage to the
+  # second, both in, and no other column; each column of the list comes after the one before it.
+  property "CommandPicker.columns/2 keeps the order of later?/2, with no column of a Stage outside the two" do
+    stages = [:draft, :build, :review, :done]
+    column = fn stage -> stage |> CommandPicker.columns(stage) |> hd() end
+
+    check all(
+            from <- member_of(stages),
+            to <- member_of(stages),
+            max_runs: LawCases.max_runs(100)
+          ) do
+      columns = CommandPicker.columns(from, to)
+
+      # A column is in the list when its Stage is neither before `from` nor after `to`.
+      assert columns ==
+               for(
+                 stage <- stages,
+                 not CommandPicker.later?(from, column.(stage)),
+                 not CommandPicker.later?(stage, column.(to)),
+                 do: column.(stage)
+               )
+
+      # Each column of the list comes after the one before it.
+      for {earlier, later} <- Enum.zip(columns, Enum.drop(columns, 1)) do
+        [stage] = for stage <- stages, column.(stage) == later, do: stage
+        assert CommandPicker.later?(stage, earlier)
+      end
+    end
+  end
+
+  @tag :laws
   # conductor#574, the law FixKeyNamesEveryInput: "A fix Command runs once for each new input (its fingerprint)". Each
   # fix Command that `pick/1`, `update/1` or `admit/1` gives carries `fix: true` and each param that its module declares
   # as its input (`use Conductor.Command, input:`). ObanUniqueJob keys it with the Fingerprinter's hash of its name and
