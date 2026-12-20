@@ -11,7 +11,7 @@ defmodule ConductorWeb.DisplayLoads do
   `ConductorWeb.LoadInBackground.load_in_background/2` and reads nothing in the page's process.
   """
 
-  import Phoenix.LiveViewTest, only: [render: 1, render_async: 2]
+  import Phoenix.LiveViewTest, only: [render: 1, render_async: 2, render_hook: 3]
 
   # The longest wait for one load: a load reads the StateKeeper five times in a row.
   @wait 5_000
@@ -28,6 +28,17 @@ defmodule ConductorWeb.DisplayLoads do
     html = render(view)
 
     if loading?(view), do: loaded(view), else: html
+  end
+
+  @doc """
+  Opens the milestone drawer `id` of the Progress page as the browser does, and waits for its graph (conductor#603).
+  The hook `ProgressMotion` sends `draw_graph` when a drawer opens, by a press or by the tray's link; a LiveView test
+  runs no script, so it sends the event itself.
+  """
+  @spec open_drawer(Phoenix.LiveViewTest.View.t(), String.t()) :: String.t()
+  def open_drawer(view, id) do
+    _html = render_hook(view, "draw_graph", %{"id" => id})
+    loaded(view)
   end
 
   @doc "Whether `view` runs a load now."

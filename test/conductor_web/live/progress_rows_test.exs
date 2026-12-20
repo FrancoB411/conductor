@@ -89,12 +89,12 @@ defmodule ConductorWeb.ProgressRowsTest do
     rows = MilestoneDrawings.put(data, none).milestones
     assert Enum.map(rows, & &1.layouts) == [:pending, :pending, :pending]
 
-    # Only an open drawer, or the drawer of the tray, gets a drawing; a task draws each graph once.
+    # Only an open drawer gets a drawing; a task draws each graph once.
     [first | _rows] = rows
     opened = MilestoneDrawings.open(none, first.id)
     pending = MilestoneDrawings.put(data, opened)
-    assert {[^first], [key], drawing} = MilestoneDrawings.next(opened, pending, nil)
-    assert {[], [], _drawing} = MilestoneDrawings.next(drawing, pending, nil)
+    assert {[^first], [key], drawing} = MilestoneDrawings.next(opened, pending)
+    assert {[], [], _drawing} = MilestoneDrawings.next(drawing, pending)
 
     drawn = MilestoneDrawings.drawn(drawing, [key], {:ok, MilestoneDrawings.draw([first])})
 
@@ -183,7 +183,7 @@ defmodule ConductorWeb.ProgressRowsTest do
     shown = MilestoneDrawings.open(MilestoneDrawings.new(), last.id)
 
     {[%{id: "shipped-1"}], keys, drawing} =
-      MilestoneDrawings.next(shown, MilestoneDrawings.put(data, shown), nil)
+      MilestoneDrawings.next(shown, MilestoneDrawings.put(data, shown))
 
     drawn = MilestoneDrawings.drawn(drawing, keys, {:ok, MilestoneDrawings.draw([last])})
     assert [%{layouts: [_, _, _, _]}, _first] = MilestoneDrawings.put(data, drawn).shipped

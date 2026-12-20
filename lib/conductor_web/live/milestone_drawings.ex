@@ -2,7 +2,7 @@ defmodule ConductorWeb.MilestoneDrawings do
   @moduledoc """
   The drawings of the milestone graphs of the Progress page (conductor#603): which graphs the page drew, which it draws
   now in the background, and which drawers the Owner opened. A load draws no graph; the page draws the graph of a
-  drawer when the Owner opens it, and the graph of the tray's milestone, whose link opens its drawer. Each drawing is
+  drawer only when the Owner opens it, also when the tray's link opens it. Each drawing is
   the four layouts of `ConductorWeb.LaneComponents.graph_layouts/1`, kept by `layout_key/1`, so a graph that stays the
   same keeps its drawing from one load to the next.
   """
@@ -43,17 +43,14 @@ defmodule ConductorWeb.MilestoneDrawings do
     do: %{drawings | drawn: Map.take(drawings.drawn, Enum.map(rows(data), &layout_key(&1.graph)))}
 
   @doc """
-  The rows of `data` whose graph the page shows with no click and has no drawing yet, and that no task draws now: each
-  open drawer, and the drawer `tray` of the tray's milestone. Gives them, their keys, and `drawings` with those keys as
-  drawn now.
+  The rows of `data` of each open drawer that has no drawing yet and that no task draws now. Gives them, their keys,
+  and `drawings` with those keys as drawn now. A drawer that the Owner did not open gets no drawing.
   """
-  @spec next(t(), map(), String.t() | nil) :: {[map()], [non_neg_integer()], t()}
-  def next(drawings, data, tray) do
-    ids = MapSet.put(drawings.opened, tray)
-
+  @spec next(t(), map()) :: {[map()], [non_neg_integer()], t()}
+  def next(drawings, data) do
     rows =
       rows(data)
-      |> Enum.filter(&(&1.id in ids and &1[:layouts] == :pending))
+      |> Enum.filter(&(&1.id in drawings.opened and &1[:layouts] == :pending))
       |> Enum.reject(&MapSet.member?(drawings.drawing, layout_key(&1.graph)))
       |> Enum.uniq_by(&layout_key(&1.graph))
 

@@ -21,7 +21,7 @@ defmodule Conductor.Features.Conductor569Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
-  import ConductorWeb.DisplayLoads, only: [loaded: 1]
+  import ConductorWeb.DisplayLoads, only: [loaded: 1, open_drawer: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -337,6 +337,8 @@ defmodule Conductor.Features.Conductor569Test do
   defwhen ~r/^the Owner opens its drawer\z/, _, %{conn: conn} do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
+    # The browser opens the drawer, and the drawer asks the page for its graph (conductor#603).
+    _html = open_drawer(view, "milestone-1")
     {:ok, %{view: view}}
   end
 

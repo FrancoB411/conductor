@@ -105,7 +105,9 @@ defmodule Conductor.Features.Conductor603Test do
   # Scenario: The page draws a graph only when the Owner opens its drawer
 
   defgiven ~r/^the roadmap holds 12 open milestones and 30 shipped milestones\z/, _, _ do
-    MilestoneWorld.record(MilestoneWorld.full_size(@t0))
+    # The Card on top, `@first`, is in milestone 1, so the tray under it links to the drawer of milestone 1.
+    [{id, title, cards} | rest] = MilestoneWorld.full_size(@t0)
+    MilestoneWorld.record([{id, title, Map.put(cards, @first, {true, []})} | rest])
     reject(&LaneComponents.graph_layouts/1)
     :ok
   end
@@ -122,7 +124,9 @@ defmodule Conductor.Features.Conductor603Test do
     refute has_element?(view, "section[aria-busy]")
     for row <- 1..12, do: assert(has_element?(view, "#milestone-#{row} [data-graph-pending]"))
     for row <- 1..30, do: assert(has_element?(view, "#shipped-#{row} [data-graph-pending]"))
-    # No drawing: `reject/1` fails each call of `graph_layouts/1`.
+
+    # No drawing, also of the drawer that the tray links to: `reject/1` fails each call of `graph_layouts/1`.
+    assert has_element?(view, ~s([data-tray] a[data-milestone-link][href="#milestone-1"]))
     refute has_element?(view, "[data-columns]")
     :ok
   end

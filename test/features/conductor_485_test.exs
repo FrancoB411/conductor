@@ -15,7 +15,7 @@ defmodule Conductor.Features.Conductor485Test do
   import ConductorWeb.MilestonePaths
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
-  import ConductorWeb.DisplayLoads, only: [loaded: 1]
+  import ConductorWeb.DisplayLoads, only: [loaded: 1, open_drawer: 2]
 
   alias Conductor.BoardActions
   alias Conductor.DesignValues
@@ -223,7 +223,9 @@ defmodule Conductor.Features.Conductor485Test do
       |> Enum.to_list()
 
     render_click(link)
-    {:ok, %{link: a, doc: LazyHTML.from_fragment(render(view))}}
+
+    # The link rolls the drawer open in the browser, and the drawer asks the page for its graph (conductor#603).
+    {:ok, %{link: a, doc: LazyHTML.from_fragment(open_drawer(view, "milestone-2"))}}
   end
 
   defthen ~r/^the page scrolls to the drawer of milestone 2, opens it, and outlines that Card as picked\z/,
@@ -269,9 +271,7 @@ defmodule Conductor.Features.Conductor485Test do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
 
-    # The drawer opens in the browser, and the hook `ProgressMotion` asks the page for its graph (conductor#603).
-    render_hook(view, "draw_graph", %{"id" => "milestone-1"})
-    _html = loaded(view)
+    _html = open_drawer(view, "milestone-1")
     Mix.Task.rerun("tailwind", ["conductor"])
     file = ProgressPages.save_page("progress-485.html", render(view))
 

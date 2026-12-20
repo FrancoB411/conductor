@@ -22,11 +22,10 @@ defmodule ConductorWeb.ProgressLive do
   The Milestones panel (`ConductorWeb.LaneComponents.milestones_panel/1`, conductor#485) shows each open milestone in
   priority order, each in a closed drawer that holds the dependency graph of all its Cards; the picked Card has the
   brand outline in its graph. A load draws no graph (conductor#603): the page draws the graph of a drawer in the
-  background when the Owner opens it (the event `draw_graph` of the hook `ProgressMotion`), and the drawer shows a
-  skeleton until it arrives. It draws the graph of the tray's milestone too, as the tray's link opens that drawer and
-  outlines the Card in it. The page keeps the drawings of each graph from one read to the next while the graph stays
-  the same (`ConductorWeb.MilestoneDrawings`). Before its first load, each panel shows its skeleton, marked
-  "Loading".
+  background when the Owner opens it (the event `draw_graph` of the hook `ProgressMotion`, also when the tray's link
+  opens it), and the drawer shows a skeleton until it arrives. The page keeps the drawing of each graph from one read
+  to the next while the graph stays the same (`ConductorWeb.MilestoneDrawings`). Before its first load, each
+  panel shows its skeleton, marked "Loading".
 
   Below it, the Shipped panel (conductor#499) shows each closed milestone, newest close first, each in a closed drawer
   with its close date and the graph that it had while it was open.
@@ -82,8 +81,7 @@ defmodule ConductorWeb.ProgressLive do
     do:
       {:noreply,
        socket
-       |> assign(asked: params["top"], top: ProgressRows.top(socket.assigns.data, params["top"]))
-       |> draw_shown()}
+       |> assign(asked: params["top"], top: ProgressRows.top(socket.assigns.data, params["top"]))}
 
   @impl true
   def handle_info({:event, _event}, socket), do: {:noreply, load(socket)}
@@ -138,13 +136,12 @@ defmodule ConductorWeb.ProgressLive do
   # page keeps the state it read last.
   defp loaded(socket, _failed), do: assign(socket, error: true)
 
-  # Draws in the background each graph that the page shows with no click: the graph of each drawer that the Owner
-  # opened, and the graph of the milestone of the tray, whose link opens its drawer and outlines the Card in it. All of
-  # them at once, in one task, and none that a task draws already.
+  # Draws in the background the graph of each drawer that the Owner opened and that has no drawing: all of them at
+  # once, in one task, and none that a task draws already. A drawer that nobody opened gets no drawing.
   defp draw_shown(socket) do
-    %{data: data, drawings: drawings, top: top} = socket.assigns
+    %{data: data, drawings: drawings} = socket.assigns
 
-    case MilestoneDrawings.next(drawings, data, tray_drawer(data, top)) do
+    case MilestoneDrawings.next(drawings, data) do
       {[], _keys, _drawings} ->
         socket
 
@@ -152,13 +149,6 @@ defmodule ConductorWeb.ProgressLive do
         socket
         |> assign(drawings: drawings)
         |> start_async({:draw, keys}, fn -> MilestoneDrawings.draw(rows) end)
-    end
-  end
-
-  defp tray_drawer(data, top) do
-    case ProgressRows.tray(data, top) do
-      %{milestone: %{drawer: drawer}} -> drawer
-      _none -> nil
     end
   end
 

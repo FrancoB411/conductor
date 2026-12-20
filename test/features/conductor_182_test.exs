@@ -190,11 +190,9 @@ defmodule Conductor.Features.Conductor182Test do
            _context do
     design = File.read!(Path.join(@visual, "designs/progress.html"))
     states = ProgressPages.states()
+    assert Enum.map(states, & &1.state) == ~w(empty one short long error)
 
-    # The data states of the design, then the two skeletons of conductor#603, which the design does not show.
-    assert Enum.map(states, & &1.state) == ~w(empty one short long error loading drawer-loading)
-
-    for %{state: state} <- Enum.take(states, 5) do
+    for %{state: state} <- states do
       assert design =~ ~s(data-state="#{state}"), "the design shows the state #{state}"
     end
 

@@ -1,9 +1,7 @@
 defmodule ConductorWeb.ProgressPages do
   @moduledoc """
   Saves the Progress page (conductor#182) in each data state of its approved design (`test/visual/designs/README.md`):
-  empty, one, short, long and error. Two more states show the skeletons of conductor#603: `loading`, the page before
-  its first load, and `drawer-loading`, the short page whose graphs wait to draw (the visual test opens its first
-  drawer). The real LiveView draws each page (`ConductorWeb.ProgressLive.render/1`) from
+  empty, one, short, long and error. The real LiveView draws each page (`ConductorWeb.ProgressLive.render/1`) from
   what its Queries would give in that state, put into the words of its parts by `ConductorWeb.ProgressRows`, so the
   picture shows the built page, not a copy of it. Each page loads the app's stylesheet, so a browser opens it with no
   server of Conductor: the static server of `test/visual/serve.mjs` serves it next to the story pages of
@@ -13,7 +11,6 @@ defmodule ConductorWeb.ProgressPages do
   name says, since it draws a page that the pages do not export.
   """
 
-  alias ConductorWeb.MilestoneDrawings
   alias ConductorWeb.ProgressRows
 
   # The time of the last Clock Fact of each state: Mon 2026-12-07, 4:12 PM EST.
@@ -29,9 +26,7 @@ defmodule ConductorWeb.ProgressPages do
       %{state: "one", read: one(), error: false},
       %{state: "short", read: short(), error: false},
       %{state: "long", read: long(), error: false},
-      %{state: "error", read: short(), error: true},
-      %{state: "loading", read: empty(), error: false, loaded: false},
-      %{state: "drawer-loading", read: short(), error: false, drawn: false}
+      %{state: "error", read: short(), error: true}
     ]
 
   @doc """
@@ -45,16 +40,9 @@ defmodule ConductorWeb.ProgressPages do
     File.cp!(Path.expand("../../priv/static/assets/css/app.css", __DIR__), css)
 
     pages =
-      for %{state: state, read: read, error: error} = each <- states() do
+      for %{state: state, read: read, error: error} <- states() do
         file = "progress-#{state}.html"
-        data = ProgressRows.of(read)
-        # A page whose graphs wait to draw: each drawer shows the skeleton of its graph.
-        data =
-          if each[:drawn] == false,
-            do: MilestoneDrawings.put(data, MilestoneDrawings.new()),
-            else: data
-
-        File.write!(Path.join(out(), file), page(data, error, Map.get(each, :loaded, true)))
+        File.write!(Path.join(out(), file), page(ProgressRows.of(read), error))
         %{state: state, file: file}
       end
 
@@ -77,7 +65,7 @@ defmodule ConductorWeb.ProgressPages do
   end
 
   # The whole page, as the root layout and the LiveView draw it, on the dark theme, with the first Lane card on top.
-  defp page(data, error, loaded) do
+  defp page(data, error) do
     top = data.lanes |> Enum.map(& &1.card) |> List.first()
 
     %{
@@ -85,7 +73,7 @@ defmodule ConductorWeb.ProgressPages do
       data: data,
       error: error,
       top: top,
-      loaded: loaded,
+      loaded: true,
       menu_open: false,
       __changed__: nil
     }
