@@ -17,6 +17,7 @@ defmodule Conductor.Laws.EngineerEndIsALevelTest do
   alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Work
+  alias Conductor.LawCases
 
   # Any Card state: its column, the state and the newest change of its issue, its Stage, whether its Engineer runs and
   # whether a Command of it is in flight.
@@ -53,7 +54,7 @@ defmodule Conductor.Laws.EngineerEndIsALevelTest do
     do: EngineerEnded.of(state.card, {state.facts, state.walk}, state.running?, state.acting?)
 
   property "a Card gets one removal of its label for each change of its issue exactly when its work goes on in Build or Review with no Engineer and no Command in flight" do
-    check all(state <- card_state(), max_runs: 500) do
+    check all(state <- card_state(), max_runs: LawCases.max_runs(500)) do
       bare? =
         state.facts.column in ["Build", "Review"] and not Work.over?(state.facts, state.walk) and
           not state.running? and not state.acting?
