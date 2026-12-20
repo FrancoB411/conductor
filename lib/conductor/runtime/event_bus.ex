@@ -23,7 +23,9 @@ defmodule Conductor.Runtime.EventBus do
 
   A `BuildQueue` Event goes to the subscribers and to the CommandPicker, which picks the start of the Engineer of each
   top waiting Card in Build while fewer Engineers than the limit run (`CommandPicker.admit/1`, conductor#203). A
-  `LimitChanged` Event, a move of the Engineer limit, goes to the subscribers only, such as the Controls page.
+  `LimitChanged` Event, a move of the Engineer limit, goes to the subscribers only, such as the Controls page. A
+  `MeasuresChanged` Event, a new today Fact of the Measures Sensor, goes to the subscribers only, such as the Progress
+  page (conductor#582).
 
   A `TechLeadMissing` Event goes to the CommandPicker only, which picks the start of the TechLead (conductor#291). A
   `ToDoChanged` Event goes to the CommandPicker only, which picks the typing of the TechLead's to-do list into its
@@ -103,8 +105,8 @@ defmodule Conductor.Runtime.EventBus do
     |> hand_all(event)
   end
 
-  # The LimitChanged Event, named by its field `period`, which no other Event has (conductor#203): it goes to the
-  # subscribers only.
+  # The LimitChanged Event (conductor#203) and the MeasuresChanged Event (conductor#582), named by their field `period`,
+  # which no other Event has: they go to the subscribers only.
   def publish(%{period: _period} = event),
     do: Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
 

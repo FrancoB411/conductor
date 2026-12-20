@@ -28,6 +28,7 @@ defmodule Conductor.Core.Measures do
   a summer-time switch lasts 23 or 25 hours.
   """
 
+  alias Conductor.Core.Events.MeasuresChanged
   alias Conductor.Core.OwnerTime
 
   @typedoc "One merge of the period: its Card, the time that Gitea merged it, and the combined state of master's statuses on its merge commit."
@@ -124,6 +125,20 @@ defmodule Conductor.Core.Measures do
   end
 
   defp start(date), do: OwnerTime.start_of_day(date)
+
+  @doc """
+  The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when
+  `today` holds another period, other merges or other Owner lines than `saved`. It gives none for nil. The end of the read (`to`) changes at each read, so
+  it gives no Event.
+  """
+  @spec changed(struct() | nil, struct() | nil) :: [MeasuresChanged.t()]
+  def changed(_saved, nil), do: []
+
+  def changed(saved, today),
+    do: if(key(saved) == key(today), do: [], else: [%MeasuresChanged{period: today.period}])
+
+  defp key(nil), do: nil
+  defp key(fact), do: {fact.period, fact.merges, fact.owner_messages}
 
   @doc "The six measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]

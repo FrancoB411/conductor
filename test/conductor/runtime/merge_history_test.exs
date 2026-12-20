@@ -197,7 +197,7 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
 
   test "no measure is due before the first Clock Fact, and none is saved without a Clock Fact" do
     assert {:ok, []} = PerformanceRecorder.measures_due(nil)
-    assert PerformanceRecorder.record_measures(nil, nil, %{}) == {:error, nil}
+    assert PerformanceRecorder.record_measures(nil, nil, %{}) == {:error, nil, []}
     assert PerformanceRecorder.today(nil, nil) == {:ok, %{period: nil, hours: []}}
     assert {:ok, %{at: nil, causes: []}} = PerformanceRecorder.punch_list(nil)
   end

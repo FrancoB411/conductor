@@ -1,9 +1,10 @@
 defmodule Conductor.Runtime.ProgressViewTest do
   @moduledoc """
   What the StateKeeper reads for the Progress page (conductor#182; `StateKeeper.ProgressView`,
-  `Queries.Performance.today/1`): the lanes before the first Clock Fact, the time in state of a Card whose Stop ended,
-  and a failed read of today's measures (conductor#581). A renamed table stands in for a table that the StateKeeper
-  cannot read or write.
+  `Queries.Performance.today/1`). The tests read the lanes before the first Clock Fact, and the time in state of a Card
+  whose Stop ended. They read a failed read of today's measures (conductor#581), and the Event of a new today Fact
+  (conductor#582). A renamed
+  table stands in for a table that the StateKeeper cannot read or write.
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -14,6 +15,7 @@ defmodule Conductor.Runtime.ProgressViewTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Events.MeasuresChanged
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.HookPass
@@ -23,6 +25,7 @@ defmodule Conductor.Runtime.ProgressViewTest do
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.Scope
+  alias Conductor.StateKeeperReads
 
   # Mon 2026-12-07, 10:00 AM EST.
   @t0 ~U[2026-12-07 15:00:00Z]
@@ -76,6 +79,26 @@ defmodule Conductor.Runtime.ProgressViewTest do
              Enum.find(lanes, &(&1.card == card))
 
     assert seconds == DateTime.diff(later(@t0, 180), ended)
+  end
+
+  # conductor#582: the Progress page loads again at a new today Fact, so its merged-today count rolls.
+  test "a Measures Sensor read with a new today Fact publishes one MeasuresChanged, and the same read again none" do
+    StopsPass.run(@t0)
+    :ok = StateKeeperReads.subscribe_to_events()
+
+    fact = %MeasureInputs{
+      period: "2026-12-07",
+      from: ~U[2026-12-07 05:00:00Z],
+      to: @t0,
+      merges: [%{card: "conductor#1", merged_at: @t0, ci: "success"}],
+      owner_messages: []
+    }
+
+    :ok = StateKeeper.update(fact)
+    assert_received {:event, %MeasuresChanged{period: "2026-12-07"}}
+
+    :ok = StateKeeper.update(%{fact | to: later(@t0, 60)})
+    refute_received {:event, %MeasuresChanged{}}
   end
 
   test "a failed read of the Stops of today's merged Cards fails today's measures, and the Query calls no GitHost" do
