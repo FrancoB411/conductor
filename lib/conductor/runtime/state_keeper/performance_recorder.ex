@@ -3,7 +3,8 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   The helper of the StateKeeper that records and reads how well Conductor works (conductor#94): the merge history of
   the Cards (`StateKeeper.MergeTable`), from which the merge budget comes (`Conductor.Core.Stops.merge_budget/1`), the
   Punch list of the Stops (`Conductor.Core.PunchList`), and the six Performance measures (`Conductor.Core.Measures`,
-  conductor#581): today's by the hour, computed at each read from the newest today `MeasureInputs` Fact in memory, and
+  conductor#581): those of the last 24 hours by the hour (conductor#619), computed at each read from the newest today
+  `MeasureInputs` Fact in memory, and
   those of each due day and week, computed once and saved by `StateKeeper.MeasureTable`. Only the StateKeeper's helpers
   call it, so the StateKeeper stays the one owner of the tables (guides/architecture/boundary.md, rule 11). Each
   function takes the time of the last Clock Fact from its caller. A failed read or write gives `:error`; its table logs
@@ -52,7 +53,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   @doc """
-  Today until `now` (`Conductor.Core.Measures.today/1`), then each period whose measures are due at `now`
+  The window of the tray until `now`, the last 24 hours (`Conductor.Core.Measures.today/1`), then each period whose measures are due at `now`
   (`Conductor.Core.Measures.due/1`) and not saved yet: what the Measures Sensor reads. None before the first Clock Fact
   (`now` nil).
   """
@@ -71,10 +72,10 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
 
   @doc """
   Records `fact`, a `MeasureInputs` Fact, at `now`, with `today`, the today Fact kept before: `{result, today,
-  events}`. A Fact of a due period is computed and saved, and `today` stays. A Fact of today, which has not ended,
-  becomes the new today Fact. It gives a `MeasuresChanged` Event when it holds a new merge or a new Owner line
-  (`Conductor.Core.Measures.changed/2`, conductor#582). A Fact of no due period and not of today, such as one read just
-  before midnight, is dropped. `:error` before the first Clock Fact (`now` nil), or when the save fails.
+  events}`. A Fact of a due period is computed and saved, and `today` stays. A Fact of the tray's window, which has not
+  ended, becomes the new today Fact. It gives a `MeasuresChanged` Event when it holds a new window, a new merge or a new
+  Owner line (`Conductor.Core.Measures.changed/2`, conductor#582). A Fact of no due period and not of the window is
+  dropped. `:error` before the first Clock Fact (`now` nil), or when the save fails.
   """
   @spec record_measures(struct() | nil, DateTime.t() | nil, struct()) ::
           {:ok | :error, struct() | nil, [event()]}
@@ -96,26 +97,33 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   @doc """
-  Today's measures by the hour at `now`, from `today`, the today Fact kept: the period and each hour from the Owner's
-  midnight (`Conductor.Core.Measures.hourly/2`). The StateKeeper's tables add the starts of the merged Cards, their
-  Stops and the Delays up to `now`. No hour before the first Clock Fact, nor before the Measures Sensor read today.
+  The measures of the last 24 hours by the hour at `now`, from `today`, the today Fact kept: the period and each hour of
+  the window (`Conductor.Core.Measures.today/1` and `hourly/2`, conductor#619). The kept Fact serves while it covers the
+  start of the window, so the tray stays full from a new hour to the next read of the Measures Sensor; its merges and
+  Owner lines before the window do not count. The StateKeeper's tables add the starts of the merged Cards, their Stops
+  and the Delays of the window. No hour before the first Clock Fact, nor before the Measures Sensor read the window.
   """
   @spec today(struct() | nil, DateTime.t() | nil) ::
           {:ok, %{period: binary() | nil, hours: [Measures.point()]}} | :error
   def today(_today, nil), do: {:ok, %{period: nil, hours: []}}
 
   def today(today, now) do
-    period = Measures.today(now).period
+    window = Measures.today(now)
 
-    case today do
-      %{period: ^period} ->
-        with {:ok, inputs} <- inputs(today, now),
-             do: {:ok, %{period: period, hours: Measures.hourly(inputs, now)}}
-
-      _none ->
-        {:ok, %{period: period, hours: []}}
+    if covers?(today, window) do
+      with {:ok, inputs} <- inputs(%{today | from: window.from}, now),
+           do: {:ok, %{period: window.period, hours: Measures.hourly(inputs, now)}}
+    else
+      {:ok, %{period: window.period, hours: []}}
     end
   end
+
+  # The kept Fact covers the start of the window: it is a Fact of the window, read from that start or before, and to a
+  # time after it.
+  defp covers?(%{period: period, from: from, to: to}, %{period: period, from: start}),
+    do: DateTime.compare(from, start) != :gt and DateTime.compare(to, start) == :gt
+
+  defp covers?(_today, _window), do: false
 
   # The inputs of `Conductor.Core.Measures`: the Fact, and what the StateKeeper's tables hold of its merged Cards and of
   # the Delays from its start to `to`.

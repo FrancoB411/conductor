@@ -353,14 +353,15 @@ defmodule ConductorWeb.ProgressRowsTest do
              ProgressRows.of(%{read() | now: nil, tech_lead: [item]})
   end
 
-  # conductor#581: today's six measures, from the hours of the one Query of today.
+  # conductor#581: the six measures, from the hours of the one Query of the window.
   test "a measure with no value at the newest hour is not measured, and its chart has no value at that hour" do
     today = %{
-      period: "2026-12-07",
+      period: "last-24-hours",
       hours: [
-        %{at: ~U[2026-12-07 14:00:00Z], measures: [measure("lead_time", 7200, 12_600)]},
+        %{at: ~U[2026-12-07 14:00:00Z], hour: 9, measures: [measure("lead_time", 7200, 12_600)]},
         %{
           at: ~U[2026-12-07 15:00:00Z],
+          hour: 10,
           measures: [
             measure("lead_time", :not_measured, 12_600),
             measure("cards_merged", 2.0, 2),
@@ -385,7 +386,12 @@ defmodule ConductorWeb.ProgressRowsTest do
 
     # "2 or more" meets 2. "under 20 min" misses 25 min. "under 15%" meets 10%. "0" meets 0. Each measure shows the
     # value, its unit, and a note of now and the goal (conductor#582).
-    assert %{value: "2", unit: "/h", state: :success, detail: "2 this hour · 2 today · goal 2+/h"} =
+    assert %{
+             value: "2",
+             unit: "/h",
+             state: :success,
+             detail: "2 this hour · 2 in 24 h · goal 2+/h"
+           } =
              measures["measure-cards_merged"]
 
     assert %{
@@ -400,29 +406,33 @@ defmodule ConductorWeb.ProgressRowsTest do
              value: "10",
              unit: "%",
              state: :success,
-             detail: "10% of merges today · goal under 15%"
+             detail: "10% of merges in 24 h · goal under 15%"
            } =
              measures["measure-change_failure_rate"]
 
-    assert %{value: "0", state: :success, detail: "0 this hour · 0 today · goal 0"} =
+    assert %{value: "0", state: :success, detail: "0 this hour · 0 in 24 h · goal 0"} =
              measures["measure-delays"]
 
     # A measure that the hour does not hold: no value, and its group from its name.
-    assert %{measured: false, detail: "no value yet today", group: "Reliability"} =
+    assert %{measured: false, detail: "no value in 24 h", group: "Reliability"} =
              measures["measure-owner_messages_per_card"]
 
     # Before the Measures Sensor read today: no hour.
-    assert %{detail: "not counted yet today", measured: false} =
+    assert %{detail: "not counted yet", measured: false} =
              Map.new(ProgressRows.of(read()).measures, &{&1.id, &1})["measure-lead_time"]
   end
 
   # conductor#582: a time of a day or more shows in days, and a lead time far over its goal is red.
   test "a lead time of two days shows 2 d, far off goal" do
     today = %{
-      period: "2026-12-07",
+      period: "last-24-hours",
       hours: [
-        %{at: ~U[2026-12-07 14:00:00Z], measures: [measure("lead_time", 7200, 12_600)]},
-        %{at: ~U[2026-12-07 15:00:00Z], measures: [measure("lead_time", 2 * 86_400, 12_600)]}
+        %{at: ~U[2026-12-07 14:00:00Z], hour: 9, measures: [measure("lead_time", 7200, 12_600)]},
+        %{
+          at: ~U[2026-12-07 15:00:00Z],
+          hour: 10,
+          measures: [measure("lead_time", 2 * 86_400, 12_600)]
+        }
       ]
     }
 

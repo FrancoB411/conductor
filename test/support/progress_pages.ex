@@ -352,15 +352,19 @@ defmodule ConductorWeb.ProgressPages do
 
   defp key(card), do: card |> String.split("#") |> List.last() |> String.to_integer()
 
-  # `count` hours of today's six measures, from the Owner's midnight, the newest last: each hour a little better than
-  # the one before (conductor#581). No Card merged in the first hour, so its lead time is not measured.
+  # `count` hours of the tray's window, from the Owner's midnight, the newest last: each hour a little better than the
+  # one before (conductor#581). No Card merged in the first hour, so its lead time is not measured.
   defp today(count),
     do: %{
-      period: "2026-12-07",
+      period: "last-24-hours",
       hours:
         for(
           i <- 1..count,
-          do: %{at: DateTime.add(~U[2026-12-07 05:00:00Z], (i - 1) * 3600), measures: hour(i)}
+          do: %{
+            at: DateTime.add(~U[2026-12-07 05:00:00Z], (i - 1) * 3600),
+            hour: i - 1,
+            measures: hour(i)
+          }
         )
     }
 

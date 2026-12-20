@@ -87,15 +87,15 @@ defmodule Conductor.Runtime.ProgressViewTest do
     :ok = StateKeeperReads.subscribe_to_events()
 
     fact = %MeasureInputs{
-      period: "2026-12-07",
-      from: ~U[2026-12-07 05:00:00Z],
+      period: "last-24-hours",
+      from: ~U[2026-12-06 16:00:00Z],
       to: @t0,
       merges: [%{card: "conductor#1", merged_at: @t0, ci: "success"}],
       owner_messages: []
     }
 
     :ok = StateKeeper.update(fact)
-    assert_received {:event, %MeasuresChanged{period: "2026-12-07"}}
+    assert_received {:event, %MeasuresChanged{period: "last-24-hours"}}
 
     :ok = StateKeeper.update(%{fact | to: later(@t0, 60)})
     refute_received {:event, %MeasuresChanged{}}
@@ -106,8 +106,8 @@ defmodule Conductor.Runtime.ProgressViewTest do
 
     :ok =
       StateKeeper.update(%MeasureInputs{
-        period: "2026-12-07",
-        from: ~U[2026-12-07 05:00:00Z],
+        period: "last-24-hours",
+        from: ~U[2026-12-06 16:00:00Z],
         to: @t0,
         merges: [%{card: "conductor#1", merged_at: @t0, ci: "success"}],
         owner_messages: :not_measured
@@ -117,7 +117,7 @@ defmodule Conductor.Runtime.ProgressViewTest do
     Mimic.set_mimic_global()
     Mimic.reject(&Fake.merged_since/1)
     Mimic.reject(&Fake.merge_statuses/2)
-    assert {:ok, %{period: "2026-12-07", hours: [_ | _]}} = Performance.today(owner())
+    assert {:ok, %{period: "last-24-hours", hours: [_ | _]}} = Performance.today(owner())
 
     Repo.query!("ALTER TABLE stops RENAME TO stops_away")
     log = capture_log(fn -> assert {:error, _reason} = Performance.today(owner()) end)

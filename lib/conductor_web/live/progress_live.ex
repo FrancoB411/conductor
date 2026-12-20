@@ -2,8 +2,9 @@ defmodule ConductorWeb.ProgressLive do
   @moduledoc """
   The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2). It shows the
   Owner's to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel and the Milestones panel.
-  It shows today's six Performance measures in the sections Speed and Reliability, each as a chart of today's hours
-  (conductor#581, conductor#582). The page head shows the count of the Cards merged today. Its look is the
+  It shows the six Performance measures in the sections Speed and Reliability, each as a chart of the last 24 hours
+  (conductor#581, conductor#582, conductor#619). The page head shows the count of the Cards merged today, from the
+  Owner's midnight. Its look is the
   approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
   `test/visual/designs/progress-lanes.html` (v39, conductor#427).
 
@@ -239,7 +240,7 @@ defmodule ConductorWeb.ProgressLive do
         <.panel
           id="performance"
           title={gettext("Performance")}
-          count={gettext("today")}
+          count={gettext("last 24 hours")}
           loading={!@loaded}
         >
           <.performance_legend />
@@ -305,7 +306,7 @@ defmodule ConductorWeb.ProgressLive do
       <span class="inline-flex items-center gap-1.5">
         <i class="size-2 rounded-full bg-error"></i>{gettext("far off goal")}
       </span>
-      <span>{gettext("line: each hour today · now at the right")}</span>
+      <span>{gettext("line: each hour of the last 24 hours · now at the right")}</span>
     </p>
     """
   end

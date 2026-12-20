@@ -12,7 +12,7 @@ defmodule Storybook.Screen.Measure do
         id: :empty,
         attributes: %{
           label: "Lead time (Build to merge)",
-          detail: "not counted yet today"
+          detail: "not counted yet"
         }
       },
       %Variation{
@@ -79,7 +79,7 @@ defmodule Storybook.Screen.Measure do
         attributes: %{
           label: "Owner messages per Card",
           measured: false,
-          detail: "no value yet today"
+          detail: "no value in 24 h"
         }
       }
     ]

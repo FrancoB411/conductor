@@ -208,7 +208,7 @@ defmodule Conductor.Features.Conductor582Test do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
     assert has_element?(view, "#merged-today", "28")
-    assert has_element?(view, "#measure-cards_merged-note", "28 today")
+    assert has_element?(view, "#measure-cards_merged-note", "28 in 24 h")
     :ok
   end
 
@@ -273,7 +273,7 @@ defmodule Conductor.Features.Conductor582Test do
               value: if(by[name], do: by[name].(hour), else: value)
             }
 
-      %{at: at(hour, 0), measures: measures}
+      %{at: at(hour, 0), hour: hour, measures: measures}
     end
   end
 
@@ -292,7 +292,7 @@ defmodule Conductor.Features.Conductor582Test do
         cards: %{},
         draft: {"Draft", :not_running}
       },
-      today: %{period: "2026-12-07", hours: hours}
+      today: %{period: "last-24-hours", hours: hours}
     }
 
     %{

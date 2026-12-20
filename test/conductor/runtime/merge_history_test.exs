@@ -143,14 +143,15 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
     assert Repo.aggregate(Measure, :count) == count
   end
 
-  # conductor#581: the StateKeeper keeps the newest Fact of today in memory and computes today's hours at each read.
-  test "a Fact of today stays in memory, a Fact of no due period is dropped, and yesterday's Fact is no today" do
+  # conductor#581, conductor#619: the StateKeeper keeps the newest Fact of the tray's window in memory and computes the
+  # hours of the last 24 hours at each read.
+  test "the Fact of the window stays in memory while it covers the window's start, and a Fact of no due period is dropped" do
     StopsPass.run(~U[2026-12-03 15:00:00Z])
-    midnight = ~U[2026-12-03 05:00:00Z]
+    from = ~U[2026-12-02 16:00:00Z]
 
     today = %MeasureInputs{
-      period: "2026-12-03",
-      from: midnight,
+      period: "last-24-hours",
+      from: from,
       to: ~U[2026-12-03 15:00:00Z],
       merges: [],
       owner_messages: []
@@ -159,19 +160,25 @@ defmodule Conductor.Runtime.StateKeeper.MergeHistoryTest do
     count = Repo.aggregate(Measure, :count)
 
     assert StateKeeper.update(today) == :ok
-    assert {:ok, %{period: "2026-12-03", hours: hours}} = StateKeeper.today()
-    assert hd(hours).at == midnight
-    assert length(hours) == 10
+    assert {:ok, %{period: "last-24-hours", hours: hours}} = StateKeeper.today()
+    assert hd(hours).at == from
+    assert length(hours) == 24
 
-    # A Fact of a day that is neither due nor today, such as one read just before midnight, changes nothing.
+    # A Fact of a day that is neither due nor the window, such as one of an old read, changes nothing.
     stale = %{today | period: "2026-12-01", from: ~U[2026-12-01 05:00:00Z]}
     assert StateKeeper.update(stale) == :ok
-    assert {:ok, %{period: "2026-12-03", hours: ^hours}} = StateKeeper.today()
+    assert {:ok, %{period: "last-24-hours", hours: ^hours}} = StateKeeper.today()
     assert Repo.aggregate(Measure, :count) == count
 
-    # The next day, the Fact of the day before is no today: no hour until the Measures Sensor reads the new day.
+    # At the next hour, before the Measures Sensor reads the new window, the kept Fact still covers its start.
+    StopsPass.run(~U[2026-12-03 16:05:00Z])
+    assert {:ok, %{hours: next}} = StateKeeper.today()
+    assert hd(next).at == ~U[2026-12-02 17:00:00Z]
+    assert length(next) == 24
+
+    # A day later the kept Fact ends before the window starts: no hour until the Measures Sensor reads the window.
     StopsPass.run(~U[2026-12-04 15:00:00Z])
-    assert {:ok, %{period: "2026-12-04", hours: []}} = StateKeeper.today()
+    assert {:ok, %{period: "last-24-hours", hours: []}} = StateKeeper.today()
   end
 
   test "a chat log that cannot be read gives the Owner's messages as not measured" do
