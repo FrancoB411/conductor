@@ -2,9 +2,9 @@ defmodule ConductorWeb.ProgressLive do
   @moduledoc """
   The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2). It shows the
   Owner's to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel and the Milestones panel.
-  It shows the six Performance measures in the sections Speed and Reliability, each as a chart of the last 24 hours
-  (conductor#581, conductor#582, conductor#619). The page head shows the count of the Cards merged today, from the
-  Owner's midnight. Its look is the
+  It shows the seven Performance measures in the sections Speed and Reliability, each as a chart of the last 24 hours
+  (conductor#581, conductor#582, conductor#611, conductor#619). The page head shows the count of the Cards merged
+  today, from the Owner's midnight. Its look is the
   approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
   `test/visual/designs/progress-lanes.html` (v39, conductor#427).
 
@@ -48,6 +48,9 @@ defmodule ConductorWeb.ProgressLive do
   local only and needs no login, and it sends no Command. When a Query fails, it keeps the last state it read and says
   so.
   """
+  # Its own work budget (conductor#611): about 1.5 times the 3,034,494 reductions of a load at master, with the data
+  # of 1,000 Card runs. Its load reads the Lanes Query, which has a budget of its own.
+  @moduledoc work_budget: 4_600_000
 
   use ConductorWeb, :live_view
 

@@ -7,6 +7,10 @@ defmodule ConductorWeb.LoadInBackground do
 
   The page starts a load with `load_in_background/2` at mount and at each Event, and its `handle_async(:load, ...)`
   takes the result, then calls `load_ended/2`. The Progress and Controls pages use it.
+
+  Each load sends the telemetry span `[:conductor, :page, :load]` with the name of its page, such as `"progress"`
+  (conductor#611). LiveDashboard shows its duration, and `Conductor.Inputs.PageLoads` keeps today's durations for the
+  measure "Page load (p90)".
   """
 
   import Phoenix.Component, only: [assign: 2]
@@ -22,10 +26,23 @@ defmodule ConductorWeb.LoadInBackground do
     do: assign(socket, reload?: true)
 
   def load_in_background(socket, load) do
+    meta = %{page: page(socket.view)}
+
     socket
     |> assign(loading?: true, reload?: false)
-    |> Phoenix.LiveView.start_async(:load, load)
+    |> Phoenix.LiveView.start_async(:load, fn ->
+      :telemetry.span([:conductor, :page, :load], meta, fn -> {load.(), meta} end)
+    end)
   end
+
+  # The name of the page of `view`: `ConductorWeb.ProgressLive` gives "progress".
+  defp page(view),
+    do:
+      view
+      |> Module.split()
+      |> List.last()
+      |> String.replace_suffix("Live", "")
+      |> Macro.underscore()
 
   @doc """
   Ends the load of `load_in_background/2`, after the page took its result: when an Event came during the load,

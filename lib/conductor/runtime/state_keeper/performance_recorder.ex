@@ -2,7 +2,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @moduledoc """
   The helper of the StateKeeper that records and reads how well Conductor works (conductor#94). It gives the green time
   of each Card in Review and the merge budget (`Conductor.Core.Stops.merge_budget/1`), from the times that Gitea
-  stamped (conductor#537). It gives the Punch list of the Stops (`Conductor.Core.PunchList`), and the six Performance
+  stamped (conductor#537). It gives the Punch list of the Stops (`Conductor.Core.PunchList`), and the seven Performance
   measures (`Conductor.Core.Measures`, conductor#581). It computes those of the last 24 hours by the hour at each read
   (conductor#619), from the newest today `MeasureInputs` Fact in memory. It computes those of each due day and week
   once, and `StateKeeper.MeasureTable` saves them. Only the StateKeeper's helpers call it, so the StateKeeper stays
@@ -16,6 +16,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.ProgressView
+  alias Conductor.Runtime.StateKeeper.RoadmapRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
   @typedoc """
@@ -152,6 +153,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
          to: to,
          merges: fact.merges,
          owner_messages: fact.owner_messages,
+         page_loads: fact.page_loads,
          starts: starts,
          stops: stops,
          delays: delays
@@ -168,6 +170,6 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @doc "The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`)."
   defdelegate lanes(cards, engineers, dependencies, now), to: ProgressView
 
-  @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.ProgressView.roadmap/1`)."
-  defdelegate roadmap(dependencies), to: ProgressView
+  @doc "The roadmap graph of the newest `Dependencies` Fact (`StateKeeper.RoadmapRecorder.roadmap/1`)."
+  defdelegate roadmap(dependencies), to: RoadmapRecorder
 end
