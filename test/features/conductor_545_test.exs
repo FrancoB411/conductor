@@ -143,7 +143,7 @@ defmodule Conductor.Features.Conductor545Test do
     reconcile()
     assert StateKeeperReads.stage(card) == :draft
 
-    :ok = BoardActions.grant_into_build(card)
+    :ok = CommandJobs.grant_into_build(card)
     assert StateKeeperReads.stage(card) == :build
     :ok = CommandJobs.done_at(card, "move_into_build", later(@t0, -8 * 60))
     assert causes(card) == []

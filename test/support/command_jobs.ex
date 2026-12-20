@@ -61,6 +61,22 @@ defmodule Conductor.Runtime.CommandJobs do
   end
 
   @doc """
+  The Owner's grant moves `card`, a Card in Draft whose Engineer ran in an earlier Build, into Build again
+  (conductor#496): ObanUniqueJob keeps the move and runs it.
+  """
+  @spec grant_into_build(String.t()) :: :ok
+  def grant_into_build(card) do
+    :ok =
+      ObanUniqueJob.enqueue(
+        %{command: :move_into_build, card: card, fingerprint: "#{card}:grant-1"},
+        "The Owner's grant: move #{card} into Build."
+      )
+
+    Oban.drain_queue(queue: :default)
+    :ok
+  end
+
+  @doc """
   What the job queue tells the Stops of `card` at the next Clock Fact (`StateKeeper.StopView.of_jobs/1`,
   conductor#545): the results of its done Commands (`done`, nil for none) and its newest done Command that moves it
   (`acted`, nil for none).

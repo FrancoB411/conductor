@@ -25,7 +25,6 @@ defmodule Conductor.BoardActions do
   alias Conductor.Core.Facts.Column
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
-  alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
 
   @doc """
@@ -53,22 +52,6 @@ defmodule Conductor.BoardActions do
   def drag_into_build(card) do
     Fake.move(card, "Build")
     reconcile()
-  end
-
-  @doc """
-  The Owner's grant moves `card`, a Card in Draft whose Engineer ran in an earlier Build, into Build again
-  (conductor#496): ObanUniqueJob keeps the move and runs it.
-  """
-  @spec grant_into_build(String.t()) :: :ok
-  def grant_into_build(card) do
-    :ok =
-      ObanUniqueJob.enqueue(
-        %{command: :move_into_build, card: card, fingerprint: "#{card}:grant-1"},
-        "The Owner's grant: move #{card} into Build."
-      )
-
-    Oban.drain_queue(queue: :default)
-    :ok
   end
 
   @doc "Runs the board reconcile, as one tick of the Poller does, and runs each Command it picks."
