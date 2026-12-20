@@ -65,6 +65,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
       ["milestone", "id"]
     ],
     pull_files: [["filename"]],
+    pull_commits: [["sha"], ["parents"]],
     repo_issues: [["number"], ["title"], ["state"]],
     search_issues: [
       ["number"],
@@ -292,6 +293,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   defp send_call(:pull_files, recorded, seed),
     do: get(repo_path(seed.repo, "/pulls/#{seed.pull}/files"), recorded.query)
+
+  defp send_call(:pull_commits, recorded, seed),
+    do: get(repo_path(seed.repo, "/pulls/#{seed.pull}/commits"), recorded.query)
 
   defp send_call(:labels, _recorded, seed),
     do: post(repo_path(seed.repo, "/issues/1/labels"), %{labels: ["Building"]})

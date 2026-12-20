@@ -890,6 +890,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   (conductor#108): when each red job of the commit was cancelled, and another job of the commit is pending, the CI
   result is `pending`. While the result is `success`, `green_at` is the newest time that Gitea stamped on those
   statuses (conductor#537).
+
+  While the result is `failure`, `failed` names each commit of the pull request whose CI result is `failure`, oldest
+  first (conductor#544): one more read of the commits of the pull request, and one read of the statuses of each commit
+  but the newest. While the result is any other, `failed` is nil, with no call.
   """
   @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
@@ -929,14 +933,53 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # The pull request with its CI result (`with_ci/2`) and `pushed_at`, the time Gitea saw its newest push
-  # (conductor#533).
+  # The commits of the pull request whose CI failed, oldest first, while CI failed on its newest commit (conductor#544).
+  # Gitea's order of the list does not count: the line of the pull request runs from its newest commit through the first
+  # parent of each commit, so a merge of master into the branch keeps the commits of the branch, and the commits of
+  # master stay out, as Gitea lists none of them. nil with no call while CI on the newest commit did not fail.
+  defp failed(repo, %{"number" => number, "head" => %{"sha" => head}}, "failure") do
+    with {:ok, commits} <-
+           all("/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/commits",
+             verification: false,
+             files: false
+           ),
+         do: red_commits(repo, older(head, Map.new(commits, &{&1["sha"], &1})), [head])
+  end
+
+  defp failed(_repo, _pull, _ci), do: {:ok, nil}
+
+  # The commits of the line of the pull request before `sha`, newest first: the first parent of each commit, while
+  # `by_sha`, the commits that Gitea lists, holds it.
+  defp older(sha, by_sha) do
+    case by_sha |> get_in([sha, "parents"]) |> parent(by_sha) do
+      nil -> []
+      parent -> [parent | older(parent, by_sha)]
+    end
+  end
+
+  # The first parent, when Gitea lists it as a commit of the pull request; nil otherwise.
+  defp parent([%{"sha" => sha} | _rest], by_sha) when is_map_key(by_sha, sha), do: sha
+  defp parent(_parents, _by_sha), do: nil
+
+  # The red commits, oldest first: `older`, newest first, whose CI result `ci/1` counts as `failure`, before `red`.
+  defp red_commits(_repo, [], red), do: {:ok, red}
+
+  defp red_commits(repo, [sha | older], red) do
+    with {:ok, statuses} <- commit_statuses(repo, sha) do
+      red = if ci(statuses) == "failure", do: [sha | red], else: red
+      red_commits(repo, older, red)
+    end
+  end
+
+  # The pull request with its CI result (`with_ci/2`), `pushed_at`, the time Gitea saw its newest push (conductor#533),
+  # and `failed`, its commits whose CI failed (conductor#544).
   defp with_push(card, pull) do
     {repo, _number} = parse(card)
 
     with {:ok, read} <- with_ci(card, pull),
          {:ok, pushed_at} <- pushed_at(repo, pull),
-         do: {:ok, Map.put(read, :pushed_at, pushed_at)}
+         {:ok, failed} <- failed(repo, pull, read.ci),
+         do: {:ok, Map.merge(read, %{pushed_at: pushed_at, failed: failed})}
   end
 
   # The time Gitea saw the newest push to an open pull request, in Unix seconds (conductor#533): the newest `pull_push`

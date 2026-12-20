@@ -36,7 +36,9 @@ defmodule Conductor.Adapters.GitHost do
   `base` (the newest commit of master) and `reported` (the names of the CI checks that reported a status on `head`)
   serve the Checks of conductor#122. `pushed_at` is the time the Git host saw the newest push to an open pull request,
   in Unix seconds. "No CI started after" runs from it (conductor#533). `green_at` is the time CI turned green on
-  `head`, in Unix seconds, nil while it is not green (conductor#537). A Git host may leave them out.
+  `head`, in Unix seconds, nil while it is not green (conductor#537). `failed` names each commit of the pull request on
+  which CI failed, oldest first, while CI on `head` failed, and is nil otherwise (conductor#544). A Git host may leave
+  them out.
   """
   @type pull_request :: %{
           required(:number) => pos_integer() | nil,
@@ -52,7 +54,8 @@ defmodule Conductor.Adapters.GitHost do
           optional(:reported) => [String.t()],
           optional(:merge_commit) => String.t() | nil,
           optional(:pushed_at) => integer() | nil,
-          optional(:green_at) => integer() | nil
+          optional(:green_at) => integer() | nil,
+          optional(:failed) => [String.t()] | nil
         }
 
   @typedoc """

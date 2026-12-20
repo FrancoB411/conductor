@@ -5,9 +5,9 @@ defmodule Conductor.Runtime.StateKeeper do
   the walk of a Card's Transitions, that is one `CardChanged` Event.
   It changes nothing in the OutsideWorld (guides/architecture/boundary.md, rule 6).
 
-  From each `PullRequest` Fact it records the `FailedCommits` of the Card: the commits on which CI failed. When CI fails
-  on a new commit, it publishes the Event too, with no change of the walk, so the CommandPicker can pick the FreshStart
-  (conductor#33).
+  From each `PullRequest` Fact it records the `FailedCommits` of the Card: the commits on which CI failed, as the GitHost
+  read them from the commit statuses on Gitea (conductor#544). When CI fails on a new commit, it publishes the Event
+  too, with no change of the walk, so the CommandPicker can pick the FreshStart (conductor#33).
 
   When a Fact changes an input that the Owner approved with the move into Build, it publishes one `InputChanged`
   Event for each new change (`Conductor.Core.Approval`, conductor#84). The Card goes on: the change does not stop it.

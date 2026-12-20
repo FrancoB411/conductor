@@ -8,8 +8,8 @@ defmodule Conductor.Core.Facts do
   (conductor#198); a Card that lists no tag and has no search has no `:shortcuts` key, so its Facts stay as before, and
   a Card that drops its list loses the key at the next read.
 
-  A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33). A Card with no failed commit has no
-  `:failed_commits` key, so its Facts stay as before.
+  A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33) from the failed commits that it read from
+  Gitea (conductor#544). A Card with no failed commit has no `:failed_commits` key, so its Facts stay as before.
 
   A `Card` Fact also puts the Card's `:spec` Fact: the syntactic rules of the Card's spec that its text breaks
   (`Conductor.Core.CardSpec`, conductor#199), [] for none. The `SpecValid` Check reads it, and calls no module
