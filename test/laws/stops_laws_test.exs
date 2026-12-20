@@ -37,8 +37,8 @@ defmodule Conductor.Laws.StopsTest do
   view through `StateKeeper.StopView.of/2`, and the changes through
   `Conductor.Core.Stops.changes/3`, with each open Stop or none. The Lean laws of the same names
   (`test/laws/support/stops_laws.ex`) prove the last step of the Rules, `Conductor.Core.Stops.Known.cause/2`, for every
-  input. The laws job runs the Lean tests (`MIX_ENV=laws mix test --only laws`); the default `mix test` runs the
-  property.
+  input. The tests of broken copies carry the tag `law_mutants` (conductor#613). The laws job runs them with
+  `MIX_ENV=laws mix test --only law_mutants`. The default `mix test` runs the property.
   """
 
   use ExUnit.Case, async: true
@@ -604,7 +604,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.stuck/2` that keeps the refusal after any hook fails the law
   # NoCardIsStoppedByARefusalTheEngineerMovedPast only (conductor#512).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that keeps a refusal fails the law NoCardIsStoppedByARefusalTheEngineerMovedPast only" do
     assert {:error, failed} =
@@ -765,7 +765,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: the Lean proofs of the laws of the Stops hold, and a copy of `Known.cause/2` that gives `session-not-ended`
   # before the stop_engineer is done fails the law NoStopContradictsAFinishedCommand only.
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that breaks one law fails that law only" do
     assert {:error, failed} =
@@ -780,7 +780,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.cause/2` that ends the open Stop of a Card with no Facts fails the law
   # AnUnreadCardKeepsItsOpenStop only (conductor#542).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that ends the Stop of an unread Card fails AnUnreadCardKeepsItsOpenStop only" do
     assert {:error, failed} =
@@ -795,7 +795,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.cause/2` that gives a Cause of the Card's old Facts while the Card is unread fails the law
   # AnUnreadCardStartsNoStopFromItsFacts only (conductor#600).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that reads an old Fact of an unread Card fails AnUnreadCardStartsNoStopFromItsFacts only" do
     assert {:error, failed} =
@@ -810,7 +810,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.named/2` that keeps no-reason within the acting budget fails the law NoStateFallsToNoReason
   # only (conductor#492).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops that keeps no-reason fails the law NoStateFallsToNoReason only" do
     assert {:error, failed} =
@@ -825,7 +825,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # Unit: a copy of `Known.waits_on/2` that gives a Cause of CI to a Check that is not that Cause's Check fails the law
   # NoStateFallsToNoReason only (conductor#531).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops whose Cause does not match the Check that stops the walk fails NoStateFallsToNoReason only" do
     assert {:error, failed} =
@@ -841,7 +841,7 @@ defmodule Conductor.Laws.StopsTest do
   # Unit: a copy of `Known.ender/2` that leaves a ci-running Stop to CI past "No CI started after", and a copy of
   # `Known.began/2` that starts a Stop before Conductor's start, each fail the law NoStateFallsToNoReason only
   # (conductor#516).
-  @tag :laws
+  @tag :law_mutants
   @tag timeout: 600_000
   test "a copy of the Stops whose stopped state nobody ends, or that starts before Conductor, fails NoStateFallsToNoReason only" do
     assert {:error, failed} =

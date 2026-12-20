@@ -1,8 +1,9 @@
 defmodule Conductor.Features.Conductor64Test do
   @moduledoc """
-  The scenarios of conductor#64. The laws job runs the four scenarios tagged `@laws`: Lean checks the proof of each
-  law for every Event (`MIX_ENV=laws mix test --only laws`, in `nix develop`). The default `mix test` runs the scenario of the
-  Command names, on the test database.
+  The scenarios of conductor#64. The laws job runs the three scenarios tagged `@laws`: Lean checks the proof of each
+  law for every Event (`MIX_ENV=laws mix test --only laws`, in `nix develop`). The scenario "A broken law fails CI"
+  carries `@law_mutants` (conductor#613). The laws job runs it with `--only law_mutants`. The default `mix test` runs
+  the scenario of the Command names, on the test database.
   """
 
   # Not async: ObanUniqueJob writes to the shared sandbox.

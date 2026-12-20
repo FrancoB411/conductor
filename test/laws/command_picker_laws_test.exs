@@ -25,14 +25,17 @@ defmodule Conductor.Laws.CommandPickerTest do
   alias Conductor.Runtime.CommandModules
   alias Conductor.Test.CoreGenerators
 
-  @moduletag :laws
+  # Each test carries its own tag: :laws, or :law_mutants for a test of a broken copy (conductor#613). A module tag
+  # :laws would also select each broken copy.
   # Lean takes about 15 seconds for the laws, and longer with no cache.
   @moduletag timeout: 600_000
 
+  @tag :laws
   test "Lean checks the proof of each law of the CommandPicker" do
     assert Laws.verify() == :ok
   end
 
+  @tag :law_mutants
   # Unit: a copy of the CommandPicker whose move always carries the Draft column, not the column of its Stage.
   test "a copy of the CommandPicker that breaks one law fails that law only" do
     assert {:error, failed} =
@@ -41,6 +44,7 @@ defmodule Conductor.Laws.CommandPickerTest do
     assert Map.keys(failed) == [:move_carries_its_column]
   end
 
+  @tag :laws
   # conductor#473: the law RunAgainRunsTheFix holds for each Check with a fix, at the Stage of its Transition, and for
   # the code review in Build, where a failed review is the result of CodeReviewPassed.
   test "the table of the law RunAgainRunsTheFix holds the fix of each Check at the Stage of its Transition" do
@@ -54,6 +58,7 @@ defmodule Conductor.Laws.CommandPickerTest do
     assert Enum.sort(Laws.stops()) == Enum.sort([{:build, :review_code} | checks])
   end
 
+  @tag :law_mutants
   # Unit: a copy of the CommandPicker that picks the code review in Review only, as before conductor#473: its clause for
   # Build becomes a second clause for Review.
   test "a copy of the CommandPicker with no code review in Build fails the law RunAgainRunsTheFix only" do
@@ -66,6 +71,7 @@ defmodule Conductor.Laws.CommandPickerTest do
     assert Map.keys(failed) == [:run_again_runs_the_fix]
   end
 
+  @tag :law_mutants
   # Unit: a copy of the CommandPicker that puts Review before Build in its column order (conductor#525).
   test "a copy of the CommandPicker with a wrong column order fails the law LaterFollowsTheStageOrder only" do
     assert {:error, failed} =
@@ -74,6 +80,7 @@ defmodule Conductor.Laws.CommandPickerTest do
     assert Map.keys(failed) == [:later_follows_the_stage_order]
   end
 
+  @tag :law_mutants
   # Unit: a copy of the CommandPicker whose merge queue also updates the head of a repo whose turn a Card holds
   # (conductor#548). The lemmas of the law sit in the namespace AtMostOneCommandOfEachKind, so a failed lemma names the
   # two laws of that namespace, and no other law.
@@ -90,6 +97,7 @@ defmodule Conductor.Laws.CommandPickerTest do
              ] == []
   end
 
+  @tag :laws
   # conductor#525: "Events and the CommandPicker use one column order". Events marks a saved Card as behind exactly when
   # `later?/2` puts its Stage after its column, for any Stage and any column, a Board column or not.
   property "Events.behind?/2 gives what CommandPicker.later?/2 gives, for every Stage and column" do
@@ -104,6 +112,7 @@ defmodule Conductor.Laws.CommandPickerTest do
     end
   end
 
+  @tag :laws
   # conductor#574, the law FixKeyNamesEveryInput: "A fix Command runs once for each new input (its fingerprint)". Each
   # fix Command that `pick/1`, `update/1` or `admit/1` gives carries `fix: true` and each param that its module declares
   # as its input (`use Conductor.Command, input:`). ObanUniqueJob keys it with the Fingerprinter's hash of its name and
@@ -119,6 +128,7 @@ defmodule Conductor.Laws.CommandPickerTest do
     end
   end
 
+  @tag :laws
   property "FixKeyNamesEveryInput: each update of the merge queue of admit/1 has a key that each input changes, and no context" do
     check all(merging <- list_of(repo(), max_length: 3), max_runs: LawCases.max_runs(500)) do
       for command <-
@@ -127,6 +137,7 @@ defmodule Conductor.Laws.CommandPickerTest do
     end
   end
 
+  @tag :laws
   # conductor#574: the update of a branch names the newest commit of master that the branch lacks. For any Facts whose
   # walk stops at NoConflicts, whose fix the Card's own Event picks, or at MasterCurrent, whose fix the merge queue
   # picks (conductor#548), a change of only `behind` of the `pull_request` Fact gives a new key of the update.

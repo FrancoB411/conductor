@@ -174,6 +174,56 @@ jobs:
           else
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
+      # The tests of broken copies (tag law_mutants) take most of the time of this job (conductor#613). INPUTS is the one
+      # list of the files that they read: a folder ends in "/". A pull request that changes none of them skips the
+      # tests. The nightly run always runs them. The step reads the diff from the base of "Code changed?".
+      - if: steps.changes.outputs.code == 'true'
+        name: Broken-copy inputs changed?
+        id: mutants
+        env:
+          EVENT: ${{ gitea.event_name }}
+          BASE: ${{ steps.changes.outputs.base }}
+          INPUTS: >-
+            test/laws/
+            test/support/laws.ex
+            test/support/core_generators.ex
+            test/features/conductor_64_test.exs
+            test/features/conductor-64.feature
+            lib/conductor/core/command_picker.ex
+            lib/conductor/core/stops.ex
+            lib/conductor/core/stops/
+            lib/conductor/core/lifecycle.ex
+            lib/conductor/core/lifecycle/
+            lib/conductor/core/events.ex
+            lib/conductor/core/events/
+            lean-toolchain
+            mix.exs
+            mix.lock
+            flake.nix
+            flake.lock
+            .gitea/workflows/pr-qa.yml
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            echo "The nightly run runs every test of a broken copy."
+            echo "only=--only law_mutants" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=""
+          for file in $(git diff --name-only "$BASE...HEAD"); do
+            for input in $INPUTS; do
+              case "$input" in
+                */) case "$file" in "$input"*) changed="$changed $file" ;; esac ;;
+                *) if [ "$file" = "$input" ]; then changed="$changed $file"; fi ;;
+              esac
+            done
+          done
+          if [ -n "$changed" ]; then
+            echo "The pull request changes inputs of the broken copies:$changed. The job runs every test of a broken copy."
+            echo "only=--only law_mutants" >> "$GITHUB_OUTPUT"
+          else
+            echo "The pull request changes no input of the broken copies. The job skips the tests of broken copies."
+            echo "only=" >> "$GITHUB_OUTPUT"
+          fi
       # A change of the decision core adds or changes a law in test/laws/ (conductor#474): the step fails and names each
       # core file of scripts/decision-core.txt that changed with no law. It runs before Nix, with the Elixir of the image.
       - if: steps.changes.outputs.code == 'true'
@@ -230,7 +280,9 @@ jobs:
       # --slowest prints the 12 slowest tests in the log, so a reader sees where the time of the job goes (conductor#613).
       - if: steps.changes.outputs.code == 'true'
         name: The laws
-        run: nix develop --command bash -c "mix test --only laws --timeout 600000 --slowest 12"
+        run: >-
+          nix develop --command bash -c
+          "mix test --only laws ${{ steps.mutants.outputs.only }} --timeout 600000 --slowest 12"
 
   checks:
     # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks, e2e,

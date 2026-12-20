@@ -1,5 +1,6 @@
 # capture_log: Cabbage logs each step; the log shows only for a failed test.
 # exclude: the laws of conductor#64 need Lean; the laws job runs them with `MIX_ENV=laws mix test --only laws`.
+# The tests of broken copies (law_mutants, conductor#613) need Lean too.
 # The checks on the real Claude Code need claude, tmux and a login, which CI lacks: `mix test --only real_claude`.
 # The checks on real Card users need the root helper and its sudo rule of the workstation (conductor#107): `mix test
 # --only card_users`.
@@ -25,7 +26,17 @@ if Mix.env() == :laws, do: IO.puts(Conductor.LawCases.summary())
 
 ExUnit.start(
   capture_log: true,
-  exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e, :diff_cover, :gitleaks]
+  exclude: [
+    :laws,
+    :law_mutants,
+    :real_claude,
+    :pending,
+    :gap,
+    :card_users,
+    :e2e,
+    :diff_cover,
+    :gitleaks
+  ]
 )
 
 # A test writes only inside its own tmp folder, never into the workspace repo (conductor#385): the run fails when its

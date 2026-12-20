@@ -19,6 +19,16 @@ Feature: Valid code reaches production within 10 minutes of its last push
     Then Gitea shows a red status on the newest commit of master
     And the change failure rate of the Reliability tray counts that commit as red
 
+  Scenario: A pull request that changes no input of the broken-copy tests skips them
+    Given a pull request that changes no file of the broken-copy inputs
+    When CI runs the job laws on it
+    Then the job runs the Lean proofs of the real code and the properties, and no broken-copy test
+
+  Scenario: A pull request that changes an input of the broken-copy tests runs them
+    Given a pull request that changes lib/conductor/core/stops.ex
+    When CI runs the job laws on it
+    Then the job runs every broken-copy test
+
   Scenario: The two browser parts take about the same time
     Given the measured time of each end-to-end test file
     When CI splits the files into the parts 1 and 2
