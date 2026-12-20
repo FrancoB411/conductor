@@ -1,11 +1,10 @@
 defmodule Conductor.Features.Conductor536Test do
-  # dendral/conductor#536: each rule of the Stops has one home. One late timer gives `conductor-error` for a Command
+  # conductor#536: each rule of the Stops has one home. One late timer gives `conductor-error` for a Command
   # that hangs and for a Card that waits on Conductor's next Command. EngineerState gives the hook state that the Rules
   # read, and a later notice of an open dialog keeps the dialog's start. The budget keys in config are the one list of
   # Causes, and one pill table gives the words of each Cause. Each Stop that CI, the Build queue or Conductor ends
-  # names that ender. Before it, a permission notice 6 s after a question split one `owner-decision` Stop in two, a
-  # `pull-request-unlinked` Stop never became a Delay, and CI's end of a `ci-running` Stop recorded the ender
-  # "engineer".
+  # names that ender. Before it, a permission notice 6 s after a question split one `owner-decision` Stop in two. A
+  # `pull-request-unlinked` Stop never became a Delay. CI's end of a `ci-running` Stop recorded the ender "engineer".
   # Each scenario drives one Card through the test GitHost (test/support/adapters/git_host/fake.ex), the test Engineer
   # and the Clock, as the test of conductor#600 does. Step patterns end with \z, never a dollar sign: Gitea's fill
   # changes every dollar sign in test/**.

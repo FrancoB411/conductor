@@ -226,7 +226,7 @@ defmodule Conductor.Core.Stops do
   - `stopped_at`: the Check that stops its walk, and its result (conductor#531).
   - `spec`: the syntactic rules that the text of a Card in Build or Review breaks. [] for none.
   - `refused`: the refusal of its AI Coding Tool's guard that its Engineer is stuck on, with the Card's line that
-    names it (conductor#512): a `Conductor.Core.Facts.Refusal`, as the Engineer's state holds it.
+    names it (conductor#512).
   - `blockers`: the open blockers of a Card in Build or Review. [] for none.
   - `unreported`: the required checks with no status on the newest commit of a Card in Build. It holds that commit
     and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
@@ -260,7 +260,7 @@ defmodule Conductor.Core.Stops do
           required(:conductor_error) => String.t() | nil,
           optional(:stopped_at) => {module(), :pass | :fail | :wait | nil} | nil,
           optional(:spec) => [String.t()],
-          optional(:refused) => map() | nil,
+          optional(:refused) => Refusals.named() | nil,
           optional(:blockers) => [blocker()],
           optional(:unreported) => unreported() | :unknown | nil,
           optional(:irreversible?) => boolean(),
