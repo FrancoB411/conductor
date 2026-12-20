@@ -271,8 +271,8 @@ jobs:
       # The tests of broken copies (tag law_mutants) take 60 to 160 s each (conductor#613). INPUTS is the one list of the
       # files that they read: a folder ends in "/". A pull request that changes none of them skips each later step, and
       # the job passes. The nightly run always runs them. The step reads the diff from the base of "Code changed?".
-      # INPUTS leaves out mix.exs, mix.lock, flake.nix, flake.lock and this file: many Cards change them, and the
-      # nightly run finds a bump that breaks a broken copy (conductor#629).
+      # The list skips the dependency files and this workflow: many Cards change them, and the nightly run finds a
+      # bump that breaks a broken copy (conductor#629).
       - if: steps.changes.outputs.code == 'true'
         name: Broken-copy inputs changed?
         id: mutants

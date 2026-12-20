@@ -80,5 +80,15 @@ The job `laws` of PR QA took 12 to 19 minutes, the longest job of CI. Each law r
 1. **Each law reads its case count from one function.** Each `check all` of `test/laws/` sets `max_runs: LawCases.max_runs(<full count>)` (kept by `test/architecture/law_case_count_test.exs`).
 2. **A pull request runs at most 200 cases of each law, and the nightly run of master runs the full count.** PR QA also runs each night at 08:00 UTC on master. It writes its statuses on the newest commit of master. So a red nightly run marks master red. The change failure rate counts it (checked by review: the reviewer reads the `schedule` trigger and the `LAW_CASES` of the job `laws` in `.gitea/workflows/pr-qa.yml`).
 3. **The job `law-mutants` runs the broken-copy tests, only when a pull request changes one of their inputs.** Each test that builds a broken copy of the Stops or the CommandPicker takes 60 to 160 seconds of Lean. Such a test carries the tag `law_mutants`. The job `laws` excludes the tag, and the job `law-mutants` runs it beside `laws`. Its step "Broken-copy inputs changed?" holds the one list of the inputs: the core, its laws, their support files and `lean-toolchain`. The list leaves out `mix.exs`, `mix.lock`, `flake.nix`, `flake.lock` and `pr-qa.yml`, which many Cards change ([conductor#629](https://git.dendral.net/dendral/conductor/issues/629)). With no changed input, the job skips its later steps and passes (kept by `test/features/conductor_629_test.exs`).
-4. **The nightly run is the safety net of the broken copies.** It runs every broken-copy test, so it finds a dependency bump that breaks one within 24 hours. The Engineer of a Lean or Lynx bump runs `MIX_ENV=laws mix test --only law_mutants` by hand (kept by `test/features/conductor_629_test.exs` for the nightly run; checked by review: no check sees a command that an Engineer runs).
+4. **The nightly run is the safety net of the broken copies.** It runs every broken-copy test, so it finds a dependency bump that breaks one within 24 hours (kept by `test/features/conductor_629_test.exs`).
 5. **The nightly run takes the same share of the cores.** It runs the same jobs with the same ERL_FLAGS (kept by `test/architecture/ci_jobs_take_a_share_test.exs`).
+
+---
+
+### When You Bump Lean or Lynx
+
+The job `law-mutants` does not run for a change of `mix.exs`, `mix.lock`, `flake.nix` or `flake.lock`. So the Engineer of a Lean or Lynx bump runs the broken-copy tests by hand before the push:
+
+```sh
+MIX_ENV=laws mix test --only law_mutants
+```
