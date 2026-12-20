@@ -205,10 +205,10 @@ defmodule Conductor.Features.Conductor611Test do
           _,
           %{view: view, measure: measure} do
     assert has_element?(view, "#performance-speed #measure-page_load", "Page load (p90)")
-    assert Enum.at(measure.values, 9) == 1.48
-    assert Enum.at(measure.states, 9) == :success
+    assert at_hour(measure, :values, 9) == 1.48
+    assert at_hour(measure, :states, 9) == :success
     # 10 AM holds no load yet: the Owner's own load ends after the Measures Sensor read.
-    assert Enum.at(measure.values, 10) == nil
+    assert at_hour(measure, :values, 10) == nil
     :ok
   end
 
@@ -227,10 +227,10 @@ defmodule Conductor.Features.Conductor611Test do
   defthen ~r/^"Page load \(p90\)" shows no point at 2 AM, not 0\z/,
           _,
           %{measure: measure, hours: hours} do
-    assert Enum.slice(measure.values, 1..3) == [0.8, nil, 0.9]
-    assert Enum.at(measure.states, 2) == :idle
+    assert Enum.map(1..3, &at_hour(measure, :values, &1)) == [0.8, nil, 0.9]
+    assert at_hour(measure, :states, 2) == :idle
 
-    page_load = Enum.find(Enum.at(hours, 2).measures, &(&1.name == "page_load"))
+    page_load = Enum.find(Enum.find(hours, &(&1.hour == 2)).measures, &(&1.name == "page_load"))
     assert page_load.value == :not_measured
     :ok
   end
@@ -244,6 +244,14 @@ defmodule Conductor.Features.Conductor611Test do
     {:ok, today} = Queries.Performance.today(owner)
     measure = Enum.find(ProgressMeasures.of(today), &(&1.id == "measure-page_load"))
     %{view: view, measure: measure, hours: today.hours}
+  end
+
+  # The item of `key`, the values or the states of the chart, at the hour `hour` of the Owner's clock. The tray charts
+  # the last 24 hours (conductor#619), so each clock hour shows once. The test finds the hour by its clock, not by its
+  # place.
+  defp at_hour(measure, key, hour) do
+    index = Enum.find_index(measure.clock, &(&1 == hour))
+    Enum.at(Map.fetch!(measure, key), index)
   end
 
   # The end of a page load that took `seconds`, at `at`.

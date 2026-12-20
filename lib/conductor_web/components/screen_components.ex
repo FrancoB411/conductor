@@ -584,8 +584,8 @@ defmodule ConductorWeb.ScreenComponents do
 
   @doc """
   A measure as a dashboard tile (conductor#582, `test/visual/designs/progress-motion.html`, item 8). The tile shows
-  its label, its value with the dot of its state and its unit, and its chart over today's hours (`trend_line/1`). It
-  ends with its note in the mono font.
+  its label, its value with the dot of its state and its unit, and its chart over the hours of the window
+  (`trend_line/1`). The tile ends with its note in the mono font.
 
   With no value, the tile shows a dash. `measured={false}` says that Conductor does not count the measure yet.
 
@@ -608,7 +608,9 @@ defmodule ConductorWeb.ScreenComponents do
 
   attr :values, :list,
     default: [],
-    doc: "the value of each hour of today, nil for an hour with no value"
+    doc: "the value of each hour of the window, nil for an hour with no value"
+
+  attr :clock, :list, required: true, doc: "the hour of each value on the Owner's clock, 0 to 23"
 
   attr :states, :list, default: [], doc: "the state of each hour"
   attr :band, :any, default: nil, doc: "the normal band, {low, high}, in the units of the values"
@@ -655,6 +657,7 @@ defmodule ConductorWeb.ScreenComponents do
         id={@chart}
         label={@label}
         values={@values}
+        clock={@clock}
         states={@states}
         band={@band}
         state={@state}
@@ -671,16 +674,17 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   @doc """
-  The chart of a measure over today's hours, as a dashboard sparkline (conductor#582). It has these parts:
+  The chart of a measure over the hours of a window, as a dashboard sparkline (conductor#582, conductor#619). It has
+  these parts:
 
     * a grey normal band, and a faint shade behind each run of hours off goal;
     * a line in the color of the state of each hour;
-    * a tick at each hour, long at each sixth hour;
+    * a tick at each hour, long at 12 AM, 6 AM, 12 PM and 6 PM;
     * a dot at the end, in the state of now;
-    * the axis 12 AM, 6 AM, 12 PM and "now".
+    * the axis: 12 AM, 6 AM, 12 PM and 6 PM at their hours, and "now". A label closer than 3 hours to "now" gives way.
 
-  The first hour is at the left, from midnight, and now is at the right. The line from an hour to the next one has the
-  state of the first. So an hour off goal from 1 PM is amber from 1 PM to 2 PM. With fewer than two hours of value, the
+  `clock` gives the hour of each value on the Owner's clock. The first hour is at the left, and now is at the right.
+  The line from an hour to the next one has the state of the first. So an hour off goal from 1 PM is amber from 1 PM to 2 PM. With fewer than two hours of value, the
   chart draws nothing.
 
   Two stretched SVGs draw the band and the shades, then the line and the ticks. Each run of one state has one
@@ -700,6 +704,8 @@ defmodule ConductorWeb.ScreenComponents do
     required: true,
     doc: "the value of each hour, nil for an hour with no value"
 
+  attr :clock, :list, required: true, doc: "the hour of each value on the Owner's clock, 0 to 23"
+
   attr :states, :list, default: [], doc: "the state of each hour; idle when it is missing"
   attr :band, :any, default: nil, doc: "{low, high}, in the units of the values"
 
@@ -709,7 +715,12 @@ defmodule ConductorWeb.ScreenComponents do
 
   @spec trend_line(map()) :: Phoenix.LiveView.Rendered.t()
   def trend_line(assigns) do
-    assigns = assign(assigns, :chart, chart(assigns.values, assigns.states, assigns.band))
+    assigns =
+      assign(
+        assigns,
+        :chart,
+        chart(assigns.values, assigns.clock, assigns.states, assigns.band)
+      )
 
     ~H"""
     <div
@@ -718,7 +729,7 @@ defmodule ConductorWeb.ScreenComponents do
       class="relative"
       data-chart
       role="img"
-      aria-label={@label && gettext("%{label}, each hour today", label: @label)}
+      aria-label={@label && gettext("%{label}, each hour of the last 24 hours", label: @label)}
     >
       <div class="relative h-14">
         <svg
@@ -887,12 +898,15 @@ defmodule ConductorWeb.ScreenComponents do
   @chart_height 56
   @chart_pad 5
 
-  defp chart(values, states, band) do
+  defp chart(values, clock, states, band) do
     measured = for {value, i} <- Enum.with_index(values), value != nil, do: {i, value}
-    if length(measured) < 2, do: nil, else: chart(values, states, band, measured)
+
+    if length(measured) < 2,
+      do: nil,
+      else: chart(values, clock, states, band, measured)
   end
 
-  defp chart(values, states, band, measured) do
+  defp chart(values, clock, states, band, measured) do
     n = length(values)
     x = fn i -> round1(@chart_width * i / (n - 1)) end
     y = height_scale(Enum.map(measured, &elem(&1, 1)) ++ band_values(band))
@@ -904,9 +918,9 @@ defmodule ConductorWeb.ScreenComponents do
       height: @chart_height,
       path: path(measured, x, y),
       runs: runs(states, x),
-      ticks: ticks(n, x),
+      ticks: ticks(clock, x),
       band: band_box(band, y),
-      axis: axis(n),
+      axis: axis(clock),
       end: end_dot(measured, n, y),
       state: Enum.at(states, last)
     }
@@ -921,12 +935,12 @@ defmodule ConductorWeb.ScreenComponents do
     %{x: round1(100 * last / (n - 1)), y: y.(value)}
   end
 
-  # A tick at each hour, under the chart: long at each sixth hour.
-  defp ticks(n, x),
+  # A tick at each hour, under the chart: long at 12 AM, 6 AM, 12 PM and 6 PM on the Owner's clock.
+  defp ticks(clock, x),
     do:
       for(
-        i <- 0..(n - 1),
-        do: %{x: x.(i), y: @chart_height + if(rem(i, 6) == 0, do: 5, else: 2.5)}
+        {hour, i} <- Enum.with_index(clock),
+        do: %{x: x.(i), y: @chart_height + if(rem(hour, 6) == 0, do: 5, else: 2.5)}
       )
 
   # The y of a value: 0 at the foot, and the highest value with a sixth of room above it.
@@ -963,15 +977,21 @@ defmodule ConductorWeb.ScreenComponents do
     end)
   end
 
-  # The axis: 12 AM, 6 AM and 12 PM at their hours, while each stays clear of "now" at the right.
-  defp axis(n) do
+  # The axis: 12 AM, 6 AM, 12 PM and 6 PM at their hours on the Owner's clock (conductor#619). A label closer than 3
+  # hours to "now" gives way to "now" at the right.
+  @axis [{0, "12 AM"}, {6, "6 AM"}, {12, "12 PM"}, {18, "6 PM"}]
+
+  defp axis(clock) do
+    n = length(clock)
+
     hours =
-      for {hour, text} <- [{0, "12 AM"}, {6, "6 AM"}, {12, "12 PM"}, {18, "6 PM"}],
-          hour <= n - 4,
+      for {hour, i} <- Enum.with_index(clock),
+          {^hour, text} <- @axis,
+          i <= n - 4,
           do: %{
-            x: round1(100 * hour / (n - 1)),
+            x: round1(100 * i / (n - 1)),
             text: text,
-            anchor: if(hour == 0, do: "start", else: "middle")
+            anchor: if(i == 0, do: "start", else: "middle")
           }
 
     hours ++ [%{x: 100, text: gettext("now"), anchor: "end"}]
