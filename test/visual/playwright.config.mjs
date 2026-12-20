@@ -61,8 +61,10 @@ const landing = {
 
 export default defineConfig({
   testDir: ".",
-  // One browser, one test at a time: the CI server is small and shared.
-  workers: 1,
+  // One test at a time on the workstation. The jobs e2e-1 and e2e-2 of CI set PLAYWRIGHT_WORKERS=2, so each part runs 2
+  // tests at once (conductor#613). Not more: a test that waits a fixed short time fails on a full machine
+  // (docs/decisions/20261209225301-tests-run-in-partitions.md, item 4). The tests of one file still run in order.
+  workers: Number(process.env.PLAYWRIGHT_WORKERS ?? 1),
   // No git info in the report: on CI, Playwright reads it with a shallow fetch of master into the repo of CI, and that
   // cut the history that the coverage step compares with (conductor#385).
   captureGitInfo: { commit: false, diff: false },

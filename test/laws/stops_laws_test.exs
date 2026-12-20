@@ -61,6 +61,7 @@ defmodule Conductor.Laws.StopsTest do
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
+  alias Conductor.LawCases
   alias Conductor.Laws
   alias Conductor.Runtime.StateKeeper.StopView
 
@@ -88,7 +89,7 @@ defmodule Conductor.Laws.StopsTest do
             hook <- member_of([:none, "Stop"]),
             ahead <- integer(1..6),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       state = %{
         state
@@ -138,7 +139,7 @@ defmodule Conductor.Laws.StopsTest do
             running <- integer(0..4),
             limit <- integer(1..4),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       waiting = List.insert_at(others, at, @card)
       # A branch behind master keeps the walk in Build, whatever its CI.
@@ -192,7 +193,7 @@ defmodule Conductor.Laws.StopsTest do
             seen? <- boolean(),
             restarted? <- boolean(),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       done =
         Enum.reduce(runs, %{}, fn run, done -> done |> StopView.keep_done(run, nil) |> elem(0) end)
@@ -242,7 +243,7 @@ defmodule Conductor.Laws.StopsTest do
             write <- member_of([:hook, :command]),
             hook <- member_of(["Stop", "StopFailure", "Notification", "UserPromptSubmit", nil]),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       {state, acted} =
         case write do
@@ -268,7 +269,11 @@ defmodule Conductor.Laws.StopsTest do
   #   Scenario: Conductor starts empty while a Stop is open
   #   Scenario: The Board Sensor reads the Card
   property "an unread Card keeps its open Stop, and the read of its Facts keeps its id" do
-    check all(state <- card_state(), open <- member_of(@causes), max_runs: 2_000) do
+    check all(
+            state <- card_state(),
+            open <- member_of(@causes),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
       read = StopView.of(@card, known(state, %{}))
       unread = StopView.of(@card, %{known(state, %{}) | cards: %{}})
       seen = inspect({state, open})
@@ -306,7 +311,7 @@ defmodule Conductor.Laws.StopsTest do
             open <- member_of([nil | @causes]),
             known_from <- member_of([nil, @green, @restart]),
             no_ci_for <- member_of([nil, 60, 3600]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       # The time of the newest push comes from the Git host (conductor#533). The time of the newest start comes from
       # Oban's jobs table: a done start of the Engineer is a completed start job.
@@ -405,7 +410,7 @@ defmodule Conductor.Laws.StopsTest do
             hook <- member_of([:none, "Stop", "Notification", "StopFailure"]),
             acting <- member_of([nil, :hangs]),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       # The Facts of an open Card on the Board that the Sensors read, in a column after Draft.
       state = %{
@@ -463,7 +468,7 @@ defmodule Conductor.Laws.StopsTest do
                 min_length: 2,
                 max_length: 12
               ),
-            max_runs: 500
+            max_runs: LawCases.max_runs(500)
           ) do
       stops = run(steps)
 
@@ -481,7 +486,7 @@ defmodule Conductor.Laws.StopsTest do
     check all(
             state <- one_of([card_state(), no_ci_state()]),
             open <- member_of([nil | @causes]),
-            max_runs: 1_000
+            max_runs: LawCases.max_runs(1_000)
           ) do
       view = StopView.of(@card, known(state, %{}))
 
@@ -498,7 +503,7 @@ defmodule Conductor.Laws.StopsTest do
             state <- card_state(),
             hooks <- list_of(hook(), max_length: 8),
             open <- member_of([nil | @causes]),
-            max_runs: 2_000
+            max_runs: LawCases.max_runs(2_000)
           ) do
       engineer =
         hooks

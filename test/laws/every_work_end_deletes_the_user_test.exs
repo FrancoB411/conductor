@@ -14,6 +14,7 @@ defmodule Conductor.Laws.EveryWorkEndDeletesTheUserTest do
 
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.WorkEnded
+  alias Conductor.LawCases
 
   # Any `WorkEnded`: any Card, by any route, with or without a running Engineer, at the end or found running later.
   defp work_ended do
@@ -29,7 +30,7 @@ defmodule Conductor.Laws.EveryWorkEndDeletesTheUserTest do
   end
 
   property "every WorkEnded gives the one end Command, which deletes the Card's user" do
-    check all(%WorkEnded{card: card} = event <- work_ended(), max_runs: 500) do
+    check all(%WorkEnded{card: card} = event <- work_ended(), max_runs: LawCases.max_runs(500)) do
       assert CommandPicker.stop(event) == [
                %{command: :stop_engineer, card: card, fingerprint: card <> ":stop_engineer"}
              ],

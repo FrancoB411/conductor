@@ -20,6 +20,7 @@ defmodule Conductor.Laws.CommandPickerTest do
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.DraftToBuild
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
+  alias Conductor.LawCases
   alias Conductor.Laws
   alias Conductor.Runtime.CommandModules
   alias Conductor.Test.CoreGenerators
@@ -95,7 +96,8 @@ defmodule Conductor.Laws.CommandPickerTest do
     check all(
             stage <- member_of([:draft, :build, :review, :done]),
             column <-
-              one_of([member_of(["Draft", "Build", "Review", "Done", nil]), string(:printable)])
+              one_of([member_of(["Draft", "Build", "Review", "Done", nil]), string(:printable)]),
+            max_runs: LawCases.max_runs(100)
           ) do
       assert Events.behind?(%{column: column}, %{stage: stage}) ==
                CommandPicker.later?(stage, column)
@@ -110,7 +112,7 @@ defmodule Conductor.Laws.CommandPickerTest do
   # same key, so an edit of the Card runs no fix again. A fix Command with no mark would keep the key it carries, which
   # no input changes. Lynx models no SHA-256, so this law is a property, not a Lean theorem.
   property "FixKeyNamesEveryInput: each fix Command of pick/1 and update/1 has a key that each input changes, and no context" do
-    check all(event <- card_changed(), max_runs: 1_000) do
+    check all(event <- card_changed(), max_runs: LawCases.max_runs(1_000)) do
       for command <- CommandPicker.pick(event) ++ CommandPicker.update(event),
           command.command == event.fix,
           do: assert_keys_every_param(command)
@@ -118,7 +120,7 @@ defmodule Conductor.Laws.CommandPickerTest do
   end
 
   property "FixKeyNamesEveryInput: each update of the merge queue of admit/1 has a key that each input changes, and no context" do
-    check all(merging <- list_of(repo(), max_length: 3), max_runs: 500) do
+    check all(merging <- list_of(repo(), max_length: 3), max_runs: LawCases.max_runs(500)) do
       for command <-
             CommandPicker.admit(%{waiting: [], running: 0, limit: 1, merging: merging}),
           do: assert_keys_every_param(command)
@@ -129,7 +131,10 @@ defmodule Conductor.Laws.CommandPickerTest do
   # walk stops at NoConflicts, whose fix the Card's own Event picks, or at MasterCurrent, whose fix the merge queue
   # picks (conductor#548), a change of only `behind` of the `pull_request` Fact gives a new key of the update.
   property "FixKeyNamesEveryInput: a new master commit gives the update of the branch a new key" do
-    check all({card, facts, saved} <- CoreGenerators.history(), max_runs: 2_000) do
+    check all(
+            {card, facts, saved} <- CoreGenerators.history(),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
       {walk, _results} = Lifecycle.walk(card, facts, saved)
 
       if walk[:check] in [NoConflicts, MasterCurrent] and is_binary(Facts.head(facts)) do

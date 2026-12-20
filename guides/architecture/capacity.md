@@ -4,7 +4,7 @@
 
 > "What happens if this runs for a while? What contains the output?" (the Owner, 2026-10-27)
 
-This guide explains how Conductor bounds every store that it writes to. A store is any location that keeps data between runs: a file, a folder, a database table, a queue, or a log. The module that owns each store declares its maximum size and its remover, so no store fills the host disk. It also explains how the Engineers and CI share the cores of the workstation, so no run starves the others ([The Engineers and CI Share the Cores](#the-engineers-and-ci-share-the-cores)).
+This guide explains how Conductor bounds every store that it writes to. A store is any location that keeps data between runs: a file, a folder, a database table, a queue, or a log. The module that owns each store declares its maximum size and its remover, so no store fills the host disk. It also explains how the Engineers and CI share the cores of the workstation, so no run starves the others ([The Engineers and CI Share the Cores](#the-engineers-and-ci-share-the-cores)), and how CI keeps the long law cases for the night ([The Laws Run Fewer Cases on a Pull Request](#the-laws-run-fewer-cases-on-a-pull-request)).
 
 This design moves two goals forward:
 
@@ -70,3 +70,13 @@ On Sat 2026-12-12 six Engineers and the CI runner kept the workstation's 14 thre
 1. **Each Engineer's runtime takes its share.** Conductor puts ERL_FLAGS into the environment of each Engineer: `schedulers_per_runtime` schedulers (env `CONDUCTOR_ENGINEER_SCHEDULERS`, 4 when it is not set) and no busy-wait. A new value holds at the next start of Conductor (kept by `test/features/conductor_456_test.exs`).
 2. **Each CI job takes its share.** Each workflow sets the same ERL_FLAGS with 3 schedulers, so the runner's 4 jobs at once use 12 of the 14 threads (kept by `test/architecture/ci_jobs_take_a_share_test.exs`).
 3. **Nothing runs in front of an Engineer's commands.** The limit is one environment variable: no wrapper, no shim and no queue (checked by review: no check can see a program that is not there; `test/features/conductor_227_test.exs` fails a new shell script and a shell script that sets ERL_FLAGS).
+
+---
+
+### The Laws Run Fewer Cases on a Pull Request
+
+The job `laws` of PR QA took 12 to 19 minutes, the longest job of CI. Each law ran 500 to 2,000 cases on each push ([conductor#613](https://git.dendral.net/dendral/conductor/issues/613)). So CI splits the cases between the pull request and the night:
+
+1. **Each law reads its case count from one function.** Each `check all` of `test/laws/` sets `max_runs: LawCases.max_runs(<full count>)` (kept by `test/architecture/law_case_count_test.exs`).
+2. **A pull request runs at most 200 cases of each law, and the nightly run of master runs the full count.** PR QA also runs each night at 08:00 UTC on master, and writes its statuses on the newest commit of master. So a red nightly run marks master red, and the change failure rate counts it (checked by review: the reviewer reads the `schedule` trigger and the `LAW_CASES` of the job `laws` in `.gitea/workflows/pr-qa.yml`).
+3. **The nightly run takes the same share of the cores.** It runs the same jobs with the same ERL_FLAGS (kept by `test/architecture/ci_jobs_take_a_share_test.exs`).

@@ -1,9 +1,14 @@
 name: PR QA
 
+# PR QA runs on each pull request, and each night on master at 08:00 UTC (conductor#613). On a pull request, the job laws
+# runs at most 200 cases of each law; the nightly run runs the full count of each law, and writes its statuses on the
+# newest commit of master. So a rare case that breaks a law marks master red.
 on:
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened]
+  schedule:
+    - cron: "0 8 * * *"
 
 # A new push to the same PR cancels its still-running/queued check rather
 # than letting it finish pointlessly — this runner has capacity 1 (single
@@ -128,6 +133,104 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
+  # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
+  # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
+  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0023).
+  # It runs in the image of the jobs checks, e2e and suite, with Nix installed in it. The runner starts a container with
+  # /bin/sleep, and the nixos/nix image lacks it.
+  # It comes first after the job image: Gitea gives a free runner slot to the oldest waiting job, and the jobs that need
+  # the image wait in the order of this file. So the longest job starts first (conductor#613).
+  laws:
+    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
+    # never a skip (conductor#589).
+    needs: image
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ needs.image.outputs.tag }}
+    env:
+      MIX_ENV: laws
+      # The case count of each law (Conductor.LawCases, conductor#613): the full count in the nightly run of master, and
+      # at most 200 on a pull request.
+      LAW_CASES: ${{ gitea.event_name == 'schedule' && 'full' || 'pr' }}
+    steps:
+      - name: The image job gave this job its image
+        run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
+      # It is the one read of master in the job: each later step compares with its output base (conductor#368).
+      - name: Code changed?
+        id: changes
+        run: |
+          git fetch -q origin master
+          base=$(git rev-parse origin/master)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          files=$(git diff --name-only "$base...HEAD")
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
+            echo "Only text changed: the checks are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+      # A change of the decision core adds or changes a law in test/laws/ (conductor#474): the step fails and names each
+      # core file of scripts/decision-core.txt that changed with no law. It runs before Nix, with the Elixir of the image.
+      - if: steps.changes.outputs.code == 'true'
+        name: A core change has its law
+        run: elixir scripts/core-change-has-law.exs --compare-branch="${{ steps.changes.outputs.base }}"
+
+      # The Nix store as a binary cache, with the key of the jobs e2e and suite: they fill it with the same devShell.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v3
+        with:
+          path: ~/nix-cache
+          key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
+      # Nix in a container: no init system and no sandbox; root uses the store directly.
+      - if: steps.changes.outputs.code == 'true'
+        name: Install Nix
+        run: |
+          mkdir -p "$HOME/nix-cache"
+          curl -sSfL https://install.determinate.systems/nix | \
+            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
+              --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      - if: steps.changes.outputs.code == 'true'
+        name: The devShell into the cache
+        run: |
+          nix develop --profile "$HOME/dev-shell" --command true
+          nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
+
+      # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, Hex and rebar in ~/.mix and ~/.hex, and the
+      # Lean of lean-toolchain in ~/.elan. As in the job checks: an exact hit skips Hex, rebar and mix deps.get, and a
+      # miss runs mix deps.get up to 3 times (conductor#428).
+      - if: steps.changes.outputs.code == 'true'
+        id: deps
+        uses: actions/cache@v3
+        with:
+          path: |
+            deps
+            _build
+            ~/.mix
+            ~/.hex
+            ~/.elan
+          key: ${{ runner.os }}-laws-${{ hashFiles('mix.lock', 'flake.lock', 'lean-toolchain') }}
+          restore-keys: |
+            ${{ runner.os }}-laws-
+
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        run: nix develop --command bash -c "mix local.hex --force && mix local.rebar --force"
+
+      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+        name: mix deps.get
+        run: >-
+          nix develop --command bash -c
+          "mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }"
+
+      - if: steps.changes.outputs.code == 'true'
+        name: The laws
+        run: nix develop --command bash -c "mix test --only laws --timeout 600000"
+
   checks:
     # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks, e2e,
     # suite and laws run at the same time, and the gate job test passes only when all of them pass (conductor#416).
@@ -241,8 +344,9 @@ jobs:
   # The browser tests and the visual tests, in two parts at the same time (conductor#438). The jobs e2e-1 and e2e-2 run
   # the same steps, and differ only in PART: test/features/conductor_438_test.exs fails when they differ in any other
   # line. Two jobs, not a matrix, so the jobs e2e and test name the part that did not pass. Each part runs in its own
-  # container and network, so the parts share no folder, port or database file. Part 1 runs the slowest e2e test
-  # files, part 2 every other test file, so each e2e test runs in exactly one part (test/support/e2e_parts.ex).
+  # container and network, so the parts share no folder, port or database file. Part 1 runs the e2e test files
+  # chosen by their measured time, part 2 every other test file, so each e2e test runs in exactly one part, and the two
+  # parts take about the same time (test/support/e2e_parts.ex, conductor#613).
   e2e-1:
     # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).
@@ -254,6 +358,8 @@ jobs:
     env:
       MIX_ENV: test
       PART: "1"
+      # Playwright runs 2 browser tests at once in each part (test/visual/playwright.config.mjs, conductor#613).
+      PLAYWRIGHT_WORKERS: "2"
     steps:
       - name: The image job gave this job its image
         run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
@@ -377,6 +483,8 @@ jobs:
     env:
       MIX_ENV: test
       PART: "2"
+      # Playwright runs 2 browser tests at once in each part (test/visual/playwright.config.mjs, conductor#613).
+      PLAYWRIGHT_WORKERS: "2"
     steps:
       - name: The image job gave this job its image
         run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
@@ -678,96 +786,3 @@ jobs:
             exit 1
           fi
           echo "Every part passed."
-
-  # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
-  # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
-  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0023).
-  # It runs in the image of the jobs checks, e2e and suite, with Nix installed in it. The runner starts a container with
-  # /bin/sleep, and the nixos/nix image lacks it.
-  laws:
-    # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
-    # never a skip (conductor#589).
-    needs: image
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    container:
-      image: ${{ needs.image.outputs.tag }}
-    env:
-      MIX_ENV: laws
-    steps:
-      - name: The image job gave this job its image
-        run: '[ -n "${{ needs.image.outputs.tag }}" ] || { echo "the image job failed: no CI image, see its log"; exit 1; }'
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      # A PR that changes only text (Markdown, guides, docs) runs no checks below; the job still reports, and passes.
-      # It is the one read of master in the job: each later step compares with its output base (conductor#368).
-      - name: Code changed?
-        id: changes
-        run: |
-          git fetch -q origin master
-          base=$(git rev-parse origin/master)
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-          files=$(git diff --name-only "$base...HEAD")
-          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '(\.md$|^guides/|^docs/|^LICENSE$)'; then
-            echo "Only text changed: the checks are skipped."
-            echo "code=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "code=true" >> "$GITHUB_OUTPUT"
-          fi
-      # A change of the decision core adds or changes a law in test/laws/ (conductor#474): the step fails and names each
-      # core file of scripts/decision-core.txt that changed with no law. It runs before Nix, with the Elixir of the image.
-      - if: steps.changes.outputs.code == 'true'
-        name: A core change has its law
-        run: elixir scripts/core-change-has-law.exs --compare-branch="${{ steps.changes.outputs.base }}"
-
-      # The Nix store as a binary cache, with the key of the jobs e2e and suite: they fill it with the same devShell.
-      - if: steps.changes.outputs.code == 'true'
-        uses: actions/cache@v3
-        with:
-          path: ~/nix-cache
-          key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
-      # Nix in a container: no init system and no sandbox; root uses the store directly.
-      - if: steps.changes.outputs.code == 'true'
-        name: Install Nix
-        run: |
-          mkdir -p "$HOME/nix-cache"
-          curl -sSfL https://install.determinate.systems/nix | \
-            sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
-              --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
-          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
-      - if: steps.changes.outputs.code == 'true'
-        name: The devShell into the cache
-        run: |
-          nix develop --profile "$HOME/dev-shell" --command true
-          nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
-
-      # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, Hex and rebar in ~/.mix and ~/.hex, and the
-      # Lean of lean-toolchain in ~/.elan. As in the job checks: an exact hit skips Hex, rebar and mix deps.get, and a
-      # miss runs mix deps.get up to 3 times (conductor#428).
-      - if: steps.changes.outputs.code == 'true'
-        id: deps
-        uses: actions/cache@v3
-        with:
-          path: |
-            deps
-            _build
-            ~/.mix
-            ~/.hex
-            ~/.elan
-          key: ${{ runner.os }}-laws-${{ hashFiles('mix.lock', 'flake.lock', 'lean-toolchain') }}
-          restore-keys: |
-            ${{ runner.os }}-laws-
-
-      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
-        run: nix develop --command bash -c "mix local.hex --force && mix local.rebar --force"
-
-      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
-        name: mix deps.get
-        run: >-
-          nix develop --command bash -c
-          "mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }"
-
-      - if: steps.changes.outputs.code == 'true'
-        name: The laws
-        run: nix develop --command bash -c "mix test --only laws --timeout 600000"

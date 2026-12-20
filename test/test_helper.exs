@@ -15,6 +15,10 @@
 # test/visual.
 # The scenario of conductor#376 runs the real gitleaks, which the step "The full Secret Scan finds a secret in an old
 # commit" of CI installs and runs it with: `mix test --only gitleaks`.
+# The laws env prints the case count of each law of this run (conductor#613, Conductor.LawCases), so the log of the job
+# laws names it.
+if Mix.env() == :laws, do: IO.puts(Conductor.LawCases.summary())
+
 ExUnit.start(
   capture_log: true,
   exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e, :diff_cover, :gitleaks]

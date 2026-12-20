@@ -64,7 +64,12 @@ defmodule Conductor.Features.Conductor438Test do
     end
 
     for number <- E2eParts.numbers() do
-      assert E2eParts.args(number) == ["--only", "e2e" | E2eParts.files(number)]
+      assert E2eParts.args(number) == [
+               "--only",
+               "e2e",
+               "--slowest-modules",
+               "40" | E2eParts.files(number)
+             ]
     end
   end
 
