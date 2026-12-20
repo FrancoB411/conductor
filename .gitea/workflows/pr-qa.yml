@@ -1,8 +1,8 @@
 name: PR QA
 
-# PR QA runs on each pull request, and each night on master at 08:00 UTC (conductor#613). On a pull request, the job laws
-# runs at most 200 cases of each law; the nightly run runs the full count of each law, and writes its statuses on the
-# newest commit of master. So a rare case that breaks a law marks master red.
+# PR QA runs on each pull request. It also runs each night at 08:00 UTC on master (conductor#613).
+# The job laws picks its case count by the event. guides/architecture/capacity.md, "The Laws Run Fewer Cases on a Pull
+# Request", gives the rule.
 on:
   pull_request:
     branches: [master]
@@ -133,13 +133,14 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  # The laws of the CommandPicker (conductor#64): Lean checks the proof of each law for every Event, and the job fails
-  # and names each law whose proof fails. It runs in the devShell of flake.nix, as `make start` does, so CI and the
-  # workstation run the same Elixir, Erlang and Elan; Elan installs the Lean of lean-toolchain (ADR 0023).
+  # The laws of the CommandPicker (conductor#64). Lean checks the proof of each law for every Event. The job fails and
+  # names each law whose proof fails.
+  # It runs in the devShell of flake.nix, as `make start` does. So CI and the workstation run the same Elixir, Erlang
+  # and Elan. Elan installs the Lean of lean-toolchain (ADR 0023).
   # It runs in the image of the jobs checks, e2e and suite, with Nix installed in it. The runner starts a container with
   # /bin/sleep, and the nixos/nix image lacks it.
-  # It comes first after the job image: Gitea gives a free runner slot to the oldest waiting job, and the jobs that need
-  # the image wait in the order of this file. So the longest job starts first (conductor#613).
+  # It comes first after the job image (conductor#613). Gitea gives a free runner slot to the oldest waiting job. The
+  # jobs that need the image wait in the order of this file. So the longest job starts first.
   laws:
     # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).
@@ -150,8 +151,7 @@ jobs:
       image: ${{ needs.image.outputs.tag }}
     env:
       MIX_ENV: laws
-      # The case count of each law (Conductor.LawCases, conductor#613): the full count in the nightly run of master, and
-      # at most 200 on a pull request.
+      # Conductor.LawCases reads it and gives the case count of each law (conductor#613).
       LAW_CASES: ${{ gitea.event_name == 'schedule' && 'full' || 'pr' }}
     steps:
       - name: The image job gave this job its image
@@ -346,8 +346,8 @@ jobs:
   # the same steps, and differ only in PART: test/features/conductor_438_test.exs fails when they differ in any other
   # line. Two jobs, not a matrix, so the jobs e2e and test name the part that did not pass. Each part runs in its own
   # container and network, so the parts share no folder, port or database file. Part 1 runs the e2e test files
-  # chosen by their measured time, part 2 every other test file, so each e2e test runs in exactly one part, and the two
-  # parts take about the same time (test/support/e2e_parts.ex, conductor#613).
+  # of a list, and part 2 runs every other test file. So each e2e test runs in exactly one part.
+  # Conductor.E2eParts chooses the list by the measured time of each file (test/support/e2e_parts.ex, conductor#613).
   e2e-1:
     # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).

@@ -1,9 +1,9 @@
 defmodule Conductor.Features.Conductor613Test do
-  # dendral/conductor#613: a pull request runs at most 200 cases of each law, the nightly run of master runs the full
-  # count, and the two browser parts take about the same time. The scenarios read the jobs and the trigger of
-  # .gitea/workflows/pr-qa.yml, evaluate the LAW_CASES of the job laws for each event, run the real step "Code changed?"
-  # on master, and run the real step of the gate job test. The scenario "A valid push reaches production within 10
-  # minutes" of the Card is a smoke check after the deploy: the TechLead reads the times of the next 5 merges.
+  # dendral/conductor#613: CI ends its work in about 7 minutes. The scenarios read the jobs and the trigger of
+  # .gitea/workflows/pr-qa.yml. They evaluate the LAW_CASES of the job laws for each event. They run the real step
+  # "Code changed?" on master, and the real step of the gate job test.
+  # The scenario "A valid push reaches production within 10 minutes" is a smoke check after the deploy. The TechLead
+  # reads the times of the next 5 merges.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-613.feature"
 
@@ -66,6 +66,9 @@ defmodule Conductor.Features.Conductor613Test do
   end
 
   defwhen ~r/^the nightly run of the job laws fails\z/, _, %{results: results} do
+    # The nightly run is the schedule of PR QA, and the job laws fails in it.
+    assert workflow()["on"]["schedule"] == [%{"cron" => "0 8 * * *"}]
+    assert law_cases("schedule") == "full"
     gate = jobs()["test"]
     assert "laws" in gate["needs"]
     assert gate["if"] == "always()"

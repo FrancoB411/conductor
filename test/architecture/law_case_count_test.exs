@@ -1,9 +1,7 @@
 defmodule Conductor.Architecture.LawCaseCountTest do
   @moduledoc """
-  Each law reads its case count from one function (conductor#613; guides/architecture/capacity.md, "The Laws Run Fewer
-  Cases on a Pull Request"). Each `check all` of `test/laws/` sets `max_runs: LawCases.max_runs(full)`, so a pull
-  request runs at most 200 cases of each law, and the nightly run of master runs the full count `full`. A literal
-  `max_runs`, or none, runs the same count on both.
+  Each law reads its case count from one function (conductor#613). The test fails each `check all` of `test/laws/`
+  whose `max_runs` is no call of `LawCases.max_runs/1`. `Conductor.LawCases` gives the rule of the count.
   """
   use ExUnit.Case, async: true
 

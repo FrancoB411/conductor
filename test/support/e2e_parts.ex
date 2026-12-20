@@ -3,18 +3,20 @@ defmodule Conductor.E2eParts do
   The two parts of the end-to-end tests (`mix test --only e2e`), which the jobs e2e-1 and e2e-2 of CI run at the same
   time (conductor#438, `mix test.e2e`).
 
-  Part 1 runs the test files of `first/0`. Part 2 runs every other test file of the suite. So
-  each e2e test runs in exactly one part, and a new e2e test file goes to part 2 with no edit here. Each part runs
-  `mix test --only e2e` on its files, so a test file with no e2e test runs nothing.
+  Part 1 runs the test files of `first/0`. Part 2 runs every other test file of the suite. So each e2e test runs in
+  exactly one part, and a new e2e test file goes to part 2 with no edit here. Each part runs `mix test --only e2e` on
+  its files, so a test file with no e2e test runs nothing.
 
-  The two parts take about the same time: they differ by less than 1 minute by the times of `seconds/0`
-  (`test/features/conductor_613_test.exs`). When the times of the jobs e2e-1 and e2e-2 drift apart, copy the time of
-  each file from the log of each job (`mix test.e2e` prints them) into `seconds/0`, and move a file into or out of
-  `first/0`.
+  By the times of `seconds/0`, the two parts differ by less than 1 minute (`test/features/conductor_613_test.exs`).
+  When the times of the jobs e2e-1 and e2e-2 drift apart, split the parts again:
+
+  1. Copy the time of each file from the log of each job into `seconds/0`. `mix test.e2e` prints the times.
+  2. Move a file into or out of `first/0`.
   """
 
-  # The time of each e2e test file, in seconds: `mix test --only e2e --slowest-modules 40` on the workstation on
-  # 2026-12-20, with 2 Playwright workers, as the jobs e2e-1 and e2e-2 run them (conductor#613). All files took 556 s.
+  # The time of each e2e test file, in seconds (conductor#613). `mix test --only e2e --slowest-modules 40` measured them
+  # on the workstation on 2026-12-20. It used 2 Playwright workers, as the jobs e2e-1 and e2e-2 do.
+  # All files took 556 s.
   @seconds %{
     "test/features/conductor_364_test.exs" => 83,
     "test/features/conductor_383_test.exs" => 63,
@@ -37,7 +39,7 @@ defmodule Conductor.E2eParts do
     "test/features/conductor_485_test.exs" => 1
   }
 
-  # The files of part 1, by their time above: 274 s, and part 2 282 s.
+  # The files of part 1, by their time above. Part 1 takes 274 s, and part 2 takes 282 s.
   @first [
     "test/features/conductor_364_test.exs",
     "test/features/conductor_383_test.exs",
@@ -67,7 +69,7 @@ defmodule Conductor.E2eParts do
 
   @doc """
   The arguments of `mix test` for the part `number`. `--slowest-modules` prints the time of each test file of the part
-  in the log of its CI job, so a reader can split the parts again by time (conductor#613).
+  in the log of its CI job (conductor#613). So a reader can split the parts again by time.
   """
   def args(number), do: ["--only", "e2e", "--slowest-modules", "40" | files(number)]
 end

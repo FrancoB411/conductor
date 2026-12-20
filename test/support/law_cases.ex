@@ -1,13 +1,14 @@
 defmodule Conductor.LawCases do
   @moduledoc """
-  The case count of each law of `test/laws/` (conductor#613; guides/architecture/capacity.md, "The Laws Run Fewer
-  Cases on a Pull Request"). Each `check all` there sets `max_runs: LawCases.max_runs(full)`, with `full` the count
-  that the law names (`test/architecture/law_case_count_test.exs`).
+  The case count of each law of `test/laws/` (conductor#613). The rule is in guides/architecture/capacity.md, "The
+  Laws Run Fewer Cases on a Pull Request".
 
-  The job `laws` of PR QA sets `LAW_CASES`: `full` in the nightly run of master, and `pr` on a pull request. With
-  `full`, StreamData runs the full count of each law. With any other value, or none, as on the workstation, it runs at
-  most 200 cases of each law. So a pull request ends fast, and the nightly run still finds a rare case that breaks a
-  law.
+  Each `check all` of `test/laws/` sets `max_runs: LawCases.max_runs(full)`. `full` is the count that the law names.
+  `test/architecture/law_case_count_test.exs` fails any other `max_runs`.
+
+  The job `laws` of PR QA sets `LAW_CASES`. It sets `full` in the nightly run of master, and `pr` on a pull request.
+  With `full`, StreamData runs the full count of each law. With any other value, or none, StreamData runs at most 200
+  cases of each law. The workstation sets no value.
   """
 
   @pull_request 200

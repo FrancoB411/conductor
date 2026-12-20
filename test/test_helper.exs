@@ -15,8 +15,8 @@
 # test/visual.
 # The scenario of conductor#376 runs the real gitleaks, which the step "The full Secret Scan finds a secret in an old
 # commit" of CI installs and runs it with: `mix test --only gitleaks`.
-# The laws env prints the case count of each law of this run (conductor#613, Conductor.LawCases), so the log of the job
-# laws names it.
+# The laws env prints the case count of this run (conductor#613, Conductor.LawCases). So the log of the job laws names
+# it.
 if Mix.env() == :laws, do: IO.puts(Conductor.LawCases.summary())
 
 # The helper loads each module of Conductor in one order before any test. Then the code of a story state keeps one
