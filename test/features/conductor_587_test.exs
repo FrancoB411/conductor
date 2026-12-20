@@ -50,7 +50,7 @@ defmodule Conductor.Features.Conductor587Test do
 
     # The Authenticator: an Engineer token holds while its Card is in a column where an Engineer works.
     for {_column, card} <- cards, do: :ok = BoardActions.read_column(card)
-    names = [owner: "franco", conductor: "conductor"]
+    names = [owner: "the-owner", conductor: "conductor"]
 
     authenticator =
       for {column, card} <- cards,
