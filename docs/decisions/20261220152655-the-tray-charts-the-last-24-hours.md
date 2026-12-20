@@ -9,7 +9,7 @@ It replaces item 2 of [Today's measures on read](20261219180010-todays-measures-
 
 ## Context
 
-The tray sliced today into hours from the Owner's midnight. At 1:15 AM the Owner saw four of the six charts empty: a
+The tray sliced today into hours from the Owner's midnight. At 1:15 AM the Owner saw four of the six charts empty. A
 chart needs two hours with a value, and a rate measure had no merge since midnight. The headline "CI wait per Card
 (p90)" showed the CI wait of one Card.
 
@@ -21,7 +21,7 @@ chart needs two hours with a value, and a rate measure had no merge since midnig
 2. **"Merged today" still counts from the Owner's midnight.** The page sums the hours of "Cards merged per hour" from
    the newest 12 AM on the Owner's clock. The night rule and the axis read the Owner's clock hour of each point.
 3. **The today Fact keeps one name for each window.** The StateKeeper uses the kept Fact while it covers the start of
-   the window, so a new hour empties no chart before the next read of the Measures Sensor. A new window gives one
+   the window. So a new hour empties no chart before the next read of the Measures Sensor. A new window gives one
    `MeasuresChanged` Event, so an open page gains each new hour.
 
 ## Alternatives
