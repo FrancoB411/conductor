@@ -162,6 +162,11 @@
      card, and of the Graph card that the tray link picks. */
   --color-glow-delay: color-mix(in srgb, var(--color-error) 55%, transparent);
   --color-glow-pick: color-mix(in srgb, var(--color-accent) 50%, transparent);
+  /* The Performance charts of the Progress page (conductor#582, test/visual/designs/progress-motion.html, item 8): the
+     grey normal band, the opacity of the shade behind an hour off goal, and the stroke width of the line. */
+  --color-band: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  --mark-opacity: 0.22;
+  --stroke-width-chart: 1.75;
 }
 
 /* Add variants based on LiveView classes */

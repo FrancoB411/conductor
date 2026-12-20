@@ -19,6 +19,10 @@
 # laws names it.
 if Mix.env() == :laws, do: IO.puts(Conductor.LawCases.summary())
 
+# The helper loads each module of Conductor in one order before any test. Then the code of a story state keeps one
+# order of its attributes, whichever test runs first (Conductor.StoryPages.load_modules/0, conductor#582).
+:ok = Conductor.StoryPages.load_modules()
+
 ExUnit.start(
   capture_log: true,
   exclude: [:laws, :real_claude, :pending, :gap, :card_users, :e2e, :diff_cover, :gitleaks]

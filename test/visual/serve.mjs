@@ -79,6 +79,12 @@ export function pinned() {
     throw new Error("The visual test runs in the browser and the fonts of flake.nix only: run it in `nix develop`.")
 }
 
+// A still picture of a page with the Performance charts (conductor#582) draws their moving parts with no layer of their
+// own. assets/css/progress_motion.css gives each one a layer for the life of the page. So a press during the draw-in
+// lays out nothing. A picture has no motion, and under load Chromium draws the text of such a layer a few pixels
+// differently in some runs. Its rule comes after the app's, so it wins.
+export const stillLayers = ".progress-draw, .progress-draw-hold, .progress-fade, .progress-pop { will-change: auto }"
+
 // The rule of the fonts (assets/css/app.css): a page loads no font from outside the app, and draws its text in the
 // Inter that the app bundles. It records each font that `page` loads; `assertFontsFromApp` then checks them.
 export function watchFonts(page) {
