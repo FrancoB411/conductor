@@ -84,7 +84,7 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  defthen ~r/^Conductor saves the Cards merged per hour, lead time, CI wait per Card, Delays, change failure rate and Owner messages per Card for that week\z/,
+  defthen ~r/^Conductor saves the Cards merged per hour, lead time, CI wait per Card, Delays, change failure rate, Owner messages per Card and page load for that week\z/,
           _,
           %{conn: conn} do
     measures = measures(conn, @week)
@@ -100,6 +100,8 @@ defmodule Conductor.Features.Conductor94Test do
     assert measures["change_failure_rate"]["value"] == 0.33
     # The Owner typed no line in the week.
     assert measures["owner_messages_per_card"]["value"] == 0.0
+    # The week holds no page load: the handler keeps today only.
+    assert Map.has_key?(measures, "page_load")
     {:ok, %{measures: measures}}
   end
 

@@ -4,7 +4,7 @@ Feature: The Progress page draws today's Performance as hourly charts
   I want each measure as a chart of today's hours, and a count of today's merges
 
   Scenario: The tray shows two sections
-    Given the StateKeeper holds today's six measures
+    Given the StateKeeper holds today's seven measures
     When the Owner opens the Progress page
     Then the tray shows the section Speed with four measures and the section Reliability with three
 

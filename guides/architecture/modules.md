@@ -36,8 +36,8 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **Engineers (`sensors/engineers.ex`):** Reads through the AI Session Adapter which Engineer sessions run, and whether the TechLead's session runs. It sends one `Engineers` Fact on each Poller pass.
    - **EngineerFiles (`sensors/engineer_files.ex`):** Reads the facts of the files of a Card's Engineer that the tool policy needs, for the API ([Tool Policy](tool-policy.md)). It sends no Fact: the API judges one tool call with the answer.
    - **Measures (`sensors/measures.ex`):** Reads on its own Poller what the Performance measures need from the OutsideWorld. It sends one `MeasureInputs` Fact for each due day or week ([section 6](#6-conductorruntime-libconductorruntime)).
-   - **PageLoads (`inputs/page_loads.ex`):** Keeps the duration of each page load of today, at most 500 for each hour, from the telemetry of each background load. The Measures Sensor reads them for the measure "Page load (p90)" ([conductor#611](https://git.dendral.net/dendral/conductor/issues/611)).
    - **CILog (`sensors/ci_log.ex`):** Reads the log of each failed CI job of a Card's newest commit through the GitHost Adapter, when the API's query `ci_log` asks, and the API gives its answer to the caller. Each read runs in its own process with a time limit, and sends a `SensorRead` Fact, as each pull Sensor's read does: two failed reads in a row make the CILog Sensor unreachable.
+3. **PageLoads (`inputs/page_loads.ex`):** Keeps the duration of each page load of today, at most 500 for each hour, from the telemetry of each background load. It is no Sensor: it reads nothing of the OutsideWorld. The Measures Sensor reads it for the measure "Page load (p90)" ([conductor#611](https://git.dendral.net/dendral/conductor/issues/611)).
 
 ---
 

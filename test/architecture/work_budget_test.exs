@@ -2,7 +2,7 @@ defmodule Conductor.Architecture.WorkBudgetTest do
   @moduledoc """
   Keeps the rule "Each Query and each page load stays under its work budget, with the data of 1,000 Card runs" in CI
   (conductor#611; dendral/guides testing.md, "Speed Has a Budget at Three Layers"). It counts reductions, never time:
-  a time limit fails on a busy CI runner, not on slow code (harness#246).
+  a time limit fails on a busy CI runner, not on slow code.
 
   The test fills the StateKeeper to the size of 1,000 Card runs, as `Conductor.Architecture.PageLoadWorkTest` does.
   Then it reads its targets from the code (`ConductorWeb.WorkBudget`): each function of each Query module of the app,

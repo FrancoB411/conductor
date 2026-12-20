@@ -1,8 +1,7 @@
 defmodule ConductorWeb.WorkBudget do
   @moduledoc """
   Counts the work of each Query and of each page load, in reductions of the Erlang VM, never in time (conductor#611).
-  A time limit fails on a busy CI runner, not on slow code (harness#246). A reduction count gives the same answer on a
-  busy runner.
+  A time limit fails on a busy CI runner, not on slow code. A reduction count gives the same answer on a busy runner.
 
   The targets come from the code, so a new Query or a new page falls under the budget with no edit:
 
@@ -10,9 +9,9 @@ defmodule ConductorWeb.WorkBudget do
     Scope first (`Conductor.Check.ScopeFirst`).
   - `ConductorWeb.DisplayLoads.page_routes/0` lists the live routes of Conductor's pages.
 
-  A big target declares its own budget beside its code, with its reason in a comment: a Query in the metadata of its
-  function's docs, `@doc work_budget: 4_500_000`, and a page in the metadata of its LiveView's moduledoc,
-  `@moduledoc work_budget: 4_600_000`. Every other target has the default budget of its kind.
+  A big target declares its own budget beside its code, with its count at master and its reason in a comment: a Query
+  in the metadata of its function's docs, `@doc work_budget: <reductions>`, and a page in the metadata of its
+  LiveView's moduledoc, `@moduledoc work_budget: <reductions>`. Every other target has the default budget of its kind.
 
   `query_works/4` calls each Query once and sums the reductions of the caller and of the StateKeeper. `page_works/2`
   loads each page once and sums the reductions of the caller, of the page's process, of each task of its background
@@ -37,8 +36,6 @@ defmodule ConductorWeb.WorkBudget do
   # The counts at master, in reductions:
   # - Queries: 9,223 for the roadmap graph, the highest; 5,008 for the Action log of a Card; under 3,200 for the others.
   # - Pages: 41,161 for the start page, the highest; 37,698 for the Controls page.
-  # Three targets declare their own budget, about 1.5 times their count: the Lanes (2,646,843), the Punch list
-  # (2,966,833) and the Progress page (3,034,494). Each one reads the Stops or the Action log of 1,000 Card runs.
   @default %{query: 14_000, page: 62_000}
 
   @doc "The default budget of a Query (`:query`) or of a page load (`:page`), in reductions."

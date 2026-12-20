@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor582Test do
 
   # Scenario: The tray shows two sections
 
-  defgiven ~r/^the StateKeeper holds today's six measures\z/, _, _ do
+  defgiven ~r/^the StateKeeper holds today's seven measures\z/, _, _ do
     for k <- 1..3, do: merged(k, at(9, 10 * k))
     MeasuresPass.run(at(10, 5))
     :ok
