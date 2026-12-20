@@ -8,10 +8,6 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   once, and `StateKeeper.MeasureTable` saves them. Only the StateKeeper's helpers call it, so the StateKeeper stays
   the one owner of the tables (guides/architecture/boundary.md, rule 11). Each function takes the time of the last
   Clock Fact from its caller. A failed read or write gives `:error`; its table logs it.
-
-  shortcut: [sc-537a1f0d] the table `merge_times` stays in the database, and no code reads or writes it. So the old
-  copy of a deploy and a RollBack still find it (guides/architecture/changing-code.md); the upgrade path is the
-  Contract Card that drops it, conductor#615
   """
 
   alias Conductor.Core.Measures
