@@ -121,26 +121,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.UpdateBranchTest do
       assert %{head: "pushed1"} = Twin.pull_request(card)
     end
 
-    # conductor#429, folded into this Card: a short Gitea fault on a branch that truly lacks master.
-    test "Gitea answers 500 once to the update of a branch behind master: the second send updates it",
-         %{
-           card: card
-         } do
-      Twin.fail(card, :update_pull, 500)
-      assert Gitea.update_branch(card) == :ok
-      assert %{head: "update-1"} = Twin.pull_request(card)
-    end
-
-    test "Gitea answers 500 to each send: 3 sends, and the error says that a 500 is no conflict",
-         %{
-           card: card
-         } do
-      Twin.fail_times(card, :update_pull, 4, 500)
+    # conductor#429 and conductor#588: a short Gitea fault on a branch that truly lacks master. The Adapter sends the
+    # update once, and ObanUniqueJob tries the Command again later.
+    test "Gitea answers 500 to the update of a branch behind master: one send, and an error that is no conflict",
+         %{card: card} do
+      Twin.fail_times(card, :update_pull, 2, 500)
 
       assert {:error, "Gitea answered 500: " <> why} = Gitea.update_branch(card)
       assert why =~ "Gitea answers 409 for a conflict, so this is no conflict."
 
-      # 3 sends used 3 of the 4 failures.
+      # One send used one of the 2 failures.
       assert Twin.fault(card, :update_pull) == {:times, 1, 500}
       assert %{head: "c0ffee1"} = Twin.pull_request(card)
     end
