@@ -83,7 +83,12 @@ defmodule Conductor.Features.Conductor383Test do
     browser(state, "the side menu moves only transform and opacity within 250 ms")
   end
 
+  # A speed test counts work, not wall time (conductor#629): a busy runner makes a slide slow, not slow code. So the
+  # browser test reads each slide with test/visual/slide_trace.mjs, which passes a slide of 520 ms with no work.
   defthen ~r/^the side menu slides with no long task and no layout\z/, _, state do
+    assert MenuBrowser.slide_work(MenuBrowser.slide_trace(520)) ==
+             %{"marks" => true, "longTasks" => [], "layouts" => 0}
+
     browser(state, "the slide has no long task and no layout")
   end
 
