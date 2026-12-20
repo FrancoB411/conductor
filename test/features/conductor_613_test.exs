@@ -2,17 +2,17 @@ defmodule Conductor.Features.Conductor613Test do
   # dendral/conductor#613: CI ends its work in about 7 minutes. The scenarios read the jobs and the trigger of
   # .gitea/workflows/pr-qa.yml. They evaluate the LAW_CASES of the job laws for each event. They run the real steps
   # "Code changed?" and "Broken-copy inputs changed?", and the real step of the gate job test. ExUnit's own filter
-  # picks the law tests that the step "The laws" runs.
+  # picks the law tests that the steps "The laws" and "The broken copies" run. Since conductor#629 the job law-mutants
+  # holds the step of the inputs and runs the broken copies.
   # The scenario "A valid push reaches production within 10 minutes" is a smoke check after the deploy. The TechLead
   # reads the times of the next 5 merges.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-613.feature"
 
-  import Conductor.TestGit
-
   alias Conductor.Core.Measures
   alias Conductor.E2eParts
   alias Conductor.LawCases
+  alias Conductor.LawTests
   alias Conductor.PrQa
 
   @moduletag :tmp_dir
@@ -50,7 +50,7 @@ defmodule Conductor.Features.Conductor613Test do
     end
 
     # On master, the step "Code changed?" of the job laws finds no changed file, so it runs every check.
-    assert PrQa.code_changed!(master_clone(tmp), tmp, "laws")["code"] == "true"
+    assert PrQa.code_changed!(PrQa.master_clone!(tmp), tmp, "laws")["code"] == "true"
 
     {:ok, %{law_cases: law_cases("schedule")}}
   end
@@ -109,19 +109,20 @@ defmodule Conductor.Features.Conductor613Test do
   defgiven ~r/^a pull request that changes no file of the broken-copy inputs\z/, _, %{
     tmp_dir: tmp
   } do
-    {:ok, %{ci: pull_request_clone(tmp, "lib/conductor_web/live/progress_live.ex")}}
+    {:ok, %{ci: PrQa.pull_request_clone!(tmp, ["lib/conductor_web/live/progress_live.ex"])}}
   end
 
   defwhen ~r/^CI runs the job laws on it\z/, _, %{ci: ci, tmp_dir: tmp} do
-    base = PrQa.code_changed!(ci, tmp, "laws")["base"]
-    {:ok, %{only: mutants_step!(ci, tmp, "pull_request", base)["only"]}}
+    base = PrQa.code_changed!(ci, tmp, "law-mutants")["base"]
+    {:ok, %{run: PrQa.mutants_step!(ci, tmp, "pull_request", base)["run"]}}
   end
 
   defthen ~r/^the job runs the Lean proofs of the real code and the properties, and no broken-copy test\z/,
           _,
-          %{only: only} do
-    assert only == ""
-    {run, skipped} = Enum.split_with(law_tests(), &runs?(&1, only))
+          %{run: mutants} do
+    assert mutants == "false"
+    laws = PrQa.step!("laws", "The laws")
+    {run, skipped} = Enum.split_with(LawTests.all(), &LawTests.runs?(&1, laws))
 
     assert Enum.any?(run, &(&1.name == "Lean checks the proof of each law of the CommandPicker"))
     assert Enum.any?(run, &(&1.kind == :property))
@@ -132,17 +133,18 @@ defmodule Conductor.Features.Conductor613Test do
   # Scenario: A pull request that changes an input of the broken-copy tests runs them
 
   defgiven ~r/^a pull request that changes lib\/conductor\/core\/stops\.ex\z/, _, %{tmp_dir: tmp} do
-    {:ok, %{ci: pull_request_clone(tmp, "lib/conductor/core/stops.ex")}}
+    {:ok, %{ci: PrQa.pull_request_clone!(tmp, ["lib/conductor/core/stops.ex"])}}
   end
 
-  defthen ~r/^the job runs every broken-copy test\z/, _, %{only: only, ci: ci, tmp_dir: tmp} do
-    assert only == "--only law_mutants"
-    broken = Enum.filter(law_tests(), & &1.broken?)
+  defthen ~r/^the job runs every broken-copy test\z/, _, %{run: mutants, ci: ci, tmp_dir: tmp} do
+    assert mutants == "true"
+    broken = Enum.filter(LawTests.all(), & &1.broken?)
     assert length(broken) >= 11
-    assert Enum.reject(broken, &runs?(&1, only)) == []
+    copies = PrQa.step!("law-mutants", "The broken copies")
+    assert Enum.reject(broken, &LawTests.runs?(&1, copies)) == []
 
     # The nightly run runs them for any diff, also none.
-    assert mutants_step!(ci, tmp, "schedule", "HEAD")["only"] == only
+    assert PrQa.mutants_step!(ci, tmp, "schedule", "HEAD")["run"] == "true"
   end
 
   # Scenario: The two browser parts take about the same time
@@ -198,124 +200,5 @@ defmodule Conductor.Features.Conductor613Test do
           "#{@workflow}: the LAW_CASES of the job laws has a form this test cannot read: #{value}"
         )
     end
-  end
-
-  # A clone of a repo whose HEAD is the newest commit of master, as the nightly run checks it out.
-  defp master_clone(tmp) do
-    work = Path.join(tmp, "work")
-    origin = Path.join(tmp, "origin.git")
-    ci = Path.join(tmp, "ci")
-    git!(tmp, ["init", "--quiet", "--initial-branch=master", work])
-    File.write!(Path.join(work, "app.ex"), "1\n")
-    commit!(work, "master")
-    git!(tmp, ["clone", "--quiet", "--bare", work, origin])
-    git!(tmp, ["clone", "--quiet", origin, ci])
-    ci
-  end
-
-  # A clone whose HEAD is a pull request that changes the file `path` of master.
-  defp pull_request_clone(tmp, path) do
-    ci = master_clone(tmp)
-    git!(ci, ["checkout", "--quiet", "-b", "engineer/613-x"])
-    file = Path.join(ci, path)
-    File.mkdir_p!(Path.dirname(file))
-    File.write!(file, "changed\n")
-    commit!(ci, "change " <> path)
-    ci
-  end
-
-  # Runs the real step "Broken-copy inputs changed?" of the job laws in the clone `ci`, with its env.
-  defp mutants_step!(ci, tmp, event, base) do
-    step = Enum.find(PrQa.steps!("laws"), &(&1["name"] == "Broken-copy inputs changed?"))
-    env = [{"EVENT", event}, {"BASE", base}, {"INPUTS", step["env"]["INPUTS"]}]
-    PrQa.outputs!(step["run"], ci, tmp, env)
-  end
-
-  # True when `mix test --only laws <only>`, the step "The laws", runs the test `test`. ExUnit's own filter decides.
-  defp runs?(test, only) do
-    assert PrQa.step!("laws", "The laws") =~
-             "mix test --only laws " <> <<36>> <> "{{ steps.mutants.outputs.only }}"
-
-    {opts, _args, _invalid} =
-      OptionParser.parse(["--only", "laws" | String.split(only)], strict: [only: :keep])
-
-    include = for {:only, tag} <- opts, do: String.to_existing_atom(tag)
-    # ExUnit tags each test :test, and `--only` excludes :test.
-    ExUnit.Filters.eval(include, [:test], Map.put(test.tags, :test, true), []) == :ok
-  end
-
-  # Each test of test/laws/ and each scenario of conductor#64, with its tags and whether it builds a broken copy.
-  defp law_tests do
-    exs =
-      for file <- ["test/features/conductor_64_test.exs" | Path.wildcard("test/laws/*_test.exs")],
-          test <- exs_tests(file),
-          do: test
-
-    exs ++ feature_scenarios("test/features/conductor-64.feature")
-  end
-
-  defp exs_tests(file) do
-    {:defmodule, _, [_name, [do: {:__block__, _, body}]]} =
-      file |> File.read!() |> Code.string_to_quoted!()
-
-    {tests, _module_tags, _tags} = Enum.reduce(body, {[], %{}, %{}}, &read_node/2)
-    tests
-  end
-
-  # Reads one line of a test module: a module tag, a test tag, or a test with the tags before it.
-  defp read_node({:@, _, [{:moduletag, _, [tag]}]}, {tests, module_tags, tags}),
-    do: {tests, Map.merge(module_tags, tag_map(tag)), tags}
-
-  defp read_node({:@, _, [{:tag, _, [tag]}]}, {tests, module_tags, tags}),
-    do: {tests, module_tags, Map.merge(tags, tag_map(tag))}
-
-  defp read_node({kind, _, [name | _]} = node, {tests, module_tags, tags})
-       when kind in [:test, :property] and is_binary(name) do
-    test = %{name: name, kind: kind, tags: Map.merge(module_tags, tags), broken?: broken?(node)}
-    {[test | tests], module_tags, %{}}
-  end
-
-  defp read_node(_node, acc), do: acc
-
-  defp tag_map(tag) when is_atom(tag), do: %{tag => true}
-  defp tag_map(tags) when is_list(tags), do: Map.new(tags)
-
-  defp broken?(node) do
-    {_node, found} =
-      Macro.prewalk(node, false, fn
-        {{:., _, [_module, :verify_broken]}, _, _} = call, _found -> {call, true}
-        other, found -> {other, found}
-      end)
-
-    found
-  end
-
-  # The scenarios of a feature file with their tags. The scenario "A broken law fails CI" builds a broken copy: its
-  # step calls Laws.verify_broken/2 (test/features/conductor_64_test.exs).
-  defp feature_scenarios(file) do
-    {scenarios, _tags} =
-      file
-      |> File.read!()
-      |> String.split("\n", trim: true)
-      |> Enum.map(&String.trim/1)
-      |> Enum.reduce({[], %{}}, fn
-        "@" <> tags, {scenarios, _tags} ->
-          {scenarios, Map.new(String.split(tags, " @"), &{String.to_atom(&1), true})}
-
-        "Scenario: " <> name, {scenarios, tags} ->
-          scenario = %{
-            name: name,
-            kind: :scenario,
-            tags: tags,
-            broken?: name == "A broken law fails CI"
-          }
-
-          {[scenario | scenarios], %{}}
-
-        _line, acc ->
-          acc
-      end)
-
-    scenarios
   end
 end
