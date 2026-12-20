@@ -1,5 +1,7 @@
 # Speed Checks Count Work in CI and Time Real Page Loads After the Deploy
 
+**Date:** Sat 2026-12-19
+
 **Status:** accepted. The Owner asked for speed measures on every relevant Card, with no edit per Card, on
 2026-12-19. The TechLead wrote the design in
 [card 611: CI counts the work of every Query and page load, and the Progress tray shows the page load p90, instead of no speed check after a Card merges](https://git.dendral.net/dendral/conductor/issues/611).
