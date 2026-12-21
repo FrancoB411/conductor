@@ -23,32 +23,36 @@ defmodule Conductor.Core.ToDoTest do
     assert ToDo.for_role([], :tech_lead, @now) == []
   end
 
-  test "The Owner's list holds only the Delays, the oldest first" do
+  # conductor#650: each item names the one Actor who ends its Stop, and the lists follow it alone.
+  test "The Owner's list holds only the Delays that the Owner ends, the oldest first" do
     open = [
-      stop("conductor#2", "ci-failed", 20, @now),
-      stop("conductor#1", "engineer-not-started", 30, @now),
-      stop("conductor#3", "ci-running", 5)
+      stop("conductor#2", "owner-decision", 40, @now),
+      stop("conductor#1", "owner-decision", 50, @now),
+      stop("conductor#4", "ci-failed", 20, @now),
+      stop("conductor#3", "owner-decision", 5)
     ]
 
     assert [first, second] = ToDo.for_role(open, :owner, @now)
 
-    assert {first.card, first.waits_on, first.time_left} ==
-             {"conductor#1", "Engineer did not start", -1200}
+    assert {first.card, first.waits_on, first.ender, first.time_left} ==
+             {"conductor#1", "waiting on the Owner", "owner", -1200}
 
-    assert {second.card, second.cause} == {"conductor#2", "ci-failed"}
+    assert {second.card, second.cause} == {"conductor#2", "owner-decision"}
   end
 
-  test "The TechLead's list holds the Waits under budget, the least time left first, no budget last" do
+  test "The TechLead's list holds every other Stop, the least time left first, no budget last" do
     open = [
       stop("conductor#1", "session-not-ended", 60),
       stop("conductor#2", "ci-running", 5),
       stop("conductor#3", "ci-failed", 10),
-      stop("conductor#4", "engineer-not-started", 30, @now)
+      stop("conductor#4", "engineer-not-started", 30, @now),
+      stop("conductor#5", "owner-decision", 50, @now)
     ]
 
     assert [
-             %{card: "conductor#3", time_left: 300},
-             %{card: "conductor#2", time_left: 1500},
+             %{card: "conductor#4", time_left: -1200, ender: "tech-lead"},
+             %{card: "conductor#3", time_left: 300, ender: "tech-lead"},
+             %{card: "conductor#2", time_left: 1500, ender: "ci"},
              %{card: "conductor#1", time_left: nil}
            ] = ToDo.for_role(open, :tech_lead, @now)
   end

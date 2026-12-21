@@ -326,16 +326,16 @@ defmodule Conductor.Core.StopsTest do
     # conductor#165: the code review after the last fix try still blocks, so the Card waits for the Owner's decision,
     # not for a merge.
     # conductor#630: the review runs in Build, so a spent review stops the walk in Build, whatever the Engineer runs.
-    test "a Card whose code review spent its budget is owner-decision, in Build and in Review" do
+    test "a Card whose code review spent its budget is tech-lead-decision, in Build and in Review" do
       green = DateTime.add(@now, -3600)
       spent = view(stage: :build, ci: "success", green_since: green, review_spent?: true)
-      assert cause(spent, @now) == {"owner-decision", @now}
+      assert cause(spent, @now) == {"tech-lead-decision", @now}
 
       assert cause(%{spent | engineer: engineer("UserPromptSubmit")}, @now) ==
-               {"owner-decision", @now}
+               {"tech-lead-decision", @now}
 
       # A Card that the Owner moved to Review by hand still gives the Stop before merge-not-run.
-      assert cause(%{spent | stage: :review}, @now) == {"owner-decision", @now}
+      assert cause(%{spent | stage: :review}, @now) == {"tech-lead-decision", @now}
 
       # Zero: a failed review with fix tries left stops the walk at ReviewNotFailed: the Rules of the Engineer give the
       # Cause.
@@ -348,21 +348,21 @@ defmodule Conductor.Core.StopsTest do
       spent = view(stage: :build, ci: "success", pull: 12, review_spent?: true)
 
       # Zero: no merge-queue place, and no Build queue read yet.
-      assert cause(spent, @now) == {"owner-decision", @now}
-      assert cause(Map.put(spent, :waiting?, :unknown), @now) == {"owner-decision", @now}
+      assert cause(spent, @now) == {"tech-lead-decision", @now}
+      assert cause(Map.put(spent, :waiting?, :unknown), @now) == {"tech-lead-decision", @now}
 
       # One: the head of the merge queue.
-      assert cause(Map.put(spent, :queued, 0), @now) == {"owner-decision", @now}
+      assert cause(Map.put(spent, :queued, 0), @now) == {"tech-lead-decision", @now}
 
       # Many: a stale place behind other Cards in the merge queue is no merge-waiting.
-      assert cause(Map.put(spent, :queued, 2), @now) == {"owner-decision", @now}
+      assert cause(Map.put(spent, :queued, 2), @now) == {"tech-lead-decision", @now}
 
-      assert [{:start, %{cause: "owner-decision"}}] =
+      assert [{:start, %{cause: "tech-lead-decision"}}] =
                Stops.changes(nil, Map.put(spent, :queued, 2), @now)
 
       # Boundaries: the Build queue holds the Card, or does not.
       assert cause(Map.put(spent, :waiting?, true), @now) == {"engineer-waiting", @now}
-      assert cause(Map.put(spent, :waiting?, false), @now) == {"owner-decision", @now}
+      assert cause(Map.put(spent, :waiting?, false), @now) == {"tech-lead-decision", @now}
     end
 
     test "Boundaries: a green pull request in Review is merge-not-run from 10 minutes on" do
@@ -617,20 +617,20 @@ defmodule Conductor.Core.StopsTest do
       # conductor#630: the merge queue holds only a Card whose walk stops at MasterCurrent, so a stale place of a Card
       # whose walk stops before it names no turn.
       assert cause(%{queued | stopped_at: {CodeReviewPassed, :fail}}, @now) ==
-               {"owner-decision", @now}
+               {"tech-lead-decision", @now}
 
       assert cause(%{queued | stopped_at: {CodeReviewPassed, :wait}}, @now) !=
                {"merge-waiting", @before}
     end
 
     # conductor#121 (the bug of conductor#173): only a person moves such a Card on, whatever the Engineer's words.
-    test "An idle Engineer of a Card in Build with no pull request and no CI is owner-decision" do
+    test "An idle Engineer of a Card in Build with no pull request and no CI is tech-lead-decision" do
       blocked = "I'm blocked on this Card. A person must change AGENTS.md."
 
       for text <- [blocked, "Done.", nil] do
         idle = engineer("Stop", text: text)
 
-        assert [{:start, %{cause: "owner-decision", began_at: @before, text: ^text}}] =
+        assert [{:start, %{cause: "tech-lead-decision", began_at: @before, text: ^text}}] =
                  Stops.changes(nil, view(engineer: idle, pull: nil), @now)
       end
     end
@@ -872,7 +872,7 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(started: started, engineer: engineer("UserPromptSubmit")), @now) == nil
 
       assert cause(view(started: started, engineer: engineer("Stop"), pull: nil), @now) ==
-               {"owner-decision", @before}
+               {"tech-lead-decision", @before}
 
       assert cause(view(started: started, conductor_error: "The Command failed."), @now) ==
                {"conductor-error", @now}
@@ -1004,11 +1004,28 @@ defmodule Conductor.Core.StopsTest do
              })
     end
 
-    test "each other Cause, and an item that is no Stop, needs action" do
+    test "each Cause that the TechLead ends, and an item that is no Stop, needs action" do
       for cause <-
-            ~w(owner-decision guard-refused blocked spec-invalid pull-request-unlinked ci-failed
+            ~w(tech-lead-decision guard-refused spec-invalid pull-request-unlinked ci-failed
                       merge-not-run session-not-ended conductor-error no-reason deploy-failed),
           do: assert(Stops.needs_action?(%{cause: cause}), cause)
+    end
+
+    # conductor#650: the Owner hears of a Stop that the Owner ends as a Delay, and a blocked Card follows its blocker's
+    # own Stop, so one blocker gives one item.
+    test "a Stop that the Owner or the blocker ends never needs the TechLead to act" do
+      for cause <- ~w(owner-decision not-acknowledged blocked),
+          delayed_at <- [nil, @now],
+          do: refute(Stops.needs_action?(%{cause: cause, delayed_at: delayed_at}), cause)
+    end
+
+    # conductor#650: a machine that did not end its wait within the time budget needs the TechLead.
+    test "a machine's Stop needs action once it passed its time budget" do
+      for cause <- ~w(ci-running engineer-waiting logged-out) do
+        refute Stops.needs_action?(%{cause: cause, delayed_at: nil, time_left: 60}), cause
+        assert Stops.needs_action?(%{cause: cause, delayed_at: @now}), cause
+        assert Stops.needs_action?(%{cause: cause, delayed_at: nil, time_left: 0}), cause
+      end
     end
   end
 
@@ -1246,7 +1263,9 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(engineer: idle, pull: 12, ci: nil), @now) == {"ci-running", @before}
 
       # Boundaries: no pull request, or a CI status, keeps the other Rules.
-      assert cause(view(engineer: idle, pull: nil, ci: nil), @now) == {"owner-decision", @before}
+      assert cause(view(engineer: idle, pull: nil, ci: nil), @now) ==
+               {"tech-lead-decision", @before}
+
       assert cause(view(engineer: idle, pull: 12, ci: "failure"), @now) == {"ci-failed", @before}
       assert Stops.words("ci-running") == "waiting on CI"
     end
@@ -1304,7 +1323,7 @@ defmodule Conductor.Core.StopsTest do
                {"ci-running", @before}
     end
 
-    test "an Engineer that waits on its own background job gives no owner-decision and no no-reason" do
+    test "an Engineer that waits on its own background job gives no person's decision and no no-reason" do
       for jobs <- [1, 3] do
         waits = engineer("Stop", text: "Tests run.", jobs: jobs)
         assert cause(view(engineer: waits, pull: nil), @now) == nil
@@ -1317,9 +1336,9 @@ defmodule Conductor.Core.StopsTest do
                  {"owner-decision", @before}
       end
 
-      # Zero: with no job the idle Engineer of a Card with no pull request waits on a person.
+      # Zero: with no job the idle Engineer of a Card with no pull request waits on a person: the TechLead.
       assert cause(view(engineer: engineer("Stop", jobs: 0), pull: nil), @now) ==
-               {"owner-decision", @before}
+               {"tech-lead-decision", @before}
     end
 
     test "a Card that no Rule names waits on Conductor's next Command, then is conductor-error" do
@@ -1518,32 +1537,46 @@ defmodule Conductor.Core.StopsTest do
     end
 
     # conductor#275: the Delay names who must act.
-    test "The alert of a Cause that the TechLead can end names the TechLead" do
-      for cause <- ~w(no-reason ci-running ci-failed conductor-error spec-invalid merge-not-run),
+    test "The alert of a Cause that the TechLead ends names the TechLead" do
+      for cause <-
+            ~w(no-reason ci-failed conductor-error spec-invalid merge-not-run tech-lead-decision guard-refused),
           do:
             assert(
               Stops.alert(open(cause, @now)) =~ "The TechLead must act, or Conductor has a bug."
             )
-
-      assert Stops.alert(Map.put(open("owner-decision", @now), :stage, :build)) =~
-               "The TechLead must act"
     end
 
-    test "The alert of a Cause that only the Owner can end names the Owner" do
-      for cause <- ~w(guard-refused blocked),
-          do: assert(Stops.alert(open(cause, @now)) =~ "The Owner must act.")
+    # conductor#650: the alert names who must act by the one ender of the Stop (`Stops.ender/1`), whatever the Stage
+    # of the Card and the Check that stops its walk.
+    test "The alert of a Stop that the Owner ends names the Owner" do
+      for cause <- ~w(owner-decision),
+          stage <- [:build, :review],
+          stopped_at <- [
+            nil,
+            {CodeReviewPassed, :fail},
+            {Reversible, :wait},
+            {CIGreen, :fail},
+            {MasterCurrent, :wait}
+          ] do
+        alert =
+          open(cause, @now)
+          |> Map.put(:stage, stage)
+          |> Map.put(:stopped_at, stopped_at)
+          |> Stops.alert()
 
-      review = Stops.alert(Map.put(open("owner-decision", @now), :stage, :review))
-      assert review =~ "The Owner must act."
-      refute review =~ "The TechLead must act"
+        assert alert =~ "The Owner must act.", cause
+        refute alert =~ "The TechLead must act", cause
+      end
 
-      # conductor#630: a spent review waits in Build, and its Delay names the Owner too.
-      spent =
-        open("owner-decision", @now)
-        |> Map.put(:stage, :build)
-        |> Map.put(:stopped_at, {CodeReviewPassed, :fail})
-
-      assert Stops.alert(spent) =~ "The Owner must act."
+      # A blocked Card whose blocker waits on the Owner's move, in Draft or in no column.
+      for text <- [
+            ~s(Waits on conductor#9 "B", in Draft for 1 day: it waits on the Owner.),
+            ~s(Waits on conductor#9 "B", in no column of the Board.)
+          ],
+          do:
+            assert(
+              Stops.alert(Map.put(open("blocked", @now), :text, text)) =~ "The Owner must act."
+            )
     end
 
     # conductor#652: an Irreversible Card with no grant of its merge waits in Build at Reversible, on the Owner.
@@ -1557,25 +1590,25 @@ defmodule Conductor.Core.StopsTest do
       refute Stops.alert(waiting) =~ "The TechLead must act"
     end
 
-    # conductor#630: only a walk that stops at CodeReviewPassed with Fail, or at Reversible with Wait (conductor#652),
-    # makes an owner-decision in Build the Owner's.
-    test "The alert of an owner-decision in Build names the Owner only for a spent code review" do
-      build = Map.put(open("owner-decision", @now), :stage, :build)
+    test "The alert of a machine's Stop names the machine and the TechLead" do
+      assert Stops.alert(open("ci-running", @now)) =~
+               "CI did not end it in time: the TechLead must act."
 
-      # Zero: no Check stops the walk.
-      assert Stops.alert(Map.put(build, :stopped_at, nil)) =~
-               "The TechLead must act, or Conductor has a bug."
+      blocked =
+        Map.put(open("blocked", @now), :text, ~s(Waits on conductor#9 "B", in Review for 1 day.))
 
-      # One: a spent code review.
-      assert Stops.alert(Map.put(build, :stopped_at, {CodeReviewPassed, :fail})) =~
-               "The Owner must act."
+      assert Stops.alert(blocked) =~
+               "The blocker's own Stop did not end it in time: the TechLead must act."
 
-      # Many: each other stop of the walk, such as an Engineer's dialog over a red CI, names the TechLead.
-      for stopped_at <- [{CIGreen, :fail}, {MasterCurrent, :wait}, {CodeReviewPassed, :wait}] do
-        alert = Stops.alert(Map.put(build, :stopped_at, stopped_at))
-        assert alert =~ "The TechLead must act, or Conductor has a bug.", inspect(stopped_at)
-        refute alert =~ "The Owner must act.", inspect(stopped_at)
-      end
+      # A ci-running Stop past "No CI started after" waits on the TechLead itself.
+      past =
+        Map.put(
+          open("ci-running", @now),
+          :text,
+          "No CI started on commit c in time: these required checks have no status: test."
+        )
+
+      assert Stops.alert(past) =~ "The TechLead must act, or Conductor has a bug."
     end
 
     test "The alert of an item that the TechLead did not see says so" do

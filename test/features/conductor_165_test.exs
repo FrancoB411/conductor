@@ -228,7 +228,7 @@ defmodule Conductor.Features.Conductor165Test do
     assert %{merged: true} = Twin.pull_request(card)
   end
 
-  # Scenario: A spent budget stops the Card for the Owner
+  # Scenario: A spent budget stops the Card for the TechLead
 
   defgiven ~r/^a Card whose third review still blocks\z/, _, _ do
     card = green_card()
@@ -242,7 +242,8 @@ defmodule Conductor.Features.Conductor165Test do
     {:ok, %{card: card}}
   end
 
-  defthen ~r/^Conductor does not merge, and it records a Stop with cause "owner-decision"\z/,
+  # conductor#650: the TechLead reads the spent review and decides, so the Stop waits on the TechLead.
+  defthen ~r/^Conductor does not merge, and it records a Stop with cause "tech-lead-decision"\z/,
           _,
           %{card: card} do
     assert [_one, _two, third] = reviews(card)
@@ -259,7 +260,7 @@ defmodule Conductor.Features.Conductor165Test do
 
     :ok = StateKeeper.update_time(%Clock{now: ~U[2026-12-04 20:00:00Z]})
     assert {:ok, [stop]} = StateKeeper.stops_of(card)
-    assert stop.cause == "owner-decision"
+    assert stop.cause == "tech-lead-decision"
     assert stop.ended_at == nil
   end
 

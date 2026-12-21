@@ -208,6 +208,18 @@ defmodule Conductor.Authorizer.ToolPolicy do
       # Claude Code's patterns cannot see the fields of a tool's input, so only the hook refuses the call.
       settings: [],
       grant: nil
+    },
+    # conductor#650: an Engineer asks the TechLead on its Card, never in a dialog. A dialog blocks the Engineer, and no
+    # comment of the TechLead reaches a session that waits on a dialog. The question comment makes the Card wait on the
+    # TechLead, whose to-do list quotes it.
+    %{
+      id: :ask_with_comment,
+      use:
+        "ask with a comment on your Card, not with the question tool: write the question as a Card comment that " <>
+          "starts with \"Question:\", then end your turn. The TechLead answers on the Card, and Conductor types the " <>
+          "answer into your session.",
+      settings: ["AskUserQuestion"],
+      grant: nil
     }
   ]
 
@@ -253,6 +265,9 @@ defmodule Conductor.Authorizer.ToolPolicy do
     do: Map.has_key?(input, "answers") or Map.has_key?(input, "response")
 
   def refuses?(:answer_own_question, _call), do: false
+
+  # Each call of the question tool: an Engineer asks with a Card comment (conductor#650).
+  def refuses?(:ask_with_comment, %{tool: tool}), do: tool == "AskUserQuestion"
 
   # A read or a change of a secret file: `.envrc`, `.env` or the token folder, by any file tool, or a shell command
   # that names `.envrc` or `.env` as a file (conductor#126). `.env.example` is no secret: git tracks it.

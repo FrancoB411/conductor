@@ -148,15 +148,19 @@ defmodule Conductor.Laws.Stops do
     """
   )
 
-  # True when the Stop of `cause` names who can end it, when `over` tells whether its wait passed: none for no Stop, CI
-  # only while its wait runs, Conductor only before its one restart of a logged-out Engineer (conductor#564), else the
-  # Build queue or the TechLead (conductor#516).
+  # True when the Stop of `cause` names the one Actor who ends it, when `over` tells whether its wait passed or stalled:
+  # none for no Stop, CI only while its wait runs, Conductor only before its one restart of a logged-out Engineer
+  # (conductor#564), the blocker only while it can still move on by its own Stop (conductor#650), else the Build queue,
+  # the TechLead or the Owner (conductor#516, conductor#650).
   defp ends?(cause, over), do: ends_right?(cause, Known.ender(cause, over), over)
 
   defp ends_right?(nil, ender, _over), do: ender == nil
   defp ends_right?(_cause, "ci", over), do: not over
   defp ends_right?(_cause, "conductor", over), do: not over
-  defp ends_right?(_cause, ender, _over), do: ender == "build-queue" or ender == "tech-lead"
+  defp ends_right?(_cause, "blocker", over), do: not over
+
+  defp ends_right?(_cause, ender, _over),
+    do: ender == "build-queue" or ender == "tech-lead" or ender == "owner"
 
   # True when `cause` names CI only for a Check of CI (conductor#531): `ci-running` for RequiredChecksReported or
   # CIEnded, `ci-failed` for CIGreen.
@@ -194,7 +198,7 @@ defmodule Conductor.Laws.Stops do
 
   # True when `result` waits on no person while a job runs, and is `cause` itself with no job.
   defp waits_right?(result, _cause, true),
-    do: result != "owner-decision" and result != "no-reason"
+    do: result != "owner-decision" and result != "tech-lead-decision" and result != "no-reason"
 
   defp waits_right?(result, cause, false), do: result == cause
 
@@ -235,6 +239,7 @@ defmodule Conductor.Laws.Stops do
   defp of_facts?(:ci_failed), do: true
   defp of_facts?(:merge_not_run), do: true
   defp of_facts?(:owner_decision), do: true
+  defp of_facts?(:tech_lead_decision), do: true
   defp of_facts?(:pull_request_unlinked), do: true
   defp of_facts?(:no_reason), do: true
   defp of_facts?(_kind), do: false
@@ -258,6 +263,7 @@ defmodule Conductor.Laws.Stops do
 
   defp waits_on_merge?("merge-not-run"), do: true
   defp waits_on_merge?("owner-decision"), do: true
+  defp waits_on_merge?("tech-lead-decision"), do: true
   defp waits_on_merge?("no-reason"), do: true
   defp waits_on_merge?(_result), do: false
 
@@ -281,6 +287,7 @@ defmodule Conductor.Laws.Stops do
   defp cause_of(:engineer_not_started), do: "engineer-not-started"
   defp cause_of(:logged_out), do: "logged-out"
   defp cause_of(:no_reason), do: "no-reason"
+  defp cause_of(:tech_lead_decision), do: "tech-lead-decision"
   defp cause_of(_kind), do: nil
 
   defp stage?(stage), do: stage in [nil, :draft, :build, :review, :done]

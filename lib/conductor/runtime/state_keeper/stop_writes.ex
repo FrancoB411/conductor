@@ -117,7 +117,7 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
                 card: card,
                 stop: open.id,
                 change: notice,
-                comment: if(notice == :delayed, do: Stops.alert(for_alert(open, changes, view))),
+                comment: if(notice == :delayed, do: Stops.alert(with_text(open, changes))),
                 cause: open.cause,
                 ender: Stops.ender(with_text(open, changes))
               },
@@ -129,15 +129,7 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
   end
 
   # `open` with the new text that `changes` give it, so a Delay comment quotes the newest error (conductor#284), and
-  # with the Stage of its Card and the Check that stops its walk, so the comment names who must act (conductor#275,
-  # conductor#630).
-  defp for_alert(open, changes, view),
-    do:
-      open
-      |> with_text(changes)
-      |> Map.put(:stage, view.stage)
-      |> Map.put(:stopped_at, Map.get(view, :stopped_at))
-
+  # the alert and the ender read the text of the Stop as it is now (conductor#650).
   defp with_text(open, [{:text, text}]), do: %{open | text: text}
   defp with_text(open, _changes), do: open
 

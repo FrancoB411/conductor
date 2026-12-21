@@ -18,8 +18,9 @@ defmodule Conductor.Core.ToDoReads do
      Each item of a read list that needs action counts as seen, by its key. A quiet item does not: it turns into one
      that needs action under the same key, and the TechLead must then hear of it. The TechLead writes no marker.
   4. **Not seen** (`clock/4`, `owner_items/3`): each item that needs action waits for a read from the Clock Fact at
-     which it first joins the TechLead's list. A quiet item waits for no read: Conductor does not type it, and it
-     reaches the Owner as a Delay when its time budget runs out (`Conductor.Core.Stops`). An item that no read list holds `ack_within` seconds later goes on the Owner's list as
+     which it first joins the TechLead's list. A quiet item waits for no read: Conductor does not type it. A machine's item
+     that passes its time budget needs action then, and the TechLead hears of it (`Conductor.Core.Stops.needs_action?/1`,
+     conductor#650); an item that the Owner ends reaches the Owner as a Delay. An item that no read list holds `ack_within` seconds later goes on the Owner's list as
      `not-acknowledged`, and alerts the Owner once. So the Owner hears of it also when Conductor never typed it: a
      TechLead session that is gone, a turn that never ends, or a job that ObanUniqueJob dropped.
 

@@ -105,7 +105,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
              stops(card)
 
     # The Engineer works on, and stops at the end of its turn: a new Stop, the asking Stop stays ended. With no pull
-    # request, the idle Engineer waits for a person (conductor#121).
+    # request, the idle Engineer waits for a person: the TechLead (conductor#121, conductor#650).
     hook_line(card, DateTime.add(@t0, 600), %{
       "hook_event_name" => "Stop",
       "last_assistant_message" => "Done."
@@ -116,7 +116,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     reconcile()
     StopsPass.run(DateTime.add(@t0, 610))
 
-    assert [%Stop{ended_by: "owner"}, %Stop{cause: "owner-decision", ended_at: nil}] =
+    assert [%Stop{ended_by: "owner"}, %Stop{cause: "tech-lead-decision", ended_at: nil}] =
              stops(card)
   end
 

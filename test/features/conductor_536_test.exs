@@ -205,10 +205,24 @@ defmodule Conductor.Features.Conductor536Test do
     :ok
   end
 
-  defthen ~r/^Conductor saves a Delay and alerts the Owner once\z/, _, %{card: card} do
+  # conductor#650: the TechLead ends a pull-request-unlinked Stop, so its Delay stays on the TechLead's list, and the
+  # Owner gets no Delay email of it.
+  defthen ~r/^Conductor saves a Delay on the TechLead's to-do list, and no Delay email goes to the Owner\z/,
+          _,
+          %{card: card} do
     assert %Stop{cause: "pull-request-unlinked", delayed_at: %DateTime{}} = open_stop(card)
-    assert [alert] = Flow.alerts(card)
-    assert alert =~ "pull request not linked"
+    refute Enum.any?(Flow.alerts(card), &(&1 =~ "`pull-request-unlinked`"))
+    {:ok, items} = StateKeeper.to_do(:tech_lead)
+
+    assert [
+             %{
+               cause: "pull-request-unlinked",
+               waits_on: "pull request not linked",
+               ender: "tech-lead"
+             }
+           ] =
+             Enum.filter(items, &(&1.card == card))
+
     :ok
   end
 

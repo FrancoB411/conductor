@@ -3,11 +3,11 @@ Feature: Conductor records each Stop of a Card with its Cause
   So that I fix first the Cause that costs the most time, from data and not from a guess
   I want Conductor to record each Stop of a Card with its Cause, its start, its end and who ended it
 
-  Scenario: A Stop on an Owner's decision is recorded with its Cause and its end
+  Scenario: A Stop on a person's decision is recorded with its Cause and its end
     Given the Engineer of a Card ends its turn with a question to the Owner
     When the Owner answers 9 hours later and the Engineer starts a new turn
     Then Conductor has one Stop for that Card, with its start, end and duration
-    And its Cause is "owner-decision", its text is the Engineer's last message, and it ended by "owner"
+    And its Cause is "tech-lead-decision", its text is the Engineer's last message, and it ended by "owner"
 
   Scenario: A green pull request that nobody merges is a Stop
     Given a Card in Review whose pull request has green CI

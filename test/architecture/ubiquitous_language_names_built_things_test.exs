@@ -86,7 +86,11 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
       "card 203 adds it: a Card in Build waits until fewer Engineers than it run",
     "Merge queue" =>
       "card 548 adds it: only its top Card of each repo gets an update from master",
-    "Build queue" => "card 575 adds it: each waiting Card shows On deck and its place in it"
+    "Build queue" => "card 575 adds it: each waiting Card shows On deck and its place in it",
+    "Ender" =>
+      "card 650 adds it: one function names the Actor who ends each Stop, and only that Actor hears of it",
+    "Question comment" =>
+      "card 650 adds it: an Engineer asks the TechLead with it, and the Card waits on the TechLead"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.

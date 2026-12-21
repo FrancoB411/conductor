@@ -127,9 +127,10 @@ defmodule Conductor.Features.Conductor446Test do
   end
 
   # Beyond the scenarios: a quiet item waits for no read, so the Owner hears nothing of it after 10 minutes. Once its
-  # time budget runs out, it reaches the Owner as a Delay, as each Wait does (Enforced Rules: each item still reaches
-  # someone before its time runs out).
-  test "A quiet item reaches the Owner as a Delay once its time runs out, and not before" do
+  # time budget runs out, CI did not end it in time: it needs the TechLead, and Conductor types it (Enforced Rules: each
+  # item still reaches someone before its time runs out). Since conductor#650 only the Owner's own Stops email the
+  # Owner.
+  test "A quiet item reaches the TechLead once its time runs out, and not before, and never emails the Owner" do
     tech_lead_line("Stop", later(@t0, -60))
     ci_running()
     pass(later(@t0, 10))
@@ -140,10 +141,11 @@ defmodule Conductor.Features.Conductor446Test do
 
     pass(later(@t0, 30 * 60 + 10))
 
-    assert [%{cause: "ci-running", delayed_at: %DateTime{}}] = owner_items()
-    assert [alert] = Flow.alerts(@card)
-    assert alert =~ "The TechLead must act"
-    assert typed() == []
+    assert owner_items() == []
+    assert Flow.alerts(@card) == []
+    assert [%{cause: "ci-running", delayed_at: %DateTime{}, ender: "ci"}] = tech_lead_items()
+    assert [list] = typed()
+    assert list =~ "NEW " <> @card <> " "
   end
 
   test "A quiet item that joins a list with an item that needs action types nothing new" do
@@ -152,10 +154,15 @@ defmodule Conductor.Features.Conductor446Test do
     Fake.add_card(other)
     drag_into_build(other)
 
-    HookPass.send(other, "PreToolUse", @t0, %{
-      "tool_name" => "AskUserQuestion",
-      "tool_input" => %{"questions" => [%{"question" => "Which lines must I change?"}]}
-    })
+    # The Engineer asks the TechLead on its Card (conductor#650).
+    Fake.post_comment(
+      other,
+      "Question: which lines must I change?\n\n<!-- from=engineer question -->",
+      :card
+    )
+
+    HookPass.send(other, "Stop", @t0, %{"last_assistant_message" => "I asked on the Card."})
+    reconcile()
 
     pass(later(@t0, 10))
     assert [_list] = typed()
@@ -166,7 +173,7 @@ defmodule Conductor.Features.Conductor446Test do
     assert [_list] = typed()
     {:ok, items} = StateKeeper.to_do(:tech_lead)
     causes = for item <- items, item.card in [@card, other], do: item.cause
-    assert Enum.sort(causes) == ["ci-running", "owner-decision"]
+    assert Enum.sort(causes) == ["ci-running", "tech-lead-decision"]
   end
 
   # conductor#900 has a pull request whose CI runs, and its Engineer ends its turn at t0 with its report.

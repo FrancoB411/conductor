@@ -101,7 +101,7 @@ defmodule Conductor.Core.ToDoReadsTest do
       assert {_reads, [], []} = ToDoReads.clock(reads, red, stop(-10), {at(70), @within})
     end
 
-    test "Boundaries: a quiet Wait past its time budget reaches the Owner as a Delay, and never as not-acknowledged" do
+    test "Boundaries: a machine's quiet Wait past its time budget stays on the TechLead's list and needs action, and never reaches the Owner as a Delay (conductor#650)" do
       wait = %{card: "conductor#1", id: 1, cause: "ci-running", text: "CI runs.", began_at: @t0}
       budget = Stops.time_left(wait, @t0)
       tech_lead = fn at -> ToDo.for_role([wait], :tech_lead, at) end
@@ -119,18 +119,23 @@ defmodule Conductor.Core.ToDoReadsTest do
       refute :delayed in Stops.notices(wait, [], before)
       assert ToDo.for_role([wait], :owner, before) == []
 
-      # At its budget, the StateKeeper saves the Delay: the Wait leaves the TechLead's list for the Owner's.
+      # At its budget, the StateKeeper saves the Delay. CI ends the Stop, not the Owner: the Wait stays on the
+      # TechLead's list, which now needs the TechLead to act, so Conductor types it.
       assert :delayed in Stops.notices(wait, [], at(budget))
       delayed = Map.put(wait, :delayed_at, at(budget))
 
-      assert [%{card: "conductor#1", cause: "ci-running"}] =
-               ToDo.for_role([delayed], :owner, at(budget))
+      assert ToDo.for_role([delayed], :owner, at(budget)) == []
 
-      assert ToDo.for_role([delayed], :tech_lead, at(budget)) == []
-      assert Stops.alert(delayed) =~ "The TechLead must act"
+      assert [%{cause: "ci-running", ender: "ci"} = item] =
+               ToDo.for_role([delayed], :tech_lead, at(budget))
 
-      assert {reads, [], []} = ToDoReads.clock(reads, [], stop(-10), {at(budget), @within})
-      assert ToDoReads.owner_items(reads, at(budget), @within) == []
+      assert Stops.needs_action?(item)
+      assert Stops.alert(delayed) =~ "CI did not end it in time: the TechLead must act."
+
+      assert {_reads, [event], []} =
+               ToDoReads.clock(reads, [item], stop(-10), {at(budget), @within})
+
+      assert event.text =~ "NEW conductor#1 "
     end
 
     test "Many: a quiet item that joins, or an item that leaves, after a read types nothing" do

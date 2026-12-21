@@ -515,7 +515,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
   end
 
   describe "deny_rules/1" do
-    test "an Engineer gets the rules of every session, the TechLead also the long command and own answer rules; no other Role gets one" do
+    test "an Engineer gets the rules of every session and the comment for a question, the TechLead also the long command and own answer rules; no other Role gets one" do
       ids = Enum.map(Authorizer.deny_rules(:engineer), & &1.id)
 
       assert ids == [
@@ -527,7 +527,8 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
                :secret_file,
                :file_outside_git,
                :locked_file,
-               :production_command
+               :production_command,
+               :ask_with_comment
              ]
 
       assert Enum.map(Authorizer.deny_rules(:tech_lead), & &1.id) ==

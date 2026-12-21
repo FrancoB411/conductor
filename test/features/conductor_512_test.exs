@@ -128,7 +128,7 @@ defmodule Conductor.Features.Conductor512Test do
     # request, so the Card waits on no person yet (conductor#542).
     tick(card)
     StopsPass.run(later(3600))
-    assert %Stop{cause: "owner-decision", text: "I used pad-left."} = open_stop(card)
+    assert %Stop{cause: "tech-lead-decision", text: "I used pad-left."} = open_stop(card)
     refute Enum.any?(stops(card), &(&1.cause == "guard-refused" and &1.ended_at == nil))
     :ok
   end

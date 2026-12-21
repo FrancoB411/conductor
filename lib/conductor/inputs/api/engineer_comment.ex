@@ -14,9 +14,17 @@ defmodule Conductor.Inputs.API.EngineerComment do
 
   Each text that holds the mark already keeps it once, as it is. An empty or missing text stays empty: a review with
   no text gets none.
+
+  A comment whose text starts with `Question:` is the Engineer's question to the TechLead (conductor#650): it gets the
+  mark `<!-- from=engineer question -->`. The tool policy refuses an Engineer's question dialog (`ask_with_comment`),
+  so the Engineer asks on the Card, and the Card then waits on the TechLead (`Conductor.Core.Facts.Comments`).
   """
 
   @mark "<!-- from=engineer -->"
+  @question_mark "<!-- from=engineer question -->"
+
+  # The start of the text of an Engineer's question, with no case and white space before it.
+  @question ~r/\A\s*question:/i
 
   @comment_writes %{
     "mcp__gitea__issue_write" => ["add_comment", "edit_comment"],
@@ -45,8 +53,10 @@ defmodule Conductor.Inputs.API.EngineerComment do
   defp mark(body) when is_binary(body) and body != "" do
     if body =~ "<!-- from=engineer",
       do: body,
-      else: String.trim_trailing(body) <> "\n\n" <> @mark
+      else: String.trim_trailing(body) <> "\n\n" <> mark_of(body)
   end
 
   defp mark(body), do: body
+
+  defp mark_of(body), do: if(body =~ @question, do: @question_mark, else: @mark)
 end

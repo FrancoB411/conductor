@@ -16,7 +16,7 @@ Feature: Each Stop names the Check that stops the walk
   Scenario: The code review spent its budget
     Given a Card in Review whose walk stops at CodeReviewPassed with Fail
     When a Clock Fact comes
-    Then the Card's Stop has the Cause owner-decision
+    Then the Card's Stop has the Cause tech-lead-decision
 
   Scenario: A blocked Card in Draft
     Given a Card that the Owner moved into Build, whose walk stops at NoBlockers

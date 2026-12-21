@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor275Test do
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Stops, as: CoreStops
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
@@ -67,9 +68,9 @@ defmodule Conductor.Features.Conductor275Test do
     :ok
   end
 
-  defwhen ~r/^an Engineer opens a dialog with a question\z/, _, _ do
+  defwhen ~r/^an Engineer asks the TechLead a question on its Card\z/, _, _ do
     other = new_card_in_build()
-    opens_dialog(other, later(@t0, 40))
+    asks_on_card(other, later(@t0, 40))
     pass(later(@t0, 50))
     {:ok, %{other: other}}
   end
@@ -122,7 +123,7 @@ defmodule Conductor.Features.Conductor275Test do
     tech_lead_line("UserPromptSubmit", later(@t0, -60), "a task")
     red_ci(card)
     dialog = new_card_in_build()
-    opens_dialog(dialog, @t0)
+    asks_on_card(dialog, @t0)
     quiet = new_card_in_build()
     ci_running(quiet)
     pass(later(@t0, 5))
@@ -160,7 +161,7 @@ defmodule Conductor.Features.Conductor275Test do
 
   defthen ~r/^the next list no longer marks its items new\z/, _, %{card: card, dialog: dialog} do
     other = new_card_in_build()
-    opens_dialog(other, later(@t0, 50))
+    asks_on_card(other, later(@t0, 50))
     pass(later(@t0, 60))
     assert [_first, list] = typed()
     assert list =~ card <> " "
@@ -231,12 +232,20 @@ defmodule Conductor.Features.Conductor275Test do
     :ok
   end
 
-  defthen ~r/^its alert says "The TechLead must act, or Conductor has a bug"\z/,
+  # conductor#650: the TechLead ends a conductor-error Stop, so its Delay stays on the TechLead's list, and no Delay
+  # email of it goes to the Owner. The Owner hears of it only when the TechLead does not see it in time.
+  defthen ~r/^its alert says "The TechLead must act, or Conductor has a bug", and it stays on the TechLead's list with no email to the Owner\z/,
           _,
           %{card: card} do
-    assert [comment] = delay_comments(card)
+    assert [stop] = stops(card)
+    comment = CoreStops.alert(Map.from_struct(stop))
     assert comment =~ "The TechLead must act, or Conductor has a bug."
     refute comment =~ "The Owner must act"
+    refute Enum.any?(delay_comments(card), &(&1 =~ "`conductor-error`"))
+    {:ok, items} = StateKeeper.to_do(:tech_lead)
+
+    assert [%{cause: "conductor-error", ender: "tech-lead"}] =
+             Enum.filter(items, &(&1.card == card))
   end
 
   # Beyond the scenarios: the 10 minutes start when the item joins the TechLead's list, so the Owner hears of it also
@@ -365,14 +374,17 @@ defmodule Conductor.Features.Conductor275Test do
     Enum.join([card, stop.cause, DateTime.to_iso8601(stop.began_at)], " ")
   end
 
-  # The Engineer of `card` asks a question in a dialog at `at`: the Wait `owner-decision`.
-  defp opens_dialog(card, at) do
-    input = %{
-      "tool_name" => "AskUserQuestion",
-      "tool_input" => %{"questions" => [%{"question" => "Which lines must I change?"}]}
-    }
+  # The Engineer of `card` asks the TechLead a question on its Card at `at`, and ends its turn: the Wait
+  # `tech-lead-decision` (conductor#650). An Engineer's question dialog is refused since conductor#650.
+  defp asks_on_card(card, at) do
+    Fake.post_comment(
+      card,
+      "Question: which lines must I change?\n\n<!-- from=engineer question -->",
+      :card
+    )
 
-    HookPass.send(card, "PreToolUse", at, input)
+    HookPass.send(card, "Stop", at, %{"last_assistant_message" => "I asked on the Card."})
+    reconcile()
   end
 
   # The state line of the TechLead's session: `prompt` is the text that started a turn.

@@ -25,4 +25,4 @@ Feature: The Progress page shows what each Card does
     Given a Card that stops on CI and then goes on
     When Conductor handles the Stop
     Then the Card on the Board gets no Now: label and no Delay label
-    And a Delay still sends one email to the Owner
+    And the Delay sends no email to the Owner, as CI ends its Stop

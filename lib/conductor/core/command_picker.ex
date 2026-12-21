@@ -421,8 +421,11 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   The Command for `event`, a change of a Card's open Stop that the Owner must see (conductor#83):
 
-  - `:delayed`: `:report_delay`, which sends the Owner the Event's comment as one message. Its fingerprint is
-    `<card>:delay:<stop id>`, so each Stop gives one Delay at most.
+  - `:delayed` of a Stop that the Owner ends (`ender` is `owner`, `Conductor.Core.Stops.ender/1`, conductor#650):
+    `:report_delay`, which sends the Owner the Event's comment as one message. Its fingerprint is
+    `<card>:delay:<stop id>`, so each Stop gives one Delay at most. A Delay of any other ender alerts no one by email:
+    it stays on the TechLead's to-do list, which a machine's Delay makes the TechLead read
+    (`Conductor.Core.Stops.needs_action?/1`).
   - `:not_acknowledged`: `:report_delay` with the Event's comment, for a Wait that the TechLead did not see in time
     (conductor#275). Its fingerprint is `<card>:not-acknowledged:<stop id>`, so it alerts once, and the Stop's own
     Delay later alerts again.
@@ -436,10 +439,16 @@ defmodule Conductor.Core.CommandPicker do
   the laws of `pick/1` stay as they are.
   """
   @spec show(StopChanged.t()) :: [command()]
-  def show(%StopChanged{card: card, stop: stop, change: :delayed, comment: comment}),
-    do: [
-      %{command: @report_delay, card: card, fingerprint: "#{card}:delay:#{stop}", text: comment}
-    ]
+  def show(%StopChanged{
+        card: card,
+        stop: stop,
+        change: :delayed,
+        ender: "owner",
+        comment: comment
+      }),
+      do: [
+        %{command: @report_delay, card: card, fingerprint: "#{card}:delay:#{stop}", text: comment}
+      ]
 
   def show(%StopChanged{card: card, stop: stop, change: :not_acknowledged, comment: comment}),
     do: [

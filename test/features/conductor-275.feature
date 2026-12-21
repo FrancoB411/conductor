@@ -5,7 +5,7 @@ Feature: The TechLead's to-do list reaches the TechLead's session at once
 
   Scenario: A changed list is typed into the TechLead's session between turns
     Given the TechLead's session is between turns and its to-do list holds one item
-    When an Engineer opens a dialog with a question
+    When an Engineer asks the TechLead a question on its Card
     Then Conductor types one message with both items, the list's fingerprint and the ask to act
     And the new item is marked new
 
@@ -29,4 +29,4 @@ Feature: The TechLead's to-do list reaches the TechLead's session at once
   Scenario: A Delay that the TechLead can end names the TechLead
     Given a Card whose conductor-error Stop passes its time budget
     When Conductor saves the Delay
-    Then its alert says "The TechLead must act, or Conductor has a bug"
+    Then its alert says "The TechLead must act, or Conductor has a bug", and it stays on the TechLead's list with no email to the Owner

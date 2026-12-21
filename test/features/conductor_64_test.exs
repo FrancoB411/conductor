@@ -356,12 +356,15 @@ defmodule Conductor.Features.Conductor64Test do
     assert Laws.message(failed) =~ "law merge_only_in_review_at_head failed"
   end
 
-  # A change of the open Stop of `card` that the Owner sees (conductor#83).
+  # A change of the open Stop of `card` that the Owner sees (conductor#83), of a Stop that the Owner ends, so a Delay
+  # emails the Owner (conductor#650).
   defp stop_changed(card, change),
     do: %StopChanged{
       card: card,
       stop: 1,
       change: change,
-      comment: "A Delay."
+      comment: "A Delay.",
+      cause: "owner-decision",
+      ender: "owner"
     }
 end

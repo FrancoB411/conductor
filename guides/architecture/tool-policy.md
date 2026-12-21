@@ -82,6 +82,13 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   `make start` or `mix test`, in the foreground (`use`: the same command with `run_in_background: true`), so the
   Owner always gets an answer while it runs. The rule refuses the TechLead only, and only when the Bash call's
   `run_in_background` is not true.
+- **An Engineer asks with a comment, never with a dialog** (kept by `test/conductor/tool_policy_test.exs`). The deny
+  rule `ask_with_comment` refuses each call of the question tool of an Engineer (`use`: write the question as a Card comment that starts with `Question:`, then end the
+  turn). A dialog blocks the Engineer, and no comment of the TechLead reaches a session that waits on a dialog. The
+  Engineer's hook marks the comment `from=engineer question`, so the Card waits on the TechLead, whose to-do list
+  quotes the question ([conductor#650](https://git.dendral.net/dendral/conductor/issues/650)). The TechLead still
+  asks the Owner with the question tool. Claude Code's own settings of an Engineer deny the question tool too, so a
+  broken hook still refuses it.
 
 ## 2. The Adapter
 

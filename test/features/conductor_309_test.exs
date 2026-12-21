@@ -24,6 +24,7 @@ defmodule Conductor.Features.Conductor309Test do
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
@@ -115,17 +116,24 @@ defmodule Conductor.Features.Conductor309Test do
     :ok
   end
 
-  # Since conductor#182 a Delay writes no label and no comment on the Card: the Owner gets its text as one message.
-  defthen ~r/^the Owner gets a Delay alert with the Command and its last error\z/,
+  # Since conductor#182 a Delay writes no label and no comment on the Card. Since conductor#650 the TechLead ends a
+  # conductor-error Stop, so its Delay stays on the TechLead's to-do list, with the text of the Stop, and no Delay email
+  # goes to the Owner.
+  defthen ~r/^the TechLead's to-do list holds the Delay with the Command and its last error, and no Delay email goes to the Owner\z/,
           _,
           %{card: card} do
     assert [%Stop{cause: "conductor-error", delayed_at: %DateTime{}}] = stops(card)
     refute "Delay" in Twin.labels(card)
-    assert [comment] = Flow.alerts(card)
-    assert comment =~ "`review_code`"
-    assert comment =~ "3 tries"
-    assert comment =~ "Oban runs it no more"
-    assert comment =~ "Prompt is too long"
+    refute Enum.any?(Flow.alerts(card), &(&1 =~ "`conductor-error`"))
+    {:ok, items} = StateKeeper.to_do(:tech_lead)
+
+    assert [%{cause: "conductor-error", ender: "tech-lead", delayed_at: %DateTime{}, text: text}] =
+             Enum.filter(items, &(&1.card == card))
+
+    assert text =~ "`review_code`"
+    assert text =~ "3 tries"
+    assert text =~ "Oban runs it no more"
+    assert text =~ "Prompt is too long"
   end
 
   # Scenario: A newer run of the Command ends the Stop

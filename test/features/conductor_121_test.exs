@@ -130,10 +130,11 @@ defmodule Conductor.Features.Conductor121Test do
     {:ok, %{text: text}}
   end
 
-  defthen ~r/^the StateKeeper records an owner-decision Stop for the Card\z/,
+  # conductor#650: an idle Engineer that asks in plain text waits on the TechLead, who reads it first.
+  defthen ~r/^the StateKeeper records a tech-lead-decision Stop for the Card\z/,
           _,
           %{card: card, text: text} do
-    assert [%Stop{cause: "owner-decision", ended_at: nil, began_at: @t0, text: ^text}] =
+    assert [%Stop{cause: "tech-lead-decision", ended_at: nil, began_at: @t0, text: ^text}] =
              stops(card)
 
     :ok

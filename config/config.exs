@@ -126,6 +126,8 @@ config :conductor, Conductor.Core.Approval,
 config :conductor, Conductor.Core.Stops,
   budgets: %{
     "owner-decision" => 1800,
+    # An Engineer's question, a spent code review, or a Card with no pull request: the TechLead decides (conductor#650).
+    "tech-lead-decision" => 1800,
     "guard-refused" => 1800,
     "ci-running" => 1800,
     "ci-failed" => 900,

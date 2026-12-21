@@ -121,7 +121,7 @@ defmodule Conductor.Core.NoticesTest do
     end
   end
 
-  test "the Comments Fact keeps the Comments of a person only, not those of Conductor or of an Engineer" do
+  test "the Comments Fact keeps the Comments of a person and an Engineer's question only, not the other comments of Conductor or of an Engineer" do
     comments = [
       comment(1, "Approved: \"Yes.\""),
       comment(2, "Go on. <!-- from=tech-lead -->"),
@@ -129,10 +129,47 @@ defmodule Conductor.Core.NoticesTest do
       comment(4, "Review.\n<!-- code-review commit=c round=1 blocking= verdict=pass -->"),
       comment(5, "<!-- shortcuts commit=c listed= stays= -->"),
       comment(6, "<!-- approved-input-changed input=story -->\nThe Story changed."),
-      comment(7, "I ask the TechLead. <!-- from=engineer conductor#7 -->")
+      comment(7, "I report to the TechLead.\n\n<!-- from=engineer -->"),
+      comment(8, "Question: which lines must I change?\n\n<!-- from=engineer question -->")
     ]
 
-    assert %Comments{card: @card, comments: kept} = Comments.of(@card, comments)
+    assert %Comments{card: @card, comments: kept, question: question} =
+             Comments.of(@card, comments)
+
+    assert Enum.map(kept, & &1.id) == [1, 2, 8]
+    assert question == "Question: which lines must I change?"
+  end
+
+  test "a Comment with no text after an Engineer's question is a Comment of a person, and the Card waits on no question" do
+    comments = [
+      comment(1, "Question: which lines? <!-- from=engineer question -->"),
+      comment(2, nil)
+    ]
+
+    assert %Comments{comments: kept, question: nil} = Comments.of(@card, comments)
     assert Enum.map(kept, & &1.id) == [1, 2]
+    refute Comments.question?(comment(2, nil))
+  end
+
+  # conductor#650: the Engineer's own question waits on the TechLead, and is no Input of the Engineer.
+  test "an Engineer's question is no Input of its Engineer; the TechLead's answer is" do
+    question = comment(2, "Question: which lines? <!-- from=engineer question -->")
+    answer = comment(3, "Only lib/. <!-- from=tech-lead -->")
+    before = facts(CardText.valid(), [comment(1, "Go.")])
+
+    assert Notices.of(
+             @card,
+             before,
+             facts(CardText.valid(), [comment(1, "Go."), question]),
+             :build
+           ) == []
+
+    assert [%{key: "comment:3", detail: "Only lib/."}] =
+             Notices.of(
+               @card,
+               facts(CardText.valid(), [comment(1, "Go."), question]),
+               facts(CardText.valid(), [comment(1, "Go."), question, answer]),
+               :build
+             )
   end
 end

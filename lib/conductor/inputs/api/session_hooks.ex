@@ -12,14 +12,16 @@ defmodule Conductor.Inputs.API.SessionHooks do
   @doc """
   Hands a hook that the route answered with success to the Sensor, once: a hook whose reply names its record has it
   already. A `stop` whose reply the scan refused (the mark `refused` of `Conductor.Inputs.API.OutputScanRoute`) ends
-  no turn: the session goes on, so it records nothing. It never reads the body of the reply, which a server that sent
+  no turn: the session goes on, so it records nothing. A `pre_tool_use` whose call the tool policy refused (the mark
+  `refused` of `Conductor.Inputs.API.PreToolUseRoute`) runs no tool, so it records nothing either: an Engineer's
+  refused question dialog opens no dialog (conductor#650). It never reads the body of the reply, which a server that sent
   it no longer holds.
   """
   @spec recorded(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
   def recorded(%{assigns: %{recorded: _hook}} = conn, _name), do: conn
 
   def recorded(%{status: status} = conn, name) when status in 200..201 do
-    unless name == "stop" and conn.assigns[:refused], do: record(conn)
+    unless name in ["stop", "pre_tool_use"] and conn.assigns[:refused], do: record(conn)
     conn
   end
 
