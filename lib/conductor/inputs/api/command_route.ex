@@ -15,7 +15,10 @@ defmodule Conductor.Inputs.API.CommandRoute do
   The Command `restart_engineer` (`{"card": ..., "model": ..., "tool": ...}`, conductor#212) restarts the Engineer of
   one Card, and may swap its model or its tool; `model` and `tool` may be left out. The route refuses a Card that is in
   neither Build nor Review (409), since only those Cards have an Engineer, and a model or a tool that the config does
-  not list (422, with the listed values, `Conductor.Inputs.EngineerChoice`). The fingerprint holds the time of the
+  not list (422, with the listed values, `Conductor.Inputs.EngineerChoice`). The Engineer limit bounds every start
+  (conductor#672): while the limit is full, the route refuses a restart of a Card whose Engineer does not run (409), and
+  the reply names the Card's place in the Build queue, which starts its Engineer in its turn. A restart of a running
+  Engineer ends one session and starts one, so it runs at a full limit too. The fingerprint holds the time of the
   Clock, so each request restarts once, and a second request in the same second gets 409.
 
   The route puts the Card text and the Epic of the Card from the StateKeeper into `start_engineer` and
@@ -112,7 +115,39 @@ defmodule Conductor.Inputs.API.CommandRoute do
   defp refuse_restart(_scope, card, :dropped),
     do: Reply.refusal(409, "a restart_engineer of #{card} is kept already in this second")
 
+  defp refuse_restart(_scope, card, {:error, {:full, limit, place}}),
+    do:
+      Reply.refusal(
+        409,
+        "the Engineer limit of #{limit} is full, and no Engineer of #{card} runs: " <>
+          waits(card, place)
+      )
+
+  defp refuse_restart(_scope, card, {:error, :unread}),
+    do:
+      Reply.refusal(
+        503,
+        "Conductor could not count the running Engineers, so it restarts no Engineer of #{card}; try again"
+      )
+
   defp refuse_restart(_scope, _card, {:error, reason}), do: Reply.refusal(422, reason)
+
+  defp waits(card, nil),
+    do: "#{card} waits in no Build queue, so send restart_engineer again when an Engineer ends"
+
+  defp waits(card, place),
+    do:
+      "#{card} waits in the Build queue at place #{place}, and Conductor starts its Engineer in its turn"
+
+  # The Engineer limit bounds every start (conductor#672): a restart of a Card with no running Engineer waits for a
+  # free slot.
+  defp room(card) do
+    case StateKeeper.restart_room(card) do
+      :ok -> :ok
+      :error -> {:error, :unread}
+      full -> {:error, full}
+    end
+  end
 
   # Checks the request in order, then hands the Command to ObanUniqueJob, with the time of the request in its
   # fingerprint.
@@ -120,7 +155,8 @@ defmodule Conductor.Inputs.API.CommandRoute do
     with true <- name?(model) and name?(tool),
          :ok <- Authorizer.authorize(scope, :restart_engineer, card),
          :ok <- has_engineer(card),
-         :ok <- EngineerChoice.check(model, tool) do
+         :ok <- EngineerChoice.check(model, tool),
+         :ok <- room(card) do
       EventBus.hand(
         StateKeeper.with_card_text(%{
           command: :restart_engineer,

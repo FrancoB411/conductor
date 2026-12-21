@@ -2,8 +2,9 @@ defmodule Conductor.SetupSessionHelperTest do
   @moduledoc """
   The root setup of Conductor (scripts/setup-session-helper.sh, conductor#107, conductor#622). The one-time setup
   (`on`) installs the root copy, the unit conductor, and runs the root step (`repair`). The root step installs the
-  helper, the Podman pin, a sudo rule that pins the helper by its sha256, and the command `conductor`. The Podman pin
-  names the Podman that the root step builds from the root-owned copy of Conductor's flake (conductor#653).
+  helper, the tool pins, a sudo rule that pins the helper by its sha256, and the command `conductor`. The tool pins
+  name the Podman and the tmux that the root step builds from the root-owned copy of Conductor's flake (conductor#653,
+  conductor#676). `conductor attach` runs that tmux.
 
   It keeps the rule "The root step runs only a root-owned file" (conductor#622): the unit runs the root step only from
   the root copy, and the root step refuses to run, or to build a flake, from a file that root does not own or that
@@ -12,7 +13,7 @@ defmodule Conductor.SetupSessionHelperTest do
 
   The test runs the script in its test mode, which needs no root and writes under a temporary folder, with the stand-in
   systemctl (test/fixtures/shell/systemd/systemctl) and the stand-in nix (test/fixtures/shell/nix/nix) first on PATH. The
-  stand-in nix builds a stand-in Podman in the folder FAKE_NIX_STORE, and fails its build with FAKE_NIX_FAIL.
+  stand-in nix builds a stand-in Podman and tmux in the folder FAKE_NIX_STORE, and fails its build with FAKE_NIX_FAIL.
   """
 
   use ExUnit.Case, async: true
@@ -74,6 +75,9 @@ defmodule Conductor.SetupSessionHelperTest do
   defp podman(tmp),
     do: Path.join(store(tmp), "00000000000000000000000000000000-podman/bin/podman")
 
+  defp tmux(tmp), do: Path.join(store(tmp), "00000000000000000000000000000000-tmux/bin/tmux")
+  defp pins(tmp), do: "TOOL=podman:#{podman(tmp)}\nTOOL=tmux:#{tmux(tmp)}\n"
+
   # visudo of the machine. A missing visudo gives no verdict, so the test fails: the stage ci of the Dockerfile installs
   # the package sudo, which holds it.
   defp visudo,
@@ -113,7 +117,7 @@ defmodule Conductor.SetupSessionHelperTest do
 
     assert File.read!(helper(tmp)) == File.read!("priv/adapters/shell/session-user-root.sh")
     assert File.read!(command(tmp)) == File.read!("scripts/conductor")
-    assert File.read!(tools(tmp)) == "TOOL=podman:#{podman(tmp)}\n"
+    assert File.read!(tools(tmp)) == pins(tmp)
     sha = :sha256 |> :crypto.hash(File.read!(helper(tmp))) |> Base.encode16(case: :lower)
 
     rule = File.read!(rule(tmp))
@@ -194,7 +198,77 @@ defmodule Conductor.SetupSessionHelperTest do
     assert File.read_link(root_copy(tmp, "podman")) ==
              {:ok, Path.dirname(Path.dirname(podman(tmp)))}
 
-    assert File.read!(root_copy(tmp, "session-tools.conf")) == "TOOL=podman:#{podman(tmp)}\n"
+    assert File.read!(root_copy(tmp, "session-tools.conf")) == pins(tmp)
+  end
+
+  test "on builds the tmux of the root-owned copy of the flake, keeps it with an out-link and pins it",
+       %{tmp_dir: tmp} do
+    assert {out, 0} = setup_helper(tmp, ["on", "conductor"])
+    assert out =~ "pinned the tmux of Conductor's flake: #{tmux(tmp)}"
+
+    assert File.read!(Path.join(tmp, "nix.log")) =~
+             "build path:#{root_copy(tmp, "flake")}#tmux --out-link #{root_copy(tmp, "tmux")}\n"
+
+    assert File.read_link(root_copy(tmp, "tmux")) == {:ok, Path.dirname(Path.dirname(tmux(tmp)))}
+    assert File.read!(tools(tmp)) =~ ~r/^TOOL=tmux:#{Regex.escape(tmux(tmp))}$/m
+  end
+
+  test "the root step builds a pinned tmux that is gone again, and pins it", %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    File.rm_rf!(Path.dirname(Path.dirname(tmux(tmp))))
+
+    assert {out, 0} = root_step(tmp)
+    assert out =~ "root step: the pinned tmux #{tmux(tmp)} is gone: building it again"
+    assert File.exists?(tmux(tmp))
+    assert File.read!(tools(tmp)) == pins(tmp)
+  end
+
+  test "conductor attach runs the pinned tmux as the Conductor user, not the tmux of PATH", %{
+    tmp_dir: tmp
+  } do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    sessions = Path.join(tmp, "tmux.sessions")
+    File.write!(sessions, "tech-lead\n")
+
+    # The PATH holds the stand-in sudo, and a tmux of another version that fails each call.
+    bin = Path.join(tmp, "bin")
+    File.mkdir_p!(bin)
+    File.ln_s!(Path.expand("test/fixtures/shell/sudo"), Path.join(bin, "sudo"))
+
+    File.write!(
+      Path.join(bin, "tmux"),
+      "#!/bin/sh\necho 'server exited unexpectedly' >&2\nexit 1\n"
+    )
+
+    File.chmod!(Path.join(bin, "tmux"), 0o755)
+    {"PATH", path} = List.keyfind(env(tmp, []), "PATH", 0)
+
+    attach_env = [
+      {"CONDUCTOR_TOOLS_CONF", tools(tmp)},
+      {"FAKE_TMUX_SESSIONS", sessions},
+      {"FAKE_TMUX_LOG", Path.join(tmp, "tmux.log")},
+      {"PATH", bin <> ":" <> path}
+    ]
+
+    assert {_out, 0} =
+             System.cmd(command(tmp), ["attach", "tech-lead"],
+               env: env(tmp, attach_env),
+               stderr_to_stdout: true
+             )
+
+    assert File.read!(Path.join(tmp, "tmux.log")) ==
+             "has-session -t =tech-lead\nattach -t tech-lead\n"
+  end
+
+  test "conductor attach names the root step when no tmux is pinned", %{tmp_dir: tmp} do
+    assert {out, 1} =
+             System.cmd(Path.expand("scripts/conductor"), ["attach"],
+               env: [{"CONDUCTOR_TOOLS_CONF", tools(tmp)}],
+               stderr_to_stdout: true
+             )
+
+    assert out =~ "no pinned tmux in #{tools(tmp)}"
+    assert out =~ "setup-session-helper.sh on"
   end
 
   test "on stops when the build of Podman fails, and writes no unit, sudo rule, helper or command",
@@ -214,7 +288,7 @@ defmodule Conductor.SetupSessionHelperTest do
     assert {out, 0} = root_step(tmp)
     assert out =~ "root step: the pinned Podman #{podman(tmp)} is gone: building it again"
     assert File.exists?(podman(tmp))
-    assert File.read!(tools(tmp)) == "TOOL=podman:#{podman(tmp)}\n"
+    assert File.read!(tools(tmp)) == pins(tmp)
   end
 
   test "the root step stops when it cannot build a pinned Podman that is gone", %{tmp_dir: tmp} do
@@ -245,8 +319,12 @@ defmodule Conductor.SetupSessionHelperTest do
     refute File.exists?(rule(tmp))
   end
 
-  test "flake.nix gives the Podman that the root step builds" do
-    assert File.read!("flake.nix") =~ ~r/^\s*packages\.\x24\{system\}\.podman = pkgs\.podman;/m
+  test "flake.nix gives the Podman and the tmux that the root step builds" do
+    [_, packages] =
+      Regex.run(~r/^\s*packages\.\x24\{system\} = \{(.*?)^\s*\};/ms, File.read!("flake.nix"))
+
+    assert packages =~ ~r/^\s*podman = pkgs\.podman;/m
+    assert packages =~ ~r/^\s*tmux = pkgs\.tmux;/m
   end
 
   test "a root step with a missing sudo rule writes it, and the rule passes visudo -c", %{

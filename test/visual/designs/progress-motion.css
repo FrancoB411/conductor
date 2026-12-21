@@ -65,11 +65,11 @@
 
   /* Page head with the merged-today counter (2) */
   .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--spacing) * 3); }
-  .merged { position: relative; display: inline-flex; align-items: baseline; gap: calc(var(--spacing) * 2.5); border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: var(--radius-box); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3.5); }
+  .merged { position: relative; display: inline-flex; align-items: center; gap: calc(var(--spacing) * 2.5); border: calc(var(--spacing) * 0.25) solid var(--line); background: var(--color-base-100); border-radius: var(--radius-box); padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3.5); }
   .merged .lbl { font-size: --theme(--text-tag); font-weight: 500; letter-spacing: calc(var(--spacing) * 0.22); text-transform: uppercase; color: var(--muted); }
   /* 26 px type on a 1.1 line: the line height is a step of the spacing */
   .merged .big { font-size: calc(var(--spacing) * 6.5); font-weight: 700; font-variant-numeric: tabular-nums; line-height: calc(var(--spacing) * 7.15); }
-  .merged .dot { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); border-radius: 50%; background: var(--color-success); align-self: center; }
+  .merged .dot { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); border-radius: 50%; background: var(--color-success); }
   .plus { position: absolute; right: calc(var(--spacing) * 2.5); top: calc(var(--spacing) * -1.5); font-family: --theme(--font-mono); font-size: --theme(--text-xs); font-weight: 700; color: var(--color-accent); opacity: 0; pointer-events: none; }
 
   /* Rolling numbers (5) */
@@ -150,9 +150,13 @@
   .dplace { min-width: calc(var(--spacing) * 6); color: var(--muted); font-variant-numeric: tabular-nums; }
   .dname { min-width: 0; font-weight: 600; text-wrap: pretty; }
   .dmeta { display: flex; gap: calc(var(--spacing) * 3); white-space: nowrap; }
-  .mbar { grid-column: -3 / -1; grid-row: 2; height: calc(var(--spacing) * 1.5); background: var(--color-base-300); display: flex; overflow: hidden; }
-  .mbar i { display: block; height: 100%; }
-  .mbar .b-done { background: var(--color-accent); } .mbar .b-run { background: var(--color-info); }
+  /* The bar (conductor#667): 4 px; open at 80 % of its color, a shipped milestone in its own dark muted green with a dimmed name. */
+  .mbar { grid-column: -3 / -1; grid-row: 2; height: calc(var(--spacing) * 1); border-radius: --theme(--radius-xs); background: var(--color-base-300); display: flex; overflow: hidden; }
+  .mbar i { display: block; height: 100%; opacity: 0.8; }
+  .mbar .b-done { background: var(--color-bar-done); } .mbar .b-run { background: var(--color-info); }
+  .drawer.shipped .mbar i { opacity: 1; } .drawer.shipped .mbar .b-done { background: var(--color-bar-shipped); }
+  .drawer.shipped .dname { font-weight: 500; color: var(--muted); }
+  .shipped-title { margin: calc(var(--spacing) * 6) 0 calc(var(--spacing) * 1); font-size: --theme(--text-sm); color: var(--muted); }
   .dcount { font-size: --theme(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
   .dclip { overflow: hidden; }
   .dclip.grid-mode { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--t-expand) var(--ease-out); }

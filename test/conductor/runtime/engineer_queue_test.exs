@@ -7,6 +7,8 @@ defmodule Conductor.Runtime.EngineerQueueTest do
   # Not async: the StateKeeper is one named process.
   use Conductor.DataCase, async: false
 
+  import ExUnit.CaptureLog, only: [capture_log: 1]
+
   alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.Card
@@ -14,6 +16,8 @@ defmodule Conductor.Runtime.EngineerQueueTest do
   alias Conductor.Core.Facts.Engineers
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.EngineerQueue
+  alias Conductor.Runtime.StateKeeper.SettingTable
   alias Conductor.Test.CardText
 
   setup do
@@ -62,12 +66,80 @@ defmodule Conductor.Runtime.EngineerQueueTest do
     # The sandbox rolls the drop back when the test ends.
     Repo.query!("DROP TABLE settings")
 
-    ExUnit.CaptureLog.capture_log(fn ->
+    capture_log(fn ->
       :ok = StateKeeper.update(%Engineers{engineers: []})
     end)
 
     refute_received {:event, %{waiting: _waiting}}
   end
+
+  # conductor#672: the Engineer limit bounds every start, also a restart of a Card whose Engineer does not run.
+  describe "room/3, the room for a restart under the Engineer limit" do
+    setup do
+      :ok = SettingTable.save(%{"max_running_cards" => 2}, nil)
+      [a, b, card] = for _n <- 1..3, do: "conductor##{System.unique_integer([:positive])}"
+      %{a: a, b: b, card: card}
+    end
+
+    test "Zero: with no running Engineer, a restart has room", %{card: card} do
+      assert EngineerQueue.room(seen([]), [], card) == :ok
+    end
+
+    test "One: with one Engineer under a limit of 2, a restart has room", %{a: a, card: card} do
+      assert EngineerQueue.room(seen([a]), [card], card) == :ok
+    end
+
+    test "Boundaries: at the limit, a restart of a Card whose Engineer does not run gets the limit and its place",
+         %{a: a, b: b, card: card} do
+      assert EngineerQueue.room(seen([a, b]), [b, card], card) == {:full, 2, 2}
+      assert EngineerQueue.room(seen([a, b]), [card], card) == {:full, 2, 1}
+    end
+
+    test "Boundaries: at the limit, a Card that waits in no Build queue gets no place", %{
+      a: a,
+      b: b,
+      card: card
+    } do
+      assert EngineerQueue.room(seen([a, b]), [], card) == {:full, 2, nil}
+    end
+
+    test "Boundaries: at the limit, a restart of a running Engineer has room: it ends one session and starts one",
+         %{a: a, b: b} do
+      assert EngineerQueue.room(seen([a, b]), [], a) == :ok
+    end
+
+    test "Boundaries: a kept start that the newest Engineers Fact did not see counts as running",
+         %{a: a, b: b, card: card} do
+      :ok =
+        ObanUniqueJob.enqueue(
+          %{command: :start_engineer, card: b, fingerprint: "#{b}:start_engineer"},
+          "A test enqueues it."
+        )
+
+      assert EngineerQueue.room(%{running: [a], starts: MapSet.new()}, [card], card) ==
+               {:full, 2, 1}
+    end
+
+    test "Exceptions: a failed read of the Settings gives :error", %{card: card} do
+      # The sandbox rolls the drop back when the test ends.
+      Repo.query!("DROP TABLE settings")
+
+      assert capture_log(fn ->
+               assert EngineerQueue.room(seen([]), [card], card) == :error
+             end) =~ "could not read the Settings"
+    end
+
+    test "Exceptions: a failed read of the starts of the Engineers gives :error", %{card: card} do
+      Repo.query!("DROP TABLE oban_jobs")
+
+      assert capture_log(fn ->
+               assert EngineerQueue.room(seen([]), [card], card) == :error
+             end) =~ "could not read the starts of the Engineers"
+    end
+  end
+
+  # What the newest `Engineers` Fact saw: the Engineers of `running`, and each kept start.
+  defp seen(running), do: %{running: running, starts: :all}
 
   # The Facts of a Card whose valid text the Owner moved into Build, as the Board Sensor reads them.
   defp into_build(card) do

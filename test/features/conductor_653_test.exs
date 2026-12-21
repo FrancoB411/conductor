@@ -72,7 +72,8 @@ defmodule Conductor.Features.Conductor653Test do
   defp setup_on(ctx), do: run(ctx, Path.expand("scripts/setup-session-helper.sh"), ["on", @user])
 
   defp pinned(ctx) do
-    [_, podman] = Regex.run(~r/\ATOOL=podman:(\S+)\n\z/, File.read!(tools(ctx)))
+    # The pins hold one line for each tool: Podman, and the tmux of conductor#676.
+    [_, podman] = Regex.run(~r/^TOOL=podman:(\S+)\n/m, File.read!(tools(ctx)))
     podman
   end
 

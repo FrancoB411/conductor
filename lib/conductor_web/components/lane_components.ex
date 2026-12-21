@@ -402,12 +402,19 @@ defmodule ConductorWeb.LaneComponents do
   end
 
   @doc """
-  A milestone's progress as a bar (conductor#485): the closed Cards in the brand green, the running ones in blue. It
-  takes the full width of its box, 6 px thick: a drawer draws it under the name (conductor#662).
+  A milestone's progress as a bar (conductor#485): the closed Cards in green, the running ones in blue. It takes the
+  full width of its box, 4 px thick: a drawer draws it under the name (conductor#662). An open milestone's bar shows
+  each color at 80 %; a shipped milestone's bar shows its done part in a dark muted green, so it never looks active
+  (conductor#667). Each color passes 3:1 against the track (kept by
+  `test/conductor_web/components/milestone_bar_contrast_test.exs`).
   """
   attr :milestone, :map,
     required: true,
     doc: "`:closed`, `:total` and `:running` of the milestone"
+
+  attr :shipped, :boolean,
+    default: false,
+    doc: "the milestone shipped: the Shipped panel draws it"
 
   @spec milestone_bar(map()) :: Phoenix.LiveView.Rendered.t()
   def milestone_bar(assigns) do
@@ -422,13 +429,24 @@ defmodule ConductorWeb.LaneComponents do
     ~H"""
     <svg
       data-milestone-bar
-      class="block h-1.5 w-full fill-base-300"
+      class="block h-1 w-full overflow-hidden rounded-xs fill-base-300"
       preserveAspectRatio="none"
       aria-hidden="true"
     >
       <rect width="100%" height="100%" />
-      <rect class="fill-accent" width={"#{@done}%"} height="100%" />
-      <rect class="fill-info" x={"#{@done}%"} width={"#{@run}%"} height="100%" />
+      <rect
+        data-bar-done
+        class={if(@shipped, do: "fill-bar-shipped", else: "fill-bar-done opacity-80")}
+        width={"#{@done}%"}
+        height="100%"
+      />
+      <rect
+        data-bar-run
+        class="fill-info opacity-80"
+        x={"#{@done}%"}
+        width={"#{@run}%"}
+        height="100%"
+      />
     </svg>
     """
   end
@@ -582,6 +600,10 @@ defmodule ConductorWeb.LaneComponents do
   attr :picked, :string, default: nil, doc: "the id of the picked Card"
   attr :open, :boolean, default: false
 
+  attr :shipped, :boolean,
+    default: false,
+    doc: "a drawer of the Shipped panel: a dimmed name and the shipped bar (conductor#667)"
+
   @spec milestone_drawer(map()) :: Phoenix.LiveView.Rendered.t()
   def milestone_drawer(assigns) do
     ~H"""
@@ -608,13 +630,23 @@ defmodule ConductorWeb.LaneComponents do
           <path d="M0,0 L10,5 L0,10 Z" />
         </svg>
         <span :if={@row.place} data-place class="min-w-6 text-muted tabular-nums">{@row.place}.</span>
-        <span data-name class="min-w-0 font-semibold text-pretty">{@row.name}</span>
+        <span
+          data-name
+          class={[
+            "min-w-0 text-pretty",
+            if(@shipped, do: "font-medium text-muted", else: "font-semibold")
+          ]}
+        >
+          {@row.name}
+        </span>
         <span class="flex gap-3 text-sm whitespace-nowrap text-muted">
           <span :if={@row[:closed_on]} data-closed-on>{@row.closed_on}</span>
           <span data-count class="tabular-nums">{@row.closed}/{@row.total}</span>
         </span>
         <%!-- Line 2: the bar, under the name and the count, at the same x on every drawer (conductor#662). --%>
-        <div class="col-[-3/-1] row-start-2"><.milestone_bar milestone={@row} /></div>
+        <div class="col-[-3/-1] row-start-2">
+          <.milestone_bar milestone={@row} shipped={@shipped} />
+        </div>
       </summary>
       <div data-drawer-clip class="overflow-clip">
         <div data-drawer class="mx-auto max-w-4xl pt-6 pb-4">
@@ -654,7 +686,8 @@ defmodule ConductorWeb.LaneComponents do
   @doc """
   The Milestones panel of the Progress page (conductor#485): one closed drawer for each open milestone, in priority
   order (`milestone_drawer/1`). With no open milestone it says so. The Shipped panel (conductor#499) is the same panel
-  with its own title, count and empty words, and a drawer for each closed milestone, newest close first.
+  with its own title, count and empty words, and a drawer for each closed milestone, newest close first; it passes
+  `shipped`, so each bar shows the shipped green (conductor#667).
   """
   attr :id, :string, required: true
   attr :rows, :list, required: true, doc: "the rows of `milestone_drawer/1`, in their order"
@@ -665,6 +698,11 @@ defmodule ConductorWeb.LaneComponents do
     doc: "the words beside the title; nil for \"in priority order\""
 
   attr :empty, :string, default: nil, doc: "the words with no row; nil for \"No open milestone.\""
+
+  attr :shipped, :boolean,
+    default: false,
+    doc: "the Shipped panel: each drawer shows the shipped bar and a dimmed name (conductor#667)"
+
   attr :picked, :string, default: nil, doc: "the id of the picked Card"
   attr :open, :string, default: nil, doc: "the id of a drawer that is open when the page loads"
 
@@ -684,7 +722,13 @@ defmodule ConductorWeb.LaneComponents do
       loading={@loading}
     >
       <div :if={@rows != []} class="divide-y divide-line">
-        <.milestone_drawer :for={row <- @rows} row={row} picked={@picked} open={row.id == @open} />
+        <.milestone_drawer
+          :for={row <- @rows}
+          row={row}
+          picked={@picked}
+          open={row.id == @open}
+          shipped={@shipped}
+        />
       </div>
     </.panel>
     """

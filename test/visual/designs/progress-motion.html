@@ -76,6 +76,8 @@
       <div class="seg" role="group" aria-label="Node colors"><button data-nc="new">New</button><button data-nc="old">Today</button></div>
     </div>
     <div class="drawers" id="drawers"></div>
+    <h3 class="shipped-title">Shipped (conductor#667)</h3>
+    <div class="drawers" id="shipped"></div>
   </section>
 
   <!-- Performance (8) -->
@@ -183,6 +185,7 @@ const LANES0 = {
 };
 const NEW_LANE = ["conductor#307", { t: "A merge job whose pull request is already merged ends as a success, so no job of a Done Card retries for days", s: "starting", min: 0, eta: "6:10 PM", now: "Starting: reading the Card", since: "0m" }];
 // The open milestones, in priority order. Each card: [number, state, title]; edges [waited on, waiter].
+const SHIPPED = [{ name: "v0.1.0 · the open-source release", total: 41, date: "Dec 18" }, { name: "Progress page", total: 12, date: "Dec 9" }];
 const MS = [
   { id: "ms-1", place: 1, name: "Feature parity · conductor",
     cards: [["#218", "done", "A new Command needs no Credo exception"], ["#217", "done", "Guides name only built modules"], ["#193", "done", "ReviewToDone is the five new Checks"],
@@ -251,7 +254,11 @@ function drawDrawers() {
       <span class="dplace">${m.place}.</span><span class="dname">${m.name}</span><span class="dmeta"><span class="dcount">${done}/${t}</span></span>
       <span class="mbar" aria-hidden="true"><i class="b-done" style="width:${100 * done / t}%"></i><i class="b-run" style="width:${100 * run / t}%"></i></span></button><div class="dclip" hidden><div class="dinner"><div class="graph"></div></div></div></div>`;
   }).join("");
-  $$(".drawer").forEach(d => $(".dhead", d).onclick = () => setDrawer(d, !d.classList.contains("open")));
+  // The Shipped panel (conductor#667): closed milestones, every Card done, the bar in the shipped green.
+  $("#shipped").innerHTML = SHIPPED.map(m => `<div class="drawer shipped"><div class="dhead no-place"><svg class="disc" viewBox="0 0 10 10" aria-hidden="true"><path d="M0,0 L10,5 L0,10 Z"/></svg>
+      <span class="dname">${m.name}</span><span class="dmeta"><span class="dcount">${m.date}</span><span class="dcount">${m.total}/${m.total}</span></span>
+      <span class="mbar" aria-hidden="true"><i class="b-done" style="width:100%"></i></span></div></div>`).join("");
+  $$("#drawers .drawer").forEach(d => $(".dhead", d).onclick = () => setDrawer(d, !d.classList.contains("open")));
 }
 function renderGraph(d) {
   const m = MS.find(x => x.id === d.id), pick = short(top);

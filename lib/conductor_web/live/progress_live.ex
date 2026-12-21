@@ -237,6 +237,7 @@ defmodule ConductorWeb.ProgressLive do
           count={gettext("newest first")}
           empty={gettext("No shipped milestone.")}
           rows={@data.shipped}
+          shipped
           picked={@top}
           loading={!@loaded}
         />
@@ -274,16 +275,17 @@ defmodule ConductorWeb.ProgressLive do
     ]
 
   # The count of the Cards merged today, at the right of the page title (conductor#582, mockup item 2). The hook
-  # `ProgressMotion` rolls it, as it rolls each `data-roll` text.
+  # `ProgressMotion` rolls it, as it rolls each `data-roll` text. The dot, the label and the count share one centerline
+  # (conductor#667).
   attr :count, :integer, required: true
 
   defp merged_today(assigns) do
     ~H"""
     <div
-      class="mb-4 ml-4 inline-flex items-baseline gap-2.5 rounded-box border border-line bg-base-100 px-3.5 py-2 sm:ml-6"
+      class="mb-4 ml-4 inline-flex items-center gap-2.5 rounded-box border border-line bg-base-100 px-3.5 py-2 sm:ml-6"
       aria-live="polite"
     >
-      <span class="size-2 self-center rounded-full bg-success" aria-hidden="true"></span>
+      <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>
       <span class="text-tag font-medium uppercase tracking-wide text-muted">{gettext("Merged today")}</span>
       <span id="merged-today" class="text-2xl font-bold tabular-nums" data-roll={@count}>{@count}</span>
     </div>
