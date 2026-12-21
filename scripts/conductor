@@ -5,7 +5,8 @@
 #
 #   conductor start    starts Conductor, or, when the unit runs, runs its root step and its start again
 #   conductor stop     stops the copy that holds the Lock; the sessions of the TechLead and the Engineers keep running
-#   conductor status   names the state of the unit, the copy that holds the Lock and its commit
+#   conductor status   names the state of the unit, the copy that holds the Lock and its commit; when the unit is not
+#                      active, the last lines of its journal, which name the error of a failed start
 #
 # The unit, /etc/systemd/system/conductor.service (priv/systemd/conductor.service), runs Conductor as its own user.
 # start and stop run systemctl with sudo: the Owner's own sudo, or the sudo rule of the Conductor user that the root
@@ -84,7 +85,10 @@ case "${1:-}" in
     say "Conductor stopped. The sessions of the TechLead and the Engineers keep running."
     ;;
   status)
-    systemctl status conductor --no-pager --lines=0 || true
+    # A unit that is not active shows the last lines of its journal: the error of a failed root step or start.
+    lines=0
+    systemctl is-active conductor >/dev/null 2>&1 || lines=20
+    systemctl status conductor --no-pager --lines="$lines" || true
     as_conductor "$0" lock-line
     ;;
   lock-line) lock_line ;;

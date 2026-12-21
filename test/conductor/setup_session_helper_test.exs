@@ -2,14 +2,17 @@ defmodule Conductor.SetupSessionHelperTest do
   @moduledoc """
   The root setup of Conductor (scripts/setup-session-helper.sh, conductor#107, conductor#622). The one-time setup
   (`on`) installs the root copy, the unit conductor, and runs the root step (`repair`). The root step installs the
-  helper, the Podman pin, a sudo rule that pins the helper by its sha256, and the command `conductor`.
+  helper, the Podman pin, a sudo rule that pins the helper by its sha256, and the command `conductor`. The Podman pin
+  names the Podman that the root step builds from the root-owned copy of Conductor's flake (conductor#653).
 
   It keeps the rule "The root step runs only a root-owned file" (conductor#622): the unit runs the root step only from
-  the root copy, and the root step refuses to run from a file that root does not own or that others can write. It also
+  the root copy, and the root step refuses to run, or to build a flake, from a file that root does not own or that
+  others can write. It also
   checks that the script states the bound of the root step: four files and one group (guides/architecture/capacity.md).
 
   The test runs the script in its test mode, which needs no root and writes under a temporary folder, with the stand-in
-  systemctl (test/fixtures/shell/systemd/systemctl) first on PATH.
+  systemctl (test/fixtures/shell/systemd/systemctl) and the stand-in nix (test/fixtures/shell/nix/nix) first on PATH. The
+  stand-in nix builds a stand-in Podman in the folder FAKE_NIX_STORE, and fails its build with FAKE_NIX_FAIL.
   """
 
   use ExUnit.Case, async: true
@@ -31,8 +34,18 @@ defmodule Conductor.SetupSessionHelperTest do
       {"SETUP_HELPER_TEST", "1"},
       {"SETUP_HELPER_ROOT", tmp},
       {"SETUP_HELPER_HOME", Path.join(tmp, "home/conductor")},
-      {"PODMAN", "/nix/store/0000-podman/bin/podman"},
-      {"PATH", Path.expand("test/fixtures/shell/systemd") <> ":" <> System.get_env("PATH")},
+      {"PODMAN", nil},
+      {"FAKE_NIX_STORE", store(tmp)},
+      {"FAKE_NIX_LOG", Path.join(tmp, "nix.log")},
+      {"PATH",
+       Enum.join(
+         [
+           Path.expand("test/fixtures/shell/systemd"),
+           Path.expand("test/fixtures/shell/nix"),
+           System.get_env("PATH")
+         ],
+         ":"
+       )},
       {"FAKE_SYSTEMD_UNIT", Path.join(tmp, "etc/systemd/system/conductor.service")},
       {"FAKE_SYSTEMD_STATE", Path.join(tmp, "systemd.state")},
       {"FAKE_SYSTEMD_LOG", Path.join(tmp, "systemd.log")}
@@ -56,6 +69,10 @@ defmodule Conductor.SetupSessionHelperTest do
   defp tools(tmp), do: Path.join(tmp, "opt/dendral-session-helper/session-tools.conf")
   defp command(tmp), do: Path.join(tmp, "usr/local/bin/conductor")
   defp unit(tmp), do: Path.join(tmp, "etc/systemd/system/conductor.service")
+  defp store(tmp), do: Path.join(tmp, "nix/store")
+
+  defp podman(tmp),
+    do: Path.join(store(tmp), "00000000000000000000000000000000-podman/bin/podman")
 
   # visudo of the machine. A missing visudo gives no verdict, so the test fails: the stage ci of the Dockerfile installs
   # the package sudo, which holds it.
@@ -66,6 +83,29 @@ defmodule Conductor.SetupSessionHelperTest do
 
   defp existing(file), do: if(File.exists?(file), do: file)
 
+  # The PATH of the test with the stand-in systemctl and no nix. A folder of PATH that holds a nix gives way to a
+  # folder of links to each of its other programs, so the script keeps bash and the core tools.
+  defp path_without_nix(tmp) do
+    links = Path.join(tmp, "bin-without-nix")
+    File.mkdir_p!(links)
+
+    dirs =
+      for dir <- String.split(System.get_env("PATH"), ":"),
+          dir != "",
+          do: if(File.exists?(Path.join(dir, "nix")), do: link_all_but_nix(dir, links), else: dir)
+
+    Enum.join([Path.expand("test/fixtures/shell/systemd") | Enum.uniq(dirs)], ":")
+  end
+
+  defp link_all_but_nix(dir, links) do
+    for program <- File.ls!(dir),
+        program != "nix",
+        not File.exists?(Path.join(links, program)),
+        do: File.ln_s!(Path.join(dir, program), Path.join(links, program))
+
+    links
+  end
+
   test "on installs the root copy, the unit and each part of the root step, and pins the helper by its sha256",
        %{tmp_dir: tmp} do
     assert {out, 0} = setup_helper(tmp, ["on", "conductor"])
@@ -73,7 +113,7 @@ defmodule Conductor.SetupSessionHelperTest do
 
     assert File.read!(helper(tmp)) == File.read!("priv/adapters/shell/session-user-root.sh")
     assert File.read!(command(tmp)) == File.read!("scripts/conductor")
-    assert File.read!(tools(tmp)) == "TOOL=podman:/nix/store/0000-podman/bin/podman\n"
+    assert File.read!(tools(tmp)) == "TOOL=podman:#{podman(tmp)}\n"
     sha = :sha256 |> :crypto.hash(File.read!(helper(tmp))) |> Base.encode16(case: :lower)
 
     rule = File.read!(rule(tmp))
@@ -125,6 +165,88 @@ defmodule Conductor.SetupSessionHelperTest do
     assert {out, 1} = root_step(tmp)
     assert out =~ "is not a root-owned file that only root can write"
     refute File.exists?(rule(tmp))
+  end
+
+  test "the root step refuses a flake that others can write, and builds nothing", %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    File.rm_rf!(store(tmp))
+    File.write!(Path.join(tmp, "nix.log"), "")
+    File.chmod!(root_copy(tmp, "flake/flake.nix"), 0o666)
+
+    assert {out, 1} = root_step(tmp)
+
+    assert out =~
+             "#{root_copy(tmp, "flake/flake.nix")} is not a root-owned file that only root can write"
+
+    assert File.read!(Path.join(tmp, "nix.log")) == ""
+  end
+
+  test "on builds the Podman of the root-owned copy of the flake, keeps it with an out-link and pins it",
+       %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+
+    assert File.read!(Path.join(tmp, "nix.log")) =~
+             "build path:#{root_copy(tmp, "flake")}#podman --out-link #{root_copy(tmp, "podman")}\n"
+
+    assert File.read!(root_copy(tmp, "flake/flake.nix")) == File.read!("flake.nix")
+    assert File.read!(root_copy(tmp, "flake/flake.lock")) == File.read!("flake.lock")
+
+    assert File.read_link(root_copy(tmp, "podman")) ==
+             {:ok, Path.dirname(Path.dirname(podman(tmp)))}
+
+    assert File.read!(root_copy(tmp, "session-tools.conf")) == "TOOL=podman:#{podman(tmp)}\n"
+  end
+
+  test "on stops when the build of Podman fails, and writes no unit, sudo rule, helper or command",
+       %{tmp_dir: tmp} do
+    assert {out, 1} = setup_helper(tmp, ["on", "conductor"], [{"FAKE_NIX_FAIL", "1"}])
+    assert out =~ "the build of the Podman of Conductor's flake failed"
+    refute out =~ "warning"
+
+    for file <- [unit(tmp), rule(tmp), helper(tmp), command(tmp), tools(tmp)],
+        do: refute(File.exists?(file))
+  end
+
+  test "the root step builds a pinned Podman that is gone again, and pins it", %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    File.rm_rf!(store(tmp))
+
+    assert {out, 0} = root_step(tmp)
+    assert out =~ "root step: the pinned Podman #{podman(tmp)} is gone: building it again"
+    assert File.exists?(podman(tmp))
+    assert File.read!(tools(tmp)) == "TOOL=podman:#{podman(tmp)}\n"
+  end
+
+  test "the root step stops when it cannot build a pinned Podman that is gone", %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    File.rm_rf!(store(tmp))
+    File.rm!(rule(tmp))
+
+    assert {out, 1} = root_step(tmp, [{"FAKE_NIX_FAIL", "1"}])
+    assert out =~ "the build of the Podman of Conductor's flake failed"
+    refute File.exists?(rule(tmp))
+  end
+
+  test "on stops with the error \"no nix\" when no nix is on PATH, and writes no sudo rule",
+       %{tmp_dir: tmp} do
+    assert {out, 1} = setup_helper(tmp, ["on", "conductor"], [{"PATH", path_without_nix(tmp)}])
+    assert out =~ "no nix on PATH"
+    refute File.exists?(rule(tmp))
+  end
+
+  test "the root step stops with the error \"no nix\" when a pinned Podman is gone and no nix is on PATH",
+       %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    File.rm_rf!(store(tmp))
+    File.rm!(rule(tmp))
+
+    assert {out, 1} = root_step(tmp, [{"PATH", path_without_nix(tmp)}])
+    assert out =~ "no nix on PATH"
+    refute File.exists?(rule(tmp))
+  end
+
+  test "flake.nix gives the Podman that the root step builds" do
+    assert File.read!("flake.nix") =~ ~r/^\s*packages\.\x24\{system\}\.podman = pkgs\.podman;/m
   end
 
   test "a root step with a missing sudo rule writes it, and the rule passes visudo -c", %{
