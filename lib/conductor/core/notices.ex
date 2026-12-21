@@ -8,7 +8,8 @@ defmodule Conductor.Core.Notices do
 
   `of/4` compares the saved Facts of a Card with its new Facts, and gives one notice for each Input: the key that names
   the Input once, its kind, and its detail. The kind names the prompt of the notice, which the AI Session Adapter fills:
-  `card_changed` (the detail names each section that changed), `new_comment` or `new_pull_request_comment` (the detail
+  `card_changed` (the detail names each section that changed, but never the Read-back: the Engineer writes it itself,
+  conductor#677), `new_comment` or `new_pull_request_comment` (the detail
   is the Comment's text). The key of a Card text names the hash of the new text and the time of the Card's newest
   edit, so the same text read again gives no second notice. The key of a Comment names its id on the Git host.
 
@@ -84,12 +85,15 @@ defmodule Conductor.Core.Notices do
   end
 
   # The name of each section whose text changed, came or went: its `###` heading, or "the opening text" for the text
-  # before the first heading. The order of the new text comes first, then each section that went.
-  defp changed_sections(same, same), do: []
-
+  # before the first heading. The order of the new text comes first, then each section that went. The Read-back does
+  # not count (conductor#677).
   defp changed_sections(before, body) do
-    old = sections(before)
-    new = sections(body)
+    old = before |> sections() |> Enum.reject(&read_back?/1)
+    new = body |> sections() |> Enum.reject(&read_back?/1)
+    if old == new, do: [], else: names(old, new)
+  end
+
+  defp names(old, new) do
     old_map = Map.new(old)
     new_map = Map.new(new)
 
@@ -101,6 +105,9 @@ defmodule Conductor.Core.Notices do
       names -> names
     end
   end
+
+  # The Engineer writes the Read-back itself, before any code: its edit is no Input of the Engineer.
+  defp read_back?({heading, _text}), do: heading == "Read-back"
 
   # The sections of a Card text, in order: `{heading, text}`, with "the opening text" first when the text holds any.
   defp sections(body) do
