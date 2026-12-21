@@ -153,6 +153,10 @@ if config_env() not in [:test, :laws] do
 
   if home = System.get_env("HOME"),
     do: config(:conductor, :tech_lead_handoffs, Path.join(home, "conductor/handoffs"))
+
+  # The program of the AI Coding Tool (conductor#622): the one value that the AISession Adapter, the Reviewer Adapter
+  # and the copy into each Card user's home read. With none, config/config.exs gives `claude`, found on PATH.
+  if program = setting.("AI_TOOL_PROGRAM"), do: config(:conductor, :ai_tool_program, program)
 end
 
 # The board reconcile runs only where BOARD_POLLER_ENABLED=true: production. A preview, dev and the tests read no

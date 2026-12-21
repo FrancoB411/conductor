@@ -145,10 +145,12 @@ defmodule Conductor.Features.Conductor115Test do
           ctx do
     readme = File.read!("guides/start.md")
 
-    # The shell blocks of "## Start": each step before the last makes the .env, and the last is the one command.
+    # The shell blocks of "## Start": each step before the last makes the .env, but the one-time root setup, and the
+    # last is the one command (conductor#622: `conductor start`).
     {steps, [start]} = readme |> start_blocks() |> Enum.split(-1)
-    assert start == "make start"
-    assert [_] = Regex.scan(~r/^[ \t]*make start[ \t]*\n/m, readme)
+    assert start == "conductor start"
+    assert [_] = Regex.scan(~r/^[ \t]*conductor start[ \t]*\n/m, readme)
+    {[_root_setup], steps} = Enum.split_with(steps, &String.starts_with?(&1, "sudo "))
 
     # The steps, run in a fresh home, put a copy of .env.example where make start reads it.
     home = Path.join(ctx.home, "readme")

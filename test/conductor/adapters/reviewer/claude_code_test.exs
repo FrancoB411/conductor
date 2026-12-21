@@ -13,15 +13,17 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCodeTest do
 
   setup do
     saved = Application.fetch_env!(:conductor, ClaudeCode)
+    program = Application.fetch_env!(:conductor, :ai_tool_program)
 
     Application.put_env(
       :conductor,
-      ClaudeCode,
-      Keyword.put(saved, :claude, Path.expand("test/fixtures/reviewer/claude"))
+      :ai_tool_program,
+      Path.expand("test/fixtures/reviewer/claude")
     )
 
     on_exit(fn ->
       Application.put_env(:conductor, ClaudeCode, saved)
+      Application.put_env(:conductor, :ai_tool_program, program)
       System.delete_env("FAKE_REVIEW_SLEEP")
       System.delete_env("FAKE_REVIEW_IGNORE_TERM")
       System.delete_env("FAKE_REVIEW_ANSWER")
