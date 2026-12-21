@@ -119,6 +119,8 @@ defmodule Conductor.MixProject do
         {Conductor.Start.EnvExample, :names, 0},
         # config/runtime.exs calls it at the boot of each copy, before any code of lib/ runs (conductor#115).
         {Conductor.Runtime.Deploy.Settings, :load, 1},
+        # config/runtime.exs calls it at the boot of each copy, before any code of lib/ runs (conductor#686).
+        {Conductor.Runtime.Deploy.ReleasePath, :without_bin, 2},
         # An operator runs it with bin/conductor eval, and rel/overlays/bin/migrate does too.
         {Conductor.Release, :migrate, 0},
         # An operator runs it with bin/conductor eval.
