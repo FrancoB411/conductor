@@ -234,7 +234,7 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
 - **One grant per Card, spent once.** A Card has one live grant of a move into Build at most. A line that grants the
   move of a Card that has one records no second grant, so "yes", "build 446" and "move conductor#446 into Build" give
   the same grant, and it moves the Card once. A move that the Board refuses spends no grant: the grant is live again,
-  with its first time limit, so the TechLead puts the Card in Draft and moves it with no new line of the Owner.
+  with its first time limit. The TechLead then puts the Card in Draft and moves it with no new line of the Owner.
   (kept by `test/conductor/inputs/api/one_grant_per_card_test.exs`)
 - **One grant covers one account and one rule.** A grant names the account that it covers, the deny rule that it
   lifts, and the Card or the count of uses that it is for.
