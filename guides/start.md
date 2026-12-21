@@ -32,8 +32,8 @@ the default tools, Gitea and Claude Code, and works with others too. The
 4. As the account with sudo, in the clone of step 1, run the one-time setup once. It installs the unit `conductor` of
    systemd, the command `conductor`, and the root-owned copy of the root step
    ([Security and Policy](architecture/security-and-policy.md)). It deletes the old user unit of the start at boot,
-   so only the unit `conductor` starts Conductor. It builds the Podman of Conductor's `flake.nix` and pins it for the
-   Engineers. When that build fails, the setup stops with an error. The Owner types no Podman path. The Conductor
+   so only the unit `conductor` starts Conductor. It builds the Podman and the tmux of Conductor's `flake.nix`, and
+   pins them. When a build fails, the setup stops with an error. The Owner types no Podman path. The Conductor
    user must be able to read the clone:
 
    ```sh
@@ -54,8 +54,8 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 ([UI and Operations, section 4](architecture/ui-and-operations.md#4-blue-and-green-deploys-and-rollback)).
 
 - Before each start, the root step runs as root. It installs each part of the Card users' setup that is missing: the
-  group, the helper, the Podman pin, the sudo rule and the command. So a script that deleted the sudo rule stops no
-  Engineer after the next start. When a garbage collection deleted the pinned Podman, the root step builds it again.
+  group, the helper, the tool pins, the sudo rule and the command. So a script that deleted the sudo rule stops no
+  Engineer after the next start. When a garbage collection deleted a pinned tool, the root step builds it again.
   When that build fails, the start fails. Then `conductor status` shows the error. When the root copy differs from
   the newest master, the root step warns. Then run the one-time setup again.
 - The start checks that the program of the AI coding tool runs. When it does not, the start stops, and names
@@ -63,7 +63,10 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 - The start stops and gives the name of each setting that has no value. It also stops when no Nix is on `PATH`.
 - When a copy of Conductor works, `conductor start` names it and starts no second copy.
 - `conductor stop` stops the copy that works. The sessions of the TechLead and of each Engineer keep running.
-- `conductor status` names the state of the unit, the copy that works and its commit.
+- `conductor status` names the state of the unit, the copy that works and its commit, and the pinned Podman and tmux.
+- `conductor attach` lists the `tmux` sessions of the Conductor user, and `conductor attach tech-lead` opens the
+  session of the TechLead. It uses the pinned tmux: a `tmux` of another version cannot reach the tmux server of
+  Conductor. (checked by review: `guides/start.md` names `conductor attach`)
 - `journalctl -u conductor` shows the output of each start, root step and stop. `conductor start` prints the lines of
   its own start. Your account reads them as a member of the group `adm` or `systemd-journal`.
 - On WSL, Windows must start WSL at boot too
