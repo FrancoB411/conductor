@@ -1388,6 +1388,8 @@ defmodule Conductor.Laws.StopsTest do
           engineers_at: seen_at,
           green: if(state.green?, do: %{@card => @green}, else: %{}),
           unreported: unreported_heads(state),
+          # "No CI started after": 600 seconds when NO_CI_STARTED_AFTER is not set.
+          no_ci_started_after: 600,
           merge_budget: 600,
           errors: %{},
           acting: %{},
