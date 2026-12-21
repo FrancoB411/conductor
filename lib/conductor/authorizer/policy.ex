@@ -302,6 +302,10 @@ defmodule Conductor.Authorizer.Policy do
 
       # Only the TechLead: the Owner's click in its session grants (conductor#507). An Engineer's click grants nothing.
       deny refused_by: :answer_own_question, role: :tech_lead
+
+      # Only an Engineer: it asks the TechLead with a Card comment, never with a dialog (conductor#650). The TechLead
+      # still asks the Owner with the question tool, as the Owner's click grants (conductor#507).
+      deny refused_by: :ask_with_comment, role: :engineer
     end
 
     # The end of an Engineer session, which the wrapper of the session sends (conductor#117): the Engineer of the Card,

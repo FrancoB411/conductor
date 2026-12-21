@@ -45,7 +45,8 @@ defmodule Conductor.Core.Stops do
      `conductor-error` from the end of the budget, whose text names the Command. A Card that moves keeps its own
      state and time, and an open dialog of the Engineer stays the Owner's `owner-decision`.
   7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try: its walk
-     stops at `CodeReviewPassed` with Fail: `owner-decision` (conductor#165).
+     stops at `CodeReviewPassed` with Fail: `tech-lead-decision` (conductor#165, conductor#650). The TechLead reads
+     the review and decides.
   8. The Card is in Review, its CI is green, and it has the label `change/irreversible`: `owner-decision` from the
      green CI. Only the Owner merges an irreversible Card, so it gets no merge budget (conductor#94).
   9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. A merge
@@ -64,8 +65,13 @@ defmodule Conductor.Core.Stops do
      Oban's jobs table keeps the insert time, so a restart of Conductor keeps the end of the budget. A start that Oban
      still holds is Rule 6b.
   11. The Engineer works: not stopped.
-  12. The Engineer has a dialog open: `owner-decision`. Its words do not count: an idle Engineer that asks in plain
-     text gets the Cause of the Rules below (conductor#94).
+  12. The Engineer has a dialog open: `owner-decision`, the Owner's approval of a permission dialog. The tool policy
+     refuses an Engineer's question dialog (`ask_with_comment`, conductor#650), so no dialog asks the TechLead. Its
+     words do not count: an idle Engineer that asks in plain text gets the Cause of the Rules below (conductor#94).
+  12a. The Card is in Build, its Engineer is idle, and the newest comment on the Card is the Engineer's question
+     (`question`, a comment marked `from=engineer question`, conductor#650): `tech-lead-decision`. Its text quotes the
+     question, so the TechLead's to-do list holds it. The TechLead's answer is a newer comment: it ends the Stop, and
+     NotifyEngineer types it into the session between turns.
   13. The Card is in Build, no Engineer runs on it, and the Build queue holds it: it waits its turn while the Engineer
      limit is full (`Conductor.Core.Events.BuildQueue`, conductor#359): `engineer-waiting`. The Cause has no budget, so
      it is no Delay: the wait is the design of the Engineer limit, and no person must act. Its text names its place in
@@ -89,10 +95,11 @@ defmodule Conductor.Core.Stops do
   16. The Engineer is idle, and its walk stops at `CIEnded`, as CI runs: `ci-running`; at `CIGreen`, as CI is red:
      `ci-failed`. A pull request whose newest commit has no CI status yet, such as the new commit of an
      `update_branch`, waits on CI too: `ci-running` (conductor#496).
-  17. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `owner-decision`
-     (conductor#121). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm blocked: a person
-     must change AGENTS.md". An idle Engineer whose own background job still runs (`jobs`, conductor#492) waits on that
-     job: its Card gets no `owner-decision` from this Rule and no Stop from Rule 18.
+  17. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `tech-lead-decision`
+     (conductor#121, conductor#650). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm
+     blocked: a person must change AGENTS.md", and the TechLead reads it first. An idle Engineer whose own background
+     job still runs (`jobs`, conductor#492) waits on that job: its Card gets no `tech-lead-decision` from this Rule and
+     no Stop from Rule 18.
   18. Nothing above matches: the Card waits on Conductor's next Command (conductor#492), such as the move into Review
      after the Engineer's last push, the Fresh Start after a failed code review, or the start of the Engineer after a
      move into Build (conductor#496). Within the acting budget it has no Stop; past it Conductor has a bug:
@@ -123,8 +130,13 @@ defmodule Conductor.Core.Stops do
   Engineer whose session sent no hook that sets its state gives no Stop from Rule 11 on while it starts (Rule 10), and
   `engineer-not-started` after the start budget.
 
-  Each Cause has a time budget (`@budgets`, from config, conductor#83). A Stop that passes its time budget is a Delay: the Owner or
-  the TechLead must act, or Conductor has a bug, and the comment of the Delay names who acts (conductor#275). A `session-not-ended` Stop, an `engineer-waiting` Stop and a `merge-waiting` Stop have no budget, so
+  Each Stop names the one Actor who ends it (`ender/1`, `Known.ender/2`, conductor#650), and only that Actor hears of
+  it: the words of its Cause, the to-do lists and the Owner's email read only the ender.
+
+  Each Cause has a time budget (`@budgets`, from config, conductor#83). A Stop that passes its time budget is a Delay.
+  A Delay of a Stop that the Owner ends alerts the Owner; each other Delay stays on the TechLead's list, which a
+  machine's Delay then needs action on (`needs_action?/1`). The comment of the Delay names who acts (conductor#275). A
+  `session-not-ended` Stop, an `engineer-waiting` Stop and a `merge-waiting` Stop have no budget, so
   they never become a Delay: only the TechLead's to-do list shows them. At each Clock Fact, `notices/3` tells what the Owner must see of a Card's open Stop:
   it shows once it has lasted 2 minutes, so a short Stop shows nothing; it becomes a Delay once; and its end shows when
   it was shown or delayed. The Progress page shows the state of each Card (conductor#182), and `alert/1` gives the
@@ -170,6 +182,8 @@ defmodule Conductor.Core.Stops do
     {"merge-waiting", "Queued", :machine, "waiting to merge"},
     {"engineer-waiting", "On deck", :machine, "waiting for an Engineer"},
     {"owner-decision", "Owner", :person, "waiting on the Owner"},
+    # An Engineer's question, a spent code review, or a Card with no pull request: the TechLead decides (conductor#650).
+    {"tech-lead-decision", "TechLead", :person, "waiting on the TechLead"},
     {"blocked", "Blocked", :person, "waiting on a blocker"},
     {"pull-request-unlinked", "No PR", :person, "pull request not linked"},
     # Words and a pill, but no budget: an item of the TechLead's to-do list that the TechLead did not see is no Stop.
@@ -192,23 +206,31 @@ defmodule Conductor.Core.Stops do
     {:deploying, "Deploying", :machine, nil},
     {:shipped, "Shipped", :not_running, nil}
   ]
+  # The words of each ender (`Known.ender/2`, conductor#650).
+  @acts %{
+    "owner" => "the Owner",
+    "tech-lead" => "the TechLead",
+    "ci" => "CI",
+    "build-queue" => "the Build queue",
+    "conductor" => "Conductor",
+    "blocker" => "the blocker's own Stop"
+  }
+
   @pill_of Map.new(@pills, fn {state, word, kind, _words} -> {state, {word, kind}} end)
   @words_of for {cause, _word, _kind, words} <- @pills,
                 words != nil,
                 into: %{},
                 do: {cause, words}
 
-  # The Causes whose Delay only the Owner can end (conductor#275): a refusal of the AI Coding Tool's guard (only the
-  # Owner grants), a blocker (the Owner's own move), and an item of the TechLead's list that the TechLead did not see.
-  # `owner-decision` is the Owner's only for a Card in Review, whose code review spent its budget (conductor#165). The
-  # TechLead can end each other Delay.
-  @owner_causes ["guard-refused", "blocked", "not-acknowledged"]
-
   # The start of the text of a `ci-running` Stop past "No CI started after" (conductor#122): its wait passed.
   @no_ci_started "No CI started on commit "
 
   # The start of the text of a `logged-out` Stop after Conductor's restart (conductor#564): the TechLead must act.
   @login_again "The Engineer's Claude login failed again after Conductor restarted the Engineer"
+
+  # The words of the text of a `blocked` Stop whose blocker waits on the Owner's move (conductor#650): a blocker in
+  # Draft, or in no column of the Board.
+  @on_owner ~r/: it waits on the Owner\.|, in no column of the Board\./
 
   # The time after which a Stop shows, in seconds: a shorter Stop gives no notice.
   @shown_after 120
@@ -252,6 +274,8 @@ defmodule Conductor.Core.Stops do
   - `ended_at`: the end of the Card's newest ended Stop (conductor#492).
   - `acted`: the Card's newest done Command that moves it, from the job queue (conductor#496, conductor#545).
   - `unread?`: whether the StateKeeper did not read the Card since its newest write (conductor#600).
+  - `question`: the text of the Engineer's open question: the newest comment on the Card, while it is the Engineer's
+    question (conductor#650).
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -278,7 +302,8 @@ defmodule Conductor.Core.Stops do
           optional(:acting) => acting() | nil,
           optional(:ended_at) => DateTime.t() | nil,
           optional(:acted) => acted() | nil,
-          optional(:unread?) => boolean()
+          optional(:unread?) => boolean(),
+          optional(:question) => String.t() | nil
         }
 
   @typedoc """
@@ -475,37 +500,52 @@ defmodule Conductor.Core.Stops do
   def pill(state), do: Map.fetch!(@pill_of, state)
 
   @doc """
-  Whether `item`, an item of the TechLead's to-do list, needs the TechLead to act (conductor#446): true when the
-  TechLead ends its Cause (`Known.ender/2`), also for an item that is no Stop, such as `deploy-failed`. An item is quiet
-  while a machine ends it: CI runs, or the Card waits its turn for an Engineer. A `ci-running` Stop past "No CI started
-  after" needs action: no CI ends it (conductor#516). Only an item that needs action makes Conductor type the
-  TechLead's to-do list. A quiet item reaches the Owner as a Delay when its time budget runs out.
+  Whether `item`, an item of the TechLead's to-do list, needs the TechLead to act (conductor#446, conductor#650): true
+  when the TechLead ends its Stop (`ender/1`), also for an item that is no Stop, such as `deploy-failed`, and when a
+  machine (CI, the Build queue, Conductor) did not end its Stop within the time budget (`delayed_at`, or no time left).
+  An item is quiet while a machine ends it, while the blocker's own Stop ends it, and while the Owner ends it: the
+  Owner hears of it as a Delay. A `ci-running` Stop past "No CI started after" needs action: no CI ends it
+  (conductor#516). Only an item that needs action makes Conductor type the TechLead's to-do list.
   """
   @spec needs_action?(%{required(:cause) => String.t(), optional(atom()) => term()}) :: boolean()
-  def needs_action?(item), do: ender(item) == "tech-lead"
+  def needs_action?(item) do
+    case ender(item) do
+      "tech-lead" -> true
+      machine when machine in ["ci", "build-queue", "conductor"] -> late?(item)
+      _owner_or_blocker -> false
+    end
+  end
+
+  # True when the Stop of `item` passed its time budget.
+  defp late?(item),
+    do:
+      Map.get(item, :delayed_at) != nil or
+        (is_integer(item[:time_left]) and item[:time_left] <= 0)
 
   @doc """
-  Who ends the Stop of `item` (`Known.ender/2`): CI, the Build queue, Conductor or the TechLead. Conductor ends a
-  `logged-out` Stop by the restart of the Engineer, once; past that restart its text says the login failed again, and
-  the TechLead ends it (conductor#564).
+  The one Actor who ends the Stop of `item` (`Known.ender/2`, conductor#650): the Owner, the TechLead, CI, the Build
+  queue, Conductor or the blocker. Its text tells whether the machine of the wait can no longer end it (`stalled?/1`).
   """
   @spec ender(%{required(:cause) => String.t(), optional(atom()) => term()}) :: Known.ender()
-  def ender(%{cause: cause} = item), do: Known.ender(cause, past_wait?(item))
+  def ender(%{cause: cause} = item), do: Known.ender(cause, stalled?(item))
 
-  # True when the wait of the Stop of `item` passed: its text names the checks that no CI started past
-  # "No CI started after".
-  defp past_wait?(%{cause: "ci-running", text: @no_ci_started <> _checks}), do: true
-  defp past_wait?(%{cause: "logged-out", text: @login_again <> _rest}), do: true
-  defp past_wait?(_item), do: false
+  # True when the machine of the wait of `item` can no longer end it: its text names the checks that no CI started
+  # past "No CI started after" (conductor#516), the login that failed again after Conductor's restart
+  # (conductor#564), or a blocker that waits on the Owner's move (conductor#650).
+  defp stalled?(%{cause: "ci-running", text: @no_ci_started <> _checks}), do: true
+  defp stalled?(%{cause: "logged-out", text: @login_again <> _rest}), do: true
+  defp stalled?(%{cause: "blocked", text: text}) when is_binary(text), do: text =~ @on_owner
+  defp stalled?(_item), do: false
+
+  # The words that name the one Actor who ends the Stop of `item` (`ender/1`, conductor#650), such as "the TechLead".
+  defp acts(item), do: Map.fetch!(@acts, ender(item))
 
   @doc """
   The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
-  (conductor#275). The Owner must act on a Cause that only the Owner can end (`@owner_causes`), on `owner-decision`
-  of a Card in Review (`open.stage`), and on a code review that spent its fix tries (`open.stopped_at`, conductor#630).
-  The TechLead must act on each other Delay, or Conductor has a bug. For a
-  `conductor-error` Stop it also quotes the text of the Stop, the failed Command and its last error (conductor#284).
-  For a `blocked` Stop it quotes the text that names each blocker (conductor#122). For `not-acknowledged`, an item of
-  the TechLead's to-do list that no read list held in time, it says that the TechLead did not see it.
+  (conductor#275), by the one ender of its Stop (`ender/1`, conductor#650). For a `conductor-error` Stop it also
+  quotes the text of the Stop, the failed Command and its last error (conductor#284). For a `blocked` Stop it quotes
+  the text that names each blocker (conductor#122). For `not-acknowledged`, an item of the TechLead's to-do list that
+  no read list held in time, it says that the TechLead did not see it.
   """
   @spec alert(open()) :: String.t()
   def alert(%{cause: cause, began_at: began_at} = open),
@@ -513,23 +553,22 @@ defmodule Conductor.Core.Stops do
       "<!-- from=conductor -->\nConductor saved a Delay: this Card is \"#{words(cause)}\" (`#{cause}`) since " <>
         OwnerTime.format(began_at) <>
         ", past the time budget of its Cause. " <>
-        actor(open) <>
+        who_acts(open) <>
         " The Progress page shows the Delay until the Stop ends." <> quote_text(open)
 
-  defp actor(%{cause: "not-acknowledged"}),
+  defp who_acts(%{cause: "not-acknowledged"}),
     do: "The TechLead did not see this on its to-do list. The Owner must act."
 
-  defp actor(%{cause: cause}) when cause in @owner_causes, do: "The Owner must act."
-  defp actor(%{cause: "owner-decision", stage: :review}), do: "The Owner must act."
-
-  # A code review that spent its fix tries waits on the Owner in Build (conductor#630).
-  defp actor(%{cause: "owner-decision", stopped_at: {_check, _result}} = open) do
-    if walk_cause(open) == "owner-decision",
-      do: "The Owner must act.",
-      else: "The TechLead must act, or Conductor has a bug."
+  defp who_acts(open) do
+    case ender(open) do
+      "owner" -> "The Owner must act."
+      "tech-lead" -> "The TechLead must act, or Conductor has a bug."
+      _machine -> upcase_first(acts(open)) <> " did not end it in time: the TechLead must act."
+    end
   end
 
-  defp actor(_open), do: "The TechLead must act, or Conductor has a bug."
+  # `words` with its first letter in upper case, the rest as it is: "the Build queue" gives "The Build queue".
+  defp upcase_first(<<first::utf8, rest::binary>>), do: String.upcase(<<first::utf8>>) <> rest
 
   # The text of a `conductor-error` or a `blocked` Stop, as a block below the comment; nothing for any other Stop.
   defp quote_text(%{cause: cause, text: text})
@@ -626,14 +665,16 @@ defmodule Conductor.Core.Stops do
   end
 
   # The code review of the newest commit still blocks after the last fix try: the walk stops at CodeReviewPassed with
-  # Fail (conductor#165, conductor#531), in Build since the review runs there (conductor#630), whatever the Engineer
-  # runs. A Card in Build that the Build queue holds waits its turn for an Engineer first. The merge queue holds only a
-  # Card whose walk stops at MasterCurrent (conductor#548), so a stale place in it gives no `merge-waiting` here.
-  defp rules(%{stage: :review, waits_on: "owner-decision"}, _now), do: {"owner-decision", nil}
+  # Fail (conductor#165, conductor#531), and the TechLead decides (conductor#650), in Build since the review runs there
+  # (conductor#630), whatever the Engineer runs. A Card in Build that the Build queue holds waits its turn for an
+  # Engineer first. The merge queue holds only a Card whose walk stops at MasterCurrent (conductor#548), so a stale
+  # place in it gives no `merge-waiting` here.
+  defp rules(%{stage: :review, waits_on: "tech-lead-decision"}, _now),
+    do: {"tech-lead-decision", nil}
 
-  defp rules(%{stage: :build, waits_on: "owner-decision"} = view, _now)
+  defp rules(%{stage: :build, waits_on: "tech-lead-decision"} = view, _now)
        when not is_map_key(view, :waiting?) or view.waiting? != true,
-       do: {"owner-decision", nil}
+       do: {"tech-lead-decision", nil}
 
   # Only the Owner merges an irreversible Card: it waits on the Owner from its green CI (conductor#94).
   defp rules(
@@ -724,6 +765,10 @@ defmodule Conductor.Core.Stops do
   defp jobs?(%Engineer{jobs: jobs}) when is_integer(jobs) and jobs > 0, do: true
   defp jobs?(_engineer), do: false
 
+  # An idle Engineer whose question is the newest comment on its Card waits on the TechLead's answer (conductor#650).
+  defp waits(%Engineer{}, %{stage: :build, question: question}) when is_binary(question),
+    do: "tech-lead-decision"
+
   # A Card in Build that the Build queue holds waits its turn for an Engineer, whatever its pull request
   # (conductor#359).
   defp waits(nil, %{stage: :build, waiting?: true}), do: "engineer-waiting"
@@ -734,8 +779,9 @@ defmodule Conductor.Core.Stops do
   defp waits(_engineer, %{stage: :build, queued: ahead}) when is_integer(ahead) and ahead > 0,
     do: "merge-waiting"
 
-  # An idle Engineer of a Card in Build with no pull request and no CI waits for a person (conductor#121).
-  defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: nil}), do: "owner-decision"
+  # An idle Engineer of a Card in Build with no pull request and no CI waits for a person, and the TechLead reads it
+  # first (conductor#121, conductor#650).
+  defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: nil}), do: "tech-lead-decision"
 
   # Each other Card waits on what the Check that stops its walk names (conductor#531): CI while a required check has no
   # status or CI runs, such as after `update_branch` (conductor#496), a red CI, or Conductor's next Command.
@@ -845,6 +891,10 @@ defmodule Conductor.Core.Stops do
       "Write `Closes ##{number}` on the first line of its body."
   end
 
+  # An Engineer's open question (conductor#650): the TechLead's to-do list quotes it.
+  defp text("tech-lead-decision", %{question: question}) when is_binary(question),
+    do: String.slice(question, 0, @text_length)
+
   defp text(_cause, %{engineer: engineer}),
     do: engineer && engineer.text && String.slice(engineer.text, 0, @text_length)
 
@@ -897,8 +947,8 @@ defmodule Conductor.Core.Stops do
 
   defp ended_by_fact(open, cause, %{engineer: engineer}) do
     case ender(open) do
-      "tech-lead" -> ended_by_engineer(open, cause, engineer)
-      machine -> machine
+      machine when machine in ["ci", "build-queue", "conductor"] -> machine
+      _person -> ended_by_engineer(open, cause, engineer)
     end
   end
 

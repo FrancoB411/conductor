@@ -36,7 +36,7 @@ defmodule Conductor.Features.Conductor53Test do
     BoardActions.start_board()
   end
 
-  # Scenario: A Stop on an Owner's decision is recorded with its Cause and its end
+  # Scenario: A Stop on a person's decision is recorded with its Cause and its end
 
   defgiven ~r/^the Engineer of a Card ends its turn with a question to the Owner\z/,
            _,
@@ -69,10 +69,11 @@ defmodule Conductor.Features.Conductor53Test do
     {:ok, %{stop: stop}}
   end
 
-  defthen ~r/^its Cause is "owner-decision", its text is the Engineer's last message, and it ended by "owner"\z/,
+  # conductor#650: an idle Engineer with no pull request waits on the TechLead; the Owner's prompt ended the Stop.
+  defthen ~r/^its Cause is "tech-lead-decision", its text is the Engineer's last message, and it ended by "owner"\z/,
           _,
           %{stop: stop} do
-    assert {stop.cause, stop.text, stop.ended_by} == {"owner-decision", @question, "owner"}
+    assert {stop.cause, stop.text, stop.ended_by} == {"tech-lead-decision", @question, "owner"}
     :ok
   end
 
@@ -142,8 +143,8 @@ defmodule Conductor.Features.Conductor53Test do
   # Scenario: A Stop changes nothing on the Card
 
   defgiven ~r/^a Card with an open Stop\z/, _, %{card: card} do
-    # No pull request yet: the idle Engineer waits for a person (conductor#121). Before conductor#492 a pull request
-    # with no CI gave a no-reason Stop, which no Card state gives now.
+    # No pull request yet: the idle Engineer waits for a person, the TechLead (conductor#121, conductor#650). Before
+    # conductor#492 a pull request with no CI gave a no-reason Stop, which no Card state gives now.
     drag_into_build(card)
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Done."})
 
@@ -151,12 +152,12 @@ defmodule Conductor.Features.Conductor53Test do
     # request, so the Card waits on no person yet (conductor#542).
     reconcile()
     StopsPass.run(later(@t0, 10))
-    assert [%Stop{cause: "owner-decision", ended_at: nil}] = stops(card)
+    assert [%Stop{cause: "tech-lead-decision", ended_at: nil}] = stops(card)
     {:ok, %{before: outside_world(card)}}
   end
 
   # Records a Stop, updates it (the Engineer worked by itself and stopped again), and ends it. Its words do not count
-  # (conductor#94), so the second Stop is owner-decision too, and the Owner's prompt ends it.
+  # (conductor#94), so the second Stop is tech-lead-decision too (conductor#650), and the Owner's prompt ends it.
   defwhen ~r/^Conductor records, updates or ends the Stop\z/, _, %{card: card} do
     StateKeeperReads.subscribe_to_events()
 
@@ -173,7 +174,7 @@ defmodule Conductor.Features.Conductor53Test do
   defthen ~r/^Conductor runs no Command, moves no Card and writes no comment because of the Stop\z/,
           _,
           %{card: card, before: before} do
-    assert [{"owner-decision", "engineer"}, {"owner-decision", "owner"}] =
+    assert [{"tech-lead-decision", "engineer"}, {"tech-lead-decision", "owner"}] =
              for(stop <- stops(card), do: {stop.cause, stop.ended_by})
 
     # Only the Events of this Card: the StateKeeper is one process for all tests, and still holds the Cards of earlier
@@ -232,8 +233,8 @@ defmodule Conductor.Features.Conductor53Test do
     MeasuresPass.run(later(pushed, 120))
     StopsPass.run(~U[2026-12-01 14:35:00Z])
 
-    assert causes(card34) == [{"owner-decision", "owner"}, {"merge-not-run", nil}]
-    assert causes(card33) == [{"owner-decision", nil}]
+    assert causes(card34) == [{"tech-lead-decision", "owner"}, {"merge-not-run", nil}]
+    assert causes(card33) == [{"tech-lead-decision", nil}]
     assert [%Stop{text: ^waits}] = stops(card33)
 
     # Since conductor#58 Conductor ends the session of a Card in Done. Its Stop Command ran once, and the session still

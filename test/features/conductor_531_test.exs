@@ -168,8 +168,9 @@ defmodule Conductor.Features.Conductor531Test do
     {:ok, %{card: card}}
   end
 
-  defthen ~r/^the Card's Stop has the Cause owner-decision\z/, _, %{card: card} do
-    assert [%Stop{cause: "owner-decision", ended_at: nil}] = stops(card)
+  # conductor#650: the TechLead reads the spent review and decides.
+  defthen ~r/^the Card's Stop has the Cause tech-lead-decision\z/, _, %{card: card} do
+    assert [%Stop{cause: "tech-lead-decision", ended_at: nil}] = stops(card)
     :ok
   end
 

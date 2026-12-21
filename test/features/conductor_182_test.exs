@@ -99,10 +99,15 @@ defmodule Conductor.Features.Conductor182Test do
     waits = new_card()
     pass(later(@t0, -60))
 
-    # An owner-decision Stop past its 30-minute budget is a Delay: an idle Engineer with no pull request. Before
+    # An owner-decision Stop past its 30-minute budget is a Delay: an Engineer on a permission dialog. Before
     # conductor#492 a no-reason Stop of a pull request with no CI was the Delay; no Card state gives no-reason now.
+    # Before conductor#650 an idle Engineer with no pull request was, which waits on the TechLead now.
     drag_into_build(delayed)
-    ends_turn(delayed, @t0, "Done for now.")
+
+    HookPass.send(delayed, "Notification", @t0, %{
+      "notification_type" => "permission_prompt",
+      "message" => "Claude needs your permission to use Bash"
+    })
 
     # A ci-failed Stop of 5 minutes is under its 15-minute budget.
     drag_into_build(waits)
@@ -288,10 +293,10 @@ defmodule Conductor.Features.Conductor182Test do
     :ok
   end
 
-  defthen ~r/^a Delay still sends one email to the Owner\z/, _, %{card: card} do
+  # conductor#650: only a Delay that the Owner ends emails the Owner; CI ends this one, so the TechLead's list holds it.
+  defthen ~r/^the Delay sends no email to the Owner, as CI ends its Stop\z/, _, %{card: card} do
     # Only the alerts of this Card: a Card of an earlier test may still have an open Stop.
-    assert [text] = Flow.alerts(card)
-    assert text =~ "ci-running"
+    assert Flow.alerts(card) == []
     :ok
   end
 

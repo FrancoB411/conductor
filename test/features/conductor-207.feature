@@ -4,7 +4,7 @@ Feature: The Owner gets a Delay alert
   I want one message for each Delay
 
   Scenario: A Delay sends one message
-    Given a Stop of Cause ci-running that passes its Time budget
+    Given a Stop of Cause owner-decision that passes its Time budget
     When the StateKeeper records the Delay
     Then the Activepieces Adapter posts one message that names the Card, the Cause and the start
 

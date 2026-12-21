@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor505Test do
   # dendral/conductor#505: every Gitea link that Conductor writes starts with https://git.dendral.net/, the public host
   # of Gitea (`public_url` of the Gitea module, from GITEA_PUBLIC_URL), so the Owner opens it from any device. Conductor
   # still calls Gitea at `url` (GITEA_URL, http://127.0.0.1:3000 on the workstation).
-  # The first scenario drives a real owner-decision Stop on the Gitea twin (test/support/adapters/git_host/gitea/twin.ex)
+  # The first scenario drives a real tech-lead-decision Stop on the Gitea twin (test/support/adapters/git_host/gitea/twin.ex)
   # and finds its item through the to-do Query. TellTechLead then types the list with the Card's link.
   # The second scenario replays a Gitea that builds its links as the real one does with `PUBLIC_URL_DETECTION=auto`:
   # the scheme of `X-Forwarded-Proto` (else http) and the request's `Host`. The Engineer of conductor#505 tested that
@@ -59,7 +59,7 @@ defmodule Conductor.Features.Conductor505Test do
   end
 
   defwhen ~r/^Conductor writes the TechLead's to-do list\z/, _, %{card: card} do
-    assert [%{"cause" => "owner-decision"}] = tech_lead_to_do(build_conn(), card)
+    assert [%{"cause" => "tech-lead-decision"}] = tech_lead_to_do(build_conn(), card)
 
     # The TechLead's session is between turns, so at the next Clock Fact Conductor types the list into it
     # (`Conductor.Core.ToDoReads`), and TellTechLead runs. The test config starts no TechLead; this step turns it on,
@@ -85,7 +85,7 @@ defmodule Conductor.Features.Conductor505Test do
     org = Application.fetch_env!(:conductor, Gitea)[:org]
 
     assert typed =~
-             "#{card} (#{@public}#{org}/#{repo}/issues/#{number}) waiting on the Owner (owner-decision)"
+             "#{card} (#{@public}#{org}/#{repo}/issues/#{number}) waiting on the TechLead (tech-lead-decision)"
 
     refute typed =~ "127.0.0.1"
     :ok

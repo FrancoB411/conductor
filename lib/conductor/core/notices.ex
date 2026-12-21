@@ -20,6 +20,8 @@ defmodule Conductor.Core.Notices do
   `from=tech-lead` does not name the sender of the prompt (`Conductor.Inputs.Sensors.Engineers`).
   """
 
+  alias Conductor.Core.Facts.Comments
+
   @typedoc "One notice: the key that names its Input once, the kind of the Input, and its detail."
   @type notice :: %{key: String.t(), input: String.t(), detail: String.t()}
 
@@ -57,6 +59,8 @@ defmodule Conductor.Core.Notices do
 
     for comment <- now,
         not MapSet.member?(seen, comment.id),
+        # An Engineer's own question is no Input of the Engineer (conductor#650).
+        not Comments.question?(comment),
         do: %{key: "comment:#{comment.id}", input: kind(comment), detail: one_line(comment.body)}
   end
 

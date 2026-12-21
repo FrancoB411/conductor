@@ -28,7 +28,7 @@ defmodule Conductor.Features.Conductor207Test do
   # Fri 2026-12-04, 10:00 AM EST: the Engineer pushes and ends its turn while CI runs.
   @t0 ~U[2026-12-04 15:00:00Z]
 
-  # The time budget of ci-running is 30 minutes (docs/decisions/20261204204344-a-delay-starts-one-alert.md).
+  # The time budget of owner-decision is 30 minutes (docs/decisions/20261204204344-a-delay-starts-one-alert.md).
   @past_budget 30 * 60 + 10
 
   setup tags do
@@ -38,8 +38,10 @@ defmodule Conductor.Features.Conductor207Test do
 
   # Scenario: A Delay sends one message
 
-  defgiven ~r/^a Stop of Cause ci-running that passes its Time budget\z/, _, %{card: card} do
-    open_ci_running(card)
+  # conductor#650: only a Delay that the Owner ends emails the Owner, such as the Owner's approval of a permission
+  # dialog.
+  defgiven ~r/^a Stop of Cause owner-decision that passes its Time budget\z/, _, %{card: card} do
+    open_owner_decision(card)
   end
 
   defwhen ~r/^the StateKeeper records the Delay\z/, _, _context do
@@ -49,11 +51,11 @@ defmodule Conductor.Features.Conductor207Test do
   defthen ~r/^the Activepieces Adapter posts one message that names the Card, the Cause and the start\z/,
           _,
           %{card: card} do
-    assert [%Stop{cause: "ci-running", delayed_at: %DateTime{}}] = stops(card)
+    assert [%Stop{cause: "owner-decision", delayed_at: %DateTime{}}] = stops(card)
     assert_received {:alert_flow_got, %{"subject" => subject, "text" => text}}
     assert subject =~ card
     assert text =~ card
-    assert text =~ "ci-running"
+    assert text =~ "owner-decision"
     assert text =~ "2026-12-04 10:00 AM EST"
     refute text =~ "<!--"
     refute_received {:alert_flow_got, _message}
@@ -92,7 +94,7 @@ defmodule Conductor.Features.Conductor207Test do
   # Scenario: No URL set sends nothing and fails nothing
 
   defgiven ~r/^no Activepieces URL in the settings\z/, _, %{card: card} do
-    open_ci_running(card)
+    open_owner_decision(card)
   end
 
   defwhen ~r/^a Delay is recorded\z/, _, _context do
@@ -114,7 +116,7 @@ defmodule Conductor.Features.Conductor207Test do
   defthen ~r/^Conductor sends nothing, writes nothing on the Card, and logs one warning\z/,
           _,
           %{card: card, log: log} do
-    assert [%Stop{cause: "ci-running", delayed_at: %DateTime{}}] = stops(card)
+    assert [%Stop{cause: "owner-decision", delayed_at: %DateTime{}}] = stops(card)
     refute "Delay" in Fake.labels(card)
     assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
     refute_received {:alert_flow_got, _message}
@@ -125,17 +127,19 @@ defmodule Conductor.Features.Conductor207Test do
     :ok
   end
 
-  # The Card is in Build with an open pull request whose CI runs, and its Engineer ends its turn at t0.
-  defp open_ci_running(card) do
+  # The Card is in Build, and its Engineer opens a permission dialog at t0: it waits on the Owner's approval.
+  defp open_owner_decision(card) do
     drag_into_build(card)
-    Fake.open_pull_request(card, "commit-1")
-    Fake.set_ci(card, "pending")
-    # The Engineer ends its turn, and the next read of the Card comes after it (conductor#600).
-    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed. CI runs."})
+
+    HookPass.send(card, "Notification", @t0, %{
+      "notification_type" => "permission_prompt",
+      "message" => "Claude needs your permission to use Bash"
+    })
+
     reconcile()
 
     pass(later(@t0, 10))
-    assert [%Stop{cause: "ci-running", began_at: @t0, delayed_at: nil}] = stops(card)
+    assert [%Stop{cause: "owner-decision", began_at: @t0, delayed_at: nil}] = stops(card)
     :ok
   end
 

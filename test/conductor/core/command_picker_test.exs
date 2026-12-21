@@ -463,12 +463,22 @@ defmodule Conductor.Core.CommandPickerTest do
            ]
   end
 
-  # Law 2.2.8 (docs/laws/core.md): a Delay alerts the Owner once, and no other change of a Stop gives a Command, since
-  # the Progress page shows the state of each Card (conductor#182).
-  test "show/1 alerts the Owner of each Delay once, and gives no Command for a Stop that shows or ends" do
+  # Law 2.2.8 (docs/laws/core.md): a Delay of a Stop that the Owner ends alerts the Owner once, and no other change of
+  # a Stop gives a Command, since the Progress page shows the state of each Card (conductor#182). A Delay that the
+  # Owner does not end emails no one: it stays on the TechLead's list (conductor#650).
+  test "show/1 alerts the Owner of each Delay that the Owner ends once, and gives no Command for a Stop that shows or ends" do
     event = fn change ->
-      %StopChanged{card: "conductor#7", stop: 42, change: change, comment: "A Delay."}
+      %StopChanged{
+        card: "conductor#7",
+        stop: 42,
+        change: change,
+        comment: "A Delay.",
+        ender: "owner"
+      }
     end
+
+    for ender <- ["tech-lead", "ci", "build-queue", "conductor", "blocker"],
+        do: assert(CommandPicker.show(%{event.(:delayed) | ender: ender}) == [])
 
     assert CommandPicker.show(event.(:delayed)) == [
              %{

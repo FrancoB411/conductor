@@ -53,18 +53,34 @@ defmodule Conductor.Inputs.API.EngineerStateRouteTest do
     assert %{hook: "UserPromptSubmit", from: "owner"} = StateKeeperReads.session(card)
   end
 
-  test "a question of the main agent before its tool runs opens a dialog", %{
-    card: card,
-    engineer: engineer
-  } do
+  # conductor#650: the tool policy refuses an Engineer's question dialog, so its refused hook opens no dialog. The
+  # TechLead still asks the Owner with the question tool.
+  test "a question of the TechLead before its tool runs opens a dialog; an Engineer's refused question opens none",
+       %{
+         card: card,
+         engineer: engineer,
+         tech_lead: tech_lead
+       } do
     ask = %{
       "hook_event_name" => "PreToolUse",
       "tool_name" => "AskUserQuestion",
       "tool_input" => %{"questions" => [%{"question" => "Which option?"}]}
     }
 
-    assert json_response(hook(engineer, "pre_tool_use", ask), 200)["decision"] == "allow"
-    assert %{hook: "PreToolUse", text: "Which option?"} = StateKeeperReads.session(card)
+    assert %{
+             "hookSpecificOutput" => %{
+               "permissionDecision" => "deny",
+               "permissionDecisionReason" => use
+             }
+           } =
+             json_response(hook(engineer, "pre_tool_use", ask), 200)
+
+    assert use =~ "Question:"
+
+    refute match?(%{hook: "PreToolUse"}, StateKeeperReads.session(card))
+
+    assert json_response(hook(tech_lead, "pre_tool_use", ask), 200)["decision"] == "allow"
+    assert %{hook: "PreToolUse", text: "Which option?"} = StateKeeperReads.session(:tech_lead)
   end
 
   # conductor#564: a turn that ends on a lost login reaches the state of the session, which is then logged out.

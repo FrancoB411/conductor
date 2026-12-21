@@ -22,6 +22,7 @@ defmodule Conductor.Features.Conductor284Test do
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.Test.CardText
@@ -90,29 +91,30 @@ defmodule Conductor.Features.Conductor284Test do
     :ok
   end
 
-  defthen ~r/^the Delay alert names the Command, its tries and its last error\z/,
+  # conductor#650: the TechLead ends a conductor-error Stop, so its Delay stays on the TechLead's to-do list, and no
+  # Delay email of it goes to the Owner. The item holds the text of the Stop.
+  defthen ~r/^the TechLead's to-do item names the Command, its tries and its last error\z/,
           _,
           %{card: card} do
-    # Only the alert of this Card: a Card of an earlier test may still have an open Stop.
-    assert [comment] = Flow.alerts(card)
+    {:ok, items} = StateKeeper.to_do(:tech_lead)
+
+    assert [%{cause: "conductor-error", ender: "tech-lead", text: text}] =
+             Enum.filter(items, &(&1.card == card))
+
     assert delay_comments(card) == []
-    assert comment =~ card
-    assert comment =~ "`review_code`"
-    assert comment =~ "2 tries"
-    assert comment =~ "prompt_too_long"
-    assert comment =~ "Prompt is too long"
-    # The Stop keeps the same text, so the to-do lists show it too.
-    assert [%Stop{text: text}] = stops(card)
+    refute Enum.any?(Flow.alerts(card), &(&1 =~ "`conductor-error`"))
     assert text =~ "`review_code`"
     assert text =~ "2 tries"
+    assert text =~ "prompt_too_long"
     assert text =~ "Prompt is too long"
-    {:ok, %{comment: comment, text: text}}
+    # The Stop keeps the same text.
+    assert [%Stop{text: ^text}] = stops(card)
+    {:ok, %{text: text}}
   end
 
-  defthen ~r/^the alert holds no token\z/, _, %{comment: comment, text: text} do
-    refute comment =~ @token
+  defthen ~r/^the item holds no token\z/, _, %{text: text} do
     refute text =~ @token
-    assert comment =~ "GITEA_TOKEN=[REDACTED]"
+    assert text =~ "GITEA_TOKEN=[REDACTED]"
     :ok
   end
 

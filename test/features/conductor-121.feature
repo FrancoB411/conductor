@@ -16,4 +16,4 @@ Feature: The EngineerState Sensor
   Scenario: An Engineer that waits for a person in plain text is asking
     Given an Engineer of a Card in Build with no pull request
     When its turn ends with the text "I'm blocked on this Card. A person must change AGENTS.md."
-    Then the StateKeeper records an owner-decision Stop for the Card
+    Then the StateKeeper records a tech-lead-decision Stop for the Card

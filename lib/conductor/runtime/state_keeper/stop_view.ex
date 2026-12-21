@@ -217,7 +217,9 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       refused: refused(known.engineers[card], get_in(known.cards, [card, :facts, :card])),
       acting: known.acting[card],
       ended_at: known.ended[card],
-      blockers: blockers(get_in(known.cards, [card, :facts]))
+      blockers: blockers(get_in(known.cards, [card, :facts])),
+      # The Engineer's open question on the Card (conductor#650).
+      question: question(get_in(known.cards, [card, :facts, :comments]))
     }
     |> Map.merge(known_facts(card, known, pull_request))
   end
@@ -320,6 +322,10 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     do: blockers
 
   defp blockers(_facts), do: []
+
+  # The text of the Engineer's open question that the Comments Fact holds (conductor#650); nil for none.
+  defp question(%{question: question}), do: question
+  defp question(_comments), do: nil
 
   # The required checks with no status on `commit`, and the time that "No CI started after" passes for it
   # (conductor#122). `commit` is the newest commit of a Card whose walk stops at RequiredChecksReported

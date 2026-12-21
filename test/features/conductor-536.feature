@@ -31,7 +31,7 @@ Feature: Each rule of the Stops has one home
   Scenario: A pull request stays unlinked
     Given a Card in Build with an open pull-request-unlinked Stop
     When 30 minutes pass
-    Then Conductor saves a Delay and alerts the Owner once
+    Then Conductor saves a Delay on the TechLead's to-do list, and no Delay email goes to the Owner
 
   Scenario: The to-do list shows the words of each Cause
     Given an open ci-running Stop

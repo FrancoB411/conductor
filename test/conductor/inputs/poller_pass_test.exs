@@ -52,8 +52,9 @@ defmodule Conductor.Inputs.PollerPassTest do
 
     assert StateKeeperReads.stage(card) == :build
 
-    # An idle Engineer of a Card in Build with no pull request waits for a person (conductor#121).
-    assert [%Stop{cause: "owner-decision", began_at: @at, ended_at: nil}] =
+    # An idle Engineer of a Card in Build with no pull request waits for a person: the TechLead (conductor#121,
+    # conductor#650).
+    assert [%Stop{cause: "tech-lead-decision", began_at: @at, ended_at: nil}] =
              stops(card)
   end
 

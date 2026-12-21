@@ -4,8 +4,10 @@ defmodule Conductor.Laws.StopsTest do
   conductor#649), as
   properties over Card states and Command results:
 
-  - A spent code review waits on the Owner in Build and in Review, and never names a place in the merge queue
-    (conductor#165, conductor#630): the merge queue holds only a Card whose walk stops at MasterCurrent.
+  - Each Stop names the one Actor who ends it (conductor#650): for each Cause, the words of the Cause, the two to-do
+    lists, the TechLead's need to act, the comment of a Delay and the Owner's email follow `Known.ender/2` alone.
+  - A spent code review waits on the TechLead in Build and in Review, and never names a place in the merge queue
+    (conductor#165, conductor#630, conductor#650): the merge queue holds only a Card whose walk stops at MasterCurrent.
   - A Card that waits for an Engineer has a Stop that names its place in the build queue, and no Delay
     (conductor#575): its place is its place in the list from which `CommandPicker.admit/1` starts the Engineers.
   - No Stop contradicts a finished Command: a pull request that Conductor merged starts no `merge-not-run`,
@@ -65,6 +67,7 @@ defmodule Conductor.Laws.StopsTest do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Events.BuildQueue
+  alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.EngineerHook
@@ -78,6 +81,7 @@ defmodule Conductor.Laws.StopsTest do
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
+  alias Conductor.Core.ToDo
   alias Conductor.LawCases
   alias Conductor.Laws
   alias Conductor.Runtime.StateKeeper.StopRecorder
@@ -104,6 +108,18 @@ defmodule Conductor.Laws.StopsTest do
 
   # The Causes: the budget keys in config, the one list of Causes (conductor#536).
   @causes Map.keys(Application.compile_env!(:conductor, [Stops, :budgets]))
+
+  # The texts of a Stop for the law of its ender (conductor#650): none, a wait that can still end, and each text that
+  # says the machine of its wait can no longer end it.
+  @stop_texts [
+    nil,
+    "Pushed. CI runs.",
+    "No CI started on commit c0ffee1 in time: these required checks have no status: test.",
+    "The Engineer's Claude login failed again after Conductor restarted the Engineer: the login is out of date.",
+    "Waits on conductor#9 \"A blocker\", in Review for 1 day.",
+    "Waits on conductor#9 \"A blocker\", in Draft for 2 days: it waits on the Owner.",
+    "Waits on conductor#9 \"A blocker\", in no column of the Board."
+  ]
 
   # The acting budget in seconds (`config :conductor, Conductor.Core.Stops, acting_budget:`).
   @acting_budget Application.compile_env!(:conductor, [Stops, :acting_budget])
@@ -155,16 +171,72 @@ defmodule Conductor.Laws.StopsTest do
     end
   end
 
-  #   Rule: A spent code review waits on the Owner in Build and in Review, and never names a place in the merge queue
-  #   (conductor#165, conductor#630)
+  #   Rule: Each Stop names the one Actor who ends it (conductor#650)
+  #     Given any Cause, any text of its Stop (a wait that can still end, or one that stalled), and a Stop under or past
+  #     its time budget
+  #     When the words, the to-do lists, the TechLead's need to act, the Delay comment and the Delay email read it
+  #     Then each of them follows `Known.ender/2` of the Stop alone
+  #   Scenario: The Owner's own decision emails the Owner (conductor#650)
+  property "each Stop names the one Actor who ends it" do
+    check all(
+            cause <- member_of(["not-acknowledged" | @causes]),
+            text <- member_of(@stop_texts),
+            delayed? <- boolean(),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      stop = %{
+        id: 7,
+        card: @card,
+        cause: cause,
+        text: text,
+        began_at: DateTime.add(@now, -3600),
+        delayed_at: if(delayed?, do: DateTime.add(@now, -60))
+      }
+
+      ender = Stops.ender(stop)
+      seen = inspect({stop, ender})
+
+      assert ender in ["owner", "tech-lead", "ci", "build-queue", "conductor", "blocker"], seen
+      assert ender == Known.ender(cause, ender != Known.ender(cause, false)), seen
+
+      # The words of the Cause say that the Card waits on a person only when that person ends its Stop.
+      words = Stops.words(cause)
+      if words =~ "waiting on the Owner", do: assert(ender == "owner", seen)
+      if words =~ "waiting on the TechLead", do: assert(ender == "tech-lead", seen)
+
+      # The Owner's list holds a Delay that the Owner ends; the TechLead's list holds each other Stop.
+      owner? = delayed? and ender == "owner"
+
+      assert Enum.map(ToDo.for_role([stop], :owner, @now), & &1.ender) ==
+               if(owner?, do: [ender], else: [])
+
+      assert Enum.map(ToDo.for_role([stop], :tech_lead, @now), & &1.ender) ==
+               if(owner?, do: [], else: [ender])
+
+      # The TechLead acts on its own Stop, and on a machine's Stop past its budget; never on the Owner's or the
+      # blocker's.
+      assert Stops.needs_action?(stop) ==
+               (ender == "tech-lead" or (ender in ["ci", "build-queue", "conductor"] and delayed?)),
+             seen
+
+      # Only a Delay that the Owner ends emails the Owner, and its comment says so.
+      event = %StopChanged{card: @card, stop: 7, change: :delayed, ender: ender, comment: "c"}
+      emails = for %{command: :report_delay} <- CommandPicker.show(event), do: :email
+      assert emails == if(ender == "owner", do: [:email], else: []), seen
+      assert Stops.alert(stop) =~ "The Owner must act." == (ender == "owner"), seen
+    end
+  end
+
+  #   Rule: A spent code review waits on the TechLead in Build and in Review, and never names a place in the merge
+  #   queue (conductor#165, conductor#630, conductor#650)
   #     Given any open Card in Build or Review whose walk stops at CodeReviewPassed with Fail, any Engineer that does
   #     not work, any place in the merge queue, and any Build queue
   #     When a Clock Fact comes, with no open Stop
   #     Then no merge-waiting, no-reason or conductor-error Stop starts
-  #     And an owner-decision Stop starts, unless the Engineer lost its login, or the Build queue holds the Card in
+  #     And a tech-lead-decision Stop starts, unless the Engineer lost its login, or the Build queue holds the Card in
   #     Build
-  #   Scenario: A spent review stops the Card in Build for the Owner (conductor#630)
-  property "a spent code review waits on the Owner in Build and in Review, and never names a merge-queue place" do
+  #   Scenario: A spent review stops the Card in Build for the TechLead (conductor#630, conductor#650)
+  property "a spent code review waits on the TechLead in Build and in Review, and never names a merge-queue place" do
     check all(
             state <- card_state(),
             stage <- member_of([:build, :review]),
@@ -197,7 +269,7 @@ defmodule Conductor.Laws.StopsTest do
       waits_for_engineer? = view.stage == :build and view[:waiting?] == true
 
       if hook != "StopFailure" and not waits_for_engineer?,
-        do: assert(started == ["owner-decision"], seen)
+        do: assert(started == ["tech-lead-decision"], seen)
     end
   end
 
@@ -681,7 +753,10 @@ defmodule Conductor.Laws.StopsTest do
   #     Then the Stop names the ender of its Cause
   #   Scenario: CI ends the wait (conductor#536)
   property "a Stop that no person ends names the ender of its Cause" do
-    machine_causes = for cause <- @causes, Known.ender(cause, false) != "tech-lead", do: cause
+    machine_causes =
+      for cause <- @causes,
+          Known.ender(cause, false) in ["ci", "build-queue", "conductor"],
+          do: cause
 
     check all(
             state <- one_of([card_state(), no_ci_state()]),

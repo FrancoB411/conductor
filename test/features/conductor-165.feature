@@ -23,7 +23,7 @@ Feature: Conductor reviews a Card's pull request before it merges
     When round 2 gives a verified Fail on "SCENARIO 3"
     Then "SCENARIO 3" is advice and Conductor merges the Card
 
-  Scenario: A spent budget stops the Card for the Owner
+  Scenario: A spent budget stops the Card for the TechLead
     Given a Card whose third review still blocks
     When Conductor records the review
-    Then Conductor does not merge, and it records a Stop with cause "owner-decision"
+    Then Conductor does not merge, and it records a Stop with cause "tech-lead-decision"

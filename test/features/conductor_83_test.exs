@@ -231,11 +231,16 @@ defmodule Conductor.Features.Conductor83Test do
     :ok
   end
 
-  # The Card is in Build with no pull request, and its Engineer ends its turn at t0: it waits for a person
-  # (conductor#121). Before conductor#492 these scenarios used a no-reason Stop, which no Card state gives now.
+  # The Card is in Build, and its Engineer opens a permission dialog at t0: it waits on the Owner's approval
+  # (conductor#121). Before conductor#492 these scenarios used a no-reason Stop, which no Card state gives now. Before
+  # conductor#650 they used an idle Engineer with no pull request, which waits on the TechLead now.
   defp open_owner_decision(card) do
     drag_into_build(card)
-    ends_turn(card, @t0, "Done for now.")
+
+    HookPass.send(card, "Notification", @t0, %{
+      "notification_type" => "permission_prompt",
+      "message" => "Claude needs your permission to use Bash"
+    })
 
     # The Board Poller reads the Card after the idle hook: before that read, the Engineer may have opened a pull
     # request, so the Card waits on no person yet (conductor#542).

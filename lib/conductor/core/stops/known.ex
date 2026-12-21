@@ -30,10 +30,10 @@ defmodule Conductor.Core.Stops.Known do
     end of the turn right after the refusal. Each other hook moves past it, and `Conductor.Core.Stops` gives the Cause
     `guard-refused` only to an Engineer that is stuck.
 
-  - **Each stopped state is true now and names someone who can end it** (`ender/2`, conductor#516). Each Cause names
-    who ends it: CI
-    while CI may still start, the Build queue for a Card that waits its turn, Conductor for a lost login until its one
-    restart of the Engineer (conductor#564), and else the TechLead, whose to-do list holds it. So a `ci-running` Stop past "No CI started after" waits on the TechLead, not on CI.
+  - **Each Stop names the one Actor who ends it** (`ender/2`, conductor#516, conductor#650). The words of the Stop,
+    the to-do lists and the Owner's email read only it. The Owner ends a Stop of the Owner's own act; CI, the Build
+    queue, Conductor and the blocker's own Stop end a wait while it can still end by itself; and the TechLead ends
+    each other Stop. So a `ci-running` Stop past "No CI started after" waits on the TechLead, not on CI.
 
   - **A Stop's Cause matches the Check that stops the walk** (`waits_on/2`, conductor#531). The walk already names the
     Check that stops the Card (`Conductor.Core.Lifecycle.walk/3`), so the Rules read why a Card waits on CI, on a red
@@ -78,6 +78,7 @@ defmodule Conductor.Core.Stops.Known do
     "ci-failed",
     "merge-not-run",
     "owner-decision",
+    "tech-lead-decision",
     "pull-request-unlinked",
     "no-reason"
   ]
@@ -95,7 +96,7 @@ defmodule Conductor.Core.Stops.Known do
   def cause(cause, %{unread?: true}) when cause in @of_facts, do: :unknown
 
   def cause(cause, %{stage: :review, merged?: true})
-      when cause in ["merge-not-run", "owner-decision", "no-reason"],
+      when cause in ["merge-not-run", "owner-decision", "tech-lead-decision", "no-reason"],
       do: nil
 
   def cause("no-reason", %{waiting?: :unknown}), do: :unknown
@@ -115,7 +116,8 @@ defmodule Conductor.Core.Stops.Known do
   @doc """
   The Cause of a Card whose walk stops at `check` with `result` (conductor#531): `ci-running` while a required check
   has no status (`RequiredChecksReported`) or CI runs (`CIEnded`), `ci-failed` for a red CI (`CIGreen`),
-  `owner-decision` for a code review that still blocks after its last fix try (`CodeReviewPassed` with Fail),
+  `tech-lead-decision` for a code review that still blocks after its last fix try (`CodeReviewPassed` with Fail,
+  conductor#650),
   `blocked` for an open blocker (`NoBlockers`), and `spec-invalid` for a broken Card text (`SpecValid`). Each other
   Check, and a walk that no Check stops (nil), gives `no-reason`: the other Rules name what the Card waits on.
   """
@@ -123,7 +125,7 @@ defmodule Conductor.Core.Stops.Known do
   def waits_on(RequiredChecksReported, _result), do: "ci-running"
   def waits_on(CIEnded, _result), do: "ci-running"
   def waits_on(CIGreen, _result), do: "ci-failed"
-  def waits_on(CodeReviewPassed, :fail), do: "owner-decision"
+  def waits_on(CodeReviewPassed, :fail), do: "tech-lead-decision"
   def waits_on(NoBlockers, _result), do: "blocked"
   def waits_on(SpecValid, _result), do: "spec-invalid"
   def waits_on(_check, _result), do: "no-reason"
@@ -139,10 +141,12 @@ defmodule Conductor.Core.Stops.Known do
 
   @doc """
   The Cause of an idle Engineer's Card from `cause`, the Cause of the Rules, when `jobs?` tells whether a background
-  job of the Engineer still runs: nil in place of `owner-decision` and `no-reason` while it runs (conductor#492).
+  job of the Engineer still runs: nil in place of a person's decision (`owner-decision`, `tech-lead-decision`) and
+  of `no-reason` while it runs (conductor#492).
   """
   @spec job(String.t() | nil, boolean()) :: String.t() | nil
   def job("owner-decision", true), do: nil
+  def job("tech-lead-decision", true), do: nil
   def job("no-reason", true), do: nil
   def job(cause, _jobs?), do: cause
 
@@ -157,26 +161,41 @@ defmodule Conductor.Core.Stops.Known do
   def named(cause, _over?), do: cause
 
   @typedoc """
-  Who can end a Stop (conductor#516): CI, which reports on the newest commit; the Build queue, which releases the Card
-  when an Engineer ends; Conductor, which restarts an Engineer that lost its login once (conductor#564); or the
-  TechLead, whose to-do list holds the Stop, and who ends it or asks the Owner.
+  The one Actor who ends a Stop (conductor#516, conductor#650): the Owner (`owner`), whose own act ends it; the
+  TechLead (`tech-lead`), whose to-do list holds it, and who ends it or asks the Owner; or a machine that ends the
+  wait by itself: CI (`ci`), which reports on the newest commit; the Build queue (`build-queue`), which releases the
+  Card when an Engineer ends; Conductor (`conductor`), which restarts an Engineer that lost its login once
+  (conductor#564); or the blocker (`blocker`), the Card that a `blocked` Card waits on, whose own Stop names who acts.
   """
   @type ender :: String.t()
 
   @doc """
-  Who can end a Stop of `cause`, when `past?` tells whether its wait passed (conductor#516): nil for no Stop. CI ends a
-  `ci-running` Stop only while CI may still start: past "No CI started after", the TechLead must act. The Build queue
-  ends `engineer-waiting`, as the Engineer limit bounds that wait, and `merge-waiting`, as each merge or failed turn of
-  the repo moves the merge queue on (conductor#548). Conductor ends `logged-out` by one restart of the Engineer; past
-  that restart (`past?`) the TechLead must act (conductor#564). The TechLead ends each other Stop.
+  The one Actor who ends a Stop of `cause` (conductor#516, conductor#650), when `stalled?` tells whether the machine
+  that ends its wait can no longer end it: nil for no Stop.
+
+  - The Owner ends `owner-decision` (the Owner's own approval, such as the merge of an Irreversible Card or a
+    permission dialog), `not-acknowledged` (an item that the TechLead did not see), and a `blocked` Stop whose blocker
+    waits on the Owner's move (`stalled?`: a blocker in Draft or in no column).
+  - CI ends `ci-running` while CI may still start; past "No CI started after" (`stalled?`) the TechLead must act.
+  - The Build queue ends `engineer-waiting`, as the Engineer limit bounds that wait, and `merge-waiting`, as each merge
+    or failed turn of the repo moves the merge queue on (conductor#548).
+  - Conductor ends `logged-out` by one restart of the Engineer; past that restart (`stalled?`) the TechLead must act
+    (conductor#564).
+  - The blocker ends a `blocked` Stop whose blockers all move on by their own Stops: so one blocker gives one item.
+  - The TechLead ends each other Stop, such as `tech-lead-decision`, an Engineer's question, and `guard-refused`: the
+    TechLead tells the Engineer another way on the Card, or asks the Owner for the grant.
   """
   @spec ender(String.t() | nil, boolean()) :: ender() | nil
-  def ender(nil, _past?), do: nil
+  def ender(nil, _stalled?), do: nil
+  def ender("owner-decision", _stalled?), do: "owner"
+  def ender("not-acknowledged", _stalled?), do: "owner"
+  def ender("blocked", true), do: "owner"
+  def ender("blocked", false), do: "blocker"
   def ender("ci-running", false), do: "ci"
-  def ender("engineer-waiting", _past?), do: "build-queue"
+  def ender("engineer-waiting", _stalled?), do: "build-queue"
   def ender("logged-out", false), do: "conductor"
-  def ender("merge-waiting", _past?), do: "build-queue"
-  def ender(_cause, _past?), do: "tech-lead"
+  def ender("merge-waiting", _stalled?), do: "build-queue"
+  def ender(_cause, _stalled?), do: "tech-lead"
 
   @typedoc """
   How the Engineer is stuck on a refusal of the AI Coding Tool's guard (conductor#512): the refusal is its newest hook
