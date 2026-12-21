@@ -201,8 +201,7 @@ config :conductor, Conductor.Adapters.AISession.ClaudeCode,
     ".ssh/known_hosts",
     ".ssh/dendral_git",
     ".ssh/dendral_git.pub",
-    ".config/dendral/gitea-mcp.token",
-    "projects/dendral-platform/scripts/gitea-mcp-headers.sh"
+    ".config/dendral/gitea-mcp.token"
   ]
 
 # The program of the AI Coding Tool (conductor#622): the TechLead, each Engineer's copy and each code review run it.

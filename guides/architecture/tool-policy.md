@@ -29,18 +29,19 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   deny rule of the action refuses one command pattern for one role, for example `git push origin master` for the
   TechLead.
 - **Each deny rule names `use`.** The `use` line is one line. It names the tool that does the job and how to call it,
-  for example "use `~/projects/dendral-platform/scripts/push-note.sh`: it pushes a note to master for you". When no tool does the job, the `use`
-  line says why the policy refuses the command.
+  for example "use a pull request: push your branch and open the pull request".
+  When no tool does the job, the `use` line says why the policy refuses the command.
 - **The tool is an allow rule of the same policy.** The policy allows the tool that a `use` line names. No second
   list exists: no shell list in the harness, and no list in a skill.
 - **The policy still denies by default.** The Authorizer refuses the command action for every other role and for a
   session that it cannot prove. A Command or a query that the policy does not name stays refused, as before.
 - **The deny rules today.** The TechLead and each Engineer may not do these five things:
-  - push to master (`use`: `~/projects/dendral-platform/scripts/push-note.sh` for a note, the Card's pull request for
-    code). The rule reads the arguments of the `git push` command only, so a pull request whose base is master passes;
+  - push to master (`use`: open a pull request). The rule reads the arguments of the `git push` command only, so a
+    pull request whose base is master passes;
   - remove the label `change/irreversible` (`use`: ask the Owner);
   - send a request to `/api/hooks/` or to the `grant` Command, run the hook script, or read a token file;
-  - type into the TechLead's pane;
+  - type into the TechLead's pane: a `tmux send-keys` or `tmux paste-buffer` to the tmux session `tech-lead`
+    (kept by `test/conductor/authorizer/tool_policy_test.exs`);
   - write its own settings file or the hook script.
 
   The last three rules protect the Owner's grant: no session can write a line in the Owner's name, and no session can

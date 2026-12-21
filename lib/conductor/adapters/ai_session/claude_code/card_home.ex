@@ -5,8 +5,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardHome do
   (`ClaudeCode.CardFiles`):
 
   - the files `home_files` of the config, from the home of Conductor's user, at the same paths: the git identity, the
-    keys and the settings of `ssh`, and the token of the Gitea MCP server with the script that sends it;
-  - its Claude Code: the program, the login and `~/.claude.json` (`ClaudeCode.Claude`);
+    keys and the settings of `ssh`, and the token of the Gitea MCP server;
+  - its Claude Code: the program, the login, `~/.claude.json` and the header script of the Gitea MCP server
+    (`ClaudeCode.Claude`);
   - the hook script and the report of the session end (`ClaudeCode.Hook`), in `~/.hooks/`;
   - the MCP config of its `conductor` server, `~/.hooks/conductor-mcp.json`, which sends its own token (conductor#341);
   - a new Engineer token of the Card (`Conductor.Tokens.engineer/1`), in `~/.tokens/<repo>-<n>`, mode 600.
