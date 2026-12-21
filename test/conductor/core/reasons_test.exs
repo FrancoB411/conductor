@@ -44,6 +44,9 @@ defmodule Conductor.Core.ReasonsTest do
     move_into_build:
       {%{command: :move_into_build, card: @card},
        %{role: :tech_lead, line: "move #{@card} into Build"}},
+    approve_merge:
+      {%{command: :approve_merge, card: @card, line: "merge #{@card}"},
+       %{role: :tech_lead, line: "merge #{@card}"}},
     restart_tech_lead:
       {%{command: :restart_tech_lead, card: "tech-lead", handoff: nil}, %{role: :tech_lead}},
     tell_tech_lead:
@@ -149,6 +152,12 @@ defmodule Conductor.Core.ReasonsTest do
 
     assert Reasons.of(%{command: :move_into_build}, %{role: :owner, line: nil}) ==
              "Moved into Build: the Owner asked through the API."
+
+    assert Reasons.of(%{command: :approve_merge}, %{role: :tech_lead, line: "merge a#1"}) ==
+             ~s(Approved the merge: the TechLead spent the Owner's grant "merge a#1".)
+
+    assert Reasons.of(%{command: :approve_merge}, %{role: :owner, line: nil}) ==
+             "Approved the merge: the Owner asked through the API."
 
     assert Reasons.again(%{command: :review_code}) ==
              "Ran review_code again: the Owner or the TechLead asked to run its Check again."

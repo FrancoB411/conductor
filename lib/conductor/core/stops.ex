@@ -44,11 +44,13 @@ defmodule Conductor.Core.Stops do
      until the Command's result comes. Past the acting budget (`acting_budget`, 10 minutes) the Command hangs:
      `conductor-error` from the end of the budget, whose text names the Command. A Card that moves keeps its own
      state and time, and an open dialog of the Engineer stays the Owner's `owner-decision`.
-  7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try: its walk
-     stops at `CodeReviewPassed` with Fail: `tech-lead-decision` (conductor#165, conductor#650). The TechLead reads
-     the review and decides.
-  8. The Card is in Review, its CI is green, and it has the label `change/irreversible`: `owner-decision` from the
-     green CI. Only the Owner merges an irreversible Card, so it gets no merge budget (conductor#94).
+  7. The code review of the Card's newest commit still blocks after the last fix try: its walk stops at
+     `CodeReviewPassed` with Fail: `tech-lead-decision` (conductor#165, conductor#650). The TechLead reads the review
+     and decides. An Irreversible Card with no grant of its merge stops its walk at `Reversible` with Wait, in Build:
+     `owner-decision`, the Owner's own approval (conductor#652).
+  8. The Card is in Review, its CI is green, and it has the label `change/irreversible` with no grant of its merge:
+     `owner-decision` from the green CI. Only the Owner approves the merge of an irreversible Card, so it gets no
+     merge budget (conductor#94, conductor#652).
   9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. A merge
      that Conductor ran comes first (`merged?`, conductor#491): the Card then waits on nothing, before the GitHost
      Sensor reads the merge, and has no `merge-not-run`, `owner-decision` or `no-reason` Stop. The job queue holds the
@@ -222,6 +224,10 @@ defmodule Conductor.Core.Stops do
                 into: %{},
                 do: {cause, words}
 
+  # The Causes of a walk that waits on a person's decision (`Known.waits_on/2`): the TechLead's, of a spent code review
+  # (conductor#650), and the Owner's, of an Irreversible merge with no grant (conductor#652).
+  @decisions ["tech-lead-decision", "owner-decision"]
+
   # The start of the text of a `ci-running` Stop past "No CI started after" (conductor#122): its wait passed.
   @no_ci_started "No CI started on commit "
 
@@ -258,7 +264,8 @@ defmodule Conductor.Core.Stops do
   - `unreported`: the required checks with no status on the newest commit of a Card in Build. It holds that commit
     and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
     than the pull request's head.
-  - `irreversible?`: whether the Card has the label `change/irreversible`.
+  - `irreversible?`: whether the Card has the label `change/irreversible` and the Owner has not granted its merge
+    (conductor#652).
   - `merge_budget`: the merge budget in seconds from the merges that Gitea holds (`merge_budget/1`). 10 minutes when
     it is missing. `:unknown` before the Measures Sensor reads them (conductor#537).
   - `waiting?`: whether the newest Build queue holds the Card, so it waits its turn for an Engineer. `:unknown`
@@ -668,13 +675,14 @@ defmodule Conductor.Core.Stops do
   # Fail (conductor#165, conductor#531), and the TechLead decides (conductor#650), in Build since the review runs there
   # (conductor#630), whatever the Engineer runs. A Card in Build that the Build queue holds waits its turn for an
   # Engineer first. The merge queue holds only a Card whose walk stops at MasterCurrent (conductor#548), so a stale
-  # place in it gives no `merge-waiting` here.
-  defp rules(%{stage: :review, waits_on: "tech-lead-decision"}, _now),
-    do: {"tech-lead-decision", nil}
+  # place in it gives no `merge-waiting` here. An Irreversible Card with no grant of its merge waits the same way, on
+  # the Owner (`Reversible` with Wait, conductor#652).
+  defp rules(%{stage: :review, waits_on: cause}, _now) when cause in @decisions,
+    do: {cause, nil}
 
-  defp rules(%{stage: :build, waits_on: "tech-lead-decision"} = view, _now)
-       when not is_map_key(view, :waiting?) or view.waiting? != true,
-       do: {"tech-lead-decision", nil}
+  defp rules(%{stage: :build, waits_on: cause} = view, _now)
+       when cause in @decisions and (not is_map_key(view, :waiting?) or view.waiting? != true),
+       do: {cause, nil}
 
   # Only the Owner merges an irreversible Card: it waits on the Owner from its green CI (conductor#94).
   defp rules(

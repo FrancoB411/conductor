@@ -37,6 +37,10 @@
         } > $out
       '';
     in {
+      # The Podman of the Engineers' containers: the root step builds it from the root-owned copy of this flake, keeps it
+      # with an out-link, and pins its /nix/store path (scripts/setup-session-helper.sh, conductor#653).
+      packages.${system}.podman = pkgs.podman;
+
       # mkShell brings the C compiler and make that exqlite needs to build.
       # Elan fetches the Lean of the lean-toolchain file, which Lynx needs to check the laws of test/laws/ (conductor#64).
       # Node runs Playwright, whose npm version test/visual/package.json pins at playwright.version: the npm package and

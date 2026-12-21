@@ -3,8 +3,8 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
   Moves a Card from Build to Review (guides/architecture/card-lifecycle.md, section 3).
 
   Its only job is to hold the list of its Checks, so its file name ends in `_modules.ex`, and Credo's limit of module
-  dependencies leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md): the table holds 13 Checks
-  since conductor#630.
+  dependencies leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md): the table holds 14 Checks
+  since conductor#652.
   """
 
   @behaviour Conductor.Core.Lifecycle.Transition
@@ -21,6 +21,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
   alias Conductor.Core.Lifecycle.Checks.NotDraft
   alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
 
   @impl true
@@ -37,6 +38,9 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
   # MasterCurrent, whose fix updates the branch in its turn of the merge queue, so CI runs on the newest master
   # (conductor#49, conductor#548); a passed review carries over that update (conductor#590). MasterCurrent comes after
   # CIGreen: a red CI goes to the Engineer first, and an Engineer at work gets no update between its pushes.
+  # Reversible comes right before MasterCurrent (conductor#652): an Irreversible Card waits on the Owner's grant
+  # "merge <repo>#<n>" with no turn of the merge queue, so no update and no CI run is spent while it waits. After the
+  # grant it gets one update in its turn, as a reversible Card does.
   @impl true
   def checks,
     do: [
@@ -52,6 +56,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
       CIGreen,
       NoShortcuts,
       CodeReviewPassed,
+      Reversible,
       MasterCurrent
     ]
 end

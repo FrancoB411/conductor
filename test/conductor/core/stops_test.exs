@@ -16,6 +16,7 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.NoBlockers
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.SpecValid
   alias Conductor.Core.OwnerTime
   alias Conductor.Core.Stops
@@ -1550,7 +1551,13 @@ defmodule Conductor.Core.StopsTest do
     test "The alert of a Stop that the Owner ends names the Owner" do
       for cause <- ~w(owner-decision),
           stage <- [:build, :review],
-          stopped_at <- [nil, {CodeReviewPassed, :fail}, {CIGreen, :fail}, {MasterCurrent, :wait}] do
+          stopped_at <- [
+            nil,
+            {CodeReviewPassed, :fail},
+            {Reversible, :wait},
+            {CIGreen, :fail},
+            {MasterCurrent, :wait}
+          ] do
         alert =
           open(cause, @now)
           |> Map.put(:stage, stage)
@@ -1570,6 +1577,17 @@ defmodule Conductor.Core.StopsTest do
             assert(
               Stops.alert(Map.put(open("blocked", @now), :text, text)) =~ "The Owner must act."
             )
+    end
+
+    # conductor#652: an Irreversible Card with no grant of its merge waits in Build at Reversible, on the Owner.
+    test "The alert of an Irreversible Card that waits in Build on the Owner's grant names the Owner" do
+      waiting =
+        open("owner-decision", @now)
+        |> Map.put(:stage, :build)
+        |> Map.put(:stopped_at, {Reversible, :wait})
+
+      assert Stops.alert(waiting) =~ "The Owner must act."
+      refute Stops.alert(waiting) =~ "The TechLead must act"
     end
 
     test "The alert of a machine's Stop names the machine and the TechLead" do

@@ -63,7 +63,7 @@ read a record for the why.
 | The old test GitHost | [The Gitea twin only](20261219211001-one-gitea-stand-in.md) | [0022](0022-gitea-twin.md), item 9 |
 | How the suite runs | [In partitions, one SQLite file each](20261209225301-tests-run-in-partitions.md) |  |
 | The time limit of the Gitea calls in the tests | [No suite-wide timeout](20261204161243-no-suite-wide-gitea-timeout.md) | [0022](0022-gitea-twin.md) |
-| The Owner's two approvals | [0024](0024-two-owner-approvals.md) |  |
+| The Owner's two approvals | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md) | [0024](0024-two-owner-approvals.md) |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |
@@ -118,6 +118,7 @@ read a record for the why.
 | Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The start at boot, the command conductor, and the root step | [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md) | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md), [make boot-off and the lingering step](20261206065354-boot-start-off-and-the-root-step.md), [0009](0009-start-command.md) |
+| The Podman of the Engineers | [The root step builds Podman from Conductor's flake](20261221081335-the-root-step-builds-podman-from-conductors-flake.md) |  |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |
 | The release and its migrations | [A prod release](20261204221606-conductor-runs-as-a-prod-release.md) | [0038](0038-migrate-after-the-hand-over.md), [0028](0028-blue-green-deploy.md), [0018](0018-start-logic-in-a-mix-task.md), [0009](0009-start-command.md) |

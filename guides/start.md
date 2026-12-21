@@ -32,7 +32,9 @@ the default tools, Gitea and Claude Code, and works with others too. The
 4. As the account with sudo, in the clone of step 1, run the one-time setup once. It installs the unit `conductor` of
    systemd, the command `conductor`, and the root-owned copy of the root step
    ([Security and Policy](architecture/security-and-policy.md)). It deletes the old user unit of the start at boot,
-   so only the unit `conductor` starts Conductor. The Conductor user must be able to read the clone:
+   so only the unit `conductor` starts Conductor. It builds the Podman of Conductor's `flake.nix` and pins it for the
+   Engineers. When that build fails, the setup stops with an error. The Owner types no Podman path. The Conductor
+   user must be able to read the clone:
 
    ```sh
    sudo scripts/setup-session-helper.sh on <conductor user>
@@ -53,8 +55,9 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 
 - Before each start, the root step runs as root. It installs each part of the Card users' setup that is missing: the
   group, the helper, the Podman pin, the sudo rule and the command. So a script that deleted the sudo rule stops no
-  Engineer after the next start. When the root copy differs from the newest master, the root step warns: run the
-  one-time setup again.
+  Engineer after the next start. When a garbage collection deleted the pinned Podman, the root step builds it again.
+  When that build fails, the start fails. Then `conductor status` shows the error. When the root copy differs from
+  the newest master, the root step warns. Then run the one-time setup again.
 - The start checks that the program of the AI coding tool runs. When it does not, the start stops, and names
   `AI_TOOL_PROGRAM` and the program. The old Conductor keeps running.
 - The start stops and gives the name of each setting that has no value. It also stops when no Nix is on `PATH`.

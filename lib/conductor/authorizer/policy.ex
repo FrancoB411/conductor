@@ -178,6 +178,15 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :system
     end
 
+    # The approval of the merge of an Irreversible Card that the Owner granted with the line "merge <repo>#<n>"
+    # (conductor#652): the TechLead may approve only while a live grant of its Account names that Card, as for
+    # `:move_into_build`. The object is `%{card: card, granted: cards}`.
+    action :approve_merge do
+      allow role: :owner
+      allow role: :tech_lead, granted_card: true
+      allow role: :system
+    end
+
     # The comment that names a change of an input the Owner approved with the move into Build.
     action :report_change do
       allow role: :owner

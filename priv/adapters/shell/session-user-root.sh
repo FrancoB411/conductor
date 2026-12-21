@@ -200,7 +200,7 @@ podman_path() {
 images() {
   local podman img home a
   podman=$(podman_path)
-  [ -n "$podman" ] && [ -x "$podman" ] || die "tool podman missing: not pinned in ${TOOLS:-session-tools.conf}. Run sudo scripts/setup-session-helper.sh on <conductor user> with PODMAN=<path>." 1
+  [ -n "$podman" ] && [ -x "$podman" ] || die "tool podman missing: not pinned in ${TOOLS:-session-tools.conf}. Run sudo scripts/setup-session-helper.sh on <conductor user>: it builds the Podman of Conductor's flake." 1
   [ ! -L "$IMAGE_STORE" ] || die "refused: $IMAGE_STORE is a symlink" 1
   install -d -m 755 "$IMAGE_STORE"
   # The folder holds archives only: anything else (an image store an earlier version kept here) goes.

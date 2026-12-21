@@ -23,6 +23,7 @@ defmodule Conductor.Features.Conductor492Test do
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.EngineerState
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
@@ -321,15 +322,14 @@ defmodule Conductor.Features.Conductor492Test do
 
   # The Card goes into Review with green CI, and its Engineer ends its turn, as conductor#491 does.
   # The code review runs in Build right after the green CI, and the next reconcile reads its Pass and moves the Card
-  # to Review (conductor#630). The Card is Irreversible, so its walk waits on the Owner's merge, and no step merges it.
+  # to Review (conductor#630). That reconcile cancels the merge, so no step merges it (conductor#652).
   defp in_review(card) do
-    :ok = Fake.add_label(card, "change/irreversible")
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
     Fake.ci_passed(card)
     reconcile()
-    reconcile()
+    reconcile_holding_merge(card)
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(later(@t0, 10))
   end
@@ -339,10 +339,14 @@ defmodule Conductor.Features.Conductor492Test do
     do: :ok = ObanUniqueJob.enqueue(command, "A test of conductor#492 runs it.")
 
   # The one job of `command` of `card` that ObanUniqueJob keeps.
+  # The one job of `command` for `card` that the test GitHost did not stop: `in_review/1` holds the merge, so its own
+  # merge job ends cancelled (conductor#652).
   defp job(card, command) do
     assert [job] =
              for(
-               %{args: %{"card" => ^card, "command" => ^command}} = job <- Repo.all(Oban.Job),
+               %{args: %{"card" => ^card, "command" => ^command}, state: state} = job <-
+                 Repo.all(Oban.Job),
+               state != "cancelled",
                do: job
              )
 
@@ -370,4 +374,13 @@ defmodule Conductor.Features.Conductor492Test do
   defp open_stop(card), do: Enum.find(all_stops(card), &(&1.ended_at == nil))
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
+
+  # The board reconcile, with each merge of `card` cancelled before ObanUniqueJob runs it: the Card stays in Review
+  # with no merge (conductor#652).
+  defp reconcile_holding_merge(card) do
+    :ok = Board.read_all()
+    :ok = CommandJobs.cancel(card, "merge_pull_request")
+    Oban.drain_queue(queue: :default)
+    :ok
+  end
 end

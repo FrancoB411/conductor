@@ -3,7 +3,9 @@ defmodule Conductor.Core.Approval do
   The Owner's approval of a Card (guides/architecture/card-lifecycle.md, "The Owner's two approvals"; conductor#84).
   The Owner's move into Build approves the Card as it stands: its Story, its `change/irreversible` label or the lack
   of it, and the locked files of its repo that its text names. For a reversible Card, the move also approves the merge. The
-  Owner merges an Irreversible Card.
+  Owner approves the merge of an Irreversible Card with the grant line "merge <repo>#<n>" (conductor#652): the TechLead
+  spends the grant with the Command `approve_merge`, which writes `merge_text/2` on the Card. The GitHost Sensor reads
+  it back, and the approval then holds `merge: true`, on which the Check `Reversible` passes.
 
   `approve/1` alone decides that the Owner moved the Card out of Draft, by one rule: the Card is on the Board and not
   in Draft (conductor#560). It holds no list of the later columns, so no second part of Conductor answers the question
@@ -40,13 +42,15 @@ defmodule Conductor.Core.Approval do
 
   @typedoc """
   The approved inputs, the Card's `:approved` Fact: the key of the approval marker (nil before Conductor reads it back),
-  the digest of the Story, the label, and the locked files that the Card's text named at the move.
+  the digest of the Story, the label, the locked files that the Card's text named at the move, and whether the Owner
+  granted the merge since that move (conductor#652).
   """
   @type inputs :: %{
-          key: String.t() | nil,
-          story: String.t(),
-          irreversible: boolean(),
-          named: [String.t()]
+          required(:key) => String.t() | nil,
+          required(:story) => String.t(),
+          required(:irreversible) => boolean(),
+          required(:named) => [String.t()],
+          optional(:merge) => boolean()
         }
 
   @typedoc """
@@ -74,6 +78,10 @@ defmodule Conductor.Core.Approval do
   # The marker of each comment of an approved input that holds a key (conductor#543): its input, its key, and the
   # fields of an approval.
   @marker ~r/<!-- approved-input-changed input=(\w+) key=(\S+)((?: \w+=\S*)*) -->/
+
+  # The marker of the Owner's grant of the merge (conductor#652). It holds no key: the newest approval of a move comes
+  # before it, so the grant counts for that move only.
+  @merge_marker "<!-- approved-input-changed input=merge key=merge -->"
 
   # The end of each comment: the Card goes on, and the Owner can stop it.
   @goes_on "The Card goes on. The Owner stops the Card with a move back to Draft."
@@ -148,8 +156,29 @@ defmodule Conductor.Core.Approval do
     %{marker | approval: approval, reported: [], moves: marker.moves + 1}
   end
 
+  # The Owner's grant of the merge counts for the newest approval only: a merge marker before any approval counts not.
+  defp read_marker(["merge", _key, _fields], %{approval: %{} = approval} = marker),
+    do: %{marker | approval: Map.put(approval, :merge, true)}
+
+  defp read_marker(["merge", _key, _fields], marker), do: marker
+
   defp read_marker([_input, key, _fields], marker),
     do: %{marker | reported: marker.reported ++ [key]}
+
+  @doc """
+  The text of the comment that records the Owner's grant of the merge of `card` (conductor#652), with `line`, the
+  Owner's grant line. The GitHost Sensor reads its marker back, and the newest approval then holds `merge: true`.
+
+      iex> Conductor.Core.Approval.merge_text("c#1", "merge c#1") =~ "input=merge"
+      true
+  """
+  @spec merge_text(String.t(), String.t()) :: String.t()
+  def merge_text(card, line),
+    do:
+      @merge_marker <>
+        "\nConductor: the Owner approved the merge of #{card} with the grant line \"#{line}\". Conductor updates " <>
+        "the branch from master in its turn of the merge queue, and merges the pull request when CI passes. " <>
+        "The Owner stops the merge with a move of the Card back to Draft."
 
   @doc """
   The changes of the Card's approved inputs since the Owner's move into Build: its Story, its label, and each locked

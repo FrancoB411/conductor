@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor496Test do
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.CommandJobs
@@ -79,8 +80,7 @@ defmodule Conductor.Features.Conductor496Test do
   defgiven ~r/^Conductor ran update_branch for a Card, and the Command is done\z/,
            _,
            %{card: card} do
-    # Only the Owner merges an irreversible Card, so no merge of Conductor runs in the scenario (conductor#94).
-    Fake.add_label(card, "change/irreversible")
+    # The step cancels the merge, so no merge of Conductor runs in the scenario (conductor#652).
     in_review(card)
     clock(later(@t0, 60))
 
@@ -182,7 +182,7 @@ defmodule Conductor.Features.Conductor496Test do
     # The first reconcile runs the code review of the green commit, and the next reads its Pass: the review comes
     # before Review (conductor#630). The test Reviewer passes every pull request.
     reconcile()
-    reconcile()
+    reconcile_holding_merge(card)
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(later(@t0, 10))
   end
@@ -208,4 +208,13 @@ defmodule Conductor.Features.Conductor496Test do
   defp open_stop(card), do: Enum.find(all_stops(card), &(&1.ended_at == nil))
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
+
+  # The board reconcile, with each merge of `card` cancelled before ObanUniqueJob runs it: the Card stays in Review
+  # with no merge (conductor#652).
+  defp reconcile_holding_merge(card) do
+    :ok = Board.read_all()
+    :ok = CommandJobs.cancel(card, "merge_pull_request")
+    Oban.drain_queue(queue: :default)
+    :ok
+  end
 end

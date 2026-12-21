@@ -96,9 +96,14 @@ defmodule Conductor.Features.Conductor84Test do
     assert Enum.count(comments, &(&1 =~ "The Story of this Card changed")) == 1
     assert Enum.count(comments, &(&1 =~ "The Irreversible label came onto this Card")) == 1
     assert Enum.count(comments, &(&1 =~ "the locked file `AGENTS.md`")) == 1
-    # The Card went on, from Build to Review.
-    assert StateKeeperReads.stage(card) == :review
-    assert Twin.column(card) == "Review"
+
+    # The Card went on to its merge, where it now waits on the Owner's grant of the merge (conductor#652): in Build,
+    # before MasterCurrent.
+    assert StateKeeperReads.stage(card) == :build
+
+    assert StateKeeperReads.results(card)[Conductor.Core.Lifecycle.Checks.Reversible].result ==
+             :wait
+
     {:ok, %{comments: comments}}
   end
 
@@ -164,7 +169,12 @@ defmodule Conductor.Features.Conductor84Test do
 
   defthen ~r/^the Card waits on the Owner's merge\z/, _, %{card: card} do
     assert %{merged: false} = Twin.pull_request(card)
-    assert StateKeeperReads.stage(card) == :review
+
+    # It waits in Build, before MasterCurrent, on the Owner's grant of its merge (conductor#652).
+    assert StateKeeperReads.stage(card) == :build
+
+    assert StateKeeperReads.results(card)[Conductor.Core.Lifecycle.Checks.Reversible].result ==
+             :wait
 
     # The Owner merges; Conductor then moves the Card into Done.
     Twin.owner_merges(card)

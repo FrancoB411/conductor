@@ -19,6 +19,7 @@ defmodule Conductor.Features.Conductor650Test do
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
@@ -187,20 +188,17 @@ defmodule Conductor.Features.Conductor650Test do
     Fake.ci_passed(card)
     reconcile()
     reconcile()
-    assert StateKeeperReads.stage(card) == :review
 
-    # The GitHost Sensor reads the time that Gitea stamped on the green CI (conductor#537). The test GitHost gives
-    # none, so the step sends the Fact as the Gitea Adapter gives it, as the test of conductor#516 does.
-    pull_request = StateKeeperReads.facts(card).pull_request
-    :ok = StateKeeper.update(%{pull_request | green_at: DateTime.to_unix(@t0)})
+    # Since conductor#652 an Irreversible Card waits in Build at Reversible until the Owner grants its merge.
+    assert %{stage: :build, check: Reversible} = StateKeeperReads.walk(card)
     pass(later(@t0, 10))
-    assert %Stop{cause: "owner-decision", began_at: @t0} = open_stop(card)
-    :ok
+    assert %Stop{cause: "owner-decision", began_at: began} = open_stop(card)
+    {:ok, %{began: began}}
   end
 
-  defwhen ~r/^its budget passes\z/, _, _context do
-    pass(later(@t0, 10 + @past_budget))
-    pass(later(@t0, 70 + @past_budget))
+  defwhen ~r/^its budget passes\z/, _, %{began: began} do
+    pass(later(began, @past_budget))
+    pass(later(began, 60 + @past_budget))
   end
 
   defthen ~r/^the Owner gets one email for it\z/, _, %{card: card} do

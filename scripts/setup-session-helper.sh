@@ -10,14 +10,19 @@
 #   sudo scripts/setup-session-helper.sh off                   removes all of it
 #
 # on (the one-time setup):
-#  1. It copies this script, priv/adapters/shell/session-user-root.sh, scripts/conductor and the unit file to the root
-#     copy, /usr/local/lib/conductor, root-owned. With PODMAN, or a podman of /nix/store on PATH, it pins that Podman in
-#     the root copy's session-tools.conf.
+#  1. It copies this script, priv/adapters/shell/session-user-root.sh, scripts/conductor, the unit file, flake.nix and
+#     flake.lock to the root copy, /usr/local/lib/conductor, root-owned. From that root-owned flake, it builds the Podman
+#     of Conductor's flake into the out-link /usr/local/lib/conductor/podman, which keeps it safe from garbage
+#     collection, and pins its /nix/store path in the root copy's session-tools.conf (conductor#653). When the build
+#     fails, it stops: it writes no unit, no helper, no sudo rule and no command.
 #  2. It fills the unit file priv/systemd/conductor.service and installs it as /etc/systemd/system/conductor.service.
 #  3. It runs the root step of the root copy, then enables the unit. `conductor start` then starts Conductor.
 # repair (the root step): it runs only as a root-owned file that no group and no other user can write, so no file that
 # the Conductor user can change ever runs as root. It installs each part that is missing or differs from the root
 # copy, and writes nothing when each part matches:
+#  0. the pinned Podman: when the path of the root copy's pin does not exist, it builds the Podman of the root-owned
+#     flake again into the out-link and pins the new path. When that build fails, the root step stops, so the start of
+#     the unit fails and `conductor status` shows the error.
 #  1. the group dendral-cards: each Card user joins it.
 #  2. the helper /opt/dendral-session-helper/session-user-root.sh, mode 755.
 #  3. the Podman pin /opt/dendral-session-helper/session-tools.conf, mode 644, which the helper reads.
@@ -28,8 +33,9 @@
 #  It warns when the root copy differs from the copy Blue, the newest master that Conductor runs: the Owner runs `on`
 #  again to bring the change to root.
 # **Bound:** the root step writes at most four files (the helper, the Podman pin, the sudo rule and the command) and
-#   one group, at each start; it writes nothing when each part matches. `on` adds the root copy, of five files, and the
-#   unit file. Each file is a few KB, and each start writes it new, so 1,000 starts leave the same files
+#   one group, at each start; it writes nothing when each part matches. Only when the pinned Podman is gone does it
+#   build it again, and replace the out-link and the root copy's pin: one store path, kept by one link. `on` adds the
+#   root copy, of seven files and the out-link, and the unit file. Each file is a few KB, and each start writes it new, so 1,000 starts leave the same files
 #   (guides/architecture/capacity.md).
 # **Remover:** none needed: each write replaces the file; `off` removes each one.
 # Writes to production: none (local root files, the sudoers drop-in, the unit and the group only).
@@ -72,19 +78,39 @@ home_of() {
   echo "$home"
 }
 
-root_owned() { [ -n "$test_mode" ] || chown root:root "$@"; }
+# -h: the out-link podman points into /nix/store, which no chown changes.
+root_owned() { [ -n "$test_mode" ] || chown -h root:root "$@"; }
 
 # The systemctl of the machine; in test mode, only the one of PATH, when there is one.
 systemctl_run() {
   if [ -z "$test_mode" ] || command -v systemctl >/dev/null; then systemctl "$@"; fi
 }
 
-# The pinned Podman: PODMAN, or the podman of PATH, as a path of /nix/store (the helper reads no other path).
-podman_path() {
-  local p=${PODMAN:-$(command -v podman || true)}
-  [ -n "$p" ] || return 0
-  [ -n "$test_mode" ] || p=$(readlink -f "$p")
-  if [ -n "$test_mode" ] || [[ "$p" =~ ^/nix/store/[A-Za-z0-9._+/-]+$ ]]; then echo "$p"; fi
+# The nix of PATH, else of the Nix daemon's profile: a plain root shell (`wsl -u root`) has no Nix on PATH. In test
+# mode, only the one of PATH, so no test runs the nix of the machine.
+nix_bin() {
+  command -v nix && return 0
+  local daemon=/nix/var/nix/profiles/default/bin/nix
+  if [ -z "$test_mode" ] && [ -x "$daemon" ]; then echo "$daemon"; return 0; fi
+  die "no nix on PATH or at $daemon: the root step cannot build the Podman of Conductor's flake"
+}
+
+# Builds the Podman of the root-owned flake of the copy `dir` into the out-link `dir`/podman, a garbage-collection root,
+# and pins its /nix/store path in `dir`/session-tools.conf (the helper reads no other path). Dies when the build fails.
+pin_podman() {
+  local dir=$1 nix podman
+  nix=$(nix_bin)
+  "$nix" --extra-experimental-features 'nix-command flakes' build "path:$dir/flake#podman" --out-link "$dir/podman" >&2 ||
+    die "the build of the Podman of Conductor's flake failed ($nix build path:$dir/flake#podman): no Podman is pinned"
+  podman=$(readlink -f "$dir/podman/bin/podman")
+  [ -n "$test_mode" ] || [[ "$podman" =~ ^/nix/store/[A-Za-z0-9._+/-]+$ ]] ||
+    die "the build of the Podman of Conductor's flake gave $podman, not a path of /nix/store"
+  [ -x "$podman" ] || die "the build of the Podman of Conductor's flake gave no program $podman"
+  echo "TOOL=podman:$podman" > "$dir/session-tools.conf.new"
+  chmod 644 "$dir/session-tools.conf.new"
+  root_owned "$dir/session-tools.conf.new"
+  mv -f "$dir/session-tools.conf.new" "$dir/session-tools.conf"
+  say "pinned the Podman of Conductor's flake: $podman"
 }
 
 # The user unit of the start at boot before conductor#622: with lingering on, it would still run make start at each boot,
@@ -99,27 +125,22 @@ old_user_unit() {
 
 on() {
   check_user
-  local home repo src podman
+  local home repo src
   home=$(home_of)
   repo=$(cd "$here/.." && pwd)
   [[ "$repo" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "refused: the path $repo holds a character that the unit cannot hold"
   src=$repo/priv/adapters/shell/session-user-root.sh
   [ -f "$src" ] || die "no helper at $src"
 
-  install -d -m 755 "$root_copy" "$(dirname "$unit")" "$(dirname "$command")"
+  install -d -m 755 "$root_copy" "$root_copy/flake" "$(dirname "$unit")" "$(dirname "$command")"
   install -m 755 "$self" "$root_copy/setup-session-helper.sh"
   install -m 755 "$src" "$root_copy/session-user-root.sh"
   install -m 755 "$repo/scripts/conductor" "$root_copy/conductor"
   install -m 644 "$repo/priv/systemd/conductor.service" "$root_copy/conductor.service"
-  podman=$(podman_path)
-  if [ -n "$podman" ]; then
-    echo "TOOL=podman:$podman" > "$root_copy/session-tools.conf"
-    chmod 644 "$root_copy/session-tools.conf"
-  else
-    rm -f "$root_copy/session-tools.conf"
-    say "warning: no podman of /nix/store: the root step writes no session-tools.conf. Run it again with PODMAN=<path>."
-  fi
-  root_owned "$root_copy" "$root_copy"/*
+  install -m 644 "$repo/flake.nix" "$repo/flake.lock" "$root_copy/flake/"
+  root_owned "$root_copy" "$root_copy"/* "$root_copy"/flake/*
+  # Each `on` builds again, so a new flake.lock brings its Podman.
+  pin_podman "$root_copy"
 
   sed -e "s|@USER@|$user|g" -e "s|@HOME@|$home|g" -e "s|@REPO@|$repo|g" \
       -e "s|@ROOT_COPY@|$root_copy|g" -e "s|@BIN@|$command|g" "$repo/priv/systemd/conductor.service" > "$unit.new"
@@ -149,20 +170,27 @@ put() {
 repair() {
   check_user
   # Only a root-owned file that no group and no other user can write runs as root.
-  local owner=0 home run sha
+  local owner=0 home run sha pinned
   [ -z "$test_mode" ] || owner=${SETUP_HELPER_OWNER:-$(id -u)}
-  for f in "$self" "$here"; do
+  # The flake too: root builds it.
+  for f in "$self" "$here" "$here/flake" "$here/flake/flake.nix" "$here/flake/flake.lock"; do
     [ "$(stat -c %u "$f")" = "$owner" ] && [ -z "$(find "$f" -maxdepth 0 -perm /022)" ] ||
       die "refused: $f is not a root-owned file that only root can write. Run sudo scripts/setup-session-helper.sh on $user."
   done
   wrote=
+  # A file test only, when the pinned Podman exists: a garbage collection deletes a store path with no root.
+  pinned=$(sed -n 's/^TOOL=podman://p' "$here/session-tools.conf" 2>/dev/null | head -n1)
+  if [ -z "$pinned" ] || [ ! -x "$pinned" ]; then
+    say "root step: the pinned Podman ${pinned:-of session-tools.conf} is gone: building it again"
+    pin_podman "$here"
+  fi
   if [ -z "$test_mode" ] && ! getent group dendral-cards >/dev/null; then
     groupadd --system dendral-cards
     say "root step: made the group dendral-cards"
     wrote=1
   fi
   put 755 "$here/session-user-root.sh" "$helper"
-  [ ! -f "$here/session-tools.conf" ] || put 644 "$here/session-tools.conf" "$tools"
+  put 644 "$here/session-tools.conf" "$tools"
   sha=$(sha256sum "$helper" | cut -d' ' -f1)
   # A global: the trap runs after this function returns.
   rule=$(mktemp)
@@ -186,7 +214,8 @@ repair() {
   run=$home/conductor/blue
   for pair in setup-session-helper.sh:scripts/setup-session-helper.sh \
               session-user-root.sh:priv/adapters/shell/session-user-root.sh \
-              conductor:scripts/conductor conductor.service:priv/systemd/conductor.service; do
+              conductor:scripts/conductor conductor.service:priv/systemd/conductor.service \
+              flake/flake.nix:flake.nix flake/flake.lock:flake.lock; do
     if [ -f "$run/${pair#*:}" ] && ! cmp -s "$here/${pair%%:*}" "$run/${pair#*:}"; then
       say "warning: the root copy of ${pair#*:} differs from the copy Blue. Run sudo scripts/setup-session-helper.sh on $user in the conductor repo."
     fi

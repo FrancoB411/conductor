@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor193Test do
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.Engineers
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.StateKeeperReads
 
   @guide "guides/architecture/card-lifecycle.md"
@@ -46,16 +47,17 @@ defmodule Conductor.Features.Conductor193Test do
   # Scenario: A new commit in Review still shows the Card in Build
 
   defgiven ~r/^a Card in Review\z/, _, %{card: card} do
-    # An Irreversible Card waits on the Owner's merge in Review, so Conductor does not merge it.
-    Fake.add_label(card, "change/irreversible")
     drag_into_build(card)
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)
 
     # The first pass runs the code review of the green commit in Build, and the next pass finds its Pass and moves the
     # Card to Review (conductor#630): the test Reviewer passes every pull request.
+    # The second pass cancels the merge, so the Card stays in Review (conductor#652).
     pass()
-    pass()
+    :ok = Board.read_all()
+    :ok = Engineers.read_all()
+    reconcile_holding_merge(card)
     assert StateKeeperReads.stage(card) == :review
     assert Fake.moves(card) == ["Build", "Review"]
     :ok
@@ -95,5 +97,14 @@ defmodule Conductor.Features.Conductor193Test do
     :ok = Board.read_all()
     :ok = Engineers.read_all()
     reconcile()
+  end
+
+  # The board reconcile, with each merge of `card` cancelled before ObanUniqueJob runs it: the Card stays in Review
+  # with no merge (conductor#652).
+  defp reconcile_holding_merge(card) do
+    :ok = Board.read_all()
+    :ok = CommandJobs.cancel(card, "merge_pull_request")
+    Oban.drain_queue(queue: :default)
+    :ok
   end
 end
