@@ -18,7 +18,6 @@ defmodule Conductor.Features.Conductor544Test do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
-  alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
@@ -163,11 +162,8 @@ defmodule Conductor.Features.Conductor544Test do
     Twin.ci(card, "failure")
   end
 
-  # Conductor starts with no saved copy of the Card, as after card conductor#545.
-  defp empty_start(card) do
-    if saved = Repo.get(CardState, card), do: Repo.delete!(saved)
-    restart()
-  end
+  # Conductor starts with no Card, as each start does since card conductor#545.
+  defp empty_start(_card), do: restart()
 
   defp failed_commits(card), do: Facts.failed_commits(StateKeeperReads.facts(card))
 

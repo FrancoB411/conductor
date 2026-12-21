@@ -49,11 +49,11 @@ defmodule Conductor.Core.Stops do
      green CI. Only the Owner merges an irreversible Card, so it gets no merge budget (conductor#94).
   9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. A merge
      that Conductor ran comes first (`merged?`, conductor#491): the Card then waits on nothing, before the GitHost
-     Sensor reads the merge, and has no `merge-not-run`, `owner-decision` or `no-reason` Stop. The merge
+     Sensor reads the merge, and has no `merge-not-run`, `owner-decision` or `no-reason` Stop. The job queue holds the
+     merge, so a restart keeps it (conductor#545). The merge
      budget is the 90th percentile of the time from green CI to merge over the last 100 merges of reversible pull
-     requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94). It counts from the later of the
-     green CI and the StateKeeper's first Clock Fact (`known_from`, conductor#516): a restart forgets the merges that
-     Conductor ran, so the GitHost Sensor gets a whole budget to read them. Before the Measures Sensor reads the merges
+     requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94). It counts from the green CI.
+     Before the Measures Sensor reads the merges
      from Gitea, the budget is unknown: the Card keeps an open `merge-not-run` Stop and starts none (conductor#537).
   10. The Engineer of a Card in Build starts (`started`, conductor#472, conductor#533). The Build queue does not hold
      the Card. Its newest completed Command that moves it is a `start_engineer` or a `restart_engineer`. No `Engineers`
@@ -95,8 +95,8 @@ defmodule Conductor.Core.Stops do
      after the Engineer's last push, the Fresh Start after a failed code review, or the start of the Engineer after a
      move into Build (conductor#496). Within the acting budget it has no Stop; past it Conductor has a bug:
      `conductor-error` from the end of the budget, a Delay that the TechLead acts on. The budget runs from the latest of
-     the start of the Card's state, its newest Command that moves it (`acted`), and the StateKeeper's first Clock Fact
-     (`known_from`), so the Stop never claims a time that did not pass; a view with none of them has no Stop. Its text
+     the start of the Card's state and its newest done Command that moves it (`acted`, from the job queue, so a restart
+     keeps it: conductor#545); a view with neither has no Stop. Its text
      names that Command and its time (conductor#496). So no Card state falls to `no-reason`: it is no Cause, and only
      its words and its pill stay, for the Stops that it gave before (conductor#536). A Fact that the StateKeeper did
      not read yet is unknown (conductor#491): the Build queue before the first one (`waiting?`), or the required checks
@@ -110,8 +110,8 @@ defmodule Conductor.Core.Stops do
   again from the raw Facts.
 
   A new Stop never starts before the end of the Card's newest ended Stop (`ended_at`), so no two Stops of a Card
-  overlap (conductor#492), and never before the StateKeeper's first Clock Fact (`known_from`,
-  `Conductor.Core.Stops.Known.began/2`, conductor#516): Conductor saw nothing before its start. A `guard-refused` Stop ends at the Clock Fact after the hook that moves past its refusal,
+  overlap (conductor#492). Each time of a Stop comes from Gitea, the job queue or the Engineer's hooks, so a restart
+  gives the same Stops (conductor#545). A `guard-refused` Stop ends at the Clock Fact after the hook that moves past its refusal,
   ended by the Engineer (conductor#512).
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState.state/1`, conductor#121,
@@ -246,8 +246,7 @@ defmodule Conductor.Core.Stops do
   - `ending?`: whether the `stop_engineer` Command asked the session to end (conductor#491).
   - `acting`: the Command of the Card in flight (conductor#492).
   - `ended_at`: the end of the Card's newest ended Stop (conductor#492).
-  - `acted`: the Card's newest Command that moves it (conductor#496).
-  - `known_from`: the time of the StateKeeper's first Clock Fact (conductor#496).
+  - `acted`: the Card's newest done Command that moves it, from the job queue (conductor#496, conductor#545).
   - `unread?`: whether the StateKeeper did not read the Card since its newest write (conductor#600).
   """
   @type view :: %{
@@ -275,12 +274,14 @@ defmodule Conductor.Core.Stops do
           optional(:acting) => acting() | nil,
           optional(:ended_at) => DateTime.t() | nil,
           optional(:acted) => acted() | nil,
-          optional(:known_from) => DateTime.t() | nil,
           optional(:unread?) => boolean()
         }
 
-  @typedoc "The newest run of a Command that moves the Card: its name, its time, and whether it is done (conductor#496)."
-  @type acted :: %{command: String.t(), at: DateTime.t(), done?: boolean()}
+  @typedoc """
+  The newest done Command that moves the Card: its name, and the time that Oban completed its job (conductor#496,
+  conductor#545).
+  """
+  @type acted :: %{command: String.t(), at: DateTime.t()}
 
   @typedoc "A Command of the Card that Oban holds to run or runs, and the time that Conductor queued it (conductor#492)."
   @type acting :: %{command: String.t(), since: DateTime.t()}
@@ -543,19 +544,19 @@ defmodule Conductor.Core.Stops do
   defp unread(view, _cause), do: view
 
   # A Card that no Rule names waits on Conductor's next Command (conductor#492): no Stop within the acting budget, and
-  # `conductor-error` from the end of the budget. The budget runs from the latest of the start of its state, its
-  # newest Command, and the StateKeeper's first Clock Fact (conductor#496). With none of them known, no Stop.
+  # `conductor-error` from the end of the budget. The budget runs from the later of the start of its state and its
+  # newest done Command (conductor#496). With neither known, no Stop.
   defp next(since, view, now) do
     over = late(waits_from(since, view), now)
     {Known.named("no-reason", over != nil), over}
   end
 
-  # The time from which a Card waits on Conductor's next Command: the latest of `since`, the time of the Card's newest
-  # Command, and the StateKeeper's first Clock Fact; nil when none is known.
+  # The time from which a Card waits on Conductor's next Command: the later of `since` and the time of the Card's newest
+  # done Command; nil when neither is known.
   defp waits_from(since, view) do
     acted = Map.get(view, :acted)
 
-    [since, acted && acted.at, Map.get(view, :known_from)]
+    [since, acted && acted.at]
     |> Enum.reject(&is_nil/1)
     |> Enum.max(DateTime, fn -> nil end)
   end
@@ -607,10 +608,10 @@ defmodule Conductor.Core.Stops do
        ),
        do: {"owner-decision", green}
 
-  # The merge budget counts from the green CI, or from Conductor's start when that is later (conductor#516): a restart
-  # forgets the merges that Conductor ran, so it waits a whole budget for the GitHost Sensor to read them.
-  # Before the Measures Sensor reads the merges from Gitea, the budget is unknown (conductor#537), so the end of the
-  # budget is unknown. `budget_known/2` keeps an open `merge-not-run` Stop and starts none.
+  # The merge budget counts from the green CI. The job queue holds the merges that Conductor ran, so a restart keeps
+  # them (conductor#545). Before the Measures Sensor reads the merges from Gitea, the budget is unknown
+  # (conductor#537), so the end of the budget is unknown. `budget_known/2` keeps an open `merge-not-run` Stop and
+  # starts none.
   defp rules(
          %{stage: :review, ci: "success", green_since: %DateTime{}, merge_budget: :unknown},
          _now
@@ -618,10 +619,7 @@ defmodule Conductor.Core.Stops do
        do: {"merge-not-run", :unknown}
 
   defp rules(%{stage: :review, ci: "success", green_since: %DateTime{} = green} = view, now) do
-    over =
-      green
-      |> later(Map.get(view, :known_from))
-      |> DateTime.add(Map.get(view, :merge_budget, @default_merge_budget))
+    over = DateTime.add(green, Map.get(view, :merge_budget, @default_merge_budget))
 
     if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"merge-not-run", over}
   end
@@ -716,18 +714,9 @@ defmodule Conductor.Core.Stops do
   defp start(:unknown, _at, _view), do: []
 
   defp start(cause, at, view) when cause in @causes do
-    at = at |> later(Map.get(view, :ended_at)) |> from_start(Map.get(view, :known_from))
+    at = later(at, Map.get(view, :ended_at))
     [{:start, %{cause: cause, began_at: at, text: text(cause, view, at)}}]
   end
-
-  # The start of a Stop at `at`, no earlier than Conductor's start `from` (`Known.began/2`, conductor#516).
-  defp from_start(at, %DateTime{} = from) do
-    if Known.began(DateTime.to_unix(at), DateTime.to_unix(from)) == DateTime.to_unix(at),
-      do: at,
-      else: from
-  end
-
-  defp from_start(at, nil), do: at
 
   # The later of two times; `at` when `floor` is nil.
   defp later(at, nil), do: at
@@ -825,7 +814,7 @@ defmodule Conductor.Core.Stops do
     do: engineer && engineer.text && String.slice(engineer.text, 0, @text_length)
 
   # What a `logged-out` Stop waits on (conductor#564): Conductor's one restart, or the TechLead once that restart ran.
-  defp logged_out(%{command: "restart_engineer", done?: true}),
+  defp logged_out(%{command: "restart_engineer"}),
     do:
       @login_again <>
         ": Conductor's own Claude login is out of date. The TechLead asks the Owner to log Conductor's user in again."
@@ -837,12 +826,9 @@ defmodule Conductor.Core.Stops do
   defp said(%Engineer{text: text}) when is_binary(text), do: " The session said: " <> text
   defp said(_engineer), do: ""
 
-  # The newest Command of the Card and its time, or the StateKeeper's first Clock Fact (conductor#496).
+  # The newest done Command of the Card and its time (conductor#496).
   defp last_command(%{acted: %{command: command, at: at}}),
     do: ": its newest Command is `#{command}` at #{OwnerTime.format(at)}."
-
-  defp last_command(%{known_from: %DateTime{} = at}),
-    do: ": Conductor knows no Command of it since its start at #{OwnerTime.format(at)}."
 
   defp last_command(_view), do: "."
 

@@ -230,8 +230,11 @@ defmodule Conductor.Features.Conductor53Test do
     assert causes(card34) == [{"owner-decision", "owner"}, {"merge-not-run", nil}]
     assert causes(card33) == [{"owner-decision", nil}]
     assert [%Stop{text: ^waits}] = stops(card33)
-    # Since conductor#58 Conductor ends the session of a Card in Done, and that ends its Stop.
-    assert causes(card42) == [{"session-not-ended", "session-ended"}]
+
+    # Since conductor#58 Conductor ends the session of a Card in Done. Its Stop Command ran once, and the session still
+    # runs: the job queue keeps that done Command while the session runs, so the Stop stays open for the TechLead
+    # (conductor#545), as for a closed Card in any other column.
+    assert causes(card42) == [{"session-not-ended", nil}]
   end
 
   defp later(time, seconds), do: DateTime.add(time, seconds)

@@ -19,7 +19,6 @@ defmodule Conductor.Features.Conductor79Test do
   alias Conductor.Migrations
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
-  alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Test.CardText
   alias Ecto.Migrator
@@ -32,34 +31,24 @@ defmodule Conductor.Features.Conductor79Test do
   # Scenario: Leftover old-format move jobs are cancelled
 
   defgiven ~r/^a "move Card" job in the old format that has not run\z/, _, %{card: card} do
-    # Before the deploy: the Card is in Build, its pull request is green, so its Stage is Review. The StateKeeper saved
-    # these Facts, and ObanUniqueJob kept the move to Review in the old form, with the column only in the fingerprint.
-    # CI failed on an earlier commit of the pull request, so the Card has FailedCommits too.
+    # Before the deploy: the Card is in Build, its pull request is green, so its Stage is Review. ObanUniqueJob kept
+    # the move to Review in the old form, with the column only in the fingerprint. CI failed on an earlier commit of
+    # the pull request, so the Card has FailedCommits too, which the GitHost reads from Gitea (conductor#544).
     pull_request = %PullRequest{
       card: card,
       number: 7,
       head: "c0ffee1",
       ci: "success",
-      ci_commit: "c0ffee1"
+      ci_commit: "c0ffee1",
+      failed: ["bad0001"]
     }
 
     failed = %FailedCommits{number: 7, heads: ["bad0001"]}
 
-    # Its text passes SpecValid (conductor#199); the row keeps no `:spec` Fact, and the read computes it again. The
-    # row keeps no approval either: it lives on the Card (conductor#543).
+    # Its text passes SpecValid (conductor#199), and the repo requires no check (conductor#408). The Sensors read
+    # each Fact after the deploy: Conductor keeps no saved copy (conductor#545).
     text = %Card{card: card, body: CardText.valid()}
-
-    facts = %{
-      column: "Build",
-      card: text,
-      spec: [],
-      pull_request: pull_request,
-      failed_commits: failed,
-      # The repo requires no check, and the row keeps the Fact (conductor#408).
-      required_checks: %RequiredChecks{card: card, commit: "c0ffee1"}
-    }
-
-    Repo.insert!(CardState.new(card, facts))
+    facts = [text, %RequiredChecks{card: card, commit: "c0ffee1"}]
 
     old =
       Oban.insert!(
@@ -71,28 +60,34 @@ defmodule Conductor.Features.Conductor79Test do
     new = %{command: :move_card, card: other, fingerprint: "#{other}:done", column: "Done"}
     kept = Oban.insert!(ObanUniqueJob.new(new))
 
-    {:ok, %{pull_request: pull_request, facts: facts, old: old, kept: kept}}
+    {:ok, %{pull_request: pull_request, facts: facts, failed: failed, old: old, kept: kept}}
   end
 
-  defwhen ~r/^this Card deploys\z/, _, %{card: card, pull_request: pull_request} do
-    # The start of the deploy runs the new migration, then starts the StateKeeper, which reads the saved Facts.
+  defwhen ~r/^this Card deploys\z/, _, %{card: card, pull_request: pull_request, facts: facts} do
+    # The start of the deploy runs the new migration, then starts the StateKeeper, which holds no Card.
     migrate("cancel_old_form_moves")
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
 
-    # The Board Sensor reads the Card again, with the same Facts as before the deploy, in the order of
-    # Board.read_all/0: the pull request first, then the column.
+    # The Sensors read the Card again, with the same Facts as before the deploy, in the order of Board.read_all/0: the
+    # text first, then the pull request, then the column.
+    for fact <- facts, do: :ok = StateKeeper.update(fact)
     :ok = StateKeeper.update(pull_request)
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     :ok
   end
 
-  defthen ~r/^Conductor cancels that job\z/, _, %{card: card, facts: facts, old: old, kept: kept} do
+  defthen ~r/^Conductor cancels that job\z/, _, %{
+    card: card,
+    failed: failed,
+    old: old,
+    kept: kept
+  } do
     assert Repo.get!(Oban.Job, old.id).state == "cancelled"
     assert Repo.get!(Oban.Job, kept.id).state == "available"
 
     # The cancel keeps the Card's other Facts: its FailedCommits survive, so no FreshStart comes late.
-    assert CardState.facts(Repo.get!(CardState, card)) == facts
+    assert Conductor.StateKeeperReads.facts(card).failed_commits == failed
     :ok
   end
 

@@ -84,8 +84,7 @@ defmodule Conductor.Features.Conductor536Test do
       green_since: nil,
       conductor_error: nil,
       stopped_at: nil,
-      acted: %{command: "move_card", at: @t0, done?: true},
-      known_from: later(-3600)
+      acted: %{command: "move_card", at: @t0}
     }
 
     {:ok, %{view: view}}

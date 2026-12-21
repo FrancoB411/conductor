@@ -136,6 +136,14 @@ defmodule Conductor.Inputs.API.EngineerStateRouteTest do
     {:ok, _pid} =
       Supervisor.restart_child(Conductor.WorkSupervisor, Conductor.Runtime.StateKeeper)
 
+    # The StateKeeper starts with no Card (conductor#545); the Board Sensor reads the Card's column, which the
+    # Authenticator reads for the Engineer's token.
+    :ok =
+      Conductor.Runtime.StateKeeper.update(%Conductor.Core.Facts.Column{
+        card: card,
+        column: "Build"
+      })
+
     assert json_response(hook(engineer, "user_prompt_submit", prompt("Go on.")), 503)["reason"] =~
              "send the hook again"
 

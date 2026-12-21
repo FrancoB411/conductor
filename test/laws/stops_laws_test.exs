@@ -18,13 +18,13 @@ defmodule Conductor.Laws.StopsTest do
     Engineer's newest hook or the Card's newest done Command, no Stop of a Cause of the Card's Facts starts.
   - No Card state falls to `no-reason` (conductor#492): whatever the Card state, the Commands in flight, the
     Engineer's hook and background jobs, and the time, each Stop that starts has a named Cause.
-  - A restart keeps the end of each wait (conductor#533). Take the same Facts and Oban jobs with a later start of
-    Conductor. They give the same end of "No CI started after". They give the same `engineer-not-started` and
-    "No CI started" Stops.
-  - Each stopped state is true now and names someone who can end it (conductor#516): each Stop starts no earlier than
-    Conductor's start, a `ci-running` Stop past "No CI started after" needs the TechLead, a restart right after a merge
-    starts no `merge-not-run`, and a Command still running in Review starts no Stop of a merge or of Conductor. A
-    `logged-out` Stop names Conductor until its one restart of the Engineer, and the TechLead after it (conductor#564).
+  - A restart gives the same Stops (conductor#545): the same Facts and the same done jobs of the Commands give each Card
+    the same changes of its Stops, after a warm start that took the runs of the Commands, and after an empty start.
+    The StopRecorder keeps no result of a Command; the job queue holds each one.
+  - Each stopped state is true now and names someone who can end it (conductor#516): a `ci-running` Stop past "No CI
+    started after" needs the TechLead, and a Command still running in Review starts no Stop of a merge or of
+    Conductor. A `logged-out` Stop names Conductor until its one restart of the Engineer, and the TechLead after it
+    (conductor#564).
   - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
     of the Stop before it, and ends at or after its own start.
   - A Stop holds no engineer and no last_hook (conductor#528): each Stop that starts holds only its Cause, its start and
@@ -34,16 +34,17 @@ defmodule Conductor.Laws.StopsTest do
     `guard-refused` Stop and keeps none open; a Card whose Engineer is stuck on it is stopped with `guard-refused`.
   - Conductor is late from the end of one acting budget (conductor#536): a `conductor-error` Stop of a Command in
     flight, or of a Card that waits on Conductor's next Command, starts at the end of the acting budget from the start
-    of that wait, and never before Conductor's start.
+    of that wait.
   - A Stop that no person ends names the ender of its Cause (conductor#536): a Stop whose Cause CI, the Build queue or
     Conductor ends (`Known.ender/2`) ends by that ender, when no prompt, no dialog answer and no close of the Card ends
     it.
 
   The laws draw each Cause from the budget keys in config, the one list of Causes (conductor#536).
 
-  The property runs the whole path of a Clock Fact: the runs of the Commands go through
-  `StateKeeper.StopView.keep_done/3` and `StateKeeper.StopView.keep_acted/3` (conductor#496), an `Engineers` Fact after them through `StateKeeper.StopView.seen_running/2`, the
-  view through `StateKeeper.StopView.of/2`, and the changes through
+  The property runs the whole path of a Clock Fact: the done jobs of the Commands, as `StateKeeper.StopTable.done/0`
+  reads them from the job queue, go through `StateKeeper.StopView.of_jobs/1` (conductor#545), the time of the newest
+  `Engineers` Fact through `StateKeeper.StopRecorder.times/2`, the view through `StateKeeper.StopView.of/2`, and the
+  changes through
   `Conductor.Core.Stops.changes/3`, with each open Stop or none. The Lean laws of the same names
   (`test/laws/support/stops_laws.ex`) prove the last step of the Rules, `Conductor.Core.Stops.Known.cause/2`, for every
   input. The tests of broken copies carry the tag `law_mutants` (conductor#613). The laws job runs them with
@@ -72,13 +73,13 @@ defmodule Conductor.Laws.StopsTest do
   alias Conductor.Core.Stops.Known
   alias Conductor.LawCases
   alias Conductor.Laws
+  alias Conductor.Runtime.StateKeeper.StopRecorder
   alias Conductor.Runtime.StateKeeper.StopView
+  alias Conductor.Runtime.StateKeeper.ToDoRecorder
 
   @card "conductor#491"
   @now ~U[2026-12-16 17:06:52Z]
   @green ~U[2026-12-16 16:56:51Z]
-  # Conductor's start after a restart, a minute before the Clock Fact (conductor#516).
-  @restart ~U[2026-12-16 17:05:52Z]
 
   # The Causes that the Card's Facts give (conductor#600), as the law AnUnreadCardStartsNoStopFromItsFacts states them.
   # The law names its own list: a law that read `Known`'s list would prove that list against itself.
@@ -124,7 +125,7 @@ defmodule Conductor.Laws.StopsTest do
           waiting: []
       }
 
-      view = StopView.of(@card, Map.put(known(state, %{}), :queued, %{@card => ahead}))
+      view = StopView.of(@card, Map.put(known(state, []), :queued, %{@card => ahead}))
       text = "#{ahead} ahead in the queue"
       changes = Stops.changes(open_stop(open), view, @now)
       seen = inspect({state, ahead, open, changes})
@@ -173,7 +174,7 @@ defmodule Conductor.Laws.StopsTest do
           waiting: waiting
       }
 
-      view = StopView.of(@card, Map.put(known(state, %{}), :places, BuildQueue.places(waiting)))
+      view = StopView.of(@card, Map.put(known(state, []), :places, BuildQueue.places(waiting)))
       text = if at == 0, do: "next", else: "#{at} ahead in the build queue"
       changes = Stops.changes(open_stop(open), view, @now)
       seen = inspect({state, at, open, changes})
@@ -210,39 +211,26 @@ defmodule Conductor.Laws.StopsTest do
   property "no Stop contradicts a finished Command, and an unread Fact never says nothing to wait on" do
     check all(
             state <- card_state(),
-            runs <- list_of(run(), max_length: 4),
+            runs <- list_of(done_job(), max_length: 4),
             seen? <- boolean(),
-            restarted? <- boolean(),
             open <- member_of([nil | @causes]),
             max_runs: LawCases.max_runs(2_000)
           ) do
-      done =
-        Enum.reduce(runs, %{}, fn run, done -> done |> StopView.keep_done(run, nil) |> elem(0) end)
-
-      # An Engineers Fact after the runs, or none yet.
-      done = if seen?, do: StopView.seen_running(done, Map.values(engineers(state))), else: done
-
-      # A restart after the runs forgets them (conductor#516): Conductor starts a minute before the Clock Fact.
-      view =
-        if restarted?,
-          do: StopView.of(@card, %{known(state, %{}) | known_from: @restart}),
-          else: StopView.of(@card, known(state, done))
+      # The newest Engineers Fact came after the runs, or before them.
+      seen_at = if seen?, do: @now, else: DateTime.add(@green, -7200)
+      view = StopView.of(@card, known(state, runs, seen_at))
 
       started =
         for {:start, %{cause: cause}} <- Stops.changes(open_stop(open), view, @now), do: cause
 
-      if merged?(runs, state) and stage(state) == :review and not restarted?,
+      if merged?(runs, state) and stage(state) == :review,
         do:
           assert(
             started -- ["merge-not-run", "owner-decision", "no-reason"] == started,
             inspect({state, runs})
           )
 
-      # A restart right after a merge: the merge budget counts from Conductor's start, so no merge-not-run starts before
-      # the GitHost Sensor reads the merge (conductor#516).
-      if restarted?, do: refute("merge-not-run" in started, inspect({state, runs}))
-
-      if not (ending?(runs) and seen? and not restarted?),
+      if not (ending?(runs) and seen?),
         do: refute("session-not-ended" in started, inspect({state, runs}))
 
       if state.waiting == :unknown or stale?(state),
@@ -253,6 +241,77 @@ defmodule Conductor.Laws.StopsTest do
         do: refute("owner-decision" in started, inspect({state, runs}))
     end
   end
+
+  #   Rule: A restart gives the same Stops (conductor#545)
+  #     Given any Facts of a Card, any done jobs of its Commands in the job queue, and any open Stop
+  #     When the StopRecorder gives the view after a warm start, which took the runs of those Commands, and after an
+  #     empty start, each after the same Engineers Fact
+  #     Then the Card gets the same changes of its Stops
+  #   Scenario: A restart while a merge is done but not read
+  #   Scenario: A restart while a Card waits on Conductor's next Command
+  #   Scenario: A restarted Engineer ends the ask to end its session
+  property "a restart gives the same Stops" do
+    check all(
+            state <- card_state(),
+            runs <- list_of(done_job(), max_length: 4),
+            open <- member_of([nil | @causes]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      fact = %{engineers: Map.values(engineers(state))}
+
+      # The warm StopRecorder took each run of the Commands, as ObanUniqueJob logs it, before the Clock Fact; the empty
+      # one starts with nothing.
+      warm =
+        Enum.reduce(runs, recorder(), fn job, stops ->
+          {_result, stops, _columns} = StopRecorder.log_action(stops, logged(job))
+          stops
+        end)
+
+      [warm, empty] =
+        for stops <- [warm, recorder()],
+            do: %{stops | now: @green} |> StopRecorder.keep_engineers(fact) |> Map.put(:now, @now)
+
+      # The runs left no trace in the StopRecorder, so both give the view the same time of the newest Engineers Fact.
+      seen = inspect({state, runs, open})
+      assert warm == empty, seen
+
+      [warm_view, empty_view] =
+        for stops <- [warm, empty],
+            do: StopView.of(@card, known(state, runs, stops.engineers_at))
+
+      assert Stops.changes(open_stop(open), warm_view, @now) ==
+               Stops.changes(open_stop(open), empty_view, @now),
+             seen
+    end
+  end
+
+  # A StopRecorder with no Fact yet (`StateKeeper.StopRecorder.new/0`), less the saved session states, which the start
+  # reads from a table: the law reads no table.
+  defp recorder,
+    do: %{
+      engineers: [],
+      sessions: %{},
+      cleaned_on: nil,
+      shown: MapSet.new(),
+      now: nil,
+      deploy_failed: nil,
+      today: nil,
+      scores: %{},
+      sensors: %{},
+      to_do: ToDoRecorder.new(),
+      engineers_at: nil,
+      ordered?: false
+    }
+
+  # The run of the done job `job` as ObanUniqueJob logs it (`ObanUniqueJob.Log`).
+  defp logged(job),
+    do: %{
+      card: @card,
+      command: job.command,
+      reason: "A law runs it.",
+      result: job.result || "done",
+      args: %{"head" => job.head}
+    }
 
   #   Rule: An unread merge budget starts no merge-not-run Stop (conductor#537)
   #     Given a green Card in Review that nobody merges, long past each budget, with any Engineer hook and open Stop
@@ -265,7 +324,7 @@ defmodule Conductor.Laws.StopsTest do
             budget <- member_of([:unknown, 600]),
             max_runs: LawCases.max_runs(100)
           ) do
-      known = %{known(state, %{}) | merge_budget: budget}
+      known = %{known(state, []) | merge_budget: budget}
 
       changes =
         Stops.changes(open_stop(open), StopView.of(@card, known), DateTime.add(@now, 3600))
@@ -300,11 +359,10 @@ defmodule Conductor.Laws.StopsTest do
             {%{state | hook: hook, read?: false}, %{}}
 
           :command ->
-            {%{state | read?: false},
-             %{@card => %{command: "review_code", at: @green, done?: true}}}
+            {%{state | read?: false}, %{@card => %{command: "review_code", at: @green}}}
         end
 
-      view = StopView.of(@card, %{known(state, %{}) | acted: acted})
+      view = StopView.of(@card, %{known(state, []) | acted: acted})
       changes = Stops.changes(open_stop(open), view, @now)
       seen = inspect({state, write, open, changes})
       assert view.unread?, seen
@@ -323,8 +381,8 @@ defmodule Conductor.Laws.StopsTest do
             open <- member_of(@causes),
             max_runs: LawCases.max_runs(2_000)
           ) do
-      read = StopView.of(@card, known(state, %{}))
-      unread = StopView.of(@card, %{known(state, %{}) | cards: %{}})
+      read = StopView.of(@card, known(state, []))
+      unread = StopView.of(@card, %{known(state, []) | cards: %{}})
       seen = inspect({state, open})
 
       # Any open Stop of a Card with no Facts stays: no start, and no end but the end of a refusal that the Engineer's
@@ -358,51 +416,33 @@ defmodule Conductor.Laws.StopsTest do
             hook_age <- integer(0..3600),
             acted <- acted(),
             open <- member_of([nil | @causes]),
-            known_from <- member_of([nil, @green, @restart]),
             no_ci_for <- member_of([nil, 60, 3600]),
             max_runs: LawCases.max_runs(2_000)
           ) do
-      # The time of the newest push comes from the Git host (conductor#533). The time of the newest start comes from
-      # Oban's jobs table: a done start of the Engineer is a completed start job.
+      # The time of the newest push comes from the Git host (conductor#533). The newest Command and the time of the
+      # newest start come from Oban's jobs table: a done start of the Engineer is a completed start job.
       state = Map.put(state, :pushed_age, no_ci_for)
 
-      view_from = fn known_from ->
+      view =
         @card
-        |> StopView.of(%{
-          known(state, %{})
-          | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted)),
-            known_from: known_from,
-            started: started_job(acted)
-        })
+        |> StopView.of(known(state, acted_jobs(acted)))
         |> Map.update!(:engineer, &with_jobs(&1, jobs, hook_age))
         |> Map.put(:acting, acting(acting))
-      end
 
-      view = view_from.(known_from)
       starts = for {:start, fields} <- Stops.changes(open_stop(open), view, @now), do: fields
       started = for %{cause: cause} <- starts, do: cause
 
-      seen = inspect({state, jobs, acting, hook_age, acted, open, known_from, no_ci_for})
+      seen = inspect({state, jobs, acting, hook_age, acted, open, no_ci_for})
       refute "no-reason" in started, seen
-
-      # A restart keeps the end of each wait (conductor#533). Conductor's start is long ago or a minute ago. The same
-      # Facts and Oban jobs give the same end of "No CI started after", and the same waits past their end.
-      [long_ago, restarted] = for from <- [@green, @restart], do: view_from.(from)
-      assert long_ago.unreported == restarted.unreported, seen
-
-      assert ended_waits(Stops.changes(open_stop(open), long_ago, @now)) ==
-               ended_waits(Stops.changes(open_stop(open), restarted, @now)),
-             seen
 
       # A Stop's Cause matches the Check that stops the walk (conductor#531): only a walk that stops at
       # RequiredChecksReported, CIEnded or CIGreen gives a Stop of CI.
       if entry(state).walk[:check] not in [RequiredChecksReported, CIEnded, CIGreen],
         do: refute(Enum.any?(started, &(&1 in ["ci-running", "ci-failed"])), seen)
 
-      # Each stopped state is true now and names someone who can end it (conductor#516): it starts no earlier than
-      # Conductor's start, and a wait past its time reaches the TechLead's to-do list.
+      # Each stopped state is true now and names someone who can end it (conductor#516): a wait past its time reaches
+      # the TechLead's to-do list.
       for stop <- starts do
-        if known_from, do: assert(DateTime.compare(stop.began_at, known_from) != :lt, seen)
         assert Known.ender(stop.cause, past_wait?(stop, view)) != nil, seen
 
         # A lost login names Conductor, which restarts the Engineer once, and the TechLead after that restart
@@ -451,10 +491,10 @@ defmodule Conductor.Laws.StopsTest do
   end
 
   #   Rule: Conductor is late from the end of one acting budget (conductor#536)
-  #     Given any Card state, any Command in flight, any newest Command and any start of Conductor
+  #     Given any Card state, any Command in flight and any newest Command
   #     When a conductor-error Stop starts from a wait: a Command in flight, or no Command while the Card waits on
   #     Conductor's next Command
-  #     Then it starts at the end of the acting budget from that wait's start, and never before Conductor's start
+  #     Then it starts at the end of the acting budget from that wait's start
   #   Scenario: A Command hangs (conductor#536)
   #   Scenario: A Card waits on Conductor's next Command too long (conductor#536)
   property "Conductor is late from the end of one acting budget" do
@@ -468,9 +508,7 @@ defmodule Conductor.Laws.StopsTest do
 
       for {:start, %{cause: "conductor-error"} = stop} <- Stops.changes(nil, view, now),
           view.conductor_error == nil do
-        assert stop.began_at ==
-                 latest([DateTime.add(wait_start(view), @acting_budget), view.known_from]),
-               seen
+        assert stop.began_at == DateTime.add(wait_start(view), @acting_budget), seen
 
         assert DateTime.compare(stop.began_at, now) != :gt, seen
       end
@@ -478,14 +516,13 @@ defmodule Conductor.Laws.StopsTest do
   end
 
   # A Card state through the whole path of a Clock Fact (`StateKeeper.StopView.of/2`): a Card that the StateKeeper
-  # read, with a known Build queue, any Engineer, any newest Command, any Command in flight and any start of Conductor.
+  # read, with a known Build queue, any Engineer, any newest Command and any Command in flight.
   defp stop_view do
     gen all(
           state <- one_of([card_state(), no_ci_state()]),
           acting_age <- one_of([constant(nil), member_of([60, 599, 600, 601, 3600])]),
           hook_age <- integer(0..3600),
-          acted <- acted(),
-          known_from <- member_of([nil, @green, @restart])
+          acted <- acted()
         ) do
       state = %{
         state
@@ -493,19 +530,15 @@ defmodule Conductor.Laws.StopsTest do
           waiting: if(state.waiting == :unknown, do: [], else: state.waiting)
       }
 
-      {state, read_view(state, acted, known_from, hook_age, acting_age)}
+      {state, read_view(state, acted, hook_age, acting_age)}
     end
   end
 
-  # The view of `state` through `StateKeeper.StopView.of/2`, with its newest Command, Conductor's start, the age of the
-  # Engineer's newest hook and the age of the Command in flight.
-  defp read_view(state, acted, known_from, hook_age, acting_age) do
+  # The view of `state` through `StateKeeper.StopView.of/2`, with its newest Command, the age of the Engineer's newest
+  # hook and the age of the Command in flight.
+  defp read_view(state, acted, hook_age, acting_age) do
     @card
-    |> StopView.of(%{
-      known(state, %{})
-      | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted)),
-        known_from: known_from
-    })
+    |> StopView.of(known(state, acted_jobs(acted)))
     |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age))
     |> Map.put(:acting, acting_since(acting_age))
   end
@@ -518,15 +551,14 @@ defmodule Conductor.Laws.StopsTest do
           stage <- member_of([:build, :review]),
           engineer <- idle_engineer(),
           acted <- moved(),
-          acting <- in_flight(),
-          known_from <- member_of([nil, @green, @restart])
+          acting <- in_flight()
         ) do
-      {:wait, waiting_card(stage, engineer, acted, acting, known_from)}
+      {:wait, waiting_card(stage, engineer, acted, acting)}
     end
   end
 
   # The view of a Card whose idle Engineer, or none, waits on a green pull request, and whose walk names no Cause.
-  defp waiting_card(stage, engineer, acted, acting, known_from),
+  defp waiting_card(stage, engineer, acted, acting),
     do: %{
       stage: stage,
       over: nil,
@@ -538,8 +570,7 @@ defmodule Conductor.Laws.StopsTest do
       stopped_at: nil,
       waiting?: false,
       acted: acted,
-      acting: acting,
-      known_from: known_from
+      acting: acting
     }
 
   # An Engineer that ended its turn up to an hour before @now, or none.
@@ -556,7 +587,7 @@ defmodule Conductor.Laws.StopsTest do
   # The Card's newest Command that moves it, done within or past the acting budget, or none.
   defp moved, do: one_of([constant(nil), map(member_of([5, 599, 600, 1200]), &moved/1)])
 
-  defp moved(age), do: %{command: "move_card", at: DateTime.add(@now, -age), done?: true}
+  defp moved(age), do: %{command: "move_card", at: DateTime.add(@now, -age)}
 
   #   Rule: A Stop that no person ends names the ender of its Cause (conductor#536)
   #     Given any Card state and any open Stop whose Cause CI, the Build queue or Conductor ends (`Known.ender/2`)
@@ -576,11 +607,7 @@ defmodule Conductor.Laws.StopsTest do
           ) do
       view =
         @card
-        |> StopView.of(%{
-          known(state, %{})
-          | acted: StopView.keep_acted(%{}, acted_run(acted), acted_at(acted)),
-            started: started_job(acted)
-        })
+        |> StopView.of(known(state, acted_jobs(acted)))
         |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age))
         |> Map.put(:acting, acting(acting))
 
@@ -593,12 +620,12 @@ defmodule Conductor.Laws.StopsTest do
     end
   end
 
-  # The start of the wait of a Card: the queue of its Command in flight, or else the latest of its state's start (the
-  # Engineer's newest hook), its newest Command, and Conductor's start.
+  # The start of the wait of a Card: the queue of its Command in flight, or else the later of its state's start (the
+  # Engineer's newest hook) and its newest Command.
   defp wait_start(%{acting: %{since: since}}), do: since
 
   defp wait_start(view),
-    do: latest([view.engineer && view.engineer.at, view.acted && view.acted.at, view.known_from])
+    do: latest([view.engineer && view.engineer.at, view.acted && view.acted.at])
 
   # The latest of `times`, which may hold nil.
   defp latest(times), do: times |> Enum.reject(&is_nil/1) |> Enum.max(DateTime)
@@ -616,12 +643,15 @@ defmodule Conductor.Laws.StopsTest do
   #     When no Command of the Card is queued, or one runs past the acting budget, and each budget passed
   #     Then the Card has an open Stop
   #   "Any Facts" has one limit: the property leaves out an Engineer that works and an Engineer that sent no hook yet.
-  #   That Engineer moves the Card itself, so its Card needs no Stop.
+  #   That Engineer moves the Card itself, so its Card needs no Stop. The job queue holds the Card's newest done
+  #   Command, such as the start of its Engineer: the Stops time a Card that waits on Conductor from it, as Conductor's
+  #   start is no time of the Card (conductor#545).
   property "a Card in Build or Review whose walk stops at a Check has an open Stop" do
     check all(
             state <- card_state(),
             hook <- member_of([:none, "Stop", "Notification", "StopFailure"]),
             acting <- member_of([nil, :hangs]),
+            acted <- filter(acted(), &(&1 != nil)),
             open <- member_of([nil | @causes]),
             max_runs: LawCases.max_runs(2_000)
           ) do
@@ -640,7 +670,7 @@ defmodule Conductor.Laws.StopsTest do
       if walk.stage in [:build, :review] and walk[:check] != nil do
         view =
           @card
-          |> StopView.of(known(state, %{}))
+          |> StopView.of(known(state, acted_jobs(acted)))
           |> Map.put(:acting, acting(acting))
 
         # A day later, each budget passed.
@@ -703,7 +733,7 @@ defmodule Conductor.Laws.StopsTest do
             open <- member_of([nil | @causes]),
             max_runs: LawCases.max_runs(1_000)
           ) do
-      view = StopView.of(@card, known(state, %{}))
+      view = StopView.of(@card, known(state, []))
 
       for {:start, fields} <- Stops.changes(open_stop(open), view, @now),
           do:
@@ -731,7 +761,7 @@ defmodule Conductor.Laws.StopsTest do
       view =
         @card
         |> StopView.of(%{
-          known(state, %{})
+          known(state, [])
           | engineers: if(engineer, do: %{@card => engineer}, else: %{})
         })
         |> Map.put(:acting, nil)
@@ -853,7 +883,7 @@ defmodule Conductor.Laws.StopsTest do
   defp run_view(state, {hook_age, acting?}, ended, now),
     do:
       @card
-      |> StopView.of(known(state, %{}))
+      |> StopView.of(known(state, []))
       |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age, now))
       |> Map.put(:acting, if(acting?, do: %{command: "fresh_start", since: now}))
       |> Map.put(:ended_at, ended)
@@ -883,23 +913,6 @@ defmodule Conductor.Laws.StopsTest do
     end
   end
 
-  # The completed start job of the Engineer that Oban keeps (conductor#533): the done start of `acted`, at its time.
-  defp started_job({command, age}) when command in ~w(start_engineer restart_engineer),
-    do: %{@card => DateTime.add(@now, -age)}
-
-  defp started_job(_acted), do: %{}
-
-  # The Stops of `changes` that a wait past its end starts: `engineer-not-started`, and a `ci-running` Stop whose text
-  # says that no CI started (conductor#533).
-  defp ended_waits(changes),
-    do:
-      for(
-        {:start, %{cause: cause, text: text}} <- changes,
-        cause == "engineer-not-started" or
-          (cause == "ci-running" and String.starts_with?(text || "", "No CI started")),
-        do: {cause, text}
-      )
-
   # True when the wait of a ci-running Stop passed "No CI started after": it starts at or after the time the view
   # gives. The law reads the time, not the words of the Stop, so a change of the words that makes the item quiet fails
   # `Stops.needs_action?/1` here.
@@ -908,7 +921,7 @@ defmodule Conductor.Laws.StopsTest do
 
   # A `logged-out` Stop after a restart of the Engineer that is done: Conductor restarted it once, so the TechLead must
   # act (conductor#564).
-  defp past_wait?(%{cause: "logged-out"}, %{acted: %{command: "restart_engineer", done?: true}}),
+  defp past_wait?(%{cause: "logged-out"}, %{acted: %{command: "restart_engineer"}}),
     do: true
 
   defp past_wait?(_stop, _view), do: false
@@ -934,13 +947,9 @@ defmodule Conductor.Laws.StopsTest do
     ])
   end
 
-  defp acted_run(nil), do: %{card: @card, command: "review_code", result: "done", args: %{}}
-
-  defp acted_run({command, _age}),
-    do: %{card: @card, command: command, result: "done", args: %{"column" => "Build"}}
-
-  defp acted_at(nil), do: nil
-  defp acted_at({_command, age}), do: DateTime.add(@now, -age)
+  # The done job of the newest Command `acted` in the job queue, or none: Oban queued it and ran it at its time.
+  defp acted_jobs(nil), do: []
+  defp acted_jobs({command, age}), do: [done_job(command, "done", "head-1", age)]
 
   # True when the Card's newest Command ran within the acting budget, 10 minutes.
   defp fresh?({_command, age}), do: age < 600
@@ -1053,25 +1062,15 @@ defmodule Conductor.Laws.StopsTest do
     assert Map.keys(failed) == [:no_state_falls_to_no_reason]
   end
 
-  # Unit: a copy of `Known.ender/2` that leaves a ci-running Stop to CI past "No CI started after", and a copy of
-  # `Known.began/2` that starts a Stop before Conductor's start, each fail the law NoStateFallsToNoReason only
-  # (conductor#516).
+  # Unit: a copy of `Known.ender/2` that leaves a ci-running Stop to CI past "No CI started after" fails the law
+  # NoStateFallsToNoReason only (conductor#516). conductor#545 deleted `Known.began/2`, the floor of Conductor's start.
   @tag :law_mutants
   @tag timeout: 600_000
-  test "a copy of the Stops whose stopped state nobody ends, or that starts before Conductor, fails NoStateFallsToNoReason only" do
+  test "a copy of the Stops whose stopped state nobody ends fails NoStateFallsToNoReason only" do
     assert {:error, failed} =
              Laws.verify_broken(
                ~s[def ender("ci-running", false), do: "ci"],
                ~s[def ender("ci-running", _past?), do: "ci"],
-               "conductor/core/stops/known.ex"
-             )
-
-    assert Map.keys(failed) == [:no_state_falls_to_no_reason]
-
-    assert {:error, failed} =
-             Laws.verify_broken(
-               ~s[def began(at, from) when at < from, do: from],
-               ~s[def began(at, from) when at < from, do: at],
                "conductor/core/stops/known.ex"
              )
 
@@ -1130,39 +1129,49 @@ defmodule Conductor.Laws.StopsTest do
         &%{&1 | stage: :build, closed?: false, head: "head-2", ci: nil, checks: "head-2"}
       )
 
-  # One run of a Command that ObanUniqueJob logs, with its result.
-  defp run do
+  # One completed job of a Command that moves a Card, as `StateKeeper.StopTable.done/0` reads it from the job queue
+  # (conductor#545): the result text that ObanUniqueJob kept, or none for a job of an older release. The job queue
+  # gives no job of a removal of the `Building` label alone, and no job that has still to run.
+  defp done_job do
     gen all(
           command <-
-            member_of(~w(merge_pull_request stop_engineer start_engineer move_card review_code)),
-          result <- member_of(["done", "failed: :timeout", "done: :branch_updated"]),
+            member_of(
+              ~w(merge_pull_request stop_engineer start_engineer restart_engineer move_card review_code)
+            ),
+          result <- member_of(["done", "done: :branch_updated", nil]),
           head <- member_of(["head-1", "head-2"]),
-          label_only <- boolean()
+          age <- member_of([5, 240, 3600])
         ) do
-      args = %{"head" => head, "column" => "Build"}
-      args = if label_only, do: Map.put(args, "label_only", true), else: args
-      %{card: @card, command: command, reason: "A law runs it.", result: result, args: args}
+      done_job(command, result, head, age)
     end
   end
 
-  # What the StateKeeper knows at the Clock Fact, as `StateKeeper.StopRecorder` gives it to the view.
-  defp known(state, done),
-    do: %{
-      cards: %{@card => entry(state)},
-      engineers: engineers(state),
-      green: if(state.green?, do: %{@card => @green}, else: %{}),
-      unreported: unreported_heads(state),
-      merge_budget: 600,
-      errors: %{},
-      acting: %{},
-      ended: %{},
-      waiting: state.waiting,
-      queued: queued(state),
-      started: %{},
-      done: done,
-      acted: %{},
-      known_from: @green
-    }
+  defp done_job(command, result, head, age) do
+    at = DateTime.add(@now, -age)
+    %{card: @card, command: command, head: head, result: result, queued: at, at: at}
+  end
+
+  # What the StateKeeper knows at the Clock Fact, as `StateKeeper.StopRecorder` gives it to the view, with the done
+  # jobs `jobs` of the Card's Commands, the oldest first (`StateKeeper.StopView.of_jobs/1`), and the time of the newest
+  # Engineers Fact `seen_at`.
+  defp known(state, jobs, seen_at \\ @now),
+    do:
+      Map.merge(
+        %{
+          cards: %{@card => entry(state)},
+          engineers: engineers(state),
+          engineers_at: seen_at,
+          green: if(state.green?, do: %{@card => @green}, else: %{}),
+          unreported: unreported_heads(state),
+          merge_budget: 600,
+          errors: %{},
+          acting: %{},
+          ended: %{},
+          waiting: state.waiting,
+          queued: queued(state)
+        },
+        StopView.of_jobs(jobs)
+      )
 
   # The merge queue by Card, as the newest Build queue gives it: none before the first one, and else one that holds the
   # Card at its head, so a green Card behind master has a known place (conductor#600).
@@ -1259,28 +1268,30 @@ defmodule Conductor.Laws.StopsTest do
   defp open_stop(nil), do: nil
   defp open_stop(cause), do: %{cause: cause, began_at: @green}
 
-  # True when the newest merge of `runs` that is done merged the head of the Card's pull request: a later merge of an
-  # older head is the newest result, as the StateKeeper keeps it.
+  # True when the newest done merge of `runs` merged the head of the Card's pull request: a later merge of an older
+  # head is the newest result. A merge that only updated the branch is not done.
   defp merged?(runs, state) do
     merges =
-      for %{command: "merge_pull_request", result: "done", args: %{"head" => head}} <- runs,
+      for %{command: "merge_pull_request", result: result, head: head} <- runs,
+          done?(result),
           do: head
 
     state.head != nil and List.last(merges) == state.head
   end
 
-  # True when the newest stop_engineer that is done, and not label_only, asked the session to end after the newest
-  # start.
+  # True when the newest done stop_engineer asked the session to end after the newest done start or restart.
   defp ending?(runs) do
     runs
-    |> Enum.filter(&(&1.result == "done"))
+    |> Enum.filter(&done?(&1.result))
     |> Enum.reduce(false, fn
-      %{command: "stop_engineer", args: %{"label_only" => true}}, ending -> ending
       %{command: "stop_engineer"}, _ending -> true
-      %{command: "start_engineer"}, _ending -> false
+      %{command: command}, _ending when command in ~w(start_engineer restart_engineer) -> false
       _run, ending -> ending
     end)
   end
+
+  # True for the result text of a done run, and for a job of an older release, which keeps none: Oban completed it.
+  defp done?(result), do: result in ["done", nil]
 
   # True when the required checks of a Card in Build name an older commit than its open pull request's head.
   defp stale?(state),

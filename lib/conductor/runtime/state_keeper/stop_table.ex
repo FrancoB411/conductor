@@ -25,17 +25,6 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   @typedoc "One row of the `stops` table."
   @type stop :: Stop.t()
 
-  @doc """
-  True when the run of `command` with the job's `args` moves a Card from one state to the next
-  (`CommandModules.moves_card/0`, conductor#492, conductor#525): its run is the Card's newest Command for
-  `StateKeeper.StopView.keep_acted/3` (conductor#496). A Stop Command with
-  `label_only` only removes the `Building` label, so it moves no Card: the StateKeeper picks it at each Poller pass for
-  a Card with no Engineer, such as a Card that waits for its turn (conductor#538).
-  """
-  @spec acting_run?(binary(), map()) :: boolean()
-  def acting_run?(command, args),
-    do: command in CommandModules.moves_card() and args["label_only"] != true
-
   @doc "The open Stop of each Card, by Card."
   @spec open() :: {:ok, %{binary() => Stop.t()}} | :error
   def open do
@@ -135,7 +124,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   time that Conductor queued it (conductor#492). Only a Command that moves a Card counts (`CommandModules.moves_card/0`): a
   report of a Delay moves none. A job that waits for its Engineer's turn to end (Oban's snooze) is no Command in
   flight: it waits on the Engineer, not on Conductor. A removal of the `Building` label alone moves no Card either
-  (`acting_run?/2`, conductor#538). A Card with a Command in flight is in the state "Conductor acts"
+  (conductor#538). A Card with a Command in flight is in the state "Conductor acts"
   (`Conductor.Core.Stops`).
   """
   @spec acting() :: {:ok, %{binary() => %{command: binary(), since: DateTime.t()}}} | :error
@@ -162,31 +151,68 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
     end)
   end
 
-  @doc """
-  The newest completed Command that moves each Card (`acting_run?/2`), by Card (conductor#533). It gives the Command's
-  name and the time that Conductor queued it, the insert time of its job. When that Command starts the Card's Engineer,
-  `StateKeeper.StopView` times the start budget from it. So a restart of Conductor keeps the end of that wait.
+  @typedoc """
+  One completed job of a Command that moves a Card (conductor#545): its Card, its Command, the head of
+  a merge, the result text that `ObanUniqueJob.Log` kept (nil for a job of an older release), the time that Conductor
+  queued it, and the time of its run: the time of the Clock Fact that `ObanUniqueJob.Log` kept, or for a job of an
+  older release the time that Oban completed it; nil for a run before the first Clock Fact.
   """
-  @spec newest_done() :: {:ok, %{binary() => {binary(), DateTime.t()}}} | :error
-  def newest_done do
+  @type done :: %{
+          card: binary(),
+          command: binary(),
+          head: binary() | nil,
+          result: binary() | nil,
+          queued: DateTime.t(),
+          at: DateTime.t() | nil
+        }
+
+  @doc """
+  Each completed job of a Command that moves a Card (`CommandModules.moves_card/0`, conductor#492, conductor#525), the
+  oldest completion first (conductor#533, conductor#545). A Stop Command with `label_only` only removes the `Building`
+  label, so it moves no Card: the StateKeeper picks it at each Poller pass for a Card with no Engineer (conductor#538). It is the one read of the done Commands: `StateKeeper.StopView` takes the newest Command of each
+  Card from it, the start of its Engineer, its merge and the ask to end its session. So a restart of Conductor keeps
+  each of them. The jobs of the last 30 days, at most: the Pruner deletes each older job.
+  """
+  @spec done() :: {:ok, [done()]} | :error
+  def done do
     commands = CommandModules.moves_card()
 
-    safely("read the newest Commands that ran", fn ->
+    safely("read the Commands that ran", fn ->
       from(job in "oban_jobs",
         where: job.worker == @worker and job.state == "completed",
         where: fragment("json_extract(?, '$.command')", job.args) in ^commands,
         where: fragment("coalesce(json_extract(?, '$.label_only'), 0) = 0", job.args),
-        # The newest job wins: Map.new keeps the last value of each key.
-        order_by: [asc: job.inserted_at, asc: job.id],
-        select:
-          {fragment("json_extract(?, '$.card')", job.args),
-           fragment("json_extract(?, '$.command')", job.args),
-           type(job.inserted_at, :utc_datetime_usec)}
+        order_by: [asc: job.completed_at, asc: job.id],
+        select: %{
+          card: fragment("json_extract(?, '$.card')", job.args),
+          command: fragment("json_extract(?, '$.command')", job.args),
+          head: fragment("json_extract(?, '$.head')", job.args),
+          result: fragment("json_extract(?, '$.result')", job.meta),
+          clock: fragment("json_extract(?, '$.at')", job.meta),
+          queued: type(job.inserted_at, :utc_datetime_usec),
+          at: type(job.completed_at, :utc_datetime_usec)
+        }
       )
       |> Repo.all()
-      |> Map.new(fn {card, command, at} -> {card, {command, DateTime.truncate(at, :second)}} end)
+      |> Enum.map(&done_job/1)
     end)
   end
+
+  # The time of the run: the Clock's when the job keeps it; the time that Oban completed the job of an older release,
+  # which keeps no result; nil for a run before the first Clock Fact, which has no time, and for a job with neither.
+  defp done_job(%{clock: clock} = job) do
+    at =
+      cond do
+        is_integer(clock) -> DateTime.from_unix!(clock)
+        is_nil(job.result) -> second(job.at)
+        true -> nil
+      end
+
+    job |> Map.delete(:clock) |> Map.merge(%{queued: second(job.queued), at: at})
+  end
+
+  defp second(nil), do: nil
+  defp second(at), do: DateTime.truncate(at, :second)
 
   @doc """
   The end of the newest Stop that ended of each Card, by Card (conductor#492): a new Stop of the Card never starts

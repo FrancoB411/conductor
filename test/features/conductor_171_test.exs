@@ -14,14 +14,13 @@ defmodule Conductor.Features.Conductor171Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.PullRequest
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
-  alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StateKeeperReads
@@ -103,8 +102,8 @@ defmodule Conductor.Features.Conductor171Test do
            %{card: card} do
     # The Engineer started before the hooks release, so it wrote no state line. A person closes the Card's issue
     # with no merge, and leaves the Card in Build. The pass after the close picks the Stop Command (conductor#464).
-    # Since conductor#491 the Stop starts once that Command is done: ObanUniqueJob logs it as done, and the session
-    # still runs at the next Clock Fact.
+    # Since conductor#491 the Stop starts once that Command is done, and the session still runs at the next Clock
+    # Fact.
     drag_into_build(card)
     pass()
     Fake.close(card)
@@ -116,14 +115,9 @@ defmodule Conductor.Features.Conductor171Test do
 
     clock_fact(DateTime.add(@t0, -1))
 
-    :ok =
-      StateKeeper.log_action(%{
-        card: card,
-        command: "stop_engineer",
-        reason: "The Card's issue is closed.",
-        result: "done",
-        args: %{"command" => "stop_engineer", "card" => card}
-      })
+    # The job queue holds the done Stop Command, which the Stops read (conductor#545). The Engineers Fact of the next
+    # Poller pass comes after it.
+    :ok = CommandJobs.done_at(card, "stop_engineer", DateTime.add(@t0, -2))
 
     assert StateKeeperReads.stage(card) == :build
     assert FakeAISession.running?(card)
@@ -148,15 +142,12 @@ defmodule Conductor.Features.Conductor171Test do
   defgiven ~r/^a saved Card in Build whose pull request merged while Conductor was down\z/,
            _,
            %{card: card} do
-    # The release before conductor#171 read the merge and kept the Card in Build, so its saved Facts hold the merged
-    # pull request with no CI result; then Conductor stopped. The Board holds the Card in Build.
+    # The Owner merged the pull request with no CI result while Conductor was down, and the Board holds the Card in
+    # Build. Conductor keeps no saved copy of the Card since conductor#545: its start reads the Card from Gitea.
     Fake.move(card, "Build")
     Fake.open_pull_request(card, "c0ffee1")
     Fake.set_ci(card, nil)
     Fake.owner_merges(card)
-
-    pull_request = %PullRequest{card: card, number: 1, head: "c0ffee1", ci: nil, merged: true}
-    Repo.insert!(CardState.new(card, %{column: "Build", pull_request: pull_request}))
     :ok
   end
 
@@ -164,8 +155,8 @@ defmodule Conductor.Features.Conductor171Test do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
 
-    # The start's first Poller pass reads the Card again: its walk stays Done, as the start computed it from the saved
-    # Facts. ObanUniqueJob runs the Commands the pass picked.
+    # The start holds no Card. Its first Poller pass reads the Card, and the first walk of the Card is Done.
+    # ObanUniqueJob runs the Commands the pass picked.
     pass()
   end
 

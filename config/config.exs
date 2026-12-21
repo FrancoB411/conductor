@@ -25,8 +25,9 @@ config :conductor,
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
 # Background jobs: Oban keeps them in the app's SQLite database. Lifeline puts back each job that is still
-# `executing` after 30 minutes, so a job that a hand-over of Deploy stopped runs again in the new copy (conductor#40,
-# ADR 0028). 30 minutes is far longer than any Command runs. No Cron.
+# `executing` after 12 minutes, so a job that a hand-over of Deploy stopped runs again in the new copy (conductor#40,
+# ADR 0028). 12 minutes is the longest Command limit, the review limit of 10 minutes (`timeout_secs` of the Reviewer
+# below), plus 2 (conductor#545). No Cron.
 # The jobs table holds about 900 jobs after 1,000 Card runs (ObanUniqueJob states the bound): the StateKeeper deletes
 # the jobs of a Card that reaches Done after they ran, and the Pruner deletes each job that ran more than 30 days ago
 # (conductor#196, docs/decisions/20261205042153-done-card-jobs-go.md).
@@ -36,7 +37,7 @@ config :conductor, Oban,
   notifier: Oban.Notifiers.PG,
   queues: [default: 10],
   plugins: [],
-  lifeline: [rescue_after: {30, :minutes}],
+  lifeline: [rescue_after: {12, :minutes}],
   pruner: [max_age: {30, :days}]
 
 # The Git host the GitHost Adapter talks to: the Gitea module, which reads and merges only the Cards of the one

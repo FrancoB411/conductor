@@ -16,7 +16,6 @@ defmodule Conductor.Features.Conductor196Test do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.Engineers
-  alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
 
@@ -27,17 +26,16 @@ defmodule Conductor.Features.Conductor196Test do
     {:ok, %{card: new_card()}}
   end
 
-  # Scenario: The jobs of a Done Card go with its row
+  # Scenario: The jobs of a Done Card go at its step into Done
 
   defgiven ~r/^a Card with completed jobs\z/, _, %{card: card} do
     in_review(card)
-    assert Repo.get(CardState, card)
     assert "start_engineer" in commands(card, "completed")
     assert "review_code" in commands(card, "completed")
     :ok
   end
 
-  defwhen ~r/^the Card's Walk gives Done and the StateKeeper deletes its card_states row\z/,
+  defwhen ~r/^the Card's Walk gives Done\z/,
           _,
           %{card: card} do
     # The merge runs, and the next read finds the merged pull request.
@@ -45,8 +43,7 @@ defmodule Conductor.Features.Conductor196Test do
     assert Fake.merges(card) == 1
     :ok = Board.read_all()
     assert StateKeeperReads.stage(card) == :done
-    refute Repo.get(CardState, card)
-    # The step into Done deleted the Card's jobs that ran, with its row.
+    # The step into Done deleted the Card's jobs that ran.
     assert commands(card, "completed") == []
 
     # Done picks the Commands that end the Card, such as the Stop Command. The next Poller passes run them.

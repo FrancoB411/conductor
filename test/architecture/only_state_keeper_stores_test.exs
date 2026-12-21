@@ -12,7 +12,8 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
   @allowed [
     "lib/conductor/runtime/state_keeper.ex",
     "lib/conductor/runtime/state_keeper/grants.ex",
-    # The StateKeeper's helper for the `card_states` table (conductor#196) and the `session_ends` table (conductor#117).
+    # The StateKeeper's helper for the `session_ends` table (conductor#117) and the jobs of a Card (conductor#196). It
+    # names the `card_states` table in its shortcut tag (conductor#545).
     "lib/conductor/runtime/state_keeper/card_table.ex",
     # The StateKeeper's helper for the `stops` table: only the StateKeeper's StopRecorder calls it (conductor#53).
     "lib/conductor/runtime/state_keeper/stop_table.ex",
@@ -34,7 +35,9 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
     # The remover of Oban's jobs table, which reads it through `Oban.Repo` (guides/architecture/capacity.md, rule 3;
     # conductor#196).
     "lib/conductor/runtime/oban_unique_job/remover.ex",
-    "lib/conductor/runtime/storage/card_state.ex",
+    # The helper of ObanUniqueJob that keeps the result of each run in its job, in Oban's jobs table, which
+    # ObanUniqueJob owns (guides/architecture/capacity.md, rule 3; conductor#545).
+    "lib/conductor/runtime/oban_unique_job/log.ex",
     "lib/conductor/runtime/storage/grant.ex",
     "lib/conductor/runtime/storage/grant_use.ex",
     "lib/conductor/runtime/storage/repo.ex",

@@ -28,7 +28,7 @@ defmodule Conductor.Inputs.Sensors.Board do
 
   Then `read/1` reads each Card that the StateKeeper last saw in Build or Review and that left them, such as a Card that
   the Owner moved back to Draft or into Done (conductor#98), and each Card whose Engineer runs or whose Stop is open and
-  that the StateKeeper does not hold, such as after a start with no saved copy (conductor#541, conductor#542). So only
+  that the StateKeeper does not hold, such as after a start (conductor#541, conductor#542, conductor#545). So only
   Gitea's answer ends that Engineer or that Stop.
   A Card that the Owner took off the Board gets a `Column` Fact of no column, so the StateKeeper ends its work and no
   longer names it in Build or Review (conductor#58). Any other Gitea error stops the run, as above. It reads no other
