@@ -12,6 +12,9 @@ defmodule Conductor.Runtime.Storage.Measure do
 
   **Remover:** each time the StateKeeper saves the measures of a period, it deletes the rows whose period started more
   than 400 days before (`StateKeeper.MeasureTable`).
+
+  **Home:** none: Conductor computes each period on read, as conductor#581 does for today. Card conductor#636
+  deletes the table (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema

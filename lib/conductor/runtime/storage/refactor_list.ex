@@ -10,6 +10,9 @@ defmodule Conductor.Runtime.Storage.RefactorList do
 
   **Remover:** at each weekly pass, after it saves the new list, the StateKeeper deletes each list but the 12 newest
   (`StateKeeper.RefactorTable`).
+
+  **Home:** memory, rebuilt at start: the weekly pass computes each list again from Gitea
+  (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema
