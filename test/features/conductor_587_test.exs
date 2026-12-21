@@ -116,6 +116,9 @@ defmodule Conductor.Features.Conductor587Test do
   defwhen ~r/^the EventBus writes the Reason of the move\z/, _, %{card: card} do
     :ok = Board.read_all()
     reconcile()
+
+    # The code review of the green commit ran in Build, and this read finds its Pass (conductor#630).
+    reconcile()
     assert Fake.moves(card) == ["Build", "Review"]
     {:ok, actions} = StateKeeper.actions_of(card)
     assert [move] = Enum.filter(actions, &(&1.command == "move_card"))

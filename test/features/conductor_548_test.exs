@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor548Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
@@ -44,6 +45,9 @@ defmodule Conductor.Features.Conductor548Test do
             "Success Criteria" => "- The report names the Card in its first line. Test: unit"
           }
         )
+
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   # Fri 2026-12-18, 9:00 AM EST.
   @t0 ~U[2026-12-18 14:00:00Z]
@@ -201,14 +205,16 @@ defmodule Conductor.Features.Conductor548Test do
   defp repo(name), do: "#{name}-#{System.unique_integer([:positive])}"
 
   # A reversible Card of `repo` with @text, which the Owner moved into Build, and whose open pull request at `head` has
-  # green CI. No pass read it yet: a green branch with the newest master would go to Review and merge at its first pass,
-  # so each scenario moves master first.
+  # green CI and a passed code review: the review runs before the branch update (conductor#630). No pass read it yet: a
+  # green branch with the newest master would go to Review and merge at its first pass, so each scenario moves master
+  # first.
   defp green_card(repo, head) do
     card = Twin.add_card(repo)
     Twin.write_card(card, @text)
     Twin.move(card, "Build")
     Twin.open_pull_request(card, head, ["lib/report.ex"])
     Twin.ci(card, "success")
+    :ok = Gitea.add_comment(card, Comment.text(@passed_review, head, "v1:inputs"))
     card
   end
 

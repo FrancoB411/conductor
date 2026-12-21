@@ -93,13 +93,13 @@ defmodule Conductor.Core.NoShortcutsTest do
     refute Map.has_key?(Facts.put(facts, %Shortcuts{card: "c#1"}), :shortcuts)
   end
 
-  describe "the walk of ReviewToDone" do
+  describe "the walk of BuildToReview (conductor#630)" do
     test "a Card that lists no tag goes on to the code review, with no search" do
       facts = facts(%Shortcuts{card: "c#1"})
 
       assert walk(facts) ==
                %{
-                 stage: :review,
+                 stage: :build,
                  fix: :review_code,
                  fingerprint: Fingerprinter.fingerprint(CodeReviewPassed, facts),
                  check: CodeReviewPassed
@@ -111,7 +111,7 @@ defmodule Conductor.Core.NoShortcutsTest do
     test "a listed tag with no search stops the walk at NoShortcuts, whose search names the commit and the list" do
       assert walk(facts(@listed)) ==
                %{
-                 stage: :review,
+                 stage: :build,
                  fix: :find_shortcuts,
                  fingerprint: Fingerprinter.fingerprint(NoShortcuts, facts(@listed)),
                  check: NoShortcuts
@@ -124,7 +124,7 @@ defmodule Conductor.Core.NoShortcutsTest do
       stays = facts(%{@listed | search: search("c0ffee1", [@tag_], [@tag_])})
 
       assert walk(stays) == %{
-               stage: :review,
+               stage: :build,
                fix: :find_shortcuts,
                fingerprint: nil,
                check: NoShortcuts
@@ -132,7 +132,7 @@ defmodule Conductor.Core.NoShortcutsTest do
 
       # The same Facts walked again give the same result: the CommandPicker picks the search once.
       assert walk(stays) == walk(stays)
-      event = %CardChanged{card: "c#1", stage: :review, fix: :find_shortcuts, head: "c0ffee1"}
+      event = %CardChanged{card: "c#1", stage: :build, fix: :find_shortcuts, head: "c0ffee1"}
       assert CommandPicker.pick(event) == []
 
       # A new commit, or a new list, gives a search with a new key, so it runs (conductor#574).
@@ -149,10 +149,10 @@ defmodule Conductor.Core.NoShortcutsTest do
   end
 
   describe "the CommandPicker" do
-    test "picks the search of a Card in Review, with the newest commit and the listed tags" do
+    test "picks the search of a Card in Build, with the newest commit and the listed tags (conductor#630)" do
       event = %CardChanged{
         card: "c#1",
-        stage: :review,
+        stage: :build,
         fix: :find_shortcuts,
         fingerprint: "v1:no-shortcuts",
         head: "c0ffee1",
@@ -170,8 +170,8 @@ defmodule Conductor.Core.NoShortcutsTest do
                }
              ]
 
-      # Not for a Card in Build.
-      assert CommandPicker.pick(%{event | stage: :build}) == []
+      # Not for a Card in Review: NoShortcuts stops a Card only in Build.
+      assert CommandPicker.pick(%{event | stage: :review}) == []
     end
   end
 

@@ -10,7 +10,7 @@ defmodule Conductor.Core.Lifecycle.Checks.CodeReviewPassed do
   A merged pull request passes too: the Owner merged it, as for `Reversible`, so the Card reaches Done.
 
   A failed review with fix tries left stops the Card at `ReviewNotFailed` first, in Build. So a review that fails here
-  spent the budget (`stop`): no Command fixes it, Conductor does not merge, and the Card waits in Review for the Owner,
+  spent the budget (`stop`): no Command fixes it, Conductor does not merge, and the Card waits in Build for the Owner,
   with a Stop of the cause `owner-decision`.
   """
 

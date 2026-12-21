@@ -7,6 +7,10 @@ defmodule Conductor.Core.Lifecycle.Checks.MasterCurrent do
   of the walk here names no fingerprint, so the Card's own Event updates nothing. The queue keys the update by the
   newest commit of the pull request and the master commit it lacks (conductor#574): an update that changed nothing
   never drops the update for a newer master. A request to run this Check again updates the branch at once.
+
+  It waits on outside work, the update of the branch on the GitHost in the merge queue's turn, so the walk runs it after
+  the code review (conductor#630; docs/decisions/20261220223331-review-before-the-branch-update.md): a review takes
+  about one minute, and an update costs a merge-queue turn and a second CI run.
   """
 
   @behaviour Conductor.Core.Lifecycle.CheckTemplate
@@ -22,7 +26,7 @@ defmodule Conductor.Core.Lifecycle.Checks.MasterCurrent do
   @impl true
   def fix, do: :update_branch
 
-  # It only reads Facts.
+  # It waits on the update of the branch, which its fix Command runs in the merge queue's turn.
   @impl true
-  def outside_work?, do: false
+  def outside_work?, do: true
 end

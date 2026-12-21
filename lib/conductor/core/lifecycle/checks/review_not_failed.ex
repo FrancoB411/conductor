@@ -4,8 +4,8 @@ defmodule Conductor.Core.Lifecycle.Checks.ReviewNotFailed do
   (conductor#165; guides/architecture/validation-and-review.md, section 5). On a failed review, the Card shows in
   Build, and its fix Command gives the Engineer a Fresh Start that names the review comment (`:fresh_start`). A review
   of an older commit counts for nothing: the Engineer pushed after it. A review whose budget is spent (`stop`) passes
-  here, so the Card waits in Review for the Owner (`CodeReviewPassed`). A merged pull request passes too: the Owner
-  merged it.
+  here, so the Card waits in Build for the Owner (`CodeReviewPassed`, conductor#630). A merged pull request passes
+  too: the Owner merged it.
   """
 
   @behaviour Conductor.Core.Lifecycle.CheckTemplate

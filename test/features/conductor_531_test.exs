@@ -92,6 +92,9 @@ defmodule Conductor.Features.Conductor531Test do
     Twin.commit_tree(repo(card), master, %{".gitea/workflows/pr-qa.yml" => @master_ci_file})
     tick(card)
 
+    # The code review runs before the branch update, and the next tick reads its Pass (conductor#630).
+    tick(card)
+
     assert %{stage: :build, check: MasterCurrent} = StateKeeperReads.walk(card)
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
     {:ok, %{card: card}}
@@ -159,7 +162,8 @@ defmodule Conductor.Features.Conductor531Test do
     tick(card)
     tick(card)
 
-    assert %{stage: :review, check: CodeReviewPassed} = StateKeeperReads.walk(card)
+    # The code review is a Check of BuildToReview (conductor#630): a spent budget holds the Card in Build.
+    assert %{stage: :build, check: CodeReviewPassed} = StateKeeperReads.walk(card)
     assert StateKeeperReads.results(card)[CodeReviewPassed].result == :fail
     {:ok, %{card: card}}
   end

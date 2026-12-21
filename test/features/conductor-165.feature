@@ -4,7 +4,7 @@ Feature: Conductor reviews a Card's pull request before it merges
   I want a review that checks each requirement once, cites what it breaks, and never loops
 
   Scenario: A pull request that meets its Card passes and merges
-    Given a reversible Card in Review whose diff meets each Definition of Done line
+    Given a reversible green Card in Build whose diff meets each Definition of Done line
     When Conductor runs the code review
     Then each row is Pass, the Score and its reason are recorded, and Conductor merges the Card
 

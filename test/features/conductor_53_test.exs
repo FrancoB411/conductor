@@ -8,14 +8,17 @@ defmodule Conductor.Features.Conductor53Test do
   use Cabbage.Feature, async: false, file: "conductor-53.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.StateKeeper.Stops
   import Ecto.Query, only: [from: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.MeasuresPass
+  alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
@@ -25,6 +28,8 @@ defmodule Conductor.Features.Conductor53Test do
   # Tue 2026-12-01, 00:13 AM EST: the Engineer of conductor#34 asks the Owner.
   @t0 ~U[2026-12-01 05:13:00Z]
   @question "Do you want one sobelow_skip, or no skip?"
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -79,7 +84,7 @@ defmodule Conductor.Features.Conductor53Test do
     Fake.open_pull_request(card, "commit-1")
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
     Fake.ci_passed(card)
-    reconcile()
+    reconcile_unmerged(card)
     assert StateKeeperReads.stage(card) == :review
 
     # Gitea stamps the green CI at the first pass: the Time budget starts. The Measures Sensor reads no merges, so the
@@ -222,7 +227,7 @@ defmodule Conductor.Features.Conductor53Test do
 
     Fake.open_pull_request(card34, "commit-1")
     Fake.ci_passed(card34)
-    reconcile()
+    reconcile_unmerged(card34)
     green_at(card34, later(pushed, 120))
     MeasuresPass.run(later(pushed, 120))
     StopsPass.run(~U[2026-12-01 14:35:00Z])
@@ -239,11 +244,25 @@ defmodule Conductor.Features.Conductor53Test do
 
   defp later(time, seconds), do: DateTime.add(time, seconds)
 
+  # The board reconcile of a green Card that nobody merges. The code review passed commit-1 in Build, so the Card goes
+  # into Review, and the walk queues the merge at once (conductor#630). The test cancels that merge before
+  # ObanUniqueJob runs it: no merge runs and no failed Command shows.
+  defp reconcile_unmerged(card) do
+    :ok = Fake.add_comment(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+    :ok = Board.read_all()
+    CommandJobs.cancel(card, "merge_pull_request")
+    Oban.drain_queue(queue: :default)
+    :ok
+  end
+
   # The GitHost Sensor reads the Card's green pull request with the time that Gitea stamped on its green CI
   # (conductor#537). The test GitHost gives no such time, so the step sends the Fact as the Gitea Adapter gives it.
+  # A new pull request Fact gives the merge a new fingerprint, so the walk queues it again; nobody merges in these
+  # steps (conductor#630).
   defp green_at(card, at) do
     pull_request = StateKeeperReads.facts(card).pull_request
     :ok = StateKeeper.update(%{pull_request | green_at: DateTime.to_unix(at)})
+    CommandJobs.cancel(card, "merge_pull_request")
   end
 
   # Since conductor#478 the Card's end runs the Stop Command at once, which ends the test Engineer. A session that still
