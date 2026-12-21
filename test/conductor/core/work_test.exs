@@ -63,7 +63,6 @@ defmodule Conductor.Core.WorkTest do
       walk: %{stage: :build},
       results: %{},
       engineer?: false,
-      behind?: false,
       jobs?: false
     }
 
@@ -86,7 +85,6 @@ defmodule Conductor.Core.WorkTest do
       walk: %{stage: :build},
       results: %{},
       engineer?: true,
-      behind?: false,
       jobs?: false
     }
 

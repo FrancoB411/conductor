@@ -9,15 +9,24 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
   #
   # conductor#542: this file also holds "An unread Card keeps its open Stop" after an empty restart: the Board Sensor
   # reads the Card of each open Stop that the StateKeeper does not hold, and only that read ends the Stop.
+  #
+  # conductor#545: this file keeps the rules "The StateKeeper starts empty" and "A restart holds each request to run a
+  # Check again". The StateKeeper keeps no copy of a Card's Facts, and rebuilds each request from the args of its fix
+  # job in the job queue.
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Events.WorkEnded
+  alias Conductor.Core.Facts.Column
+  alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Lifecycle.Checks.CIGreen
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.DataCase
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.EventBus
+  alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
@@ -102,6 +111,64 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
     StopsPass.run(~U[2026-12-18 15:01:00Z])
     assert [%{id: ^id, ended_at: %DateTime{}}] = stops(done)
     refute done in StateKeeper.cards_in(["Build", "Review"])
+  end
+
+  # conductor#545, the rule "The StateKeeper starts empty".
+  test "a StateKeeper that restarts holds no Card, however many Cards it held" do
+    DataCase.setup_sandbox(%{async: false})
+    card = "conductor##{System.unique_integer([:positive])}"
+    :ok = StateKeeper.update(%Column{card: card, column: "Review"})
+    :ok = StateKeeper.update(%PullRequest{card: card, number: 7, head: "c0ffee1", ci: "success"})
+    assert card in StateKeeper.cards()
+
+    restart()
+
+    assert StateKeeper.cards() == []
+    assert :sys.get_state(StateKeeper).cards == %{}
+    assert StateKeeper.column(card) == nil
+  end
+
+  # conductor#545, the rule "A restart holds each request to run a Check again".
+  test "a restart rebuilds each request to run a Check again from the stored fix jobs, the newest of each Check" do
+    DataCase.setup_sandbox(%{async: false})
+    card = "conductor##{System.unique_integer([:positive])}"
+
+    # Two requests to run CodeReviewPassed again, and one of CIGreen, each kept with its fix; and a job that names a
+    # Check that no longer exists.
+    fix(card, "review_code", "CodeReviewPassed", "1797000000")
+    fix(card, "review_code", "CodeReviewPassed", "1797000600")
+    fix(card, "tell_engineer", "CIGreen", "1797000300")
+    fix(card, "tell_engineer", "OldCheck", "1797000900")
+    restart()
+
+    # The first Fact of the Card puts the requests first.
+    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+
+    assert Conductor.StateKeeperReads.facts(card).run_again == %{
+             CodeReviewPassed => "1797000600",
+             CIGreen => "1797000300"
+           }
+  end
+
+  # The fix job `command` of a request to run `check` again at `again`, as `CheckRanAgain` names it (conductor#545).
+  defp fix(card, command, check, again),
+    do:
+      :ok =
+        ObanUniqueJob.enqueue(
+          %{
+            command: String.to_existing_atom(command),
+            card: card,
+            fingerprint: "#{card}:#{check}:#{again}",
+            check: check,
+            again: again
+          },
+          "A test of conductor#545 runs the Check again."
+        )
+
+  defp restart do
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    :ok
   end
 
   defp stops(card) do

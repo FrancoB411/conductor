@@ -1,9 +1,9 @@
 defmodule Conductor.Core.Events.InputChanged do
   @moduledoc """
   The Event the StateKeeper publishes when an input that the Owner approved with the move into Build changes: the
-  Card's Story, its label, or a locked file that its pull request changes (`Conductor.Core.Approval`, conductor#84). It
-  holds the key that names the change once, with the time of the Card's newest edit and the newest commit, and the text of the comment that
-  tells the Owner.
+  Card's Story, its label, or a locked file that its pull request changes (`Conductor.Core.Approval`, conductor#84). The
+  approval of the move is such an Event too (conductor#543). It holds the key that names the change once, and the text
+  of the comment that tells the Owner.
 
   `of/3` makes it.
   """
@@ -16,19 +16,21 @@ defmodule Conductor.Core.Events.InputChanged do
   defstruct [:card, :key, :text]
 
   @doc """
-  The Events of `card` when its Facts go from `saved` to `facts`: one for each new change of an approved input.
-  Approval.changes/1 names each change with no time, so a later edit of the Card gives no second Event for a change
-  that stays. The time goes into the key of each new change only.
+  The Events of `card` with `facts`: one for each change of an approved input whose key no change marker on the Card
+  holds since its approval (conductor#543). So a reported change is never reported again, after a restart too. The
+  Events depend on `facts` alone, not on the `saved` Facts before the update: an empty start and a warm start give the
+  same Events. Until Conductor reads its comment back, the same change gives the same Event at each update, and
+  ObanUniqueJob writes its comment once, by its fingerprint.
   """
   @spec of(String.t(), map(), map()) :: [t()]
-  def of(card, saved, facts) do
-    for change <- Approval.changes(facts) -- Approval.changes(saved),
-        do: %__MODULE__{card: card, key: change.key <> "@" <> at(facts), text: change.text}
+  def of(card, _saved, facts) do
+    reported = reported(facts)
+
+    for change <- Approval.changes(facts),
+        change.key not in reported,
+        do: %__MODULE__{card: card, key: change.key, text: change.text}
   end
 
-  # The time of the Card's newest edit and the newest commit of its pull request. A change has a `:card` Fact.
-  defp at(%{card: card} = facts), do: "#{card.updated_at}/#{head(facts)}"
-
-  defp head(%{pull_request: %{head: head}}), do: head
-  defp head(_facts), do: nil
+  defp reported(%{approval_marker: %{reported: reported}}), do: reported
+  defp reported(_facts), do: []
 end

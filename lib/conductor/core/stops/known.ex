@@ -30,8 +30,8 @@ defmodule Conductor.Core.Stops.Known do
     end of the turn right after the refusal. Each other hook moves past it, and `Conductor.Core.Stops` gives the Cause
     `guard-refused` only to an Engineer that is stuck.
 
-  - **Each stopped state is true now and names someone who can end it** (`began/2` and `ender/2`, conductor#516). A
-    Stop never starts before Conductor's start, as Conductor saw nothing before it. Each Cause names who ends it: CI
+  - **Each stopped state is true now and names someone who can end it** (`ender/2`, conductor#516). Each Cause names
+    who ends it: CI
     while CI may still start, the Build queue for a Card that waits its turn, Conductor for a lost login until its one
     restart of the Engineer (conductor#564), and else the TechLead, whose to-do list holds it. So a `ci-running` Stop past "No CI started after" waits on the TechLead, not on CI.
 
@@ -146,15 +146,6 @@ defmodule Conductor.Core.Stops.Known do
   def named("no-reason", false), do: nil
   def named("no-reason", _over?), do: "conductor-error"
   def named(cause, _over?), do: cause
-
-  @doc """
-  The start of a Stop that the Rules start at `at`, when Conductor started at `from`, both in Unix seconds, `from` nil
-  for unknown (conductor#516): no earlier than `from`, since Conductor saw nothing before its start.
-  """
-  @spec began(integer(), integer() | nil) :: integer()
-  def began(at, nil), do: at
-  def began(at, from) when at < from, do: from
-  def began(at, _from), do: at
 
   @typedoc """
   Who can end a Stop (conductor#516): CI, which reports on the newest commit; the Build queue, which releases the Card

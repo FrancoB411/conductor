@@ -54,6 +54,10 @@ Mimic.copy(Conductor.FakeAISession)
 Mimic.copy(Conductor.Inputs.PageLoads)
 # The tests of ObanUniqueJob make the write of the Action log fail (conductor#59).
 Mimic.copy(Conductor.Runtime.StateKeeper)
+# conductor#545: a failed write of the result of a run into its job.
+Mimic.copy(Oban.Repo)
+Mimic.copy(Conductor.Runtime.StateKeeper.ActionTable)
+Mimic.copy(Conductor.Runtime.StateKeeper.StopTable)
 Mimic.copy(Conductor.Inputs.API.Queries.WhoAmI)
 
 # Each Command module, read from lib/conductor/commands/ (conductor#249): a new Command adds no line here.

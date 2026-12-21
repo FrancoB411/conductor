@@ -11,6 +11,7 @@ defmodule Conductor.Features.Conductor84Test do
   alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.ApprovalComments
   alias Conductor.Test.CardText
 
   # The Card's text as the TechLead writes it: its Story, and an Implementation Plan that names one locked file.
@@ -113,7 +114,7 @@ defmodule Conductor.Features.Conductor84Test do
     Twin.write_card(stopped, String.replace(@text, "reads the guide", "reads the decision log"))
     Twin.open_pull_request(stopped, "c0ffee2", ["lib/conductor.ex"])
     tick(stopped)
-    assert [comment] = Twin.comments(stopped)
+    assert [comment] = changes(stopped)
     assert comment =~ "The Story of this Card changed"
 
     Twin.move(stopped, "Draft")
@@ -188,8 +189,14 @@ defmodule Conductor.Features.Conductor84Test do
     card
   end
 
-  # The comments that Conductor wrote on the Card, but its code reviews (conductor#165).
-  defp changes(card), do: Enum.reject(Twin.comments(card), &(&1 =~ "<!-- code-review "))
+  # The comments that Conductor wrote on the Card, but its code reviews (conductor#165) and its approval comment
+  # (conductor#543).
+  defp changes(card),
+    do:
+      card
+      |> Twin.comments()
+      |> ApprovalComments.others()
+      |> Enum.reject(&(&1 =~ "<!-- code-review "))
 
   # One tick of the Poller as in production: the Board Sensor reads the Cards of Build and Review, and those that left.
   defp poll do

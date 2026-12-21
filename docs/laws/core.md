@@ -240,7 +240,8 @@ no `:card` gives `:fail`; a `:card` whose labels hold `change/irreversible` give
 
 **Law 1.4.5. `Approval.approve/1` alone decides that the Owner moved a Card out of Draft, and `MovedIntoBuild`
 passes on that approval.** For any Facts: `Approval.approve(facts)` holds `:approved` only when the column is
-neither nil nor `Draft`, and records it from the `:card` Fact. `MovedIntoBuild.check(facts) == :pass` if and only if
+neither nil nor `Draft`. It records it from the newest approval marker on the Card when one counts, else from the
+`:card` Fact (conductor#543). `MovedIntoBuild.check(facts) == :pass` if and only if
 `facts` holds `:approved`. The restore of the saved rows applies the same rule.
 - Where: `approval.ex:53-59`, `moved_into_build.ex:15-16`, `state_keeper/card_table.ex:37`.
 - Check: unit test over the whole input (`approval_test.exs`, `lifecycle/moved_into_build_test.exs`). Why: no module
@@ -391,7 +392,8 @@ tell of red CI or of a stale Epic test runs ([conductor#473](https://git.dendral
 ### 3.1 `Conductor.Core.Facts` and `Conductor.Core.Facts.FailedCommits` (`lib/conductor/core/facts.ex`, `facts/failed_commits.ex`)
 
 **Law 3.1.1. `put/2` changes its own key, the failed commits and the approval, and nothing else.** For any Facts and any
-Fact, `put(facts, fact)` equals `facts` on every key but the Fact's own kind, `:failed_commits` and `:approved`.
+Fact, `put(facts, fact)` equals `facts` on every key but the Fact's own kind, `:failed_commits`, `:approved` and
+`:withdrawn` (conductor#543).
 - Where: `facts.ex:41-56`.
 - Check: property test. Why: a put is `Map.put` and two helpers; the property over any Facts and any Fact is one
   `check all` and guards every later Fact kind that an Engineer adds.
@@ -532,28 +534,32 @@ in `check.facts()`: `fingerprint(check, Map.put(facts, name, nil)) == fingerprin
 
 ### 5.2 `Conductor.Core.Approval` (`lib/conductor/core/approval.ex`)
 
-**Law 5.2.1. `approve/1` is idempotent and changes only `:approved`.** For any Facts,
-`approve(approve(facts)) == approve(facts)`, and `approve(facts)` equals `facts` on every key but `:approved`.
+**Law 5.2.1. `approve/1` is idempotent and changes only `:approved` and `:withdrawn`.** For any Facts,
+`approve(approve(facts)) == approve(facts)`, and `approve(facts)` equals `facts` on every key but `:approved` and
+`:withdrawn`, the key of the approval marker that a read in Draft or off the Board withdrew (conductor#543).
 - Where: `approval.ex:44-52`.
 - Check: property test. Why: four clauses on a map; `Facts.put/2` calls it after every Fact, so the law must hold for
   any Facts shape, which a generator gives and four unit tests do not.
 
 **Law 5.2.2. The approval is the Card as it stood at the move, and it stays while the column stays past Draft.** For any
-Facts: after `approve/1`, `:approved` is present if and only if the column is `Build`, `Review` or `Done` and either
-`:approved` was present or `:card` is present; when `:approved` was present and the column stays past Draft, it is
-unchanged, whatever the new `:card`; a column of Draft, nil or another string removes it.
+Facts: after `approve/1`, `:approved` is present if and only if the column is past Draft and either `:approved` was
+present, `:card` is present, or an approval marker counts. A counting approval marker gives it (conductor#543). Else,
+when `:approved` was present and the column stays past Draft, it is unchanged, whatever the new `:card`. A column of
+Draft or nil removes it, and withdraws the newest approval marker.
 - Where: `approval.ex:25,44-52`.
 - Check: property test. Why: the approval is the Owner's first approval; a sequence of generated Column and Card Facts
   through `Facts.put/2` tries each order (`approval_test.exs:42-75` lists four).
 
 **Law 5.2.3. `changes/1` is empty before the move and when nothing changed, and names each change once by a stable
-key.** For any Facts without `:approved`, `changes(facts) == []`. For any Facts with `:approved == :card` and a pull
-request that changes no locked file the Card did not name, `changes(facts) == []`. For any Facts, the keys of
-`changes(facts)` are distinct, each `input` is `:story`, `:label` or `:locked_file`, and each `text` holds the
-marker `<!-- approved-input-changed input=<input> -->`.
+key.** For any Facts without `:approved` or without `:approval_marker`, `changes(facts) == []`. For any Facts whose
+approval has no marker key yet, `changes(facts)` is the one approval, keyed `approved:<move>` (conductor#543). For any
+Facts whose approval equals the inputs of `:card` and a pull request that changes no locked file the Card did not name,
+`changes(facts) == []`. For any Facts, the keys of `changes(facts)` are distinct, each `input` is `:approved`,
+`:story`, `:label` or `:locked_file`, and each `text` holds the marker
+`<!-- approved-input-changed input=<input> key=<key>`.
 - Where: `approval.ex:60-65,136-144`.
-- Check: property test. Why: the keys are what `Events.inputs_changed/3` compares, so a repeat key would comment twice
-  and a changing key would comment on every pass.
+- Check: property test. Why: `InputChanged.of/3` drops each key that a change marker holds, so a repeat key would
+  comment twice and a changing key would comment on every pass.
 
 **Law 5.2.4. The Story change sees the gherkin fence only, and not its line ends or trailing spaces.** For any body `b`
 and any `b2` that differs from `b` outside the `### Story` fence, or only in `\r\n` against `\n` or in spaces and tabs

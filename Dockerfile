@@ -39,12 +39,13 @@ RUN mix local.hex --force \
 # The image of each Elixir job of PR QA and Code Scan (conductor#589). Their image job builds it in the CI runner's
 # Docker. The tag of the image is a hash of this file. This stage copies no file, so this file alone gives the tag.
 # Node runs the JS actions. Curl and xz-utils install Nix. The package python3-pip installs diff-cover. The package
-# inotify-tools gives inotifywait to the login watch. This stage comes before the stage builder, so a build of the
+# inotify-tools gives inotifywait to the login watch. The package sudo gives visudo: the tests of the root step check
+# each sudo rule with visudo -c (conductor#622). This stage comes before the stage builder, so a build of the
 # target ci never builds the release.
 FROM base AS ci
 LABEL conductor.ci=1
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl nodejs xz-utils python3-pip inotify-tools \
+  && apt-get install -y --no-install-recommends ca-certificates curl nodejs xz-utils python3-pip inotify-tools sudo \
   && rm -rf /var/lib/apt/lists/*
 
 FROM base AS builder

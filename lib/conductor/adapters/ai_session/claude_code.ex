@@ -341,11 +341,14 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
     do: ["new-session", "-d", "-s", Place.session(session), "-c", dir]
 
   # The `claude` command of `session`: its session and its Remote Control both have the name of the `tmux` session,
-  # and it runs on the model of its model file, with the flags `flags` and `prompt` as its first prompt.
+  # and it runs on the model of its model file, with the flags `flags` and `prompt` as its first prompt. The TechLead
+  # runs the program of the AI Coding Tool (`Config.program/0`, conductor#622); an Engineer runs the copy of it in
+  # the home of its Card's user (`ClaudeCode.Claude.program/1`).
   defp claude(session, flags, prompt) do
     name = Place.session(session)
+    program = if session == :tech_lead, do: Config.program(), else: "claude"
 
-    ["claude", "--name", name, "--remote-control", name] ++
+    [program, "--name", name, "--remote-control", name] ++
       Settings.model_flags(Place.model_file(session)) ++ flags ++ [prompt]
   end
 

@@ -23,11 +23,12 @@ defmodule Conductor.Core.Measures do
   Conductor could not read has no Owner messages, and an hour with no page load has no page load time. A count stays
   a count: a period with no merge has 0 Cards merged.
 
-  `hourly/2` slices today into hours from the Owner's midnight (conductor#417). The two counts, `cards_merged` and
-  `delays`, and `page_load` cover only their hour. The four others cover the Cards merged from the Owner's midnight
-  to the end of that hour, so an hour with no merge breaks no line. A period is a day or an ISO week of the Owner's
-  time zone: it starts at the Owner's midnight (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to`
-  stay UTC times. A day at a summer-time switch lasts 23 or 25 hours.
+  `hourly/2` slices the tray's window, the last 24 hours (`today/1`, conductor#619), into hours. The two counts,
+  `cards_merged` and `delays`, and `page_load` cover only their hour. The four others cover the Cards merged from the
+  start of the window to the end of that hour. So an hour with no merge breaks no line, and midnight empties no chart.
+  A saved period is a day or an ISO week of the Owner's time zone. It starts at the Owner's midnight
+  (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at a summer-time switch
+  lasts 23 or 25 hours.
   """
 
   alias Conductor.Core.Events.MeasuresChanged
@@ -60,8 +61,11 @@ defmodule Conductor.Core.Measures do
   @typedoc "One measure: its name, its value (`:not_measured` for no data), its goal and its target."
   @type measure :: %{name: String.t(), value: term(), goal: String.t(), target: number()}
 
-  @typedoc "The measures of one hour of today, at the start of that hour."
-  @type point :: %{at: DateTime.t(), measures: [measure()]}
+  @typedoc """
+  The measures of one hour of the tray's window: the start of that hour, its hour on the Owner's clock
+  (`Conductor.Core.OwnerTime.hour/1`), and its measures.
+  """
+  @type point :: %{at: DateTime.t(), hour: 0..23, measures: [measure()]}
 
   @typedoc "One period: its name, such as `2026-12-06` or `2026-W49`, its start and its end."
   @type period :: %{period: String.t(), from: DateTime.t(), to: DateTime.t()}
@@ -77,6 +81,9 @@ defmodule Conductor.Core.Measures do
     {"change_failure_rate", "Reliability", 0.15},
     {"owner_messages_per_card", "Reliability", 1}
   ]
+
+  # The one period name of the tray's window, the last 24 hours.
+  @window "last-24-hours"
 
   # The measures that count only what falls in their own hour.
   @own_hour ~w(cards_merged delays page_load)
@@ -118,25 +125,29 @@ defmodule Conductor.Core.Measures do
   end
 
   @doc """
-  Today until `now`: the Owner's day of `now`, from the Owner's midnight (conductor#581).
+  The window of the tray until `now`, the last 24 hours (conductor#619). It starts at the start of the UTC hour of
+  `now` less 23 hours, so the hour of `now` is the 24th. In a zone of whole-hour offsets, such as America/New_York,
+  each hour of the window is an hour of the Owner's clock too. The today Fact keeps the one period name
+  `last-24-hours` for each window. So the newest read of the Measures Sensor always replaces the Fact before it.
 
       iex> Conductor.Core.Measures.today(~U[2026-12-17 15:30:00Z])
-      %{period: "2026-12-17", from: ~U[2026-12-17 05:00:00Z], to: ~U[2026-12-17 15:30:00Z]}
+      %{period: "last-24-hours", from: ~U[2026-12-16 16:00:00Z], to: ~U[2026-12-17 15:30:00Z]}
   """
   @spec today(DateTime.t()) :: period()
   def today(now) do
-    day = OwnerTime.today(now)
-    %{period: Date.to_iso8601(day), from: start(day), to: now}
+    hour = %{DateTime.truncate(now, :second) | minute: 0, second: 0}
+    %{period: @window, from: DateTime.add(hour, -23 * 3600), to: now}
   end
 
   defp start(date), do: OwnerTime.start_of_day(date)
 
   @doc """
   The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when
-  `today` holds another period, other merges or other Owner lines than `saved`. It gives none for nil. The end of the
-  read (`to`) changes at each read, so it gives no Event. New page loads give no Event (conductor#611): each load of
-  the Progress page records one, so an Event would make each open page load again at each read, without end. The
-  page shows them at its next load.
+  `today` holds another window, other merges or other Owner lines than `saved`. The window moves at each new hour
+  (conductor#619), so an open page gains the new hour and rolls "Merged today" at midnight. It gives none for nil. The
+  end of the read (`to`) changes at each read, so it gives no Event. New page loads give no Event (conductor#611).
+  Each load of the Progress page records one, so an Event would make each open page load again at each read, without
+  end. The page shows them at its next load.
   """
   @spec changed(struct() | nil, struct() | nil) :: [MeasuresChanged.t()]
   def changed(_saved, nil), do: []
@@ -145,7 +156,7 @@ defmodule Conductor.Core.Measures do
     do: if(key(saved) == key(today), do: [], else: [%MeasuresChanged{period: today.period}])
 
   defp key(nil), do: nil
-  defp key(fact), do: {fact.period, fact.merges, fact.owner_messages}
+  defp key(fact), do: {fact.period, fact.from, fact.merges, fact.owner_messages}
 
   @doc "The seven measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]
@@ -173,18 +184,18 @@ defmodule Conductor.Core.Measures do
     do: per_card(inputs.owner_messages, cards, inputs)
 
   @doc """
-  The measures of each hour of the period of `inputs`, from its start to `now`, the oldest hour first. The two counts
-  and `page_load` cover only their hour; the four others are `compute/1` of the inputs from the start of the period to
-  the end of that hour.
+  The measures of each hour of the period of `inputs`, from its start to `now`, the oldest hour first. Each hour has
+  its hour on the Owner's clock. The two counts and `page_load` cover only their hour. The four others are
+  `compute/1` of the inputs from the start of the period to the end of that hour.
   """
   @spec hourly(inputs(), DateTime.t()) :: [point()]
   def hourly(%{from: from} = inputs, now) do
-    for hour <- 0..max(div(DateTime.diff(now, from) - 1, 3600), 0)//1 do
+    for hour <- 0..max(div(DateTime.diff(now, from), 3600), 0)//1 do
       at = DateTime.add(from, hour * 3600)
       ends = DateTime.add(at, 3600)
       own = compute(%{inputs | from: at, to: ends})
       since = compute(%{inputs | to: ends})
-      %{at: at, measures: Enum.zip_with(own, since, &of_hour/2)}
+      %{at: at, hour: OwnerTime.hour(at), measures: Enum.zip_with(own, since, &of_hour/2)}
     end
   end
 

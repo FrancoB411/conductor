@@ -189,7 +189,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       conflict: false,
       # The time Gitea saw the pull request open, and the time of each later push to its branch (conductor#533).
       created_at: Keyword.get_lazy(options, :at, &now/0),
-      pushes: []
+      pushes: [],
+      # The commit that opened the pull request, the first of its commits (conductor#544).
+      first_commit: head
     }
 
     state
@@ -985,6 +987,28 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       |> Enum.sort_by(& &1.number, :desc)
 
     {{200, page(Enum.map(pulls, &pull_json(state, repo, &1)), params)}, state}
+  end
+
+  # The commits of a pull request (conductor#544): the commit that opened it, then the commit of each push, each with
+  # its first parent, the commit before it. Gitea lists them newest first. The parent of the first commit is the merge
+  # base, which Gitea does not list.
+  defp repo_answer(state, :pull_commits, _repo, r, %{"number" => n} = params) do
+    case r.pulls[String.to_integer(n)] do
+      nil ->
+        {@not_found, state}
+
+      pull ->
+        heads = [pull.first_commit | for({head, _at} <- pull.pushes, do: head)]
+        parents = [pull.merge_base | heads]
+
+        commits =
+          heads
+          |> Enum.zip(parents)
+          |> Enum.map(fn {sha, parent} -> %{"sha" => sha, "parents" => [%{"sha" => parent}]} end)
+          |> Enum.reverse()
+
+        {{200, page(commits, params)}, state}
+    end
   end
 
   # The CI result as the one status of a Gitea Actions job, which links to its run, as Gitea writes it (conductor#103),

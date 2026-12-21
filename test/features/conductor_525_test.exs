@@ -1,9 +1,10 @@
 defmodule Conductor.Features.Conductor525Test do
   # dendral/conductor#525: one place holds each rule about Commands, columns and the Build order. Each Command module
-  # declares whether it moves a Card, and StopTable reads that declaration; Events marks a saved Card as behind by the
-  # CommandPicker's column order; and only the newest BuildOrder Fact sets the Build order.
+  # declares whether it moves a Card, and StopTable reads that declaration; the CommandPicker's column order moves a
+  # Card behind its column; and only the newest BuildOrder Fact sets the Build order.
   # Scenario 1 reads the Command files as Conductor reads them when it compiles (`Conductor.CommandFiles`), and queues
-  # one job of each Command that moves a Card. Scenario 2 restarts the StateKeeper on a saved Card. Scenario 3 drives
+  # one job of each Command that moves a Card. Scenario 2 restarts the StateKeeper, which holds no Card since
+  # conductor#545, and the Sensors read a Card whose Stage is later than its column. Scenario 3 drives
   # the test GitHost (test/support/adapters/git_host/fake.ex), and reads one Card as the Gitea webhook does.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and scenario 2 restarts the
@@ -18,7 +19,6 @@ defmodule Conductor.Features.Conductor525Test do
   alias Conductor.BoardActions
   alias Conductor.CommandFiles.Source
   alias Conductor.Core.CommandPicker
-  alias Conductor.Core.Events
   alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Facts.Card
@@ -30,8 +30,6 @@ defmodule Conductor.Features.Conductor525Test do
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.StopTable
-  alias Conductor.Runtime.Storage.CardState
-  alias Conductor.Runtime.Storage.Repo
   alias Conductor.Test.CardText
 
   @endpoint ConductorWeb.Endpoint
@@ -78,12 +76,10 @@ defmodule Conductor.Features.Conductor525Test do
     for command <- moving do
       card = jobs[command]
       assert %{command: ^command} = acting[card], "#{command} is a Command in flight"
-      assert StopTable.acting_run?(command, %{})
     end
 
     for command <- still do
       refute Map.has_key?(acting, jobs[command]), "#{command} moves no Card"
-      refute StopTable.acting_run?(command, %{})
     end
 
     {:ok, %{moving: moving}}
@@ -103,7 +99,8 @@ defmodule Conductor.Features.Conductor525Test do
   defgiven ~r/^a saved Card whose Stage is Review and whose column is Build\z/, _, %{card: card} do
     # A green pull request with no code review yet: its walk stops in Review, while the Board holds it in Build. Its
     # text passes SpecValid, the Owner's move into Build approved it, and the repo requires no check, as in
-    # conductor#79.
+    # conductor#79. Conductor keeps no saved copy since conductor#545: the Facts are what the Sensors read after the
+    # start, in the Board Sensor's order, the Card's text before its column.
     green = %PullRequest{
       card: card,
       number: 1,
@@ -114,35 +111,31 @@ defmodule Conductor.Features.Conductor525Test do
 
     text = %Card{card: card, body: CardText.valid()}
 
-    facts = %{
-      column: "Build",
-      card: text,
-      approved: text,
-      spec: [],
-      pull_request: green,
-      required_checks: %RequiredChecks{card: card, commit: "c0ffee1"}
-    }
+    facts = [
+      text,
+      %Column{card: card, column: "Build"},
+      %RequiredChecks{card: card, commit: "c0ffee1"},
+      green
+    ]
 
-    Repo.insert!(CardState.new(card, facts))
     Fake.move(card, "Build")
     {:ok, %{facts: facts}}
   end
 
-  defwhen ~r/^the StateKeeper starts\z/, _, %{card: card} do
+  defwhen ~r/^the StateKeeper starts\z/, _, %{facts: facts} do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
 
-    # The first Fact of the saved Card after the start: a saved Card that is not behind publishes nothing here.
-    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    # The StateKeeper starts with no Card (conductor#545); the Sensors read the Card after the start.
+    for fact <- facts, do: :ok = StateKeeper.update(fact)
     :ok
   end
 
   defthen ~r/^Events marks the Card as behind, by the order of the CommandPicker\z/,
           _,
-          %{card: card, facts: facts} do
+          %{card: card} do
+    # The first walk after the start that puts the Card in Review publishes its CardChanged (conductor#545).
     assert_received {:event, %CardChanged{card: ^card, stage: :review, column: "Build"} = event}
-
-    assert Events.behind?(facts, %{stage: :review})
     assert CommandPicker.later?(:review, "Build")
 
     assert Enum.any?(

@@ -20,6 +20,7 @@ defmodule Conductor.Features.Conductor97Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.ApprovalComments
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
@@ -373,7 +374,9 @@ defmodule Conductor.Features.Conductor97Test do
   # The args of each Command that ObanUniqueJob keeps.
   defp jobs, do: Repo.all(from(job in Oban.Job, select: job.args))
 
-  defp jobs_of(card), do: Enum.filter(jobs(), &(&1["card"] == card))
+  # The jobs of the Card, but the one that writes its approval comment (conductor#543).
+  defp jobs_of(card),
+    do: Enum.filter(jobs(), &(&1["card"] == card and not ApprovalComments.approval_job?(&1)))
 
   # The Linux user of a Card's own Engineer: `card-<repo>-<n>`.
 

@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.StateKeeperTest do
   @moduledoc """
-  The StateKeeper keeps one row of `card_states` for each open Card (dendral/conductor#37): it writes the row when the
-  Card's Facts change, and deletes it when the Card reaches Done.
+  The StateKeeper records the Facts of each Card in memory, and keeps no copy of them (conductor#545): after a restart
+  it reads each Card from Gitea again, and the first walk of each Card publishes its `CardChanged`.
   """
 
   # Not async: the StateKeeper is a named process, and it writes to the shared sandbox.
@@ -9,10 +9,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
   import Conductor.Test.CommandRuns, only: [log: 3, log: 4]
 
-  alias Conductor.Core.CardSpec
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.WorkEnded
-  alias Conductor.Core.Facts.Blockers
+  alias Conductor.Core.Facts
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
@@ -24,9 +23,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
-  alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
-  alias Conductor.Runtime.Storage.CardState
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
 
@@ -34,92 +31,39 @@ defmodule Conductor.Runtime.StateKeeperTest do
     {:ok, card: "conductor##{System.unique_integer([:positive])}"}
   end
 
-  test "a change of Facts writes the Card's row", %{card: card} do
-    pull_request = %PullRequest{card: card, number: 7, head: "c0ffee1", ci: "success"}
-    :ok = StateKeeper.update(%Column{card: card, column: "Review"})
-    :ok = StateKeeper.update(pull_request)
-
-    assert CardState.facts(Repo.get!(CardState, card)) == %{
-             column: "Review",
-             pull_request: pull_request
-           }
+  defp restart do
+    :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+    {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    :ok
   end
 
-  # conductor#84: the Card's text and its approval at the move survive a restart, so a restart reports no change.
-  test "the Card's text, its approval and the files of its pull request are saved in the Card's row",
-       %{
-         card: card
-       } do
-    text = %Card{card: card, body: "### Story", labels: ["Building"]}
-
-    pull_request = %PullRequest{
-      card: card,
-      number: 7,
-      head: "a",
-      ci: "pending",
-      files: ["AGENTS.md"]
-    }
-
-    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-    :ok = StateKeeper.update(text)
-    :ok = StateKeeper.update(pull_request)
-
-    # The row keeps no `:spec` Fact, so the code before conductor#199 reads it after a RollBack; the read computes the
-    # Fact again from the Card's text.
-    refute Map.has_key?(Repo.get!(CardState, card).facts, "spec")
-
-    assert CardState.facts(Repo.get!(CardState, card)) == %{
-             column: "Build",
-             card: text,
-             approved: text,
-             spec: CardSpec.problems(text.body),
-             pull_request: pull_request
-           }
-  end
-
-  # conductor#165: the GitHost Sensor reads the code review again on each pass, and the code before it, after a
-  # RollBack, reads no row that holds it.
-  test "the code review is a Fact of the Card, and its row does not save it", %{card: card} do
+  # conductor#165: the GitHost Sensor reads the code review again on each pass.
+  test "the code review is a Fact of the Card", %{card: card} do
     review = %CodeReview{card: card, commit: "c0ffee1", round: 1, verdict: "pass"}
     :ok = StateKeeper.update(%Column{card: card, column: "Review"})
     :ok = StateKeeper.update(review)
 
     assert StateKeeperReads.facts(card).code_review == review
-    assert Repo.get!(CardState, card).facts == %{"column" => "Review"}
   end
 
-  # conductor#57: the row keeps the ids of the Comments inside the saved Card text, where the code before conductor#57
-  # reads only the keys it knows after a RollBack. A restart then sends no notice for a Comment the Engineer heard of.
+  # conductor#57: a restart sends no notice for a Comment that the first read after it finds, and one for each new
+  # Comment after that read (conductor#545: the StateKeeper starts with no Card).
   describe "the Comments of a Card (conductor#57)" do
-    test "the row saves the ids of the Comments inside the Card text, and a restart notifies only a new Comment",
-         %{card: card} do
+    test "a restart notifies only a Comment that comes after the first read", %{card: card} do
       comments = %Comments{card: card, comments: [%{id: 41, body: "Go.", on: :card}]}
-      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-      :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
-      :ok = StateKeeper.update(comments)
 
-      saved = Repo.get!(CardState, card).facts
-      refute Map.has_key?(saved, "comments")
-      assert saved["card"]["comment_ids"] == [41]
+      read = fn comments ->
+        for fact <- facts_in_build(card) ++ [comments], do: :ok = StateKeeper.update(fact)
+      end
 
-      assert CardState.facts(Repo.get!(CardState, card)).comments.comments == [
-               %{id: 41, body: nil, on: nil}
-             ]
-
-      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-      {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-
-      :ok = StateKeeper.update(comments)
+      read.(comments)
+      restart()
+      read.(comments)
       assert notices(card) == []
 
       new = %{id: 42, body: "Rename it.", on: :pull_request}
       :ok = StateKeeper.update(%{comments | comments: comments.comments ++ [new]})
       assert notices(card) == ["#{card}:input:comment:42"]
-    end
-
-    test "a row saved before conductor#57 has no Comments, so the next read of them is the state at the start" do
-      saved = %CardState{card: "c#1", facts: %{"card" => %{"body" => "", "labels" => []}}}
-      refute Map.has_key?(CardState.facts(saved), :comments)
     end
 
     # The fingerprint of each notice that ObanUniqueJob keeps for `card`.
@@ -130,75 +74,27 @@ defmodule Conductor.Runtime.StateKeeperTest do
             Repo.all(from(job in Oban.Job, order_by: job.id, select: job.args)),
           do: fingerprint
     end
+
+    # The Facts of a Card in Build whose text passes SpecValid, as the Board Sensor reads them.
+    defp facts_in_build(card),
+      do: [%Card{card: card, body: CardText.valid()}, %Column{card: card, column: "Build"}]
   end
 
-  # conductor#122: the row keeps the open blockers inside the saved Card text, so a restart keeps a blocked Card in
-  # Draft before the next read.
-  test "the row saves the open blockers inside the Card text, and reads them back", %{card: card} do
-    blocker = %{
-      card: "conductor#212",
-      title: "The report",
-      column: "Draft",
-      since: "2026-11-28T09:00:00Z"
-    }
+  # conductor#408, scenario 2: a Card that the GitHost Sensor did not read the required checks of fails the Check
+  # closed, so the walk names no merge until that read.
+  test "a Card with no required checks Fact gets a walk that names no merge" do
+    text = %Card{card: "c#1", body: CardText.valid(), labels: ["Building"]}
+    open = %PullRequest{card: "c#1", number: 7, head: "a", ci: "success", ci_commit: "a"}
 
-    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-    :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
-    :ok = StateKeeper.update(%Blockers{card: card, open: [blocker]})
+    # The Board Sensor sends the Card's text before its column, so the Owner's move approves the Card (conductor#560).
+    facts =
+      Enum.reduce([text, %Column{card: "c#1", column: "Review"}, open], %{}, &Facts.put(&2, &1))
 
-    saved = Repo.get!(CardState, card).facts
-    refute Map.has_key?(saved, "blockers")
-    assert CardState.facts(Repo.get!(CardState, card)).blockers == [blocker]
-  end
+    refute Map.has_key?(facts, :required_checks)
+    assert RequiredChecksReported.check(facts) == :wait
 
-  describe "the required checks in the row (conductor#408)" do
-    @open %PullRequest{card: "c#1", number: 7, head: "a", ci: "success", ci_commit: "a"}
-
-    test "the row saves the required checks inside the Card text, and reads them back", %{
-      card: card
-    } do
-      checks = %RequiredChecks{card: card, commit: "a", required: ["ci"], reported: ["ci"]}
-
-      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-      :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
-      :ok = StateKeeper.update(checks)
-
-      saved = Repo.get!(CardState, card).facts
-      refute Map.has_key?(saved, "required_checks")
-      assert CardState.facts(Repo.get!(CardState, card)).required_checks == checks
-    end
-
-    # The first start after the Deploy of conductor#408 reads rows with no such key. Scenario 2 of the Card: the Check
-    # fails closed for them, so the walk names no merge until the GitHost Sensor reads the required checks again.
-    test "a row saved before conductor#408 reads no required checks, and its walk names no merge" do
-      text = %Card{card: "c#1", body: CardText.valid(), labels: ["Building"]}
-      # The StateKeeper saved the Owner's approval with the Card in Review (conductor#560).
-      facts = %{column: "Review", card: text, approved: text, pull_request: @open}
-
-      old = stored(CardState.new("c#1", facts))
-      refute Map.has_key?(old.facts["card"], "required_checks")
-
-      read = CardState.facts(old)
-      refute Map.has_key?(read, :required_checks)
-      assert RequiredChecksReported.check(read) == :wait
-
-      {walk, _results} = Lifecycle.walk("c#1", read, %{})
-      assert %{stage: :build, fix: nil, check: RequiredChecksReported} = walk
-    end
-
-    # The row as the table gives it back: its Facts as JSON.
-    defp stored(row), do: %{row | facts: row.facts |> Jason.encode!() |> Jason.decode!()}
-  end
-
-  test "a row saved before conductor#84 reads a pull request with no files" do
-    saved = %CardState{
-      card: "c#1",
-      facts: %{
-        "pull_request" => %{"number" => 7, "head" => "a", "ci" => "success", "merged" => false}
-      }
-    }
-
-    assert CardState.facts(saved).pull_request.files == []
+    {walk, _results} = Lifecycle.walk("c#1", facts, %{})
+    assert %{stage: :build, fix: nil, check: RequiredChecksReported} = walk
   end
 
   test "a call for the time before the first Clock Fact fails the caller, and the StateKeeper keeps running (conductor#203)" do
@@ -209,67 +105,37 @@ defmodule Conductor.Runtime.StateKeeperTest do
     assert Process.whereis(StateKeeper) == keeper
   end
 
-  test "a Card that reaches Done loses its row", %{card: card} do
-    # The Board Sensor sends the Card's text before its column, so the Owner's move approves the Card (conductor#560).
+  # conductor#171, conductor#545: a merge read while Conductor was down leaves the Card in Build on the Board. The
+  # StateKeeper starts with no Card, so the first walk of the Card after the start publishes its CardChanged, and the
+  # CommandPicker moves the Card.
+  test "after a restart, the first walk of a merged Card in Build publishes its CardChanged, once",
+       %{
+         card: card
+       } do
+    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    restart()
+    :ok = StateKeeperReads.subscribe_to_events()
+
     :ok = StateKeeper.update(%Card{card: card})
-    :ok = StateKeeper.update(%Column{card: card, column: "Review"})
-    assert Repo.get(CardState, card)
 
     :ok =
-      StateKeeper.update(%PullRequest{
-        card: card,
-        number: 7,
-        head: "c0ffee1",
-        ci: "success",
-        merged: true
-      })
+      StateKeeper.update(%PullRequest{card: card, number: 7, head: "c1", ci: nil, merged: true})
 
-    assert StateKeeperReads.stage(card) == :done
-    refute Repo.get(CardState, card)
+    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    assert_received {:event, %CardChanged{card: ^card, stage: :done, column: "Build"}}
+    flush_card_changed()
+
+    # The next Fact of the same walk publishes no second CardChanged.
+    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    refute_received {:event, %CardChanged{}}
   end
 
-  # conductor#171: a saved Card whose Stage is later than its column, as a merge read by an older release leaves it,
-  # publishes its CardChanged at its first Fact after a start, though its Facts and its walk do not change.
-  describe "the start reconcile (conductor#171)" do
-    setup %{card: card} do
-      :ok = StateKeeperReads.subscribe_to_events()
-      :ok
-    end
-
-    defp restart do
-      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-      {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-      :ok
-    end
-
-    test "One: a saved merged Card in Build publishes its CardChanged at its first Fact, once", %{
-      card: card
-    } do
-      merged = %PullRequest{card: card, number: 7, head: "c1", ci: nil, merged: true}
-
-      Repo.insert!(
-        CardState.new(card, %{column: "Build", card: %Card{card: card}, pull_request: merged})
-      )
-
-      restart()
-      refute_received {:event, _event}
-
-      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-      assert_received {:event, %CardChanged{card: ^card, stage: :done, column: "Build"}}
-
-      # The next Fact of the same walk publishes no second CardChanged.
-      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-      refute_received {:event, %CardChanged{}}
-    end
-
-    test "Zero: a saved Card whose Stage is its column publishes nothing at its first Fact", %{
-      card: card
-    } do
-      Repo.insert!(CardState.new(card, %{column: "Build"}))
-      restart()
-
-      :ok = StateKeeper.update(%Column{card: card, column: "Build"})
-      refute_received {:event, %CardChanged{}}
+  # Drops each CardChanged Event that the test process got, such as those of the walks before the first whole read.
+  defp flush_card_changed do
+    receive do
+      {:event, %CardChanged{}} -> flush_card_changed()
+    after
+      0 -> :ok
     end
   end
 
@@ -309,19 +175,24 @@ defmodule Conductor.Runtime.StateKeeperTest do
       refute_received {:event, %WorkEnded{}}
     end
 
-    test "a Card off the Board keeps its row with no column, so a restart ends its work again", %{
-      card: card
-    } do
+    test "a restart ends the work of a Card off the Board again, once the Board Sensor reads it",
+         %{
+           card: card
+         } do
       :ok = StateKeeper.update(engineers([card]))
       :ok = StateKeeper.update(%Column{card: card, column: nil})
       assert_received {:event, %WorkEnded{card: ^card, why: :off_board, engineer?: true}}
-      assert %{facts: %{"column" => nil}} = Repo.get(CardState, card)
       refute card in StateKeeper.cards_in(["Build", "Review"])
 
-      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-      {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+      # The StateKeeper starts with no Card (conductor#545): the running Engineer names a Card it does not hold, so the
+      # Board Sensor reads the Card, and only that read ends the work (conductor#541).
+      restart()
       :ok = StateKeeper.update(engineers([card]))
-      assert_received {:event, %WorkEnded{card: ^card, why: :off_board, engineer?: true}}
+      refute_received {:event, %WorkEnded{}}
+      assert card in StateKeeper.cards_in(["Build", "Review"])
+
+      :ok = StateKeeper.update(%Column{card: card, column: nil})
+      assert_received {:event, %WorkEnded{card: ^card, why: :off_board}}
     end
 
     test "a Card whose work goes on publishes no such Event", %{card: card} do
@@ -348,7 +219,9 @@ defmodule Conductor.Runtime.StateKeeperTest do
           number: 7,
           head: "a",
           ci: "failure",
-          ci_commit: "a"
+          ci_commit: "a",
+          # The failed commits that the GitHost read from the commit statuses on Gitea (conductor#544).
+          failed: ["a"]
         })
 
       StateKeeperReads.subscribe_to_events()
@@ -375,23 +248,24 @@ defmodule Conductor.Runtime.StateKeeperTest do
                 number: 7,
                 head: "b",
                 ci: "failure",
-                ci_commit: "b"
+                ci_commit: "b",
+                failed: ["a", "b"]
               })
 
       assert_received {:event, %{card: ^card, failed_commits: ["a", "b"]}}
       refute_received {:event, %{card: ^card}}
     end
 
-    test "the failed commits are saved in the Card's row; a Card with none has no such Fact", %{
+    test "the failed commits are a Fact of the Card; a Card with none has no such Fact", %{
       card: card
     } do
-      pull_request = %PullRequest{card: card, number: 7, head: "a", ci: "failure"}
+      pull_request = %PullRequest{card: card, number: 7, head: "a", ci: "failure", failed: ["a"]}
       :ok = StateKeeper.update(%Column{card: card, column: "Build"})
       refute Map.has_key?(StateKeeperReads.facts(card), :failed_commits)
 
       :ok = StateKeeper.update(pull_request)
 
-      assert CardState.facts(Repo.get!(CardState, card)) == %{
+      assert StateKeeperReads.facts(card) == %{
                column: "Build",
                pull_request: pull_request,
                failed_commits: %FailedCommits{number: 7, heads: ["a"]}
@@ -462,17 +336,6 @@ defmodule Conductor.Runtime.StateKeeperTest do
       :ok = StateKeeper.update(fact)
       assert StateKeeper.card(card) == fact
     end
-
-    test "the saved Card keeps its label ids, and a row saved before conductor#126 has none", %{
-      card: card
-    } do
-      fact = %Card{card: card, labels: ["type/feature"], label_ids: %{"type/feature" => [7]}}
-      :ok = StateKeeper.update(fact)
-      assert CardState.facts(Repo.get!(CardState, card)).card == fact
-
-      old = %CardState{card: "c#1", facts: %{"card" => %{"body" => "", "labels" => ["x"]}}}
-      assert CardState.facts(old).card.label_ids == %{}
-    end
   end
 
   # conductor#491: a Command that is done changes the Facts of its Card in the call that writes the Action log, so the
@@ -488,7 +351,6 @@ defmodule Conductor.Runtime.StateKeeperTest do
 
       assert log(card, "move_card", "done", %{"column" => "Build"}) == :ok
       assert StateKeeper.column(card) == "Build"
-      assert CardState.facts(Repo.get!(CardState, card)).column == "Build"
       assert [%{command: "move_card", result: "done"}] = elem(StateKeeper.actions_of(card), 1)
 
       assert log(card, "move_into_build", "done") == :ok

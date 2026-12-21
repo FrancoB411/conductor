@@ -5,9 +5,9 @@ defmodule Conductor.Runtime.StateKeeper do
   the walk of a Card's Transitions, that is one `CardChanged` Event.
   It changes nothing in the OutsideWorld (guides/architecture/boundary.md, rule 6).
 
-  From each `PullRequest` Fact it records the `FailedCommits` of the Card: the commits on which CI failed. When CI fails
-  on a new commit, it publishes the Event too, with no change of the walk, so the CommandPicker can pick the FreshStart
-  (conductor#33).
+  From each `PullRequest` Fact it records the `FailedCommits` of the Card: the commits on which CI failed, as the GitHost
+  read them from the commit statuses on Gitea (conductor#544). When CI fails on a new commit, it publishes the Event
+  too, with no change of the walk, so the CommandPicker can pick the FreshStart (conductor#33).
 
   When a Fact changes an input that the Owner approved with the move into Build, it publishes one `InputChanged`
   Event for each new change (`Conductor.Core.Approval`, conductor#84). The Card goes on: the change does not stop it.
@@ -21,19 +21,19 @@ defmodule Conductor.Runtime.StateKeeper do
   It takes the Owner's or the TechLead's request to run one Check of a Card again (`run_again/3`, conductor#204) as a
   `RunAgain` Fact of the Card: the walk drops the saved result of that Check and runs it again, and when the Check
   stops the Card, the new walk names the request, so it publishes `CardChanged` and then `CheckRanAgain`, from which
-  the EventBus hands the fix to ObanUniqueJob once more. It keeps the request in memory only, as it keeps the saved
-  results; a restart runs each Check again. It answers what the request did (`RunAgain.answer/4`, conductor#473), and
-  keeps no request for a Check that the walk does not reach.
+  the EventBus hands the fix to ObanUniqueJob once more. It answers what the request did (`RunAgain.answer/4`,
+  conductor#473), and keeps no request for a Check that the walk does not reach. The fix job names the request, so the
+  job queue holds it: when a Fact names a Card that the StateKeeper does not hold, it puts the `RunAgain` Fact of each
+  request of the Card's stored jobs first (`StateKeeper.CardTable.requests/1`, conductor#545). So a restart keeps each
+  request.
 
-  It saves the Facts of each open Card in the `card_states` table, and reads them back when it starts, so a restart
-  publishes no Event for a Card whose Facts did not change (docs/decisions/0011-facts-in-sqlite.md). Its helper
-  `StateKeeper.CardTable` reads and writes the table. When a Card steps into Done, the helper deletes the Card's row,
-  and has `ObanUniqueJob.Remover` delete the Card's jobs that ran, in one transaction. The Commands that Done picks
-  run after that, so at each `Engineers` Fact its helper `StateKeeper.CardMarks` deletes the jobs that ran of each Done
-  Card that published an Event, until no job of the Card waits (conductor#196). One exception: a saved Card whose Stage is later than its column, such as a merge an older release read and kept in Build, publishes
-  its `CardChanged` at its first Fact after the start, so the CommandPicker moves it (conductor#171;
-  docs/decisions/20261204203015-a-merge-ends-the-card.md). The Event waits for that Fact, the first Poller pass, and not for the
-  start itself: Oban starts after the StateKeeper.
+  It starts with no Card, and keeps no copy of a Card's Facts (conductor#545): after a start the Sensors read each Card
+  from Gitea, and the first walk of each Card publishes its `CardChanged`. ObanUniqueJob drops each Command that ran
+  already, so a restart repeats no Command. The order of sources is the Owner's: the Card on Gitea, then the job queue,
+  then memory only for what neither holds (guides/architecture/loop-and-state.md). When a Card steps into Done, its
+  helper `StateKeeper.CardTable` has `ObanUniqueJob.Remover` delete the Card's jobs that ran. The Commands that Done
+  picks run after that, so at each `Engineers` Fact its helper `StateKeeper.CardMarks` deletes the jobs that ran of
+  each Done Card that published an Event, until no job of the Card waits (conductor#196).
 
   It also records the Facts of an Account: each grant of the Owner (the `grants` table) and each use of a grant (the
   `grant_uses` table), and ends a grant at the first of its four ends: its count, its time limit, the Owner's withdraw,
@@ -105,9 +105,9 @@ defmodule Conductor.Runtime.StateKeeper do
   The log of an open Card stays whole; in its daily delete the helper deletes the log of each Card that is not open 30
   days after its newest entry, and each entry of a key that is not a Card when it is 30 days old.
 
-  The result of each run is a Fact of its Card at once (conductor#491; `Conductor.Core.CommandResults`), so no Stop and
-  no column waits for the next read of a Sensor: a move or a put in Draft gives the Card's `Column` Fact, which the
-  `card` query reads, and the merge and the ask to end the session go to the Stops through `StateKeeper.StopRecorder`.
+  The result of each run is a Fact of its Card at once (conductor#491; `Conductor.Core.CommandResults`), so no column
+  waits for the next read of a Sensor: a move or a put in Draft gives the Card's `Column` Fact, which the `card` query
+  reads. The Stops read the merge and the ask to end the session from the job queue (conductor#545).
 
   It follows the TechLead's to-do list in the TechLead's session through its helper `StateKeeper.StopRecorder`
   (conductor#275): at a Clock Fact at which the list changed and the TechLead is between turns, it publishes a
@@ -404,25 +404,9 @@ defmodule Conductor.Runtime.StateKeeper do
 
   @impl true
   def init(nil) do
-    cards =
-      for {card, facts} <- CardTable.all(), into: %{} do
-        {walk, results} = Lifecycle.walk(card, facts, %{})
-
-        {card,
-         %{
-           facts: facts,
-           walk: walk,
-           results: results,
-           engineer?: false,
-           behind?: Events.behind?(facts, walk),
-           jobs?: false,
-           read_at: nil
-         }}
-      end
-
     {:ok,
      %{
-       cards: cards,
+       cards: %{},
        stops: StopRecorder.new(),
        dependencies: nil,
        tech_lead: nil,
@@ -532,7 +516,12 @@ defmodule Conductor.Runtime.StateKeeper do
   # The Cards of the Build column in Board order: a Fact of no one Card (conductor#203). It names the Fact by its field
   # `order`, which no other Fact has. The Engineers get their turns in the new order at once.
   def handle_call({:update, %{order: order}}, _from, state),
-    do: {:reply, :ok, turns(%{state | build_order: order}, state.turns.seen)}
+    do:
+      {:reply, :ok,
+       turns(
+         %{state | build_order: order, stops: StopRecorder.keep_order(state.stops)},
+         state.turns.seen
+       )}
 
   # The last failed Deploy of Conductor: a Fact of no one Card, for the TechLead's to-do list (conductor#213). It
   # names the Fact by its field `log_tail`, which no other Fact has.
@@ -556,11 +545,11 @@ defmodule Conductor.Runtime.StateKeeper do
     do: {:reply, :ok, state, {:continue, {:stops, fact}}}
 
   # The Engineers: a Fact of no one Card. It marks the Engineer of each Card, and goes to the Stops.
-  # Before it marks them, it deletes the jobs that ran of the Done Cards (`CardMarks.delete_done_jobs/1`).
+  # Before it marks them, it deletes the jobs that ran of the Done Cards (`CardMarks.delete_ran_jobs/1`).
   # It also marks the TechLead's session, and publishes the Event of a TechLead that went missing (conductor#291).
   # Then it gives the Engineers their turns: the Events of the Engineer limit and of the Build queue (conductor#203).
   def handle_call({:update, %{engineers: engineers} = fact}, _from, state) do
-    cards = state.cards |> CardMarks.delete_done_jobs() |> mark_engineers(fact)
+    cards = state.cards |> CardMarks.delete_ran_jobs(fact) |> mark_engineers(fact)
     {tech_lead, events} = CardMarks.mark_tech_lead(state.tech_lead, fact, clock(state.stops))
     publish_all(events)
 
@@ -648,25 +637,14 @@ defmodule Conductor.Runtime.StateKeeper do
     {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}
   end
 
-  # Puts `fact` in the Facts of its Card, saves them, and publishes the Event when the walk changes, and the Event
-  # when the Card's work ends. A Card that the start marked as behind its column publishes its walk as new, once.
+  # Puts `fact` in the Facts of its Card, and publishes the Event when the walk changes, and the Event when the Card's
+  # work ends. A Card that steps into Done ends its grants and loses its jobs that ran.
   defp put_fact(cards, fact) do
-    entry =
-      cards[fact.card] ||
-        %{
-          facts: %{},
-          walk: nil,
-          results: %{},
-          engineer?: false,
-          behind?: false,
-          jobs?: false,
-          read_at: nil
-        }
-
+    entry = cards[fact.card] || new_entry(fact.card)
     facts = Facts.put(entry.facts, fact)
     {walk, results} = Lifecycle.walk(fact.card, facts, entry.results)
 
-    if facts != entry.facts, do: save(fact.card, facts, walk, entry.walk)
+    if facts != entry.facts and done?(walk), do: done(fact.card, entry.walk)
 
     events =
       publish(fact.card, entry, facts, walk) ++ publish_checks(fact.card, entry, facts, results)
@@ -676,18 +654,39 @@ defmodule Conductor.Runtime.StateKeeper do
       | facts: facts,
         walk: walk,
         results: results,
-        behind?: false,
         jobs?: entry.jobs? or events != []
     })
   end
+
+  # The entry of a Card that the StateKeeper does not hold: its Facts hold the request of each Check that the Card's
+  # stored jobs name, which the job queue keeps (conductor#545). It has no walk yet, so the first Fact publishes it.
+  defp new_entry(card),
+    do: %{
+      facts:
+        for(
+          request <- CardTable.requests(card),
+          reduce: %{},
+          do: (facts -> Facts.put(facts, request))
+        ),
+      walk: nil,
+      results: %{},
+      engineer?: false,
+      jobs?: false,
+      read_at: nil
+    }
 
   # What the request `fact` to run a Check of `card` again does, from the walk with it and the Events of that walk, as
   # put_fact/2 would publish them.
   defp run_again_answer(card, entry, fact) do
     facts = Facts.put(entry.facts, fact)
     {walk, results} = Lifecycle.walk(card, facts, entry.results)
-    before = if entry.behind?, do: nil, else: entry.walk
-    RunAgain.answer(fact, walk, results, Events.of_update(card, entry.facts, facts, before, walk))
+
+    RunAgain.answer(
+      fact,
+      walk,
+      results,
+      Events.of_update(card, entry.facts, facts, entry.walk, walk)
+    )
   end
 
   # Puts `fact` in the Facts of its Card. When the Card's walk steps into Build, the Engineers get their turns at once,
@@ -760,10 +759,8 @@ defmodule Conductor.Runtime.StateKeeper do
 
   # Publishes the Events of `card` when its Facts and walk go from those of `entry` to `facts` and `walk`.
   defp publish(card, entry, facts, walk) do
-    before = if entry.behind?, do: nil, else: entry.walk
-
     events =
-      Events.of_update(card, entry.facts, facts, before, walk) ++
+      Events.of_update(card, entry.facts, facts, entry.walk, walk) ++
         Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer?)
 
     publish_all(events)
@@ -785,14 +782,12 @@ defmodule Conductor.Runtime.StateKeeper do
     cards
   end
 
-  # A Card that reaches Done is not open, so its row goes and the table holds the open Cards only. Each grant for the
-  # Card ends with it. At the step into Done, the Card's jobs that ran go with its row (conductor#196).
-  defp save(card, _facts, %{stage: :done}, before) do
+  # Each grant for a Card in Done ends with it. At the step into Done, the Card's jobs that ran go (conductor#196).
+  defp done(card, before) do
     :ok = Grants.end_card(card)
-    CardTable.delete_done(card, not done?(before))
+    if not done?(before), do: CardTable.delete_jobs(card)
+    :ok
   end
-
-  defp save(card, facts, _walk, _before), do: CardTable.save(card, facts)
 
   defp done?(walk), do: match?(%{stage: :done}, walk)
 end

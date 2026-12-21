@@ -8,9 +8,8 @@ defmodule Conductor.Core.Events do
     names a request to run its stopping Check again (conductor#204); and one `MovedBack`, when a Check that failed
     moves the Card back to an earlier Stage (conductor#59);
   - one `InputChanged` for each new change of an input that the Owner approved with the move into Build
-    (`Conductor.Core.Approval`, conductor#84). Its key holds the time of the newest edit of the Card and the newest
-    commit of its pull request, as the GitHost Sensor read them. So a change that is undone and done again gives a
-    second comment;
+    (`Conductor.Core.Approval`, conductor#84), whose key no change marker on the Card holds since its approval. So a
+    change gets one comment, after a restart too (conductor#543);
   - one `InputArrived` for each new Input of a Card in Build: a change of its Card text, or a new Comment of the Owner
     or the TechLead (`Conductor.Core.Notices`, conductor#57);
   - one `WorkEnded` (`of_ending/4`) when the Card's work ends (`Conductor.Core.Work.over/2`: Done, off the Board, its
@@ -24,13 +23,9 @@ defmodule Conductor.Core.Events do
   Sensor failed, still stops the Engineer at the next Poller pass.
 
   `of_checks/3` gives the `ChecksRan` Event of a walk that ran Checks on a Card's pull request (conductor#54).
-
-  `behind?/2` tells the StateKeeper, at its start, which saved Card waits on a move to the column of its Stage
-  (conductor#171).
   """
 
   # The specs name a Card as `binary()`, not `String.t()`, so the module stays within the limit of its dependencies.
-  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.EpicMet
@@ -95,14 +90,6 @@ defmodule Conductor.Core.Events do
   """
   @spec of_checks(binary(), {Facts.t(), map()}, {Facts.t(), map()}) :: [ChecksRan.t()]
   defdelegate of_checks(card, before, now), to: ChecksRan, as: :of
-
-  @doc """
-  True when the saved `facts` and `walk` of a Card put its Stage later than its column, so the CommandPicker moves it:
-  such as a merge that an older release read, and kept in Build (conductor#171). False for a column of no Stage, or
-  none. The order is the one of the CommandPicker's move (`Conductor.Core.CommandPicker.later?/2`, conductor#525).
-  """
-  @spec behind?(Facts.t(), map()) :: boolean()
-  def behind?(facts, %{stage: stage}), do: CommandPicker.later?(stage, facts[:column])
 
   @doc """
   The Event of a new `Dependencies` Fact (conductor#73): one `DependenciesChanged` when it differs from the `saved` one

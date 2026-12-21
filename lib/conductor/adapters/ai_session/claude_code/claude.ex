@@ -22,14 +22,18 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Claude do
   alias Conductor.Adapters.AISession.ClaudeCode.CardUser
   alias Conductor.Adapters.AISession.ClaudeCode.Config
 
-  @doc "Copies Conductor's `claude` program into the home of the Linux user of `card`, unless it has one of that size."
+  @doc """
+  Copies Conductor's program of the AI Coding Tool (`Config.program/0`) into the home of the Linux user of `card`, as
+  `~/.local/bin/claude`, unless it has one of that size.
+  """
   @spec program(String.t()) :: :ok | {:error, term()}
   def program(card) do
     target = Path.join(CardUser.home(card), ".local/bin/claude")
 
-    case System.find_executable("claude") do
+    case System.find_executable(Config.program()) do
       nil ->
-        {:error, "no claude on the PATH of Conductor: each Engineer runs a copy of it"}
+        {:error,
+         "no #{Config.program()} on the PATH of Conductor (AI_TOOL_PROGRAM, or claude): each Engineer runs a copy of it"}
 
       source ->
         size = File.stat!(source).size

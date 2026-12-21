@@ -33,13 +33,16 @@ scripts/code-scan-selfcheck.sh  # from dendral/app-template: CI proves the code 
 scripts/seed.sh  # from dendral/app-template: the seed of the preview database
 scripts/check-shortcut-tags.sh  # CI runs Conductor.ShortcutTags with plain elixir before `mix deps.get` (conductor#119)
 scripts/test-claude-trust.sh  # the check of the trust rule on the real claude of PATH (conductor#42)
-scripts/setup-session-helper.sh  # the one-time root setup of the Card users (conductor#107): it runs with sudo before Conductor, and writes the sudo rule
+scripts/setup-session-helper.sh  # the root setup of Conductor (conductor#107, conductor#622): the Owner runs it once with sudo, and systemd runs its root-owned copy as root at each start
+scripts/conductor  # the command conductor (conductor#622): the root step installs it root-owned in /usr/local/bin, and it runs systemctl for any account, with no Elixir
 
 # Stand-ins for programs in the tests: each stands in for a program that the code calls by its name.
 test/fixtures/shell/build/mix  # stand-in for mix in the tests of scripts/start.sh
 test/fixtures/shell/nix/nix  # stand-in for nix in the tests of scripts/start.sh
 test/fixtures/shell/tmux  # stand-in for tmux, which CI does not have
 test/fixtures/shell/sudo  # stand-in for sudo, so a test makes no Linux user (conductor#107)
+test/fixtures/shell/systemd/systemctl  # stand-in for systemctl, so a test changes no systemd of the machine (conductor#622)
+test/fixtures/shell/release  # stand-in for the release of a copy that holds the Lock, in the tests of conductor stop (conductor#622)
 test/fixtures/shell/deploy/build  # stand-in for the build of a copy in the Deploy tests
 test/fixtures/shell/deploy/copy  # stand-in for the server of a copy in the Deploy tests
 test/fixtures/shell/deploy/migrate  # stand-in for the migration of a copy in the Deploy tests

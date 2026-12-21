@@ -3,8 +3,9 @@ defmodule ConductorWeb.ProgressLiveTest do
   The Progress page (conductor#182; `ConductorWeb.ProgressLive`) reads again at each Event of the EventBus: when a
   Card's Stop changes, the open page shows the new state with no reload. A read that fails keeps the state it read last
   on the page and shows the error notice, and the next read that works clears it. A renamed `actions` table stands in
-  for a StateKeeper that cannot read today's Performance measures. The page shows today's six measures, which the
-  StateKeeper computes at each read (conductor#581), in the sections Speed and Reliability (conductor#582).
+  for a StateKeeper that cannot read the Performance measures. The page shows the seven measures of the last 24 hours
+  (conductor#619). The StateKeeper computes them at each read (conductor#581). The page shows them in the sections Speed
+  and Reliability (conductor#582).
 
   It keeps the rule "A Display loads its snapshot in the background, one load at a time" (conductor#603;
   guides/architecture/ui-and-operations.md, section 2): a burst of Events during a load starts one more load, and no
@@ -210,8 +211,9 @@ defmodule ConductorWeb.ProgressLiveTest do
     if pid = Process.whereis(name), do: :sys.resume(pid)
   end
 
-  # The Rule "The Progress page shows today's six measures in two sections" (conductor#581, conductor#582).
-  test "the page shows today's six measures in the sections Speed and Reliability, each with its value at the hour of the read and today's chart" do
+  # The Rule "The Progress page shows the seven measures of the last 24 hours in two sections" (conductor#581,
+  # conductor#582, conductor#619).
+  test "the page shows the seven measures of the last 24 hours in the sections Speed and Reliability, each with its value at the hour of the read and its chart" do
     # 10:05 AM: the hour of 10 AM has begun.
     StopsPass.run(DateTime.add(@t0, 5 * 60))
 
@@ -226,7 +228,7 @@ defmodule ConductorWeb.ProgressLiveTest do
     {:ok, view, _html} = live(build_conn(), "/progress")
     _html = loaded(view)
 
-    assert has_element?(view, "#performance", "today")
+    assert has_element?(view, "#performance", "last 24 hours")
 
     for {section, names} <- [
           {"speed", ~w(cards_merged lead_time ci_wait)},
@@ -235,23 +237,24 @@ defmodule ConductorWeb.ProgressLiveTest do
         name <- names,
         do: assert(has_element?(view, "#performance-#{section} #measure-#{name}[data-measure]"))
 
-    # At 10 AM no Card merged yet in its hour; since midnight, 1 of the 3 merges left master red.
+    # At 10 AM no Card merged yet in its hour; in the last 24 hours, 1 of the 3 merges left master red.
     assert has_element?(view, "#measure-cards_merged-value", "0")
     assert has_element?(view, "#measure-change_failure_rate-value", "33")
     # No Card has a start in the Action log: its lead time is not measured.
     assert has_element?(view, "#measure-lead_time-value", "not measured")
 
-    # Each hour from midnight is one tick of the chart: 11 hours, from 0 AM to 10 AM. The page head counts the 3 merges.
+    # Each hour of the last 24 hours is one tick of the chart, from 11 AM yesterday to 10 AM (conductor#619). The page
+    # head counts the 3 merges, all after midnight.
     doc = LazyHTML.from_fragment(render(element(view, "#measure-cards_merged-chart")))
-    assert doc |> LazyHTML.query("[data-tick]") |> Enum.count() == 11
+    assert doc |> LazyHTML.query("[data-tick]") |> Enum.count() == 24
     assert has_element?(view, "#merged-today", "3")
   end
 
-  # The today Fact that the Measures Sensor sends at @t0: the Owner's day from midnight, with `merges`.
+  # The today Fact that the Measures Sensor sends at @t0: the last 24 hours, with `merges` (conductor#619).
   defp today(merges),
     do: %MeasureInputs{
-      period: "2026-12-07",
-      from: ~U[2026-12-07 05:00:00Z],
+      period: "last-24-hours",
+      from: ~U[2026-12-06 16:00:00Z],
       to: @t0,
       merges: merges,
       owner_messages: []

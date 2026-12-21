@@ -111,21 +111,18 @@ defmodule Conductor.Laws.Stops do
   # No Card state falls to no-reason (conductor#492), and each stopped state is true now and names someone who can end
   # it (conductor#516). A Card that no Rule names waits on Conductor's next Command, so whatever the Cause of the Rules
   # and whether its wait passed (`over`), the Cause is never no-reason. Its Stop names who ends it: CI only while its
-  # wait runs, else the Build queue or the TechLead. A Stop that the Rules start at `start` starts no earlier than
-  # Conductor's start `known` (Unix seconds, nil for unknown). A Stop's Cause matches the Check that stops the walk
+  # wait runs, else the Build queue or the TechLead. A Stop's Cause matches the Check that stops the walk
   # (conductor#531): for each Check `check` and each result, `Known.waits_on/2` gives a Cause of CI only for a Check of
-  # CI.
-  law(no_state_falls_to_no_reason(kind, over, start, known, check, result),
-    requires:
-      kind?(kind) and is_boolean(over) and is_integer(start) and integer_or_nil?(known) and
-        check?(check) and result?(result),
+  # CI. A Stop starts from the times that Gitea, the job queue and the hooks hold, with no floor of Conductor's start:
+  # the property "a restart gives the same Stops" of `test/laws/stops_laws_test.exs` keeps that (conductor#545).
+  law(no_state_falls_to_no_reason(kind, over, check, result),
+    requires: kind?(kind) and is_boolean(over) and check?(check) and result?(result),
     expects:
       Known.named(cause_of(kind), over) != "no-reason" and
         ends?(Known.named(cause_of(kind), over), over) and
-        not_before?(Known.began(start, known), known) and
         ci_check?(check, Known.waits_on(check, result)),
     proof: ~LEAN"""
-    exact NoStateFallsToNoReason.proof kind over start known check result requires
+    exact NoStateFallsToNoReason.proof kind over check result requires
     """
   )
 
@@ -160,12 +157,6 @@ defmodule Conductor.Laws.Stops do
   defp ends_right?(_cause, "ci", over), do: not over
   defp ends_right?(_cause, "conductor", over), do: not over
   defp ends_right?(_cause, ender, _over), do: ender == "build-queue" or ender == "tech-lead"
-
-  # True when `began` is no earlier than Conductor's start `from`, or `from` is unknown (conductor#516).
-  defp not_before?(_began, nil), do: true
-  defp not_before?(began, from), do: began >= from
-
-  defp integer_or_nil?(from), do: is_nil(from) or is_integer(from)
 
   # True when `cause` names CI only for a Check of CI (conductor#531): `ci-running` for RequiredChecksReported or
   # CIEnded, `ci-failed` for CIGreen.

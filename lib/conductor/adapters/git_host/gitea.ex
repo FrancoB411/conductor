@@ -61,15 +61,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # The most bytes that the files of one archive may hold in all, unpacked (conductor#198).
   @archive_limit 100_000_000
 
-  # The most sends of one update of a branch, and the pause between two sends, when Gitea answers 5xx (conductor#429).
-  @update_sends 3
-  @update_retry_ms 3_000
-
   # The context of each commit status that Conductor posts starts with it (conductor#54).
   @own_status "conductor/"
 
   # The target url of a commit status that a Gitea Actions job wrote: `/<org>/<repo>/actions/runs/<n>/jobs/<n>`.
   @actions_run ~r{/actions/runs/\d+/jobs/\d+\z}
+
+  # The red CI results of a commit, as `Conductor.Core.Lifecycle.Checks.CIEnded` names them (conductor#544).
+  @red_ci ~w(failure error)
 
   @impl true
   @doc "The column of the Board project that holds the Card, or `{:error, :not_in_project}`."
@@ -890,6 +889,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   (conductor#108): when each red job of the commit was cancelled, and another job of the commit is pending, the CI
   result is `pending`. While the result is `success`, `green_at` is the newest time that Gitea stamped on those
   statuses (conductor#537).
+
+  While the result is red, `failure` or `error`, `failed` names each commit of the pull request whose CI result is red,
+  oldest first (conductor#544): one more read of the commits of the pull request, page by page, and one read of the
+  statuses of each commit but the newest. While the result is any other, `failed` is nil, with no call.
   """
   @spec pull_request(String.t()) ::
           {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
@@ -929,14 +932,53 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # The pull request with its CI result (`with_ci/2`) and `pushed_at`, the time Gitea saw its newest push
-  # (conductor#533).
+  # The commits of the pull request whose CI failed, oldest first, while CI failed on its newest commit (conductor#544).
+  # Gitea's order of the list does not count: the line of the pull request runs from its newest commit through the first
+  # parent of each commit, so a merge of master into the branch keeps the commits of the branch, and the commits of
+  # master stay out, as Gitea lists none of them. nil with no call while CI on the newest commit did not fail.
+  defp failed(repo, %{"number" => number, "head" => %{"sha" => head}}, ci) when ci in @red_ci do
+    with {:ok, commits} <-
+           all("/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/commits",
+             verification: false,
+             files: false
+           ),
+         do: red_commits(repo, older(head, Map.new(commits, &{&1["sha"], &1})), [head])
+  end
+
+  defp failed(_repo, _pull, _ci), do: {:ok, nil}
+
+  # The commits of the line of the pull request before `sha`, newest first: the first parent of each commit, while
+  # `by_sha`, the commits that Gitea lists, holds it.
+  defp older(sha, by_sha) do
+    case by_sha |> get_in([sha, "parents"]) |> parent(by_sha) do
+      nil -> []
+      parent -> [parent | older(parent, by_sha)]
+    end
+  end
+
+  # The first parent, when Gitea lists it as a commit of the pull request; nil otherwise.
+  defp parent([%{"sha" => sha} | _rest], by_sha) when is_map_key(by_sha, sha), do: sha
+  defp parent(_parents, _by_sha), do: nil
+
+  # The red commits, oldest first: `older`, newest first, whose CI result is red (`@red_ci`), before `red`.
+  defp red_commits(_repo, [], red), do: {:ok, red}
+
+  defp red_commits(repo, [sha | older], red) do
+    with {:ok, statuses} <- commit_statuses(repo, sha) do
+      red = if ci(statuses) in @red_ci, do: [sha | red], else: red
+      red_commits(repo, older, red)
+    end
+  end
+
+  # The pull request with its CI result (`with_ci/2`), `pushed_at`, the time Gitea saw its newest push (conductor#533),
+  # and `failed`, its commits whose CI failed (conductor#544).
   defp with_push(card, pull) do
     {repo, _number} = parse(card)
 
     with {:ok, read} <- with_ci(card, pull),
          {:ok, pushed_at} <- pushed_at(repo, pull),
-         do: {:ok, Map.put(read, :pushed_at, pushed_at)}
+         {:ok, failed} <- failed(repo, pull, read.ci),
+         do: {:ok, Map.merge(read, %{pushed_at: pushed_at, failed: failed})}
   end
 
   # The time Gitea saw the newest push to an open pull request, in Unix seconds (conductor#533): the newest `pull_push`
@@ -1260,43 +1302,36 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   again; when that read shows the open branch holds the newest master, the update is done (`:ok`). A failed read keeps
   the refusal.
 
-  Gitea also answers an empty 500 in a short fault (conductor#429). When the fresh read shows the branch truly lacks
-  master, a 5xx sends the update again, at most 3 sends in all, with a pause of `update_retry_ms` (3 seconds by
-  default) between them. The error after the last 5xx says that Gitea answers 409 for a conflict, so it is no conflict.
+  Gitea also answers an empty 500 in a short fault (conductor#429). The Adapter sends the update once, and gives the
+  5xx as an error. ObanUniqueJob tries the Command again later (conductor#588). The error says that Gitea answers 409
+  for a conflict, so a 5xx is no conflict.
   """
   @spec update_branch(String.t()) :: :ok | {:error, {:conflict, String.t()} | term()}
   def update_branch(card) do
     {repo, _number} = parse(card)
 
     with {:ok, pull} <- open_pull(card),
-         do: send_update(repo, card, pull["number"], @update_sends)
+         do: send_update(repo, card, pull["number"])
   end
 
-  # Sends the update of the pull request `number`; `sends` counts this send and the ones still allowed.
-  defp send_update(repo, card, number, sends) do
+  # Sends the update of the pull request `number` once.
+  defp send_update(repo, card, number) do
     path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{number}/update"
     response = Req.post!(req(:read_token), url: path, params: [style: "merge"])
-    updated(repo, card, number, sends, response)
+    updated(repo, card, response)
   end
 
-  defp updated(_repo, _card, _number, _sends, %{status: 200}), do: :ok
+  defp updated(_repo, _card, %{status: 200}), do: :ok
 
-  defp updated(_repo, _card, _number, _sends, %{status: 409, body: %{"message" => message}}),
+  defp updated(_repo, _card, %{status: 409, body: %{"message" => message}}),
     do: {:error, {:conflict, message}}
 
   # Any other refusal, after a fresh read of the Card's open pull request: done when it holds the newest master
-  # (conductor#495); sent again on a 5xx while it lacks master and a send is left (conductor#429).
-  defp updated(repo, card, number, sends, response) do
+  # (conductor#495), else the refusal.
+  defp updated(repo, card, response) do
     case fresh_behind(repo, card) do
-      {:ok, nil} ->
-        :ok
-
-      {:ok, _master} when sends > 1 and response.status >= 500 ->
-        :timer.sleep(setting(:update_retry_ms) || @update_retry_ms)
-        send_update(repo, card, number, sends - 1)
-
-      _not_done ->
-        {:error, refusal(response)}
+      {:ok, nil} -> :ok
+      _not_done -> {:error, refusal(response)}
     end
   end
 

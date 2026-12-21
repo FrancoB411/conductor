@@ -7,7 +7,8 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   sends to the StateKeeper as a `Card` Fact, then the newest code review in the comments that Conductor wrote on it,
   which it sends as a `CodeReview` Fact (conductor#165), the Score rows of its reviews, which it sends as a
   `ReviewScores` Fact (conductor#210), and the shortcut tags that its text lists with the newest search for them, which
-  it sends as a `Shortcuts` Fact (conductor#198), then its pull request, its CI result
+  it sends as a `Shortcuts` Fact (conductor#198), and the approval of its move into Build with its reported changes,
+  which it sends as an approval marker Fact (conductor#543), then its pull request, its CI result
   and the files it changes, which it sends as a `PullRequest` Fact, after the checks that master requires of it and
   those that reported on its newest commit, as a `RequiredChecks` Fact (conductor#122), then the Comments of the Owner and the TechLead on the Card and its pull
   request, which it sends as a `Comments` Fact (conductor#57). The text and the review come first, so the StateKeeper knows the Card's label
@@ -77,11 +78,15 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   # The newest code review of the Card, from the markers of Conductor's own comments; no Fact for a Card with none.
   # Then the Score rows of its reviews, for the weekly refactor list (conductor#210); no Fact for a Card with none.
   # Then the shortcut tags that the Card fixes, and the newest search for them, for every Card (conductor#198).
+  # Then the approval of the Card and its reported changes, for every Card (conductor#543).
   defp read_markers(card, body) do
-    {:ok, %{review: review, scores: scores, shortcuts: shortcuts}} = MarkerReader.read(card, body)
+    {:ok, %{review: review, scores: scores, shortcuts: shortcuts, approval: approval}} =
+      MarkerReader.read(card, body)
+
     if review, do: :ok = StateKeeper.update(review)
     if scores.scores != [], do: :ok = StateKeeper.update(scores)
-    StateKeeper.update(shortcuts)
+    :ok = StateKeeper.update(shortcuts)
+    StateKeeper.update(approval)
   end
 
   @doc """

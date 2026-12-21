@@ -8,8 +8,8 @@ defmodule Conductor.Core.Facts do
   (conductor#198); a Card that lists no tag and has no search has no `:shortcuts` key, so its Facts stay as before, and
   a Card that drops its list loses the key at the next read.
 
-  A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33). A Card with no failed commit has no
-  `:failed_commits` key, so its Facts stay as before.
+  A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33) from the failed commits that it read from
+  Gitea (conductor#544). A Card with no failed commit has no `:failed_commits` key, so its Facts stay as before.
 
   A `Card` Fact also puts the Card's `:spec` Fact: the syntactic rules of the Card's spec that its text breaks
   (`Conductor.Core.CardSpec`, conductor#199), [] for none. The `SpecValid` Check reads it, and calls no module
@@ -34,8 +34,12 @@ defmodule Conductor.Core.Facts do
   answers the request to run `CodeReviewPassed` again, by its time, ends that request (conductor#473): a later review
   that answers no request does not wake it again. A request with no other Check leaves no `:run_again` key.
 
+  An approval marker Fact is the newest approval of the Card and the changes reported after it, from Conductor's
+  comments (`Conductor.Core.Approval.marker/2`, conductor#543). The Card keeps it as its `:approval_marker` Fact.
+
   After each Fact, the Card's `:approved` Fact records the Owner's approval when the move into Build comes
-  (`Conductor.Core.Approval.approve/1`, conductor#84).
+  (`Conductor.Core.Approval.approve/1`, conductor#84): the approved inputs, from the approval marker once it counts.
+  `:withdrawn` holds the key of an approval marker that a read of the Card in Draft withdrew.
   """
 
   alias Conductor.Core.Approval
@@ -50,7 +54,9 @@ defmodule Conductor.Core.Facts do
   @typedoc "The Facts of one Card, by kind: the Checks read them."
   @type t :: %{
           optional(:card) => Card.t(),
-          optional(:approved) => Card.t(),
+          optional(:approved) => Approval.inputs(),
+          optional(:approval_marker) => Approval.marker(),
+          optional(:withdrawn) => String.t(),
           optional(:spec) => [String.t()],
           optional(:smoke) => true,
           optional(:column) => String.t() | nil,
@@ -77,6 +83,7 @@ defmodule Conductor.Core.Facts do
           | run_again()
           | blockers()
           | required_checks()
+          | Approval.marker()
 
   @typedoc """
   A `Conductor.Core.Facts.Blockers` Fact (conductor#122). This module names it by its field `open`, which no other Fact
@@ -155,6 +162,10 @@ defmodule Conductor.Core.Facts do
   defp put_fact(facts, %Shortcuts{} = shortcuts), do: Map.put(facts, :shortcuts, shortcuts)
 
   defp put_fact(facts, %{card: _card, open: open}), do: Map.put(facts, :blockers, open)
+
+  # The approval marker Fact, named by its fields `approval` and `reported`, which no other Fact has (conductor#543).
+  defp put_fact(facts, %{approval: _approval, reported: _reported} = marker),
+    do: Map.put(facts, :approval_marker, marker)
 
   defp put_fact(facts, %{required: _required, reported: _reported} = checks),
     do: Map.put(facts, :required_checks, checks)

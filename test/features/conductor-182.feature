@@ -12,7 +12,7 @@ Feature: The Progress page shows what each Card does
   Scenario: The Owner sees the Performance measures and their trend
     Given the merges of today, read by the Measures Sensor at 10:30 AM
     When the Owner opens /progress
-    Then the page shows each of the six measures, its goal and its line over today's hours
+    Then the page shows each of the six measures, its goal and its line over the last 24 hours
     And a measure with no data shows "not measured"
 
   @e2e
