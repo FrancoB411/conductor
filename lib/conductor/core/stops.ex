@@ -32,7 +32,8 @@ defmodule Conductor.Core.Stops do
   6. A Command of the Card failed, and Oban runs it again, or Oban stopped it after its 3 tries (conductor#309):
      `conductor-error`. Its text names the Command, its tries and its last error, with each secret removed
      (`Conductor.Core.FailedCommands`, conductor#284), and changes when they change. The view of the Card gives that
-     text.
+     text. A newer start or restart of the Card's Engineer, or a newer push, supersedes the failed Command
+     (conductor#649): the Card then has no `conductor-error` of it.
   6a. The Engineer's session lost its Claude login (`logged_out`, conductor#564): `logged-out`, from the end of the
      turn that failed. Conductor ends it once: the Stop shows, and the CommandPicker restarts the Engineer, whose start
      writes the login again (`ender/1`). The prompt of the new session ends the Stop. A login that fails again after
@@ -43,10 +44,12 @@ defmodule Conductor.Core.Stops do
      until the Command's result comes. Past the acting budget (`acting_budget`, 10 minutes) the Command hangs:
      `conductor-error` from the end of the budget, whose text names the Command. A Card that moves keeps its own
      state and time, and an open dialog of the Engineer stays the Owner's `owner-decision`.
-  7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try: its walk
-     stops at `CodeReviewPassed` with Fail: `owner-decision` (conductor#165).
-  8. The Card is in Review, its CI is green, and it has the label `change/irreversible`: `owner-decision` from the
-     green CI. Only the Owner merges an irreversible Card, so it gets no merge budget (conductor#94).
+  7. The code review of the Card's newest commit still blocks after the last fix try: its walk stops at
+     `CodeReviewPassed` with Fail: `owner-decision` (conductor#165). An Irreversible Card with no grant of its merge
+     stops its walk at `Reversible` with Wait, in Build: `owner-decision` too (conductor#652).
+  8. The Card is in Review, its CI is green, and it has the label `change/irreversible` with no grant of its merge:
+     `owner-decision` from the green CI. Only the Owner approves the merge of an irreversible Card, so it gets no
+     merge budget (conductor#94, conductor#652).
   9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. A merge
      that Conductor ran comes first (`merged?`, conductor#491): the Card then waits on nothing, before the GitHost
      Sensor reads the merge, and has no `merge-not-run`, `owner-decision` or `no-reason` Stop. The job queue holds the
@@ -97,7 +100,9 @@ defmodule Conductor.Core.Stops do
      move into Build (conductor#496). Within the acting budget it has no Stop; past it Conductor has a bug:
      `conductor-error` from the end of the budget, a Delay that the TechLead acts on. The budget runs from the latest of
      the start of the Card's state and its newest done Command that moves it (`acted`, from the job queue, so a restart
-     keeps it: conductor#545); a view with neither has no Stop. Its text
+     keeps it: conductor#545), and the Clock Fact that first shows the wait (conductor#649): the end of the Card's
+     newest Stop, or this Clock Fact when the Card leaves an open Stop of another Cause than `conductor-error`. So a
+     cleared blocker gives no `conductor-error` from an old Command. A view with none of them has no Stop. Its text
      names that Command and its time (conductor#496). So no Card state falls to `no-reason`: it is no Cause, and only
      its words and its pill stay, for the Stops that it gave before (conductor#536). A Fact that the StateKeeper did
      not read yet is unknown (conductor#491): the Build queue before the first one (`waiting?`), or the required checks
@@ -197,8 +202,9 @@ defmodule Conductor.Core.Stops do
 
   # The Causes whose Delay only the Owner can end (conductor#275): a refusal of the AI Coding Tool's guard (only the
   # Owner grants), a blocker (the Owner's own move), and an item of the TechLead's list that the TechLead did not see.
-  # `owner-decision` is the Owner's only for a Card in Review, whose code review spent its budget (conductor#165). The
-  # TechLead can end each other Delay.
+  # `owner-decision` is the Owner's only for a Card in Review, and for a Card in Build whose walk stops at a spent code
+  # review (conductor#630) or at an Irreversible merge with no grant (conductor#652). The TechLead can end each other
+  # Delay.
   @owner_causes ["guard-refused", "blocked", "not-acknowledged"]
 
   # The start of the text of a `ci-running` Stop past "No CI started after" (conductor#122): its wait passed.
@@ -233,7 +239,8 @@ defmodule Conductor.Core.Stops do
   - `unreported`: the required checks with no status on the newest commit of a Card in Build. It holds that commit
     and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
     than the pull request's head.
-  - `irreversible?`: whether the Card has the label `change/irreversible`.
+  - `irreversible?`: whether the Card has the label `change/irreversible` and the Owner has not granted its merge
+    (conductor#652).
   - `merge_budget`: the merge budget in seconds from the merges that Gitea holds (`merge_budget/1`). 10 minutes when
     it is missing. `:unknown` before the Measures Sensor reads them (conductor#537).
   - `waiting?`: whether the newest Build queue holds the Card, so it waits its turn for an Engineer. `:unknown`
@@ -334,7 +341,7 @@ defmodule Conductor.Core.Stops do
   end
 
   def changes(open, view, now) do
-    {cause, since} = view |> cause(now) |> budget_known(open)
+    {cause, since} = view |> left_stop(open, now) |> cause(now) |> budget_known(open)
 
     # None while an unread Fact hides the Cause, but the end of a refusal's Stop that the Engineer moved past
     # (conductor#512).
@@ -343,6 +350,12 @@ defmodule Conductor.Core.Stops do
       cause -> moved(open, {cause, since}, view, now)
     end
   end
+
+  # The view with the time at which the Card leaves the state of its open Stop, when that Stop is not Conductor's own
+  # `conductor-error` (conductor#649): if the Card now waits on Conductor's next Command, that wait starts at this
+  # Clock Fact, the read that first shows it, and not at an older done Command.
+  defp left_stop(view, %{cause: "conductor-error"}, _now), do: view
+  defp left_stop(view, _open, now), do: Map.put(view, :left_stop_at, now)
 
   # A green Card whose merge budget is unknown (conductor#537): an open `merge-not-run` Stop stays, as its end is
   # unknown. With any other open Stop, or none, the Card is within its budget, so no Stop starts.
@@ -492,7 +505,8 @@ defmodule Conductor.Core.Stops do
   @doc """
   The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
   (conductor#275). The Owner must act on a Cause that only the Owner can end (`@owner_causes`), on `owner-decision`
-  of a Card in Review (`open.stage`), and on a code review that spent its fix tries (`open.stopped_at`, conductor#630).
+  of a Card in Review (`open.stage`), on a code review that spent its fix tries (`open.stopped_at`, conductor#630), and
+  on an Irreversible Card that waits in Build on the grant of its merge (`Reversible` with Wait, conductor#652).
   The TechLead must act on each other Delay, or Conductor has a bug. For a
   `conductor-error` Stop it also quotes the text of the Stop, the failed Command and its last error (conductor#284).
   For a `blocked` Stop it quotes the text that names each blocker (conductor#122). For `not-acknowledged`, an item of
@@ -513,7 +527,8 @@ defmodule Conductor.Core.Stops do
   defp actor(%{cause: cause}) when cause in @owner_causes, do: "The Owner must act."
   defp actor(%{cause: "owner-decision", stage: :review}), do: "The Owner must act."
 
-  # A code review that spent its fix tries waits on the Owner in Build (conductor#630).
+  # A code review that spent its fix tries, and an Irreversible Card with no grant of its merge, wait on the Owner in
+  # Build (conductor#630, conductor#652): `walk_cause/1` names `owner-decision` for both.
   defp actor(%{cause: "owner-decision", stopped_at: {_check, _result}} = open) do
     if walk_cause(open) == "owner-decision",
       do: "The Owner must act.",
@@ -561,15 +576,24 @@ defmodule Conductor.Core.Stops do
     {Known.named("no-reason", over != nil), over}
   end
 
-  # The time from which a Card waits on Conductor's next Command: the later of `since` and the time of the Card's newest
-  # done Command; nil when neither is known.
+  # The time from which a Card waits on Conductor's next Command: the latest of `since`, the time of the Card's newest
+  # done Command, and the read that first showed the wait (conductor#649): the end of the Card's newest ended Stop, or
+  # this Clock Fact when the Card leaves its open Stop. The `stops` table holds both, so a restart keeps them. nil when
+  # none is known.
   defp waits_from(since, view) do
     acted = Map.get(view, :acted)
 
-    [since, acted && acted.at]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.max(DateTime, fn -> nil end)
+    [
+      since,
+      acted && acted.at,
+      Map.get(view, :ended_at),
+      Map.get(view, :left_stop_at)
+    ]
+    |> latest()
   end
+
+  # The latest of `times`, nil ones aside; nil when none is known.
+  defp latest(times), do: times |> Enum.reject(&is_nil/1) |> Enum.max(DateTime, fn -> nil end)
 
   defp rules(%{over: over, engineer: %Engineer{}}, _now) when over != nil,
     do: {"session-not-ended", nil}

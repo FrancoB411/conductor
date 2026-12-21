@@ -193,6 +193,23 @@ defmodule Conductor.Core.ApprovalTest do
                Approval.marker("c#1", comments ++ [second])
     end
 
+    # conductor#652: the Owner's grant of the merge counts for the newest approval only.
+    test "a merge marker after the approval grants the merge; a merge marker before any approval counts not" do
+      {_facts, comments} = approved()
+      grant = Approval.merge_text("c#1", "merge c#1")
+
+      assert Approval.marker("c#1", [grant]) == %{
+               card: "c#1",
+               approval: nil,
+               reported: [],
+               moves: 0
+             }
+
+      assert %{approval: %{merge: true}} = Approval.marker("c#1", comments ++ [grant])
+      assert %{approval: approval} = Approval.marker("c#1", [grant | comments])
+      refute Map.has_key?(approval, :merge)
+    end
+
     test "a Card with no comment of Conductor has no approval" do
       assert Approval.marker("c#1", []) == %{card: "c#1", approval: nil, reported: [], moves: 0}
     end

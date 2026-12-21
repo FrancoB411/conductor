@@ -90,7 +90,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the day of
   the last delete, the Card and the id of each open Stop that showed, the time of the last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
   failed reads in a row of each pull Sensor, what it knows of the TechLead's list in the TechLead's session, the time of
-  the Clock Fact before the newest `Engineers` Fact (`engineers_at`), and whether a `BuildOrder` Fact came since the
+  the Clock Fact before the newest `Engineers` Fact (`engineers_at`), the time of the first Clock Fact since the start
+  (`booted_at`, conductor#649), and whether a `BuildOrder` Fact came since the
   start (`ordered?`): the daily delete of the Action log waits for it, so it deletes no log of a Card that the
   StateKeeper did not read yet (conductor#545).
   """
@@ -106,6 +107,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           sensors: ToDoRecorder.sensor_reads(),
           to_do: ToDoRecorder.t(),
           engineers_at: DateTime.t() | nil,
+          booted_at: DateTime.t() | nil,
           ordered?: boolean()
         }
 
@@ -127,6 +129,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       sensors: %{},
       to_do: ToDoRecorder.new(),
       engineers_at: nil,
+      booted_at: nil,
       ordered?: false
     }
 
@@ -311,6 +314,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
         ) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards, queue) do
+    stops = %{stops | booted_at: stops.booted_at || now}
     engineers = by_card(with_states(stops, stops.engineers))
     times = times(stops, queue)
 
@@ -329,11 +333,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   end
 
   # What the helper gives the view of each Card at a Clock Fact, besides the Facts, the Engineers and the tables
-  # (`StateKeeper.StopView.known/3`): the time of the newest `Engineers` Fact, the newest today `MeasureInputs` Fact,
+  # (`StateKeeper.StopView.known/3`): the time of the newest `Engineers` Fact, the first Clock Fact since the start
+  # (conductor#649), the newest today `MeasureInputs` Fact,
   # and what `queue`, the newest `BuildQueue` Event or nil, tells of each Card. It holds no result of a Command, so a
   # restart gives the same view once the Sensors read the same Facts (conductor#545).
   defp times(stops, queue),
-    do: with_queue(%{engineers_at: stops.engineers_at, today: stops.today}, queue)
+    do:
+      with_queue(
+        %{engineers_at: stops.engineers_at, booted_at: stops.booted_at, today: stops.today},
+        queue
+      )
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.ToDoRecorder`): the unreachable Sensors

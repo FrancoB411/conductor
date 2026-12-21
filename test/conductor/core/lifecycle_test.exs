@@ -103,8 +103,9 @@ defmodule Conductor.Core.LifecycleTest do
   end
 
   # conductor#84: the Check Reversible stops an Irreversible Card before the merge, with no fix: Conductor waits
-  # on the Owner's merge, and the Owner's merge passes it.
-  test "an Irreversible Card with green CI waits in Review on the Owner's merge" do
+  # on the Owner's grant of the merge, and the Owner's merge passes it. It waits in Build, before MasterCurrent
+  # (conductor#652).
+  test "an Irreversible Card with green CI waits in Build on the Owner's grant of its merge" do
     green = %{@open | ci: "success"}
     irreversible = %{@reversible | labels: ["Building", "change/irreversible"]}
 
@@ -115,7 +116,7 @@ defmodule Conductor.Core.LifecycleTest do
              pull_request: green,
              code_review: @passed
            }) ==
-             %{stage: :review, fix: nil, fingerprint: nil, check: Reversible}
+             %{stage: :build, fix: nil, fingerprint: nil, check: Reversible}
 
     assert walk(%{
              column: "Review",
@@ -145,7 +146,7 @@ defmodule Conductor.Core.LifecycleTest do
              pull_request: green,
              code_review: @passed
            }) ==
-             %{stage: :review, fix: nil, fingerprint: nil, check: Reversible}
+             %{stage: :build, fix: nil, fingerprint: nil, check: Reversible}
   end
 
   # conductor#165: the code review of the newest commit decides the walk after CI.

@@ -50,6 +50,7 @@ defmodule Conductor.Core.Stops.Known do
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.NoBlockers
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.SpecValid
 
   @typedoc """
@@ -115,8 +116,8 @@ defmodule Conductor.Core.Stops.Known do
   @doc """
   The Cause of a Card whose walk stops at `check` with `result` (conductor#531): `ci-running` while a required check
   has no status (`RequiredChecksReported`) or CI runs (`CIEnded`), `ci-failed` for a red CI (`CIGreen`),
-  `owner-decision` for a code review that still blocks after its last fix try (`CodeReviewPassed` with Fail),
-  `blocked` for an open blocker (`NoBlockers`), and `spec-invalid` for a broken Card text (`SpecValid`). Each other
+  `owner-decision` for a code review that still blocks after its last fix try (`CodeReviewPassed` with Fail) and for an
+  Irreversible Card that waits on the Owner's grant of its merge (`Reversible` with Wait, conductor#652), `blocked` for an open blocker (`NoBlockers`), and `spec-invalid` for a broken Card text (`SpecValid`). Each other
   Check, and a walk that no Check stops (nil), gives `no-reason`: the other Rules name what the Card waits on.
   """
   @spec waits_on(module() | nil, :pass | :fail | :wait | nil) :: String.t()
@@ -124,6 +125,7 @@ defmodule Conductor.Core.Stops.Known do
   def waits_on(CIEnded, _result), do: "ci-running"
   def waits_on(CIGreen, _result), do: "ci-failed"
   def waits_on(CodeReviewPassed, :fail), do: "owner-decision"
+  def waits_on(Reversible, :wait), do: "owner-decision"
   def waits_on(NoBlockers, _result), do: "blocked"
   def waits_on(SpecValid, _result), do: "spec-invalid"
   def waits_on(_check, _result), do: "no-reason"

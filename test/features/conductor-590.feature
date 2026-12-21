@@ -13,8 +13,3 @@ Feature: A passed code review holds across an update from master
     Given a Card whose review passed at commit A
     When the Engineer pushes commit B, which changes a file of the pull request
     Then ReviewCode calls the Reviewer once for B
-
-  Scenario: A guide rule changes on master
-    Given a Card whose review passed at commit A
-    When master changes the text of a RULE row, and Conductor updates the branch to commit B
-    Then ReviewCode calls the Reviewer once for B

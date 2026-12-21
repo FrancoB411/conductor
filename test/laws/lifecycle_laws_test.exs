@@ -20,6 +20,11 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     first green CI and before the branch update. The walk of a green branch behind master stops at `MasterCurrent`,
     whose fix updates the branch, only when the code review passed its newest commit; while no review of that commit
     exists, the walk stops in Build at `NoShortcuts` or at `CodeReviewPassed`, whose fix runs the review.
+  - `NoUpdateWhileOwnerWaits` (conductor#652; card-lifecycle.md, "The Owner's Two Approvals"): no branch update for a
+    Card that waits on the Owner. `Reversible` comes right before `MasterCurrent`, so an Irreversible Card with no grant
+    of its merge never stops at `MasterCurrent`, and no Command updates the branch of a Card whose walk stops at
+    `Reversible`: neither the Card's own Event nor the merge queue. After the grant, the walk goes on as the walk of the
+    same Card with no Irreversible label.
   - `ApprovalDecidesMovedIntoBuild` (conductor#560; docs/laws/core.md, Law 1.4.5): `Conductor.Core.Approval` alone
     decides that the Owner moved a Card out of Draft, by one rule, and `MovedIntoBuild` passes exactly on that approval.
   """
@@ -30,6 +35,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Approval
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events
+  alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Facts
@@ -45,6 +51,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.Checks.Shipped
   alias Conductor.Core.Lifecycle.CheckTemplate
@@ -53,6 +60,9 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Work
   alias Conductor.LawCases
   alias Conductor.Test.CoreGenerators
+
+  # A Card text that passes SpecValid, so the walk goes past DraftToBuild.
+  @valid_text Conductor.Test.CardText.valid()
 
   #   Rule: A merged Card ends its Engineer
   #     Given any Card state whose pull request is merged
@@ -160,7 +170,9 @@ defmodule Conductor.Laws.LifecycleLawsTest do
         # A green branch reaches MasterCurrent only after its review (conductor#630): `ReviewBeforeBranchUpdate`.
         if ci == "success" do
           assert %{stage: :build, check: check} = walk
-          assert check in [NoShortcuts, CodeReviewPassed, MasterCurrent], inspect(walk)
+
+          assert check in [NoShortcuts, CodeReviewPassed, Reversible, MasterCurrent],
+                 inspect(walk)
         else
           assert %{stage: :build, check: CIEnded, fix: nil} = walk
         end
@@ -221,19 +233,81 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     end
   end
 
-  # The walk runs CIGreen, then NoShortcuts and CodeReviewPassed, then MasterCurrent (conductor#630), and ReviewToDone
-  # holds neither Check of the review.
+  # The walk runs CIGreen, then NoShortcuts and CodeReviewPassed, then Reversible, then MasterCurrent (conductor#630,
+  # conductor#652), and ReviewToDone holds neither Check of the review, nor Reversible.
   test "BuildToReview runs the code review between CIGreen and MasterCurrent" do
     order = CheckTemplate.order(BuildToReview.checks())
     at = fn check -> Enum.find_index(order, &(&1 == check)) end
 
     assert at.(CIGreen) < at.(NoShortcuts)
     assert at.(NoShortcuts) < at.(CodeReviewPassed)
-    assert at.(CodeReviewPassed) < at.(MasterCurrent)
+    assert at.(CodeReviewPassed) < at.(Reversible)
+    assert at.(Reversible) + 1 == at.(MasterCurrent)
     assert List.last(order) == MasterCurrent
+    refute Reversible in ReviewToDone.checks()
     refute NoShortcuts in ReviewToDone.checks()
     refute CodeReviewPassed in ReviewToDone.checks()
   end
+
+  #   Rule: No branch update for a Card that waits on the Owner (conductor#652)
+  #     Given any Card state with the Irreversible label, an open pull request whose CI passed on its newest commit, a
+  #     passed code review of that commit, and a branch behind master
+  #     When the Owner has not granted its merge, and the walk runs
+  #     Then the walk never stops at MasterCurrent, and no Command of its Event or of the merge queue updates its branch
+  #     And with the Owner's grant of the merge, the walk goes on as the walk of the same Card with no label
+  property "NoUpdateWhileOwnerWaits: no Command updates the branch of a Card that waits on the Owner" do
+    check all(
+            {card, facts, saved} <- CoreGenerators.history(),
+            head <- member_of(["a1b2c3d", "0f9e8d7"]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      waiting =
+        facts
+        |> green_behind(head)
+        |> reviewed(card, head, "pass")
+        |> Facts.put(%Card{card: card, body: @valid_text, labels: ["change/irreversible"]})
+        |> without_merge_grant()
+
+      {walk, _results} = Lifecycle.walk(card, waiting, saved)
+      refute match?(%{check: MasterCurrent}, walk), inspect(walk)
+
+      # Where the walk of the same Card with no label reaches MasterCurrent, the Irreversible Card waits at Reversible.
+      unlabeled = Facts.put(waiting, %Card{card: card, body: @valid_text, labels: []})
+      {walk_unlabeled, _results} = Lifecycle.walk(card, unlabeled, saved)
+
+      if match?(%{check: MasterCurrent}, walk_unlabeled),
+        do: assert(%{check: Reversible} = walk)
+
+      if match?(%{check: Reversible}, walk) do
+        assert %{stage: :build, fix: nil, fingerprint: nil} = walk
+        event = %CardChanged{card: card, stage: :build, fix: nil, fingerprint: nil, head: head}
+
+        updates =
+          for command <- CommandPicker.pick(event) ++ CommandPicker.update(event),
+              command.command == :update_branch,
+              do: command
+
+        assert updates == []
+
+        # The merge queue holds no Card that waits on the Owner, in Build or in Review.
+        for column <- ["Build", "Review"] do
+          cards = %{card => %{walk: walk, facts: Map.put(waiting, :column, column)}}
+          assert BuildQueue.merging(cards, [card], %{}) == []
+        end
+
+        # The Owner's grant of the merge: the walk goes on as the walk of the same Card with no label.
+        granted = Map.update!(waiting, :approved, &Map.put(&1, :merge, true))
+        {walk_granted, _results} = Lifecycle.walk(card, granted, saved)
+        assert walk_granted == walk_unlabeled
+      end
+    end
+  end
+
+  # `facts` whose approval holds no grant of the merge; facts with no approval stay as they are.
+  defp without_merge_grant(%{approved: %{} = approved} = facts),
+    do: %{facts | approved: Map.delete(approved, :merge)}
+
+  defp without_merge_grant(facts), do: facts
 
   # `facts` with an open pull request whose CI passed on `head`, with every required check of `head` reported, and
   # that lacks a commit of master.

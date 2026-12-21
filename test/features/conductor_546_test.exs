@@ -79,7 +79,7 @@ defmodule Conductor.Features.Conductor546Test do
     card = "conductor##{System.unique_integer([:positive])}"
     :ok = Fake.add(card, "Review")
     restart()
-    assert StateKeeper.column(card) == nil
+    assert StateKeeper.column(card) == :unknown
 
     :ok = Board.read_all()
     assert StateKeeper.column(card) == "Review"

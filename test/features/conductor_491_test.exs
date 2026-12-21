@@ -113,7 +113,8 @@ defmodule Conductor.Features.Conductor491Test do
     clock_fact(@merged_at)
     card = "conductor##{System.unique_integer([:positive])}"
     assert Fake.column(card) == {:error, :not_in_project}
-    assert column(conn, card) == nil
+    # No Sensor read the Card yet, so its column is unknown (conductor#649).
+    assert column(conn, card) == "unknown"
     {:ok, %{card: card}}
   end
 

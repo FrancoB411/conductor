@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor40Test do
   alias Conductor.DeployWorld
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.Deploy.Tester
   alias Conductor.Runtime.StateKeeper
@@ -193,10 +194,9 @@ defmodule Conductor.Features.Conductor40Test do
     Fake.ci_passed(card)
 
     # A Card in Review passed the code review of its newest commit (conductor#630): the review comes before Review.
-    # The Card is Irreversible, so it waits in Review on the Owner's merge (conductor#84), and Blue does not merge it.
+    # The reconcile cancels the merge, so the Card stays in Review, and Blue does not merge it (conductor#652).
     :ok = Fake.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
-    :ok = Fake.add_label(card, "change/irreversible")
-    :ok = BoardActions.reconcile()
+    :ok = reconcile_holding_merge(card)
     assert StateKeeperReads.stage(card) == :review
     world = DeployWorld.home(tmp)
     DeployWorld.configure(world, nil)
@@ -280,5 +280,14 @@ defmodule Conductor.Features.Conductor40Test do
     refute File.exists?(start.mix_log)
     refute File.exists?(Path.join(world.home, "blue"))
     assert DeployWorld.held?(world)
+  end
+
+  # The board reconcile, with each merge of `card` cancelled before ObanUniqueJob runs it: the Card stays in Review
+  # with no merge (conductor#652).
+  defp reconcile_holding_merge(card) do
+    :ok = Board.read_all()
+    :ok = CommandJobs.cancel(card, "merge_pull_request")
+    Oban.drain_queue(queue: :default)
+    :ok
   end
 end

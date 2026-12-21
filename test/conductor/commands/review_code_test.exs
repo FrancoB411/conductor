@@ -191,15 +191,63 @@ defmodule Conductor.Commands.ReviewCodeTest do
     refute carried =~ "| SCORE |"
 
     # The carried pass holds the fingerprint and the round of the pass, so the GitHost Sensor reads a pass of c0ffee2.
-    [_all, inputs] = Regex.run(~r/inputs=(\S+)/, pass)
+    [_all, inputs, spec] = Regex.run(~r/inputs=(\S+) spec=(\S+)/, pass)
 
     assert carried =~
-             "<!-- code-review commit=c0ffee2 inputs=#{inputs} round=1 blocking= verdict=pass -->"
+             "<!-- code-review commit=c0ffee2 inputs=#{inputs} spec=#{spec} round=1 blocking= verdict=pass -->"
 
     :ok = GitHostSensor.read(card)
 
     assert %{commit: "c0ffee2", verdict: "pass", inputs: ^inputs} =
              StateKeeperReads.facts(card).code_review
+  end
+
+  # The Enforced Rule of conductor#651: "A review runs only when it can change the verdict." After a pass the blocking
+  # set is empty, and a later round can only shrink it, so master's RULE text and line numbers cannot change it.
+  test "a pass carries over a branch update that changes only master's RULE text and line numbers",
+       %{card: card} do
+    Fake.put_archive("conductor", "master", [
+      {"guides/rules.md", "## Short Lines\n\nKeep each line short.\n(checked by review: one)\n"}
+    ])
+
+    Fake.set_diff(card, @diff)
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+
+    Fake.put_archive("conductor", "master", [
+      {"guides/rules.md",
+       "## Short Lines\n\nKeep each line under 120 characters.\n(checked by review: one)\n"}
+    ])
+
+    Fake.push(card, "c0ffee2")
+
+    Fake.set_diff(
+      card,
+      String.replace(
+        @diff,
+        "@@ -1,2 +1,3 @@",
+        "index 3333333..4444444 100644\n@@ -7,2 +7,3 @@ defmodule Report do"
+      )
+    )
+
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee2"}) == :ok
+
+    assert [{_prompt, ask}] = FakeReviewer.calls(card)
+    assert ask =~ "at commit c0ffee1"
+    assert {:ok, [pass, carried]} = Fake.comments(card)
+    assert carried =~ "Pass, carried from commit c0ffee1."
+
+    # The carried pass keeps the digest of the Card text of the pass.
+    [_all, spec] = Regex.run(~r/spec=(\S+)/, pass)
+    assert carried =~ "spec=#{spec} round=1"
+  end
+
+  test "a change of the pull request's own change after a pass gets its own review", %{card: card} do
+    Fake.set_diff(card, @diff)
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
+    Fake.push(card, "c0ffee2")
+    Fake.set_diff(card, String.replace(@diff, "[card]", "[card, :tests]"))
+    assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee2"}) == :ok
+    assert length(FakeReviewer.calls(card)) == 2
   end
 
   test "a request to run the Check again reviews a commit with the inputs of a pass", %{

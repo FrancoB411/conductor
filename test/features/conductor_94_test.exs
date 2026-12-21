@@ -253,7 +253,8 @@ defmodule Conductor.Features.Conductor94Test do
     on_twin()
     card = twin_card()
     Twin.label(card, "change/irreversible")
-    {:ok, %{card: green_in_review(card)}}
+    # It waits on the Owner's grant of its merge in Build, before MasterCurrent (conductor#652).
+    {:ok, %{card: green_in_review(card, :build)}}
   end
 
   defwhen ~r/^nobody merges it\z/, _, _context do
@@ -384,7 +385,7 @@ defmodule Conductor.Features.Conductor94Test do
   # The marker of a passed code review of commit-1, as Conductor writes it on the Card (conductor#165).
   @passed "<!-- code-review commit=commit-1 inputs=v1:x round=1 blocking= verdict=pass -->"
 
-  defp green_in_review(card) do
+  defp green_in_review(card, stage \\ :review) do
     Twin.move(card, "Build")
     Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
     Twin.ci(card, "success", @t0)
@@ -398,7 +399,7 @@ defmodule Conductor.Features.Conductor94Test do
     # scenario, so the test cancels the merge before ObanUniqueJob runs it.
     CommandJobs.cancel(card, "merge_pull_request")
     Oban.drain_queue(queue: :default)
-    assert StateKeeperReads.stage(card) == :review
+    assert StateKeeperReads.stage(card) == stage
     StopsPass.run(@t0)
     card
   end

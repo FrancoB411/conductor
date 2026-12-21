@@ -23,6 +23,7 @@ defmodule Conductor.Core.MasterCurrentTest do
   @behind %{
     column: "Build",
     approved: @approved,
+    card: %Card{card: "c#1", labels: []},
     code_review: %CodeReview{card: "c#1", commit: "abc", round: 1, verdict: "pass", blocking: []},
     pull_request: %PullRequest{
       card: "c#1",

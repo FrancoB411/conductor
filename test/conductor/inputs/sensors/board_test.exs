@@ -33,8 +33,8 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
 
   test "One: a Card that the Owner merged and moved from Review to Done in one tick reaches Done",
        %{card: card} do
-    # An Irreversible Card waits in Review on the Owner's merge.
-    Twin.label(card, "change/irreversible")
+    # The Gitea twin fails each merge of Conductor, so the Card waits in Review (conductor#652).
+    Twin.fail_times(card, :merge, 10, 500)
     Twin.open_pull_request(card, "c0ffee1", ["lib/conductor.ex"])
     Twin.ci(card, "success")
     reconcile()

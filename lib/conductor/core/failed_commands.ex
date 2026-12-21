@@ -10,13 +10,15 @@ defmodule Conductor.Core.FailedCommands do
 
   @typedoc """
   A Command of a Card that failed: its name, the number of its tries, the error of its last try as Oban saved it (nil
-  when Oban saved none), and `stopped?`, true when Oban discarded its job and runs it no more.
+  when Oban saved none), `stopped?`, true when Oban discarded its job and runs it no more, and the time of its last try
+  (`at`, conductor#649).
   """
   @type t :: %{
-          command: String.t(),
-          tries: pos_integer(),
-          error: String.t() | nil,
-          stopped?: boolean()
+          required(:command) => String.t(),
+          required(:tries) => pos_integer(),
+          required(:error) => String.t() | nil,
+          required(:stopped?) => boolean(),
+          optional(:at) => DateTime.t() | nil
         }
 
   # The most characters of the last error that the text keeps: the text then fits in the 4000 characters of a Stop's

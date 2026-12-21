@@ -121,7 +121,7 @@ defmodule Conductor.Features.Conductor165Test do
     assert [review] = reviews(card)
 
     assert review =~
-             ~r/<!-- code-review commit=c0ffee1 inputs=v1:\w+ round=1 blocking= verdict=pass -->/
+             ~r/<!-- code-review commit=c0ffee1 inputs=v1:\w+ spec=v1:\w+ round=1 blocking= verdict=pass -->/
 
     assert rows(review) |> Enum.map(&Enum.at(&1, 1)) |> Enum.uniq() == ["Pass"]
     assert review =~ "| SCORE | 9 |"
