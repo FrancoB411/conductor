@@ -657,4 +657,140 @@ defmodule Conductor.Core.CodeReviewTest do
       end
     end
   end
+
+  # Enforced Rules (conductor#643): "A rated row never blocks". A guide section marked `(rated by review: ...)` gives a
+  # RULE row that the Reviewer answers as today; its Fail shows as Rated, never blocks, and the marker records it.
+  describe "a rated guide rule (conductor#643)" do
+    @rated_guide """
+    # Style
+
+    ## Short
+
+    Write a sentence of at most 25 words.
+
+    (rated by review: a reader judges each added line)
+
+    ## Links
+
+    Link each Card that you name.
+
+    (rated by review: a reader judges each added line)
+
+    ## Checked
+
+    Name each Card with its title.
+
+    (checked by review: why)
+    """
+
+    @short "RULE a.md#short"
+    @links "RULE a.md#links"
+    @checked "RULE a.md#checked"
+
+    defp rated_items, do: Checklist.items(@spec_text, Checklist.rules([{"a.md", @rated_guide}]))
+
+    defp rated_answer(rows), do: answer(rows ++ ["| SCORE | 7 | | | Fine. |"])
+
+    test "the checklist gives a row for a checked and a rated section, and marks only the rated one" do
+      assert [
+               %{key: @short, rated: true, text: short},
+               %{key: @links, rated: true},
+               %{key: @checked} = checked
+             ] = Checklist.rules([{"a.md", @rated_guide}])
+
+      assert short =~ "Write a sentence of at most 25 words."
+      refute Map.get(checked, :rated, false)
+    end
+
+    test "a section with both marks is checked: the checked mark wins" do
+      both = "# A\n\n## Both\n\nDo it.\n(rated by review: one)\n(checked by review: two)\n"
+      assert [%{key: "RULE a.md#both"} = row] = Checklist.rules([{"a.md", both}])
+      refute Map.get(row, :rated, false)
+    end
+
+    test "Scenario: A long sentence is rated, and the Card merges" do
+      result =
+        rated_answer([
+          "| #{@short} | Fail | Write a sentence of at most 25 words. | lib/report.ex:2 | A sentence of 30 words. |"
+        ])
+        |> CodeReview.judge(rated_items(), @diff, [])
+
+      assert [%{key: @short, result: "Rated", reason: "A sentence of 30 words.", blocks?: false}] =
+               result.rows
+
+      assert result.blocking == []
+      assert result.rated == [@short]
+      assert result.verdict == "pass"
+
+      text = Comment.text(result, "c0ffee1", "v1:abc")
+
+      assert text =~
+               "| #{@short} | Rated | Write a sentence of at most 25 words. | lib/report.ex:2 |  | A sentence of 30 words. |"
+
+      assert text =~ "round 1: Pass."
+    end
+
+    test "a rated row never blocks in a later round either" do
+      history = [%Review{card: "c#1", commit: "a", round: 1, verdict: "fail", blocking: [@short]}]
+
+      result =
+        rated_answer([
+          "| #{@short} | Fail | Write a sentence of at most 25 words. | lib/report.ex:2 | Long. |"
+        ])
+        |> CodeReview.judge(rated_items(), @diff, history)
+
+      assert result.blocking == []
+      assert result.verdict == "pass"
+    end
+
+    test "Scenario: The review comment records the misses" do
+      result =
+        rated_answer([
+          "| #{@short} | Fail | Write a sentence of at most 25 words. | lib/report.ex:2 | Long. |",
+          "| #{@links} | Fail | Link each Card that you name. | lib/report.ex:2 | No link. |"
+        ])
+        |> CodeReview.judge(rated_items(), @diff, [])
+
+      text = Comment.text(result, "c0ffee1", "v1:abc", "2026-12-20T10:00:00Z")
+
+      assert text =~ "rated=#{@short},#{@links}"
+      assert text =~ "Rated rows: #{@short}, #{@links}."
+
+      assert [%Review{rated: [@short, @links], verdict: "pass", again: "2026-12-20T10:00:00Z"}] =
+               Comment.reviews("c#1", [text])
+
+      assert [%{score: 7}] = Comment.scores([text])
+    end
+
+    test "a review with no rated miss writes no rated field" do
+      result = rated_answer([]) |> CodeReview.judge(rated_items(), @diff, [])
+      text = Comment.text(result, "c0ffee1", "v1:abc")
+
+      refute text =~ "rated="
+      assert text =~ "blocking= verdict=pass -->"
+      assert [%Review{rated: []}] = Comment.reviews("c#1", [text])
+    end
+
+    test "an old marker with again and no rated field reads as no rated miss" do
+      old =
+        "<!-- code-review commit=c0ffee1 inputs=v1:abc round=2 blocking= verdict=pass " <>
+          "again=2026-12-19T10:00:00Z -->"
+
+      assert [%Review{rated: [], again: "2026-12-19T10:00:00Z", verdict: "pass", round: 2}] =
+               Comment.reviews("c#1", [old])
+    end
+
+    test "Scenario: A checked rule still blocks" do
+      result =
+        rated_answer([
+          "| #{@checked} | Fail | Name each Card with its title. | lib/report.ex:2 | No title. |"
+        ])
+        |> CodeReview.judge(rated_items(), @diff, [])
+
+      assert [%{key: @checked, result: "Fail", blocks?: true}] = result.rows
+      assert result.blocking == [@checked]
+      assert result.rated == []
+      assert result.verdict == "fail"
+    end
+  end
 end

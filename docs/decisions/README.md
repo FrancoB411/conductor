@@ -90,6 +90,7 @@ read a record for the why.
 | The offer to teach auto mode | [0025](0025-decline-auto-mode-setup.md) |  |
 | The Fresh Start | [0015](0015-fresh-start.md) |  |
 | The code review | [A passed review carries to the same diff](20261219175435-a-passed-review-carries-to-the-same-diff.md) | [Code review never loops](20261204205500-code-review-never-loops.md) |
+| A guide rule that never blocks | [A rated rule never blocks](20261221030148-a-rated-rule-never-blocks.md) |  |
 | When the code review runs | [After the first green CI, before the branch update](20261220223331-review-before-the-branch-update.md) | [Code review never loops](20261204205500-code-review-never-loops.md) |
 | Run a Check again | [A review answers the request](20261215232004-a-review-answers-a-request-to-run-it-again.md) | [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md), [0021](0021-fingerprinter.md) |
 | The end of an Engineer | [A Card's user goes with its Card](20261216002508-a-card-user-goes-with-its-card.md) | [The Engineer ends with its work](20261204162842-engineer-ends-with-its-work.md) |
