@@ -28,7 +28,8 @@ defmodule Conductor.Inputs.API.Grants do
 
   A Card has one live grant of a move into Build at most: a line that grants the move of a Card that has one records
   no second grant, and the reply names the live one. So each grant moves its Card once, and two lines never move it
-  twice.
+  twice. The line "merge <repo>#<n>" (conductor#652) records one grant of the TechLead that names that Card, which the
+  Command `approve_merge` spends, and a Card has one live grant of its merge at most too.
 
   Each start or end of a grant changes the deny rules that the settings of the Account's session hold, so it hands the
   Command `write_settings` (`Conductor.Inputs.API.SettingsJob`).
@@ -38,6 +39,9 @@ defmodule Conductor.Inputs.API.Grants do
   alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
+
+  # The grants that a Card has one live grant of at most: the move into Build, and the merge (conductor#652).
+  @one_per_card ["move_into_build", "approve_merge"]
 
   @typedoc "What a grant line did."
   @type result ::
@@ -76,13 +80,10 @@ defmodule Conductor.Inputs.API.Grants do
     Scope.for_account(owner, :owner)
   end
 
-  defp grant(scope, %{rule: "move_into_build"} = fields, line, via) do
+  defp grant(scope, %{rule: rule} = fields, line, via) when rule in @one_per_card do
     at = StateKeeper.now()
 
-    case Enum.find(
-           live(fields.account, at),
-           &(&1.rule == "move_into_build" and &1.card == fields.card)
-         ) do
+    case Enum.find(live(fields.account, at), &(&1.rule == rule and &1.card == fields.card)) do
       nil -> record_grant(scope, fields, line, via, at)
       grant -> {:granted, grant}
     end

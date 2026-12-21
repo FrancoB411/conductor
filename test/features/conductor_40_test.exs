@@ -193,9 +193,9 @@ defmodule Conductor.Features.Conductor40Test do
     Fake.ci_passed(card)
 
     # A Card in Review passed the code review of its newest commit (conductor#630): the review comes before Review.
-    # The Card is Irreversible, so it waits in Review on the Owner's merge (conductor#84), and Blue does not merge it.
+    # The test GitHost refuses the merge, so the Card stays in Review, and Blue does not merge it (conductor#652).
     :ok = Fake.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
-    :ok = Fake.add_label(card, "change/irreversible")
+    :ok = Fake.hold_merge(card)
     :ok = BoardActions.reconcile()
     assert StateKeeperReads.stage(card) == :review
     world = DeployWorld.home(tmp)

@@ -206,7 +206,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       unlinked: unlinked(card, pull_request),
       engineer: known.engineers[card],
       green_since: known.green[card],
-      irreversible?: irreversible?(get_in(known.cards, [card, :facts, :card])),
+      irreversible?: irreversible?(get_in(known.cards, [card, :facts])),
       merge_budget: known.merge_budget,
       conductor_error: failed_text(known.errors[card]),
       stopped_at: stopped_at(known.cards[card]),
@@ -277,9 +277,11 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp merged?(%{head: head}, merged), do: head == merged
   defp merged?(nil, _merged), do: true
 
-  # True when the Card has the label that marks it irreversible: only the Owner merges it (conductor#94).
-  defp irreversible?(%Card{labels: labels}), do: Card.irreversible?(labels)
-  defp irreversible?(_card), do: false
+  # True when the Card has the label that marks it irreversible, and the Owner has not granted its merge: it waits on
+  # the Owner (conductor#94). After the grant, Conductor merges it as a reversible Card (conductor#652).
+  defp irreversible?(%{approved: %{merge: true}}), do: false
+  defp irreversible?(%{card: %Card{labels: labels}}), do: Card.irreversible?(labels)
+  defp irreversible?(_facts), do: false
 
   # The text of the failed Command of a Card that Oban runs again or stopped, for its `conductor-error` Stop
   # (conductor#284, conductor#309).

@@ -9,6 +9,8 @@ defmodule Conductor.Authorizer.GrantLine do
   - `remove Irreversible from <repo>#<n>`: the TechLead may remove the label Irreversible from that Card once.
   - `move <repo>#<n>[, <repo>#<n> ...][ and <repo>#<n>] into Build`: the TechLead may move each Card into Build once,
     with the Command `move_into_build` (conductor#325). The line makes one grant for each Card.
+  - `merge <repo>#<n>`: the TechLead may approve the merge of that Card once, with the Command `approve_merge`
+    (conductor#652). Conductor then merges the Irreversible Card in its turn of the merge queue.
   - `set <setting> to <value>`: the TechLead may save that one runtime Setting with that one whole number once, with
     the Command `set_setting` (conductor#336). The line does not check the name or the range: the Command checks both
     at the save, as it does for the Owner (`Conductor.Core.EngineerLimit.check/2`).
@@ -23,7 +25,7 @@ defmodule Conductor.Authorizer.GrantLine do
     Cards, more words may follow only a comma or a full stop, so "build 446 failed again" grants nothing.
 
   `<who>` is "the tech lead" or "the engineer of <repo>#<n>". Case does not count, and a full stop may end the line.
-  The line starts with the grant. After the `remove Irreversible`, the `move` and the `set` forms, more words may follow
+  The line starts with the grant. After the `remove Irreversible`, the `move`, the `merge` and the `set` forms, more words may follow
   a comma, a full stop or a space, and they do not count: "move conductor#81 into Build, next" grants the move
   (conductor#349).
   """
@@ -74,6 +76,7 @@ defmodule Conductor.Authorizer.GrantLine do
       ~r/\A(?:build|start)\s+(#{@short}(?:\s*,\s*#{@short})*(?:,?\s+and\s+#{@short})?)(?:[,.].*)?\z/is,
     irreversible: ~r/\Aremove\s+Irreversible\s+from\s+([\w.-]+#\d+)#{@rest}\z/is,
     moves: ~r/\Amove\s+(.+?)\s+into\s+Build#{@rest}\z/is,
+    merge: ~r/\Amerge\s+([\w.-]+#\d+)#{@rest}\z/is,
     # The value takes a whole number with its decimals first, so "set ... to 2.5" reads 2.5, and refuses it, not 2.
     setting: ~r/\Aset\s+([a-z_]+)\s+to\s+(-?\d+(?:\.\d+)?|\S+?)#{@rest}\z/is,
     withdraw: ~r/\Awithdraw\s+(?:every|all|the)?\s*grants?\s+of\s+(.+)\z/i,
@@ -81,7 +84,7 @@ defmodule Conductor.Authorizer.GrantLine do
   ]
 
   @no_grant ~s(the line names no grant: write "<who> may <what> once", "remove Irreversible from <repo>#<n>", ) <>
-              ~s("move <repo>#<n> into Build", "build <n>", "set <setting> to <value>" or ) <>
+              ~s("move <repo>#<n> into Build", "build <n>", "merge <repo>#<n>", "set <setting> to <value>" or ) <>
               ~s("withdraw the grants of <who>")
 
   @doc """
@@ -112,6 +115,10 @@ defmodule Conductor.Authorizer.GrantLine do
        %{account: Scope.tech_lead_account(), rule: "remove_irreversible", card: card, count: 1}}
 
   defp form(:moves, [_words, cards]), do: moves(cards)
+
+  defp form(:merge, [_words, card]),
+    do:
+      {:grant, %{account: Scope.tech_lead_account(), rule: "approve_merge", card: card, count: 1}}
 
   defp form(:setting, [_words, setting, value]) do
     case Integer.parse(value) do

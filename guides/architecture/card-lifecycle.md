@@ -101,6 +101,7 @@ flowchart LR
     BCI[CIGreen]
     BNS[NoShortcuts]
     BCR[CodeReviewPassed]
+    BRV[Reversible]
     BMC[MasterCurrent]
 
     BNB-->BPR
@@ -114,7 +115,8 @@ flowchart LR
     BCE-->BCI
     BCI-->BNS
     BNS-->BCR
-    BCR-->BMC
+    BCR-->BRV
+    BRV-->BMC
   end
 
   subgraph REV[Review]
@@ -126,10 +128,7 @@ flowchart LR
 
   subgraph RTD[ReviewToDone]
     direction TB
-    RV[Reversible]
     PM[PullRequestMerged]
-
-    RV-->PM
   end
 
   REV-->RTD
@@ -167,7 +166,11 @@ flowchart TB
 The Owner approves a Card in two places only:
 
 1. **The move into Build.** The Owner's move into Build approves the Card as it is now. For a reversible Card, it also approves the merge: Conductor merges the Card when its checks pass.
-2. **The merge of an Irreversible Card.** The Conductor does not merge a Card with the `change/irreversible` label, which it reads by that full scoped name only. The Owner merges it. Only the Owner removes the label (kept by `test/conductor/core/lifecycle/reversible_test.exs` and `test/conductor/core/merge_gate_test.exs`).
+2. **The merge of an Irreversible Card.** The Conductor does not merge a Card with the `change/irreversible` label, which it reads by that full scoped name only, until the Owner approves the merge. Only the Owner removes the label (kept by `test/conductor/core/lifecycle/reversible_test.exs` and `test/conductor/core/merge_gate_test.exs`).
+
+The Owner approves the merge of an Irreversible Card with the grant line "merge <repo>#<n>" in the TechLead's chat ([conductor#652](https://git.dendral.net/dendral/conductor/issues/652)). The TechLead spends the grant with the tool `approve_merge`, and the Authorizer refuses the tool when no live grant names the Card. The Conductor then writes one merge approval comment on the Card, and reads it back into the approval of the move, so a restart reads the same grant. A move back to `Draft` withdraws it with the approval. After the grant, the Card follows the path of a reversible Card: its turn of the merge queue, one branch update, one CI run, and the merge by the Conductor (kept by `test/features/conductor_652_test.exs`). The Owner can still merge the pull request by hand in Gitea.
+
+No branch update for a Card that waits on the Owner. `Reversible` comes right before `MasterCurrent`, so the merge queue never holds an Irreversible Card with no grant, and the Conductor runs no update or CI for it while master moves (kept by `test/laws/lifecycle_laws_test.exs`).
 
 The Owner moves a Card into Build by a drag on the Board, or by the grant line "move <repo>#<n> into Build" in the TechLead's chat, also from the phone ([Tool Policy, section 4](tool-policy.md#4-the-owners-override)). The line names one Card or several. The TechLead then moves each Card with the tool `move_into_build`, and Conductor logs the move with the Owner's line as its Reason. A move into Build by the grant approves the Card as the Owner's own drag does, since Conductor reads the approval from the column alone. The Authorizer ([conductor#72](https://git.dendral.net/dendral/conductor/issues/72)) proves that the line comes from the Owner, and refuses the move into Build when no live grant names the Card. No other grant approves a Card. (kept by `test/features/conductor_325_test.exs`)
 
@@ -229,7 +232,8 @@ Moves a Card from `Build` to `Review`.
 | 10 | `CIGreen` | Every check that master requires reported on the newest commit, and the GitHost reports that every CI check of it passed. Only a status that a CI job wrote is a CI check: a status that a person or a script wrote does not count. The Card names each missing check. Its fix is TellEngineer ([Red CI](#red-ci)). |
 | 11 | `NoShortcuts` | The Engineer removed every shortcut tag that the Card fixes. |
 | 12 | `CodeReviewPassed` | The Conductor's code review passed the newest commit against the Card's requirements and the guides. Its fix runs the review, once for each commit. It allows 2 fix tries: when the third review still blocks, no Command fixes it, and the Card waits in `Build` for the Owner ([Validation and Review](validation-and-review.md#5-code-review)). |
-| 13 | `MasterCurrent` | The GitHost reports that the branch has the newest master. The GitHost asks the Git host whether the head lacks a master commit. It does not trust a stored merge base, because the Git host can store it late after a push. When the branch is behind, the merge queue updates it from master in its turn. Only the next green branch of each repo gets the fix UpdateBranch, once for each newest commit and master commit. CI then runs on the new commit (see "Which Card merges next"). When the Git host refuses an update and a fresh read shows the branch holds master, the update ends as done. When the read shows the branch still lacks master, the GitHost sends no second update. The Command fails, and ObanUniqueJob tries it again 5 minutes later, as for every Command ([conductor#588](https://git.dendral.net/dendral/conductor/issues/588)) (kept by `test/features/conductor_588_test.exs`). So a merge of another Card never stops this one, and a branch with the newest master gives no Conductor error (kept by `test/conductor/adapters/git_host/gitea/update_branch_test.exs` and `test/conductor/core/master_current_test.exs`). A conflict goes to the Engineer as one line. It comes after `CIGreen`, so a red CI goes to the Engineer first. This Check is the only keeper of the rule that a pull request merges only on the newest master, with CI of its newest commit. No CI check fails a branch behind master, so the Engineer hears nothing when master moves (kept by `test/features/conductor_339_test.exs`). |
+| 13 | `Reversible` | The Card has no `change/irreversible` label, the Owner granted its merge, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). An Irreversible Card with no grant waits here, in `Build`, on the Owner: no Command fixes it, and the Card's Stop is `owner-decision`. |
+| 14 | `MasterCurrent` | The GitHost reports that the branch has the newest master. The GitHost asks the Git host whether the head lacks a master commit. It does not trust a stored merge base, because the Git host can store it late after a push. When the branch is behind, the merge queue updates it from master in its turn. Only the next green branch of each repo gets the fix UpdateBranch, once for each newest commit and master commit. CI then runs on the new commit (see "Which Card merges next"). When the Git host refuses an update and a fresh read shows the branch holds master, the update ends as done. When the read shows the branch still lacks master, the GitHost sends no second update. The Command fails, and ObanUniqueJob tries it again 5 minutes later, as for every Command ([conductor#588](https://git.dendral.net/dendral/conductor/issues/588)) (kept by `test/features/conductor_588_test.exs`). So a merge of another Card never stops this one, and a branch with the newest master gives no Conductor error (kept by `test/conductor/adapters/git_host/gitea/update_branch_test.exs` and `test/conductor/core/master_current_test.exs`). A conflict goes to the Engineer as one line. It comes after `CIGreen`, so a red CI goes to the Engineer first. This Check is the only keeper of the rule that a pull request merges only on the newest master, with CI of its newest commit. No CI check fails a branch behind master, so the Engineer hears nothing when master moves (kept by `test/features/conductor_339_test.exs`). |
 
 **The code review runs after the first green CI and before the branch update.** The walk runs `NoShortcuts` and `CodeReviewPassed` right after `CIGreen`, so the review sees only green code. They come before `MasterCurrent`, so a failed review costs no merge-queue turn and no second CI run ([conductor#630](https://git.dendral.net/dendral/conductor/issues/630)). A review takes about one minute, and an update costs a turn and a CI run, so `MasterCurrent` waits on outside work: the walk runs it last (kept by `test/laws/lifecycle_laws_test.exs`). A passed review carries over the branch update when master changed no input of the review ([Validation and Review](validation-and-review.md#5-code-review)) (kept by `test/conductor/core/lifecycle_test.exs`). So the `Review` column holds only Cards whose review passed, and a Card under review shows in `Build`. A restart keeps no copy of the review: the GitHost Sensor reads the review from Gitea before the pull request, so the first walk that sees the green pull request also sees its review (kept by `test/features/conductor_40_test.exs`).
 
@@ -239,11 +243,10 @@ Moves a Card from `Review` to `Done`.
 
 | Order | Check | What the Conductor Verifies |
 | :--- | :--- | :--- |
-| 1 | `Reversible` | The Card has no `change/irreversible` label, or the Owner merged its pull request ([The Owner's Two Approvals](#the-owners-two-approvals)). |
-| 2 | `PullRequestMerged` | The GitHost reports the Card's pull request as merged. Its fix is the merge, which the Conductor runs once every earlier Check passes. Until the merge, it gives Wait. |
-| 3 | `Shipped` | The Card's smoke tests report green on the merge commit, or the Card names no smoke test ([Shipped](#shipped)). It runs after the merge, and its result never keeps a merged Card out of `Done`. No Command fixes it. |
+| 1 | `PullRequestMerged` | The GitHost reports the Card's pull request as merged. Its fix is the merge, which the Conductor runs once every earlier Check passes. Until the merge, it gives Wait. |
+| 2 | `Shipped` | The Card's smoke tests report green on the merge commit, or the Card names no smoke test ([Shipped](#shipped)). It runs after the merge, and its result never keeps a merged Card out of `Done`. No Command fixes it. |
 
-`Reversible` waits on the Owner, so it comes last before the merge. The Owner merges only when no other Check can change the code, and only reviewed code, since `CodeReviewPassed` passed in `BuildToReview`. `Reversible`, `PullRequestMerged` and `Shipped` wait on outside work, so the walk runs them after the Checks that only read Facts. After the merge, the walk runs only `Shipped`, which reads the merge commit on master ([Shipped](#shipped)).
+A Card reaches `Review` only when every Check of `BuildToReview` passed: its code review passed, the Owner approved the merge of an Irreversible Card, and its branch has the newest master. `PullRequestMerged` and `Shipped` wait on outside work, so the walk runs them after the Checks that only read Facts. After the merge, the walk runs only `Shipped`, which reads the merge commit on master ([Shipped](#shipped)).
 
 When the Engineer pushes a new commit to a pull request in `Review`, or its CI fails, a `BuildToReview` Check gives Fail. The Conductor then shows the Card in `Build` until that Check passes again. When a failed Check moves a Card back to an earlier Stage, the Conductor writes one comment on the Card with the Reason of the move back, such as "Moved back to Build: the branch at commit c0ffee1 is behind master." The Board column does not move back, because the Board moves forward only. A new commit in `Review` only waits for CI, so it gives no comment. A green new commit waits in `Build` for its code review or for the search for shortcut tags, so it gives no comment either ([conductor#630](https://git.dendral.net/dendral/conductor/issues/630)) (kept by `test/conductor/core/events/moved_back_test.exs`). A failed code review never moves a Card back from `Review`: the Card passed its review before `Review`, and a later round only shrinks the blocking rows ([Validation and Review](validation-and-review.md#5-code-review)). The Reason also goes into the Action log of the Card ([Capacity](capacity.md#the-action-log)).
 

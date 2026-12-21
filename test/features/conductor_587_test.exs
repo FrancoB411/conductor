@@ -103,8 +103,8 @@ defmodule Conductor.Features.Conductor587Test do
   # Scenario: A move to the next column names its Transition
 
   defgiven ~r/^a Card that Conductor moves from Build to Review\z/, _, %{card: card} do
-    # An Irreversible Card waits on the Owner's merge in Review, so Conductor does not merge it.
-    Fake.add_label(card, "change/irreversible")
+    # The test GitHost refuses the merge, so the Card stays in Review (conductor#652).
+    Fake.hold_merge(card)
     # The StateKeeper writes the Action log from its first Clock Fact on.
     :ok = StateKeeper.update_time(%Clock{now: @now})
     drag_into_build(card)

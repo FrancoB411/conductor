@@ -45,8 +45,9 @@ defmodule Conductor.Core.Stops do
      state and time, and an open dialog of the Engineer stays the Owner's `owner-decision`.
   7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try: its walk
      stops at `CodeReviewPassed` with Fail: `owner-decision` (conductor#165).
-  8. The Card is in Review, its CI is green, and it has the label `change/irreversible`: `owner-decision` from the
-     green CI. Only the Owner merges an irreversible Card, so it gets no merge budget (conductor#94).
+  8. The Card is in Review, its CI is green, and it has the label `change/irreversible` with no grant of its merge:
+     `owner-decision` from the green CI. Only the Owner approves the merge of an irreversible Card, so it gets no
+     merge budget (conductor#94, conductor#652).
   9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. A merge
      that Conductor ran comes first (`merged?`, conductor#491): the Card then waits on nothing, before the GitHost
      Sensor reads the merge, and has no `merge-not-run`, `owner-decision` or `no-reason` Stop. The job queue holds the
@@ -233,7 +234,8 @@ defmodule Conductor.Core.Stops do
   - `unreported`: the required checks with no status on the newest commit of a Card in Build. It holds that commit
     and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
     than the pull request's head.
-  - `irreversible?`: whether the Card has the label `change/irreversible`.
+  - `irreversible?`: whether the Card has the label `change/irreversible` and the Owner has not granted its merge
+    (conductor#652).
   - `merge_budget`: the merge budget in seconds from the merges that Gitea holds (`merge_budget/1`). 10 minutes when
     it is missing. `:unknown` before the Measures Sensor reads them (conductor#537).
   - `waiting?`: whether the newest Build queue holds the Card, so it waits its turn for an Engineer. `:unknown`

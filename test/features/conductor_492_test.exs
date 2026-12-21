@@ -321,9 +321,9 @@ defmodule Conductor.Features.Conductor492Test do
 
   # The Card goes into Review with green CI, and its Engineer ends its turn, as conductor#491 does.
   # The code review runs in Build right after the green CI, and the next reconcile reads its Pass and moves the Card
-  # to Review (conductor#630). The Card is Irreversible, so its walk waits on the Owner's merge, and no step merges it.
+  # to Review (conductor#630). The test GitHost refuses the merge, so no step merges it (conductor#652).
   defp in_review(card) do
-    :ok = Fake.add_label(card, "change/irreversible")
+    :ok = Fake.hold_merge(card)
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
@@ -339,10 +339,14 @@ defmodule Conductor.Features.Conductor492Test do
     do: :ok = ObanUniqueJob.enqueue(command, "A test of conductor#492 runs it.")
 
   # The one job of `command` of `card` that ObanUniqueJob keeps.
+  # The one job of `command` for `card` that the test GitHost did not stop: `in_review/1` holds the merge, so its own
+  # merge job ends cancelled (conductor#652).
   defp job(card, command) do
     assert [job] =
              for(
-               %{args: %{"card" => ^card, "command" => ^command}} = job <- Repo.all(Oban.Job),
+               %{args: %{"card" => ^card, "command" => ^command}, state: state} = job <-
+                 Repo.all(Oban.Job),
+               state != "cancelled",
                do: job
              )
 

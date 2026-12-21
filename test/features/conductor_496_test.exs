@@ -79,8 +79,8 @@ defmodule Conductor.Features.Conductor496Test do
   defgiven ~r/^Conductor ran update_branch for a Card, and the Command is done\z/,
            _,
            %{card: card} do
-    # Only the Owner merges an irreversible Card, so no merge of Conductor runs in the scenario (conductor#94).
-    Fake.add_label(card, "change/irreversible")
+    # The test GitHost refuses the merge, so no merge of Conductor runs in the scenario (conductor#652).
+    Fake.hold_merge(card)
     in_review(card)
     clock(later(@t0, 60))
 

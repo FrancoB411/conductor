@@ -46,8 +46,8 @@ defmodule Conductor.Features.Conductor193Test do
   # Scenario: A new commit in Review still shows the Card in Build
 
   defgiven ~r/^a Card in Review\z/, _, %{card: card} do
-    # An Irreversible Card waits on the Owner's merge in Review, so Conductor does not merge it.
-    Fake.add_label(card, "change/irreversible")
+    # The test GitHost refuses the merge, so the Card stays in Review (conductor#652).
+    Fake.hold_merge(card)
     drag_into_build(card)
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)

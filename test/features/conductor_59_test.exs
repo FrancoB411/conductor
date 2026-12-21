@@ -106,7 +106,7 @@ defmodule Conductor.Features.Conductor59Test do
 
   # Since conductor#630 the code review passes before Review, and a later review only shrinks its blocking rows, so a
   # failed review never moves a Card back from Review. A branch behind master does: master moves while the Card waits
-  # in Review on the Owner's merge, and the walk fails at MasterCurrent.
+  # in Review on its merge, and the walk fails at MasterCurrent.
   defgiven ~r/^a Card in Review whose branch falls behind master\z/, _, _ do
     {:ok, %{card: card_in_review()}}
   end
@@ -247,11 +247,11 @@ defmodule Conductor.Features.Conductor59Test do
     Twin.ci(card, "success")
   end
 
-  # A Card in Review: its pull request at c0ffee1 passed CI, and its code review passed (conductor#630). The Card is
-  # Irreversible, so it waits in Review on the Owner's merge (conductor#84), and no tick merges it.
+  # A Card in Review: its pull request at c0ffee1 passed CI, and its code review passed (conductor#630). The Gitea twin
+  # fails each merge, so the Card stays in Review, and no tick merges it (conductor#652).
   defp card_in_review do
     card = card_in_build()
-    Twin.label(card, "change/irreversible")
+    Twin.fail_times(card, :merge, 10, 500)
     open_green_pull_request(card)
     ticks(card, 2)
     assert Twin.column(card) == "Review"
