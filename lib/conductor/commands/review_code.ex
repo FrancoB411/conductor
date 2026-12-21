@@ -8,10 +8,11 @@ defmodule Conductor.Commands.ReviewCode do
   saved result is never sampled again. A request to run `CodeReviewPassed` again names its time in the job (`again`,
   conductor#322), as for TellEngineer; with it, ReviewCode reviews the commit once more, the judge reads the history
   as it is, and the marker names that time, so the review answers the request (conductor#473). It runs none either when the pull request has a newer commit; the review of that commit comes
-  with its own Event. When the newest review passed and its fingerprint equals that of the commit (the Card spec, the
-  RULE rows and the reviewable diff, `CodeReview.inputs/1`), it writes that pass again for the commit and calls no
-  Reviewer (`Comment.carried/3`, conductor#590): an update of the branch from master that changed no file of the pull
-  request keeps its pass. A request to run the Check again always calls the Reviewer. Otherwise it takes the Card spec from the job, the Card text of the Facts
+  with its own Event. When the newest review passed and its fingerprint equals that of the commit (the Card spec and
+  the pull request's own change, `CodeReview.inputs/1` and `CodeReview.own_change/1`), it writes that pass again for
+  the commit and calls no Reviewer (`Comment.carried/3`, conductor#590, conductor#651): an update of the branch from
+  master keeps its pass, even when master changed the RULE rows or the line numbers of the pull request's files. A
+  review runs only when it can change the verdict. A request to run the Check again always calls the Reviewer. Otherwise it takes the Card spec from the job, the Card text of the Facts
   (`CommandPicker.with_card_text/2`, conductor#526), so it reviews against the text that the Checks passed, and reads
   the diff and the guides of dendral/guides and of the Card's repo
   at master (each section with a `(checked by review: ...)` line is a RULE row, conductor#300), leaves the recorded test answers out of the diff (`CodeReview.reviewable_diff/1`; the citation check and
@@ -85,7 +86,7 @@ defmodule Conductor.Commands.ReviewCode do
   end
 
   # The newest review when it passed with the fingerprint of this commit and no request asks for another review, or
-  # nil (conductor#590).
+  # nil (conductor#590, conductor#651).
   defp carried(%{again: _at}, _prepared, _history), do: nil
 
   defp carried(_params, %{fingerprint: fingerprint}, history) do
@@ -98,12 +99,18 @@ defmodule Conductor.Commands.ReviewCode do
   # Judges the Reviewer's answer, and writes the review on the Card with its marker.
   defp write(%{card: card, head: head} = params, prepared, answer, history, rule_guides) do
     %{items: items, inputs: inputs, fingerprint: fingerprint} = prepared
-    result = CodeReview.judge(answer.text, items, inputs.diff, history, rule_guides)
+
+    result =
+      answer.text
+      |> CodeReview.judge(items, inputs.diff, history, rule_guides)
+      |> CodeReview.with_spec(inputs.spec)
+
     GitHost.add_comment(card, Comment.text(result, head, fingerprint, params[:again]))
   end
 
-  # The checklist of the Card text of the job and of the RULE rows, the fingerprint of the review, and the inputs of
-  # the Reviewer: the commit, the Card spec, the checklist and the reviewable diff.
+  # The checklist of the Card text of the job and of the RULE rows, the fingerprint of the review (the Card spec and the
+  # pull request's own change), and the inputs of the Reviewer: the commit, the Card spec, the checklist and the
+  # reviewable diff.
   defp prepare(%{card: card, head: head, card_text: spec}, number) do
     with {:ok, diff} <- GitHost.diff(card, number),
          {:ok, rules} <- rules(card) do
@@ -113,12 +120,7 @@ defmodule Conductor.Commands.ReviewCode do
       {:ok,
        %{
          items: items,
-         fingerprint:
-           CodeReview.inputs(
-             spec: spec,
-             guides: for(rule <- rules, do: [rule.key, rule.text]),
-             diff: diff
-           ),
+         fingerprint: CodeReview.inputs(spec: spec, diff: CodeReview.own_change(diff)),
          inputs: %{commit: head, spec: spec, checklist: Checklist.text(items), diff: diff}
        }}
     end

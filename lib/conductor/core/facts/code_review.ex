@@ -5,10 +5,14 @@ defmodule Conductor.Core.Facts.CodeReview do
   its round (1 for the first review of the Card), its blocking rows, and its verdict: `pass`, `fail` while fix tries
   are left, or `stop` when the third review still blocks. The StateKeeper keeps it as the Card's `:code_review` Fact.
 
-  `inputs` is the fingerprint of what the review read (`Conductor.Core.CodeReview.inputs/1`): the Card spec, the RULE
-  rows and the reviewable diff (conductor#590). ReviewCode carries a pass to a newer commit with the same `inputs`. A
-  marker that Conductor wrote before conductor#590 holds a fingerprint with the commit in it, which no later review
-  matches.
+  `inputs` is the fingerprint of what the review read (`Conductor.Core.CodeReview.inputs/1`): the Card spec and the
+  pull request's own change (conductor#590, conductor#651). ReviewCode carries a pass to a newer commit with the same
+  `inputs`. A marker that Conductor wrote before conductor#651 holds a fingerprint with the RULE rows and the line
+  numbers in it, which no later review matches.
+
+  `spec` is the digest of the Card text that the review read (`spec_digest/1`, conductor#651), or nil for a marker
+  written before. A change of the Card's text after a failed review runs the review again
+  (`Conductor.Core.Lifecycle.ReviewAgain`).
 
   A review that ran for a request to run `CodeReviewPassed` again names the time of that request (`again`, conductor#473):
   it answers the request. Any other review has none.
@@ -24,14 +28,33 @@ defmodule Conductor.Core.Facts.CodeReview do
           blocking: [String.t()],
           verdict: String.t(),
           inputs: String.t() | nil,
+          spec: String.t() | nil,
           again: String.t() | nil,
           rated: [String.t()]
         }
 
+  alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
 
   @enforce_keys [:card, :commit, :round, :verdict]
-  defstruct [:card, :commit, :round, :verdict, blocking: [], inputs: nil, again: nil, rated: []]
+  defstruct [
+    :card,
+    :commit,
+    :round,
+    :verdict,
+    blocking: [],
+    inputs: nil,
+    spec: nil,
+    again: nil,
+    rated: []
+  ]
+
+  @doc """
+  The digest of `card_text`, the Card text that a review reads (conductor#651). The marker of the review records it, so
+  a later read of the Card tells whether its text changed since the review.
+  """
+  @spec spec_digest(String.t()) :: String.t()
+  def spec_digest(card_text), do: Fingerprinter.hash(["card-spec", card_text])
 
   @doc """
   The requests to run a Check again, `run_again` (a time for each Check), less the request to run `CodeReviewPassed`
