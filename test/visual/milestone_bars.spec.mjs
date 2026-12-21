@@ -1,11 +1,8 @@
-// The milestone row of two lines (conductor#662), as the Owner approved it in the mockup of 2026-12-21
-// (designs/progress-motion.html; https://claude.ai/artifact/7RtPgk8wVzBpsAbxguuUDm). It opens the saved story page of
-// the Milestones panel at 1440 px and 390 px and measures each drawer head of two of its states: the Milestones panel
-// of the open milestones, and the Shipped panel, whose rows show a close date. In each row:
-// - line 1 holds the name on the left, and the count on the right edge, with the close date beside it on a Shipped row;
-// - line 2 holds the bar, under line 1, from the start of the name to the right edge, 6 px thick.
-// Every bar of a panel starts and ends at the same x, whatever the width of its count. It takes no picture:
-// stories.spec.mjs compares the picture of each state with its baseline.
+// The milestone row of two lines (conductor#662): guides/architecture/ui-and-operations.md section 2, item 4, says
+// what the row shows, and designs/progress-motion.html holds the look the Owner approved. This test opens the saved
+// story page of the Milestones panel at 1440 px and 390 px, and measures each drawer head of the Milestones panel and
+// of the Shipped panel. Every bar of a panel starts and ends at the same x, whatever the width of its count. It takes
+// no picture: stories.spec.mjs compares the picture of each state with its baseline.
 //
 // Run from the repo root: `mix test --only e2e` (test/features/conductor_662_test.exs saves the pages and runs this
 // file), or by hand after `MIX_ENV=test mix run test/visual/stories.exs`: `(cd test/visual && npx playwright test
