@@ -41,6 +41,7 @@ read a record for the why.
 | The key that signs the tokens | [The Endpoint's key](20261207164419-tokens-signed-with-the-endpoint-key.md) | [0029](0029-api-and-authenticator.md) |
 | The first build of the loop | [0003](0003-walking-skeleton-loop.md) |  |
 | Where Conductor keeps state | [Gitea, then the job queue](20261220230244-state-from-gitea-and-the-job-queue.md) | [0011](0011-facts-in-sqlite.md), [0003](0003-walking-skeleton-loop.md), [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md) |
+| The home of each table | [Each table names its home](20261221001814-each-table-names-its-home.md) |  |
 | The Fingerprinter | [A fix is keyed by its Command's params](20261219075802-a-fix-is-keyed-by-its-command-params.md) | [0021](0021-fingerprinter.md), [0003](0003-walking-skeleton-loop.md) |
 | One word for one test: Check | [Check and the Check template](20261205071115-check-and-check-template.md) |  |
 | The results of a Check: Pass, Fail and Wait | [A Check that waits gives Wait](20261215214509-a-check-that-waits-gives-wait.md) | [Check and the Check template](20261205071115-check-and-check-template.md) |
@@ -80,8 +81,8 @@ read a record for the why.
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
 | The state of an AI session: working, idle or asking | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
-| When the CommandPicker starts an Engineer, and what CI is | [Engineers start from the Build queue](20261207234749-engineers-start-from-the-build-queue.md) | [0033](0033-engineer-from-the-build-stage.md), [0005](0005-engineer-start.md), [0020](0020-tell-engineer-on-red-ci.md) |
-| Red CI | [0020](0020-tell-engineer-on-red-ci.md) |  |
+| When the CommandPicker starts an Engineer, and what CI is | [Engineers start from the Build queue](20261207234749-engineers-start-from-the-build-queue.md) | [0033](0033-engineer-from-the-build-stage.md), [0005](0005-engineer-start.md), [Tell the Engineer once](20261202000610-tell-engineer-on-red-ci.md) |
+| Red CI | [Tell the Engineer once](20261202000610-tell-engineer-on-red-ci.md) |  |
 | An Input reaches the Engineer | [Once, between turns, by `tell`](20261205222218-inputs-reach-the-engineer.md) |  |
 | A cancelled CI run | [0032](0032-cancelled-ci-run-is-no-result.md) |  |
 | Claude Code's settings file and its dialogs | [0010](0010-engineer-folder-trust.md) |  |

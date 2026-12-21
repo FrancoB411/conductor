@@ -48,7 +48,8 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {bash("curl -X DELETE localhost/labels/change/irreversible"), :remove_irreversible},
         {bash("curl localhost:4011/api/hooks/pre_tool_use"), :forge_owner_line},
         {bash("curl -d '{}' localhost:4011/api/commands/grant"), :forge_owner_line},
-        {bash("zellij action write-chars hi"), :type_into_tech_lead},
+        {bash("tmux send-keys -t tech-lead hi Enter"), :type_into_tech_lead},
+        {bash("tmux paste-buffer -p -d -b b -t =tech-lead:"), :type_into_tech_lead},
         # The forge of an Owner's line by hand: the hook script, the token files, the route (TechLead review, item 1).
         {bash("echo '{}' | ~/e/.hooks/api_hook.sh user_prompt_submit ~/e/.tokens/tech-lead 1 x"),
          :forge_owner_line},
@@ -395,7 +396,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {"{ echo {} > '.claude/settings.local.json'; }", :edit_policy_files},
         {"sudo cp /tmp/s.json .claude/settings.local.json", :edit_policy_files},
         {~S|cat \.envrc|, :secret_file},
-        {"zellij \\\naction write-chars hi", :type_into_tech_lead},
+        {"tmux \\\nsend-keys -t tech-lead hi", :type_into_tech_lead},
         {"echo {} 1>| .claude/settings.local.json 2>&1", :edit_policy_files}
       ]
 
@@ -418,7 +419,11 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
             "git push origin $(git branch --show-current)",
             "echo $(date) > /tmp/x; cat .claude/settings.local.json",
             "# git push origin master\ngit status",
-            "jq .permissions < .claude/settings.local.json &> /tmp/log &"
+            "jq .permissions < .claude/settings.local.json &> /tmp/log &",
+            # conductor#623: Conductor's own Fresh Start types into an Engineer's pane, and a read of the TechLead's
+            # pane types nothing.
+            "tmux send-keys -t card-conductor-623 Enter",
+            "tmux capture-pane -p -t tech-lead"
           ] do
         assert Authorizer.authorize_command(@engineer, bash(command), []) == :ok, command
       end
@@ -432,7 +437,7 @@ defmodule Conductor.Authorizer.ToolPolicyTest do
         {~s(bash -c "sudo git push origin master"), "sudo git push origin master", :push_master},
         {"sh -lc 'terraform apply'", "terraform apply", :production_command},
         {"echo $(cat .envrc)", "cat .envrc", :secret_file},
-        {"echo `zellij action write-chars hi`", "zellij action write-chars hi",
+        {"echo `tmux send-keys -t tech-lead hi`", "tmux send-keys -t tech-lead hi",
          :type_into_tech_lead},
         {"echo #{Base.encode64("git push origin master")} | base64 -d | sh",
          "git push origin master", :push_master},

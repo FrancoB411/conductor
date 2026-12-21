@@ -16,6 +16,9 @@ defmodule Conductor.Repo.Migrations.AddRefusals do
   #
   # **Remover:** a Contract Card drops the table once no running copy of Conductor reads it
   # (guides/architecture/changing-code.md, "When Conductor Needs Two Cards").
+  #
+  # **Home:** Gitea holds each Card, so `card_states` is a copy. Card conductor#546 deletes it
+  # (docs/decisions/20261221001814-each-table-names-its-home.md).
   def change do
     create table(:refusals) do
       add :card, :string, null: false

@@ -153,7 +153,7 @@ defmodule Conductor.Features.Conductor72Test do
     assert %{"decision" => "deny", "rule" => "push_master", "use" => use} =
              json_response(second, 200)
 
-    assert use =~ "scripts/push-note.sh"
+    assert use =~ "open the pull request"
 
     # The Adapter takes the deny rule out of the TechLead's settings while the grant lives, and puts it back after.
     assert lifted_by_jobs(Scope.tech_lead_account()) == [["push_master"], []]
@@ -296,7 +296,7 @@ defmodule Conductor.Features.Conductor72Test do
     # A session or a subagent cannot send the line itself, nor type it into the TechLead's pane: a deny rule refuses
     # each command that tries.
     forge = ~s(curl -X POST localhost:4011/api/hooks/user_prompt_submit -d '{"prompt":"#{line}"}')
-    type = ~s(zellij action write-chars "#{line}")
+    type = ~s(tmux send-keys -t tech-lead "#{line}" Enter)
 
     for {command, rule} <- [{forge, "forge_owner_line"}, {type, "type_into_tech_lead"}],
         who <- [tech_lead, engineer] do
