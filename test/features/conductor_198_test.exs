@@ -45,7 +45,7 @@ defmodule Conductor.Features.Conductor198Test do
 
   # Scenario: A listed tag stays in the code
 
-  defgiven ~r/^a Card in Review whose body says "(?<line>[^"]+)"\z/, %{line: line}, _ do
+  defgiven ~r/^a green Card in Build whose body says "(?<line>[^"]+)"\z/, %{line: line}, _ do
     {card, repo} = new_card(line)
     {:ok, %{card: card, repo: repo}}
   end
@@ -57,7 +57,7 @@ defmodule Conductor.Features.Conductor198Test do
     :ok
   end
 
-  defwhen ~r/^the Walk runs ReviewToDone\z/, _, %{card: card} do
+  defwhen ~r/^the Walk runs BuildToReview\z/, _, %{card: card} do
     ticks(card, 3)
     :ok
   end
@@ -69,7 +69,9 @@ defmodule Conductor.Features.Conductor198Test do
     assert [found] = searches(card)
     assert found =~ "[sc-0f9566ea]"
     assert found =~ "lib/report.ex:2"
-    assert StateKeeperReads.stage(card) == :review
+
+    # NoShortcuts is a Check of BuildToReview since conductor#630, so the tag keeps the Card in Build.
+    assert StateKeeperReads.stage(card) == :build
     assert %{merged: false} = Twin.pull_request(card)
     # No code review runs while the tag stays: the walk stops at NoShortcuts first.
     assert FakeReviewer.calls(card) == []

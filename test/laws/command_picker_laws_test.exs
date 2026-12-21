@@ -45,8 +45,8 @@ defmodule Conductor.Laws.CommandPickerTest do
   end
 
   @tag :laws
-  # conductor#473: the law RunAgainRunsTheFix holds for each Check with a fix, at the Stage of its Transition, and for
-  # the code review in Build, where a failed review is the result of CodeReviewPassed.
+  # conductor#473: the law RunAgainRunsTheFix holds for each Check with a fix, at the Stage of its Transition. The code
+  # review is a fix of BuildToReview since conductor#630, so the table needs no extra row for it.
   test "the table of the law RunAgainRunsTheFix holds the fix of each Check at the Stage of its Transition" do
     checks =
       for transition <- [DraftToBuild, BuildToReview, ReviewToDone],
@@ -55,7 +55,7 @@ defmodule Conductor.Laws.CommandPickerTest do
           uniq: true,
           do: {transition.from(), check.fix()}
 
-    assert Enum.sort(Laws.stops()) == Enum.sort([{:build, :review_code} | checks])
+    assert Enum.sort(Laws.stops()) == Enum.sort(checks)
   end
 
   @tag :law_mutants

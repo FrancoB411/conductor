@@ -10,6 +10,9 @@ defmodule Conductor.Runtime.Storage.SessionEnd do
 
   **Remover:** none yet. A row stays after its Card's Done, as the record of what each Card cost: the daily sums of
   token use, a later Card, read it.
+
+  **Home:** none: no code reads the table since conductor#581, and card conductor#636 deletes it
+  (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema

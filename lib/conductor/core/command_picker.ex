@@ -10,9 +10,9 @@ defmodule Conductor.Core.CommandPicker do
     Each fix Command names every input it acts on (conductor#574), and ObanUniqueJob keys it by the hash of its name
     and those params, so it runs once for each input. MergePullRequest names the newest commit of the pull
     request (`:head`), so the GitHost merges the commit that CI checked. `:review_code` runs the code review of a Card in
-    Review, or in Build when a request to run `CodeReviewPassed` again sets a failed review aside (conductor#473), and
-    names the commit it reviews (`:head`). `:find_shortcuts` searches the newest commit (`:head`) of a Card in Review
-    for the shortcut tags that the Card lists (`:listed`, conductor#198). The `:notify_engineer` of a stale Epic test,
+    Build right after its first green CI (conductor#630), and again when a request to run `CodeReviewPassed` again sets
+    a failed review aside (conductor#473), and names the commit it reviews (`:head`). `:find_shortcuts` searches the
+    newest commit (`:head`) of a Card in Build for the shortcut tags that the Card lists (`:listed`, conductor#198). The `:notify_engineer` of a stale Epic test,
     for a Card in Build, tells the Engineer to update the Epic test (`input: "epic_test"`), only while CI failed on
     fewer than two commits, as `:tell_engineer`; it names the hash of the Scenarios of the Feature and of the Epic test
     (`:scenarios`, conductor#201). The `:fresh_start` of a failed code review, for a Card in Build, names the reviewed
@@ -542,18 +542,8 @@ defmodule Conductor.Core.CommandPicker do
          }
        ]
 
-  # The code review of the newest commit, at each Stage where CodeReviewPassed stops a Card: in Review (conductor#165),
-  # and in Build, where a request to run it again sets a failed review aside (conductor#473).
-  defp fix(%CardChanged{
-         card: card,
-         stage: :review,
-         fix: :review_code,
-         fingerprint: fingerprint,
-         head: head
-       })
-       when is_binary(fingerprint) and is_binary(head),
-       do: [review(card, fingerprint, head)]
-
+  # The code review of the newest commit, in Build, where CodeReviewPassed stops a Card right after its first green CI
+  # (conductor#165, conductor#630), and where a request to run it again sets a failed review aside (conductor#473).
   defp fix(%CardChanged{
          card: card,
          stage: :build,
@@ -564,11 +554,11 @@ defmodule Conductor.Core.CommandPicker do
        when is_binary(fingerprint) and is_binary(head),
        do: [review(card, fingerprint, head)]
 
-  # The search for the shortcut tags that the Card fixes, for a Card in Review only (conductor#198): it searches the
-  # newest commit of the pull request (`:head`) for the listed tags (`:listed`).
+  # The search for the shortcut tags that the Card fixes, for a Card in Build only (conductor#198, conductor#630): it
+  # searches the newest commit of the pull request (`:head`) for the listed tags (`:listed`).
   defp fix(%CardChanged{
          card: card,
-         stage: :review,
+         stage: :build,
          fix: :find_shortcuts,
          fingerprint: fingerprint,
          head: head,

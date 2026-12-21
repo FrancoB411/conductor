@@ -148,7 +148,7 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 ### Action log
 
 - **Action log** (Thing): The list of Conductor's actions on one Card, oldest first. Each entry holds its time, its Command, its Reason and its result. ObanUniqueJob writes one entry for each run of a Command, the StateKeeper keeps the log, and the Owner and the TechLead read it with the query `action_log` ([Capacity](architecture/capacity.md#the-action-log)).
-- **Reason** (Thing): One plain sentence that says why Conductor ran a Command, such as "Moved back to Build: the code review failed on rows DOD 2 and SCENARIO 1." The EventBus gives it from the Event that picked the Command, and the API gives it for a Command that a person sends.
+- **Reason** (Thing): One plain sentence that says why Conductor ran a Command, such as "Moved back to Build: the branch at commit c0ffee1 is behind master." The EventBus gives it from the Event that picked the Command, and the API gives it for a Command that a person sends.
 
 ### Stops
 

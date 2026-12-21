@@ -11,6 +11,9 @@ defmodule Conductor.Runtime.Storage.Setting do
   any number of Card runs (guides/architecture/capacity.md).
 
   **Remover:** none is needed: each save replaces the row of its name, so the table never holds more rows than names.
+
+  **Home:** Conductor's own record: the Owner's word has no other home
+  (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema

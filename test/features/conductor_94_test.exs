@@ -23,6 +23,7 @@ defmodule Conductor.Features.Conductor94Test do
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.Repo
@@ -380,13 +381,22 @@ defmodule Conductor.Features.Conductor94Test do
 
   # The Card goes into Review with green CI at @t0, and the Clock Fact at @t0 reads it, as conductor#53 does. Gitea
   # stamps the green CI at @t0.
+  # The marker of a passed code review of commit-1, as Conductor writes it on the Card (conductor#165).
+  @passed "<!-- code-review commit=commit-1 inputs=v1:x round=1 blocking= verdict=pass -->"
+
   defp green_in_review(card) do
     Twin.move(card, "Build")
     Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
     Twin.ci(card, "success", @t0)
+    # A Card in Review passed the code review of its newest commit, in Build (conductor#630).
+    :ok = Gitea.add_comment(card, "A saved review.\n\n#{@passed}")
     Twin.move(card, "Review")
     :ok = Sensors.GitHost.read(card)
     :ok = BoardActions.read_column(card)
+
+    # The review passed, so the walk queues the merge at once (conductor#630). Nobody merges the pull request in this
+    # scenario, so the test cancels the merge before ObanUniqueJob runs it.
+    CommandJobs.cancel(card, "merge_pull_request")
     Oban.drain_queue(queue: :default)
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(@t0)

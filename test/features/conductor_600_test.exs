@@ -19,9 +19,8 @@ defmodule Conductor.Features.Conductor600Test do
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.HookPass
-  alias Conductor.Inputs.Sensors
+  alias Conductor.Inputs.Sensors.GitHost
   alias Conductor.Inputs.StopsPass
-  alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
@@ -77,15 +76,18 @@ defmodule Conductor.Features.Conductor600Test do
 
   # Scenario: The code review passes
 
-  defgiven ~r/^CI ended green on Card A in Review\z/, _, %{card: card} do
+  # Since conductor#630 the code review runs in Build, right after the green CI, so the Card waits in Build for its
+  # review. The read picks the review, and the next step runs it.
+  defgiven ~r/^CI ended green on Card A, before its code review\z/, _, %{card: card} do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
     Fake.ci_passed(card)
-    reconcile()
-    assert StateKeeperReads.stage(card) == :review
+    :ok = BoardActions.read_column(card)
+    :ok = GitHost.read(card)
+    assert %{stage: :build, fix: :review_code} = StateKeeperReads.walk(card)
 
-    # The merge budget runs from this Clock Fact, when the StateKeeper sees the green CI in Review.
+    # The Clock Fact when the StateKeeper sees the green CI.
     StopsPass.run(later(10))
     assert causes(card) == []
     :ok
@@ -95,19 +97,7 @@ defmodule Conductor.Features.Conductor600Test do
     # The review ends 5 seconds before the merge budget runs out, and the next read of the Card comes after it, as on
     # conductor#569.
     clock_fact(later(10 + @merge_budget - 5))
-
-    :ok =
-      ObanUniqueJob.enqueue(
-        %{
-          command: :review_code,
-          card: card,
-          fingerprint: "commit-1",
-          head: "commit-1",
-          card_text: "A Card."
-        },
-        "A test of conductor#600 runs it."
-      )
-
+    # The review that the walk picked runs now.
     Oban.drain_queue(queue: :default)
     assert length(FakeReviewer.calls(card)) == 1
     {:ok, %{reviewed?: true}}
@@ -138,8 +128,11 @@ defmodule Conductor.Features.Conductor600Test do
     Fake.ci_passed(card)
     Agent.update(Fake, &put_in(&1, [card, :pull_request, :behind], "master-1"))
     clock_fact(later(10))
-    :ok = Sensors.GitHost.read(card)
+    :ok = GitHost.read(card)
+
+    # The code review runs before the branch update, and the next read finds its Pass (conductor#630).
     Oban.drain_queue(queue: :default)
+    :ok = GitHost.read(card)
     assert StateKeeperReads.walk(card).check == MasterCurrent
     :ok
   end

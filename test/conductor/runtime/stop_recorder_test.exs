@@ -278,6 +278,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
       Fake.open_pull_request(card, "commit-1")
       Fake.ci_passed(card)
       reconcile()
+
+      # The code review of the green commit runs in Build, and the next pass reads its Pass (conductor#630).
+      reconcile()
       StopsPass.run(@t0)
 
       merge(card, "commit-1", @t0, "done")

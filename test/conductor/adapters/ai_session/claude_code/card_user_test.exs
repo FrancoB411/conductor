@@ -227,6 +227,34 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.CardUserTest do
     refute Map.has_key?(settings, "mcpServers")
   end
 
+  # conductor#623: only the headersHelper of a gitea-mcp-headers.sh moves to the user's own copy.
+  test "an MCP server with no Gitea header script keeps its values", %{home: home, tmp_dir: tmp} do
+    :ok = CardUser.create("conductor#5")
+
+    servers = %{
+      "plain" => %{"type" => "http", "url" => "http://127.0.0.1:9/mcp"},
+      "other" => %{
+        "type" => "http",
+        "url" => "http://127.0.0.1:8/mcp",
+        "headersHelper" => "~/h.sh"
+      }
+    }
+
+    File.write!(Path.join(tmp, "own.json"), Jason.encode!(%{"mcpServers" => servers}))
+    config = Application.fetch_env!(:conductor, ClaudeCode)
+
+    Application.put_env(
+      :conductor,
+      ClaudeCode,
+      Keyword.put(config, :claude_settings, Path.join(tmp, "own.json"))
+    )
+
+    on_exit(fn -> Application.put_env(:conductor, ClaudeCode, config) end)
+
+    assert Claude.settings("conductor#5", Path.join(home, "conductor-5")) == :ok
+    assert Jason.decode!(File.read!(Path.join(home, ".claude.json")))["mcpServers"] == servers
+  end
+
   test "a program that ends before it reads all its bytes gives its error", %{
     home: home,
     tmp_dir: tmp

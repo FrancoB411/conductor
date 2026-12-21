@@ -22,6 +22,7 @@ defmodule Conductor.Features.Conductor525Test do
   alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
@@ -97,7 +98,8 @@ defmodule Conductor.Features.Conductor525Test do
   # Scenario: A saved Card behind its column
 
   defgiven ~r/^a saved Card whose Stage is Review and whose column is Build\z/, _, %{card: card} do
-    # A green pull request with no code review yet: its walk stops in Review, while the Board holds it in Build. Its
+    # A green pull request whose code review passed (conductor#630: the review runs before Review): its walk stops in
+    # Review, while the Board holds it in Build. Its
     # text passes SpecValid, the Owner's move into Build approved it, and the repo requires no check, as in
     # conductor#79. Conductor keeps no saved copy since conductor#545: the Facts are what the Sensors read after the
     # start, in the Board Sensor's order, the Card's text before its column.
@@ -115,6 +117,7 @@ defmodule Conductor.Features.Conductor525Test do
       text,
       %Column{card: card, column: "Build"},
       %RequiredChecks{card: card, commit: "c0ffee1"},
+      %CodeReview{card: card, commit: "c0ffee1", round: 1, verdict: "pass"},
       green
     ]
 

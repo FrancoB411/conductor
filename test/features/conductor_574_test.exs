@@ -20,6 +20,7 @@ defmodule Conductor.Features.Conductor574Test do
   alias Conductor.BoardActions
   alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
@@ -161,10 +162,12 @@ defmodule Conductor.Features.Conductor574Test do
   end
 
   # The Facts of a Card in Build whose text passes SpecValid (conductor#199), with the required checks of its commit,
-  # as the GitHost Sensor gives them before the pull request (conductor#408).
+  # as the GitHost Sensor gives them before the pull request (conductor#408), and a passed code review of H: the review
+  # runs before the branch update (conductor#630).
   defp green(card) do
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
+    :ok = StateKeeper.update(%CodeReview{card: card, commit: @head, round: 1, verdict: "pass"})
     :ok = StateKeeper.update(%RequiredChecks{card: card, commit: @head})
   end
 

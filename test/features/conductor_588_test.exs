@@ -11,6 +11,7 @@ defmodule Conductor.Features.Conductor588Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.BuildQueueReads
@@ -19,6 +20,9 @@ defmodule Conductor.Features.Conductor588Test do
 
   # Gitea's words for a branch that it cannot update from master (test/cassettes/gitea_update_branch_conflict.json).
   @conflict "merge failed because of conflict"
+
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   # ObanUniqueJob waits 5 minutes before the second try of a job.
   @first_backoff 5 * 60
@@ -116,7 +120,8 @@ defmodule Conductor.Features.Conductor588Test do
     do: for({^card, text} <- FakeAISession.notices(), text =~ "cannot update", do: text)
 
   # A Card of its own repository with a valid text in Build, whose pull request at c0ffee1 has green CI, and lacks the
-  # newest master: another Card merged. Its Engineer runs. MasterCurrent comes after CIGreen, so the walk reaches it.
+  # newest master: another Card merged. Its Engineer runs. MasterCurrent comes after CIGreen and the code review, so the
+  # walk reaches it: the code review passed c0ffee1 (conductor#630).
   defp card_behind_master do
     card = Twin.add_card("behind-#{System.unique_integer([:positive])}")
     Twin.write_card(card, CardText.valid())
@@ -124,6 +129,7 @@ defmodule Conductor.Features.Conductor588Test do
     tick(card)
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.ci(card, "success")
+    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
     Twin.move_master(card)
     card
   end

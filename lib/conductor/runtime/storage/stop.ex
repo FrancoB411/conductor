@@ -9,6 +9,10 @@ defmodule Conductor.Runtime.Storage.Stop do
   most 4,000 characters of text each, the table holds about 10,000 rows, under 50 MB (guides/architecture/capacity.md).
 
   **Remover:** the StateKeeper deletes the rows that ended more than 56 days ago, once a day.
+
+  **Home:** memory, rebuilt at start, for each open Stop: the StateKeeper derives it again from the Facts and the job
+  queue. Conductor's own record for each ended Stop: no Card holds its times
+  (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema
