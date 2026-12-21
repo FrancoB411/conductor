@@ -8,6 +8,9 @@ defmodule Conductor.Runtime.Storage.TableHomes do
 
   `test/architecture/stores_declare_bounds_test.exs` runs the check on the real database, and the test of
   conductor#591 runs it on a table that a test adds.
+
+  It lives in `test/`, but its name is in the `Conductor.Runtime` boundary, as `Conductor.Runtime.Storage.FullRuns` is:
+  the Boundary compiler lets only that boundary call `Repo`.
   """
 
   alias Conductor.Runtime.Storage.Repo

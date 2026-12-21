@@ -1,7 +1,9 @@
 # Each Table Names the Home of Its Data
 
+**Date:** Sat 2026-12-19
+
 **Status:** accepted. The Owner answered the open question of
-[card 591](https://git.dendral.net/dendral/conductor/issues/591) on Sat 2026-12-19.
+[card 591: The module of each table names the home of its data beside its bound, instead of no rule that says which copy is the source](https://git.dendral.net/dendral/conductor/issues/591).
 
 ## Context
 
@@ -22,17 +24,17 @@ where its data truly lives. So a reader could not tell a second source from a ne
 
 | Table | Home |
 | :--- | :--- |
-| `card_states` | Gitea. [Card 546](https://git.dendral.net/dendral/conductor/issues/546) deletes the table. |
-| `measures` | None: Conductor computes each period on read, as for today since card 581. [Card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
+| `card_states` | Gitea. [card 546](https://git.dendral.net/dendral/conductor/issues/546) deletes the table. |
+| `measures` | None: Conductor computes each period on read, as for today since [card 581](https://git.dendral.net/dendral/conductor/issues/581). [card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
 | `stops` | Memory rebuilt at start for each open Stop. Conductor's own record for each ended Stop. |
-| `actions` | The job queue: Oban holds each done job 30 days with its Reason. [Card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
-| `session_states` | Memory rebuilt at start: unknown until the next hook or `Engineers` Fact. [Card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
-| `session_ends` | None: no code reads it since card 581. [Card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
-| `review_scores` | Gitea: the weekly pass reads each Score row from the review comments. [Card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
+| `actions` | The job queue: Oban holds each done job 30 days with its Reason. [card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
+| `session_states` | Memory rebuilt at start: unknown until the next hook or `Engineers` Fact. [card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
+| `session_ends` | None: no code reads it since [card 581](https://git.dendral.net/dendral/conductor/issues/581). [card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
+| `review_scores` | Gitea: the weekly pass reads each Score row from the review comments. [card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
 | `refactor_lists` | Memory rebuilt at start: the weekly pass computes it again from Gitea. |
 | `settings` | Conductor's own record: the Owner's word has no other home. |
 | `grants` | Conductor's own record: the Owner's word has no other home. |
-| `grant_uses` | None: nothing reads it. [Card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
+| `grant_uses` | None: nothing reads it. [card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the table. |
 | `oban_jobs` | The job queue. |
 
 5. **One exception to the timestamp names.** The record `0020-tell-engineer-on-red-ci.md` takes the UTC time of its
@@ -48,5 +50,9 @@ where its data truly lives. So a reader could not tell a second source from a ne
 ## Consequences
 
 - A new table names its home before it merges.
-- [Card 636](https://git.dendral.net/dendral/conductor/issues/636) deletes the six tables that the Owner gave
-  "delete", and [card 546](https://git.dendral.net/dendral/conductor/issues/546) deletes `card_states`.
+- [card 636: Conductor reads measures, the Action log, session states and ends, review scores and grant uses from their homes, and migrations drop their six tables, instead of six copies in SQLite](https://git.dendral.net/dendral/conductor/issues/636)
+  deletes the six tables that the Owner gave "delete".
+- [card 546: A migration drops the card_states table from Conductor's database, instead of keeping a copy of the Card Facts that no code reads](https://git.dendral.net/dendral/conductor/issues/546)
+  deletes `card_states`.
+- Since [card 581: The StateKeeper computes today's six Performance measures by the hour at each read, instead of nine measures saved after each day and week ends](https://git.dendral.net/dendral/conductor/issues/581),
+  Conductor computes today's measures on read, and no code reads `session_ends`.
