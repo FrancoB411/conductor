@@ -22,6 +22,8 @@
 //   with motion allowed and once with reduced motion, where nothing may move. It takes no picture.
 // - measure_info.spec.mjs, the info pop-up of each Performance chart (conductor#645): it opens a saved Progress page at
 //   1440 px and 390 px, opens pop-ups and compares one picture of each with its baseline.
+// - milestone_bars.spec.mjs, the milestone row of two lines (conductor#662): it opens the story page of the Milestones
+//   panel at 1440 px and 390 px and checks that every bar of a panel starts and ends at the same x. It takes no picture.
 // - favicon.spec.mjs, the favicon of each page in light mode (conductor#370, scenario 2). It takes no picture.
 // - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
 //   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
@@ -51,6 +53,8 @@ const progressMotion = { testMatch: ["progress_motion.spec.mjs"] }
 // measure_info.spec.mjs (conductor#645): the info pop-up of each Performance chart on a saved Progress page, at 1440
 // px and as the phone drawer at 390 px. measure-info-<side>-<width>.png: the test names the width.
 const measureInfo = { testMatch: ["measure_info.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
+// milestone_bars.spec.mjs (conductor#662) takes no picture: it measures the bar of each milestone row.
+const milestoneBars = { testMatch: ["milestone_bars.spec.mjs"] }
 // favicon.spec.mjs (conductor#370) takes no picture: it reads the colors of the icon in light mode.
 const favicon = { testMatch: ["favicon.spec.mjs"] }
 // The design's picture, the reference of "the page matches its design", is taken in each run and never committed. The
@@ -110,6 +114,8 @@ export default defineConfig({
     { name: "progress-motion-reduced", ...progressMotion, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
     { name: "measure-info-1440", ...measureInfo, use: { viewport: { width: 1440, height: 900 } } },
     { name: "measure-info-390", ...measureInfo, use: { viewport: { width: 390, height: 844 } } },
+    { name: "milestone-bars-1440", ...milestoneBars, use: { viewport: { width: 1440, height: 900 } } },
+    { name: "milestone-bars-390", ...milestoneBars, use: { viewport: { width: 390, height: 844 } } },
     { name: "favicon-light", ...favicon, use: { colorScheme: "light" } },
     // Playwright Test takes reducedMotion only in contextOptions; landing.spec.mjs proves the browser asks for it.
     { name: "landing-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },

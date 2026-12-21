@@ -396,7 +396,8 @@ defmodule ConductorWeb.LaneComponents do
   end
 
   @doc """
-  A milestone's progress as a small bar (conductor#485): the closed Cards in the brand green, the running ones in blue.
+  A milestone's progress as a bar (conductor#485): the closed Cards in the brand green, the running ones in blue. It
+  takes the full width of its box, 6 px thick: a drawer draws it under the name (conductor#662).
   """
   attr :milestone, :map,
     required: true,
@@ -415,7 +416,7 @@ defmodule ConductorWeb.LaneComponents do
     ~H"""
     <svg
       data-milestone-bar
-      class="block h-1 w-12 flex-none fill-base-300"
+      class="block h-1.5 w-full fill-base-300"
       preserveAspectRatio="none"
       aria-hidden="true"
     >
@@ -557,9 +558,11 @@ defmodule ConductorWeb.LaneComponents do
   defp share(x, width), do: "#{Float.round(100 * x / width, 4)}%"
 
   @doc """
-  A milestone drawer of the Milestones panel (conductor#485): one row, closed by default, with an arrow, the
-  milestone's place in the priority order, its full name, which wraps, its small bar and its done/total count. A drawer
-  of the Shipped panel (conductor#499) has no place, and shows its close date beside its count. Open, it
+  A milestone drawer of the Milestones panel (conductor#485): a head of two lines, closed by default. Line 1 holds an
+  arrow, the milestone's place in the priority order, its full name, which wraps, and its done/total count on the
+  right. Line 2 holds its bar (`milestone_bar/1`), from the start of the name to the right edge, so the bars of all
+  the drawers of a panel start and end at the same x (conductor#662). A drawer of the Shipped panel (conductor#499) has
+  no place, and shows its close date beside its count. Open, it
   shows the milestone's graph (`milestone_graph/1`), with no scroll box of its own. A row with `layouts: :pending`
   shows the skeleton of a graph, marked "Loading", until the page draws its graph in the background (conductor#603). The drawer keeps the state that the
   browser gives it when the page draws again. A press on its head rolls the graph down or up inside its clip, and the
@@ -582,7 +585,14 @@ defmodule ConductorWeb.LaneComponents do
       open={@open}
       phx-mounted={JS.ignore_attributes(["open"])}
     >
-      <summary class="relative flex cursor-pointer list-none items-center gap-3 py-3 hover:bg-base-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent group-open/drawer:border-b group-open/drawer:border-line [&::-webkit-details-marker]:hidden">
+      <summary class={[
+        "relative grid cursor-pointer list-none items-center gap-x-3 gap-y-2 pt-3 pb-4 hover:bg-base-300",
+        if(@row.place,
+          do: "grid-cols-[auto_auto_minmax(0,1fr)_auto]",
+          else: "grid-cols-[auto_minmax(0,1fr)_auto]"
+        ),
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent group-open/drawer:border-b group-open/drawer:border-line [&::-webkit-details-marker]:hidden"
+      ]}>
         <svg
           data-disc
           class="block size-2 flex-none fill-muted transition-transform duration-(--t-expand) ease-(--ease-settle) group-open/drawer:rotate-90 motion-reduce:transition-none"
@@ -591,13 +601,14 @@ defmodule ConductorWeb.LaneComponents do
         >
           <path d="M0,0 L10,5 L0,10 Z" />
         </svg>
-        <span :if={@row.place} data-place class="text-muted tabular-nums">{@row.place}.</span>
-        <span data-name class="min-w-0 flex-1 font-semibold text-pretty">{@row.name}</span>
-        <span :if={@row[:closed_on]} data-closed-on class="text-sm whitespace-nowrap text-muted">
-          {@row.closed_on}
+        <span :if={@row.place} data-place class="min-w-6 text-muted tabular-nums">{@row.place}.</span>
+        <span data-name class="min-w-0 font-semibold text-pretty">{@row.name}</span>
+        <span class="flex gap-3 text-sm whitespace-nowrap text-muted">
+          <span :if={@row[:closed_on]} data-closed-on>{@row.closed_on}</span>
+          <span data-count class="tabular-nums">{@row.closed}/{@row.total}</span>
         </span>
-        <.milestone_bar milestone={@row} />
-        <span data-count class="text-sm tabular-nums text-muted">{@row.closed}/{@row.total}</span>
+        <%!-- Line 2: the bar, under the name and the count, at the same x on every drawer (conductor#662). --%>
+        <div class="col-[-3/-1] row-start-2"><.milestone_bar milestone={@row} /></div>
       </summary>
       <div data-drawer-clip class="overflow-clip">
         <div data-drawer class="mx-auto max-w-4xl pt-6 pb-4">
