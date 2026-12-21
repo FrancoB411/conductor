@@ -11,7 +11,7 @@ Feature: Conductor's guides name only the parts that exist
   Scenario: The ReviewToDone table lists every Check
     Given card-lifecycle.md at master after the merge
     When a reader compares the ReviewToDone table with review_to_done.ex
-    Then the table lists the same 3 Checks in the same order
+    Then the table lists the same 2 Checks in the same order
 
   Scenario: Every text says the end of a Card deletes its user
     Given the guides and the module docs at master after the merge

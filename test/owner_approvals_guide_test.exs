@@ -46,8 +46,9 @@ defmodule Conductor.OwnerApprovalsGuideTest do
           sentence =~ ~r/grant/i,
           sentence =~ ~r/Card|commit|edit|Check/,
           # The grant line "move <repo>#<n> into Build" is the Owner's move itself, so it is the first approval
-          # (conductor#325).
-          not (sentence =~ ~r/\bno grant\b|no other grant|never|into Build/i),
+          # (conductor#325). The grant line "merge <repo>#<n>" is the Owner's approval of the merge, the second
+          # (conductor#652).
+          not (sentence =~ ~r/\bno grant\b|no other grant|never|into Build|merge/i),
           do: "#{guide}: #{sentence}"
 
     assert offending == []

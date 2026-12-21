@@ -178,13 +178,16 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   Owner's. The Owner can also send the line from the Owner's own terminal with the `grant` Command. The Authorizer
   reads the parts of the grant into fields, and Conductor keeps the Owner's line as written. The Owner edits no
   settings file.
-- **The line has a fixed form.** No AI reads the line: Conductor reads it with fixed words only, in seven
+- **The line has a fixed form.** No AI reads the line: Conductor reads it with fixed words only, in eight
   forms:
   - `<who> may <what> once` (or `twice`, or `<n> times`), where `<who>` is "the tech lead" or "the engineer of
     `<repo>#<n>`", and the words of `<what>` name one deny rule;
   - `remove Irreversible from <repo>#<n>`, which lets the TechLead remove the label once;
   - `move <repo>#<n>[, <repo>#<n>][ and <repo>#<n>] into Build`, which makes one grant of the TechLead for each Card.
     The TechLead spends it with the tool `move_into_build`, which moves the Card into Build once
+    ([Card Lifecycle](card-lifecycle.md#the-owners-two-approvals));
+  - `merge <repo>#<n>`, which makes one grant of the TechLead for that Card. The TechLead spends it with the tool
+    `approve_merge`, which approves the merge of the Irreversible Card once
     ([Card Lifecycle](card-lifecycle.md#the-owners-two-approvals));
   - `set <setting> to <value>`, which makes one grant of the TechLead for that runtime Setting and that whole number.
     The TechLead spends it with the tool `set_setting`, which saves the Setting once
@@ -213,13 +216,13 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   `test/features/conductor_461_test.exs` and `test/conductor/inputs/api/offer_test.exs`)
 - **Only the Owner's click in the TechLead's session grants.** The TechLead offers a Card with the question tool, and one option is a grant line, such as "start conductor#506". The TechLead's PostToolUse hook sends the answer to `POST /api/hooks/post_tool_use`, and Conductor reads the clicked label as the Owner's typed line, with `via` "tech lead click". Only an option that the Owner clicked counts: an answer typed in place of an option, a skipped question, a dialog that ended while the Owner was away, a subagent's question and an Engineer's question grant nothing. The deny rule `answer_own_question` refuses a question of the TechLead whose input already holds answers, so the model cannot click. Only `Conductor.Inputs.API.OwnerLine`, which reads the answer, and that deny rule know the question tool, so the grant lines and the Commands stay the same for each AI Coding Tool, and every typed path still grants. (kept by `test/conductor/inputs/api/hook_route_test.exs`)
 - **The line starts with the grant.** A grant in the middle of a line grants nothing. After the `remove Irreversible`,
-  the `move` and the `set` forms, the Owner may write more words, split from the grant by a comma, a full stop or a
+  the `move`, the `merge` and the `set` forms, the Owner may write more words, split from the grant by a comma, a full stop or a
   space, for example "move conductor#81 into Build, next". Those words do not count. After the Cards of the `build`
   form, only a comma or a full stop splits off more words, so "build 446 failed again" grants nothing. (kept by
   `test/features/conductor_349_test.exs` and `test/conductor/authorizer/grant_line_test.exs`)
 - **Only the Owner role grants.** The Authorizer refuses the `grant` Command for every other role. The TechLead or an
   Engineer can ask the Owner for a grant. No other role spends a grant of the TechLead: the Authorizer refuses
-  `move_into_build` and `set_setting` for an Engineer. (kept by `test/features/conductor_325_test.exs` and
+  `move_into_build`, `approve_merge` and `set_setting` for an Engineer. (kept by `test/features/conductor_325_test.exs` and
   `test/features/conductor_336_test.exs`)
 - **One grant per Card, spent once.** A Card has one live grant of a move into Build at most. A line that grants the
   move of a Card that has one records no second grant, so "yes", "build 446" and "move conductor#446 into Build" give

@@ -1,8 +1,8 @@
 defmodule Conductor.Inputs.API.GrantRoute do
   @moduledoc """
   The routes of the Owner's grants (guides/architecture/tool-policy.md, section 4): the Command `grant`, with which the
-  Owner grants, and the two Commands that the TechLead sends on a grant of the Owner, `move_into_build` and
-  `set_setting`. `Conductor.Inputs.API.CommandRoute` hands each of them here.
+  Owner grants, and the three Commands that the TechLead sends on a grant of the Owner, `move_into_build`,
+  `approve_merge` and `set_setting`. `Conductor.Inputs.API.CommandRoute` hands each of them here.
 
   The Command `grant` is the Owner's grant line (`{"line": ...}`, conductor#72). It changes no OutsideWorld, so it
   does not wait in ObanUniqueJob: `Conductor.Inputs.API.Grants` records it at once, and the reply names the grant
@@ -13,6 +13,10 @@ defmodule Conductor.Inputs.API.GrantRoute do
   with one. A refusal (403) names the line that the Owner writes to grant the move. When ObanUniqueJob keeps the
   Command (202), the route spends the grant, and the Reason of the Command names the Owner's line. The fingerprint
   holds the id of the grant, so each grant moves its Card once, and a later grant moves it again.
+
+  The Command `approve_merge` (`{"card": ...}`, conductor#652) records the Owner's approval of the merge of an
+  Irreversible Card on the grant line "merge <repo>#<n>". Its route is the route of `move_into_build`, with its own
+  grant and its own line in a refusal. Its job writes the Owner's line on the Card (`Conductor.Commands.ApproveMerge`).
 
   The Command `set_setting` (conductor#203, conductor#336) saves runtime Settings, such as the Engineer limit
   (guides/architecture/ui-and-operations.md, section 3). It changes no OutsideWorld, so it does not wait in
@@ -33,7 +37,8 @@ defmodule Conductor.Inputs.API.GrantRoute do
   alias Conductor.Scope
 
   @doc """
-  The answer of the Command `name`, one of `grant`, `move_into_build` and `set_setting`, with `params` for `scope`.
+  The answer of the Command `name`, one of `grant`, `move_into_build`, `approve_merge` and `set_setting`, with `params`
+  for `scope`.
   """
   @spec run(Scope.t(), String.t(), map()) :: Reply.answer()
   def run(scope, "grant", %{"line" => line}) when is_binary(line),
@@ -42,7 +47,8 @@ defmodule Conductor.Inputs.API.GrantRoute do
   def run(_scope, "grant", _params),
     do: Reply.refusal(422, "the Command grant needs the parameter line, the Owner's words")
 
-  def run(scope, "move_into_build", params), do: move_into_build(scope, params)
+  def run(scope, "move_into_build", params), do: card_grant(scope, :move_into_build, params)
+  def run(scope, "approve_merge", params), do: card_grant(scope, :approve_merge, params)
   def run(scope, "set_setting", params), do: set_setting(scope, params)
 
   defp granted(_scope, {:granted, grant}), do: {201, %{granted: grant}}
@@ -53,54 +59,68 @@ defmodule Conductor.Inputs.API.GrantRoute do
 
   defp granted(_scope, {:error, reason}), do: Reply.refusal(422, reason)
 
-  defp move_into_build(scope, %{"card" => card}) when is_binary(card) do
-    case keep_move(scope, card, StateKeeper.now()) do
+  # The Owner's line that grants `name` on `card`, which a refusal names.
+  defp line_for(:move_into_build, card), do: "move #{card} into Build"
+  defp line_for(:approve_merge, card), do: "merge #{card}"
+
+  # A Command that the TechLead sends on the Owner's grant of one Card: `move_into_build` or `approve_merge`.
+  defp card_grant(scope, name, %{"card" => card}) when is_binary(card) do
+    case keep_card_command(scope, name, card, StateKeeper.now()) do
       :ok ->
-        {202, %{kept: :move_into_build, card: card}}
+        {202, %{kept: name, card: card}}
 
       {:error, :unauthorized} ->
         Reply.refusal(
           403,
-          "the Role #{scope.role} may not move_into_build on #{card} with no live grant: " <>
-            ~s(the Owner writes "move #{card} into Build" in the TechLead chat to grant it)
+          "the Role #{scope.role} may not #{name} on #{card} with no live grant: " <>
+            ~s(the Owner writes "#{line_for(name, card)}" in the TechLead chat to grant it)
         )
 
       :dropped ->
         Reply.refusal(
           409,
-          "a move_into_build of #{card} is kept already, so ObanUniqueJob dropped this one"
+          "a #{name} of #{card} is kept already, so ObanUniqueJob dropped this one"
         )
     end
   end
 
-  defp move_into_build(_scope, _params),
-    do: Reply.refusal(422, "the Command move_into_build needs the parameter card, as <repo>#<n>")
+  defp card_grant(_scope, name, _params),
+    do: Reply.refusal(422, "the Command #{name} needs the parameter card, as <repo>#<n>")
 
-  # Asks the Authorizer with the Cards of the caller's live grants, hands the move to ObanUniqueJob with the Owner's
-  # line for its Reason, and spends the grant of the Card. The grant's id in the fingerprint lets each grant move once.
-  defp keep_move(scope, card, at) do
-    live = Enum.filter(Grants.live(scope.account, at), &(&1.rule == "move_into_build"))
+  # Asks the Authorizer with the Cards of the caller's live grants of `name`, hands the Command to ObanUniqueJob with
+  # the Owner's line for its Reason, and spends the grant of the Card. The grant's id in the fingerprint lets each grant
+  # act once. The merge approval also carries the line, which its job writes on the Card.
+  defp keep_card_command(scope, name, card, at) do
+    live = Enum.filter(Grants.live(scope.account, at), &(&1.rule == "#{name}"))
     grant = Enum.find(live, &(&1.card == card))
 
     {id, line} = if grant, do: {grant.id, grant.line}, else: {at, nil}
-    move = %{command: :move_into_build, card: card, fingerprint: "#{card}:move_into_build:#{id}"}
+    command = card_command(name, card, "#{card}:#{name}:#{id}", line)
 
     with :ok <-
-           Authorizer.authorize(scope, :move_into_build, %{
-             card: card,
-             granted: Enum.map(live, & &1.card)
-           }),
-         :ok <- EventBus.hand(move, %{role: scope.role, line: line}) do
-      spend_move(live, grant, at)
+           Authorizer.authorize(scope, name, %{card: card, granted: Enum.map(live, & &1.card)}),
+         :ok <- EventBus.hand(command, %{role: scope.role, line: line}) do
+      spend_card_grant(live, name, grant, at)
     end
   end
 
-  # The Owner moves with no grant, so nothing is spent.
-  defp spend_move(_live, nil, _at), do: :ok
+  defp card_command(:approve_merge, card, fingerprint, line),
+    do: %{
+      command: :approve_merge,
+      card: card,
+      fingerprint: fingerprint,
+      line: line || line_for(:approve_merge, card)
+    }
 
-  defp spend_move(live, grant, at) do
-    call = %{card: grant.card, tool: "move_into_build", command: "move_into_build #{grant.card}"}
-    _used = Grants.use(live, :move_into_build, call, at)
+  defp card_command(name, card, fingerprint, _line),
+    do: %{command: name, card: card, fingerprint: fingerprint}
+
+  # The Owner acts with no grant, so nothing is spent.
+  defp spend_card_grant(_live, _name, nil, _at), do: :ok
+
+  defp spend_card_grant(live, name, grant, at) do
+    call = %{card: grant.card, tool: "#{name}", command: "#{name} #{grant.card}"}
+    _used = Grants.use(live, name, call, at)
     :ok
   end
 

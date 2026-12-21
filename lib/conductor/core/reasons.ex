@@ -96,6 +96,12 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :move_into_build}, %{role: role}),
     do: "Moved into Build: the #{role(role)} asked through the API."
 
+  defp sentence(%{command: :approve_merge}, %{role: :tech_lead, line: line}) when is_binary(line),
+    do: ~s(Approved the merge: the TechLead spent the Owner's grant "#{line}".)
+
+  defp sentence(%{command: :approve_merge}, %{role: role}),
+    do: "Approved the merge: the #{role(role)} asked through the API."
+
   defp sentence(%{command: :start_tech_lead}, %{since: _since}),
     do: "Started the TechLead: no session of the TechLead ran."
 

@@ -6,6 +6,7 @@ defmodule Conductor.Authorizer.GrantLineTest do
   use ExUnitProperties
 
   alias Conductor.Authorizer.GrantLine
+  alias Conductor.Scope
 
   defp card,
     do:
@@ -22,6 +23,7 @@ defmodule Conductor.Authorizer.GrantLineTest do
     one_of([
       map(card(), &"remove Irreversible from #{&1}"),
       map(card(), &"move #{&1} into Build"),
+      map(card(), &"merge #{&1}"),
       map(
         {member_of(["max_running_cards", "max_engineers", "rate_up_below"]), integer(0..100)},
         fn {setting, value} -> "set #{setting} to #{value}" end
@@ -69,12 +71,62 @@ defmodule Conductor.Authorizer.GrantLineTest do
     assert {:error, _why} = GrantLine.read("please set max_running_cards to 5")
   end
 
+  describe "the merge grant (conductor#652)" do
+    test "one: merge <repo>#<n> grants the TechLead one approval of that Card's merge" do
+      assert GrantLine.read("merge conductor#546") ==
+               {:grant,
+                %{
+                  account: Scope.tech_lead_account(),
+                  rule: "approve_merge",
+                  card: "conductor#546",
+                  count: 1
+                }}
+    end
+
+    test "interface: case does not count, and a full stop may end the line" do
+      for line <- ["MERGE conductor#546", "Merge conductor#546.", "  merge conductor#546  "] do
+        assert {:grant, %{rule: "approve_merge", card: "conductor#546"}} = GrantLine.read(line),
+               line
+      end
+    end
+
+    test "many: words after a comma, a full stop or a space do not count" do
+      for line <- [
+            "merge conductor#546, thanks",
+            "merge conductor#546. It is ready",
+            "merge conductor#546 now please",
+            # The form names one Card: a second Card after a space is words that do not count.
+            "merge conductor#546 and conductor#547"
+          ] do
+        assert {:grant, %{rule: "approve_merge", card: "conductor#546", count: 1}} =
+                 GrantLine.read(line),
+               line
+      end
+    end
+
+    test "exceptions: a line with no well-formed Card, or a merge in the middle of a line, grants nothing" do
+      for line <- [
+            "merge",
+            "merge foo",
+            "merge 546",
+            "merge conductor#",
+            "merge #546",
+            "merge conductor#546x",
+            "please merge conductor#546",
+            "do not merge conductor#546",
+            "merged conductor#546"
+          ] do
+        refute match?({:grant, %{rule: "approve_merge"}}, GrantLine.read(line)), line
+      end
+    end
+  end
+
   describe "the short grants (conductor#447)" do
     @held ["conductor#446", "conductor#447", "Dendral-Platform#759", "Dendral-Platform#447"]
 
     defp move(card),
       do: %{
-        account: Conductor.Scope.tech_lead_account(),
+        account: Scope.tech_lead_account(),
         rule: "move_into_build",
         card: card,
         count: 1

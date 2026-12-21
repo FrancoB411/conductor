@@ -46,12 +46,13 @@ defmodule Conductor.Features.Conductor522Test do
     {:ok, %{table: table(text, "### ReviewToDone"), code: code}}
   end
 
-  defthen ~r/^the table lists the same 3 Checks in the same order\z/, _, %{
+  defthen ~r/^the table lists the same 2 Checks in the same order\z/, _, %{
     table: table,
     code: code
   } do
-    # NoShortcuts and CodeReviewPassed moved to BuildToReview (conductor#630).
-    assert length(code) == 3
+    # NoShortcuts and CodeReviewPassed moved to BuildToReview (conductor#630), and Reversible did too
+    # (conductor#652).
+    assert length(code) == 2
     assert table == code, "#{@card_lifecycle}: the ReviewToDone table lists #{inspect(table)}"
   end
 
