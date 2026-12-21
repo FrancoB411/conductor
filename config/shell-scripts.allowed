@@ -10,6 +10,7 @@ priv/adapters/shell/session-user-root.sh  # the root helper of the Card users (c
 
 # Claude Code runs a hook command for each tool call; it must start in milliseconds, which a BEAM start does not.
 priv/adapters/claude_code/api_hook.sh  # the PreToolUse and UserPromptSubmit hook of the tool policy (conductor#72)
+priv/adapters/shell/gitea-mcp-headers.sh  # Claude Code runs it to get the Gitea MCP headers of each Card user, and it must start at once, which a BEAM start does not (conductor#623; the Owner approved it on 2026-12-20)
 
 # The release start files that `mix phx.gen.release` writes; Dockerfile and Deploy call them.
 rel/overlays/bin/migrate  # made by mix phx.gen.release: runs the migrations of the release

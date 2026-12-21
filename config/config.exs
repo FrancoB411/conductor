@@ -200,8 +200,7 @@ config :conductor, Conductor.Adapters.AISession.ClaudeCode,
     ".ssh/known_hosts",
     ".ssh/dendral_git",
     ".ssh/dendral_git.pub",
-    ".config/dendral/gitea-mcp.token",
-    "projects/dendral-platform/scripts/gitea-mcp-headers.sh"
+    ".config/dendral/gitea-mcp.token"
   ]
 
 # The Reviewer Adapter: the module of the AI coding tool that runs each code review (conductor#165). claude is the

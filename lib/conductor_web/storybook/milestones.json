@@ -109,7 +109,7 @@
      ]
     },
     "Dendral-Platform#822": {
-     "title": "The Zellij session, the harness app and their leftover processes stop, and nothing breaks",
+     "title": "The old terminal session, the harness app and their leftover processes stop, and nothing breaks",
      "open": true,
      "blockers": [
       "conductor#468",

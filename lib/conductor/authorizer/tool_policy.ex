@@ -80,8 +80,7 @@ defmodule Conductor.Authorizer.ToolPolicy do
     %{
       id: :push_master,
       use:
-        "use ~/projects/dendral-platform/scripts/push-note.sh: it pushes a note to master for you. A Card's code " <>
-          "goes to master only through its pull request: push your branch and open the pull request.",
+        "use a pull request: push your branch and open the pull request. A change goes to master only through it.",
       settings: ["Bash(git push *master*)", "Bash(git -C * push *master*)"],
       grant: ~r/\bpush\b.*\bmaster\b/i
     },
@@ -117,7 +116,7 @@ defmodule Conductor.Authorizer.ToolPolicy do
       use:
         "no session types into the TechLead's pane: the Owner's words come from the Owner. Write to the TechLead on " <>
           "the Card instead.",
-      settings: ["Bash(*zellij action*)"],
+      settings: ["Bash(*tmux send*tech-lead*)", "Bash(*tmux paste*tech-lead*)"],
       grant: nil
     },
     %{
@@ -346,7 +345,11 @@ defmodule Conductor.Authorizer.ToolPolicy do
   defp names?(:forge_owner_line, text),
     do: text =~ ~r{api/hooks/|api/commands/grant|\.hooks/|\.tokens/|user_prompt_submit}
 
-  defp names?(:type_into_tech_lead, text), do: text =~ ~r/\bzellij\b.*\baction\b/s
+  # The TechLead runs in the tmux session `tech-lead` (`ClaudeCode.Place.session/1`): `send-keys` and `paste-buffer`, or
+  # their short forms `send` and `pasteb`, type into its pane.
+  defp names?(:type_into_tech_lead, text),
+    do: text =~ ~r/\btmux\b.*\b(send(-keys)?|paste(-buffer|b))\b.*\btech-lead\b/s
+
   defp names?(:secret_file, text), do: text =~ @secret_word or text =~ @key_file
 
   # The first text that the line hides from the grammar with a forbidden word of rule `id` near, or nil.

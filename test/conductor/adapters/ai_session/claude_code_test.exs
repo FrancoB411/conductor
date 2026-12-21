@@ -594,7 +594,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       assert settings["model"] == "opus"
       assert settings["permissions"]["allow"] == ["Bash(ls)"]
       refute "Bash(git push *master*)" in settings["permissions"]["deny"]
-      assert "Bash(*zellij action*)" in settings["permissions"]["deny"]
+      assert "Bash(*tmux send*tech-lead*)" in settings["permissions"]["deny"]
       # conductor#173: the locked-files rule alone decides who changes AGENTS.md.
       refute Enum.any?(settings["permissions"]["deny"], &(&1 =~ "AGENTS.md"))
       assert [%{"hooks" => [prompt]}] = settings["hooks"]["UserPromptSubmit"]

@@ -9,7 +9,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Claude do
     a refused call, so a new copy renews the session in place: `ClaudeCode.Engineers.renew_logins/0` writes it again;
   - `~/.claude.json`, with the MCP servers and the two login ids (account and organization) of Conductor's own
     `claude_settings`, the onboarding seen, and the answers to Claude Code's one-time dialogs for the clone
-    (`settings/2`, `ClaudeCode.Settings`).
+    (`settings/2`, `ClaudeCode.CardSettings`), and the header script of the Gitea MCP server that it names.
 
   **Bound:** the `claude` program (about 200 MB) and two files of a few KB in each Card's home
   (guides/architecture/capacity.md).
@@ -18,13 +18,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Claude do
   """
 
   alias Conductor.Adapters.AISession.ClaudeCode.CardFiles
+  alias Conductor.Adapters.AISession.ClaudeCode.CardSettings
   alias Conductor.Adapters.AISession.ClaudeCode.CardUser
   alias Conductor.Adapters.AISession.ClaudeCode.Config
-  alias Conductor.Adapters.AISession.ClaudeCode.Settings
-
-  # The ids of the login that Remote Control needs: with no organization id it fetches it once at its start, and when
-  # that one fetch fails it does not register, so nobody sees the session. No name, email or token is copied.
-  @login_ids ["accountUuid", "organizationUuid"]
 
   @doc "Copies Conductor's `claude` program into the home of the Linux user of `card`, unless it has one of that size."
   @spec program(String.t()) :: :ok | {:error, term()}
@@ -71,31 +67,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Claude do
   defp no_refresh(login), do: login
 
   @doc """
-  Writes `~/.claude.json` of the Linux user of `card`, whose clone is `dir`: the MCP servers and the login ids of
-  Conductor's own settings file `claude_settings`, the onboarding seen, and the answers to the one-time dialogs.
+  Writes `~/.claude.json` of the Linux user of `card`, whose clone is `dir`, and the header script of the Gitea MCP
+  server that it names (`ClaudeCode.CardSettings.write/2`).
   """
   @spec settings(String.t(), Path.t()) :: :ok | {:error, term()}
-  def settings(card, dir) do
-    path = Path.join(CardUser.home(card), ".claude.json")
-
-    with {:ok, own, _mode} <-
-           Settings.read(Path.expand(Config.setting(:claude_settings)), :conductor),
-         do: Settings.accept_dialogs(path, dir, {:card, card}, values(own))
-  end
-
-  # The values of Conductor's own ~/.claude.json that the home of a Card's user gets.
-  defp values(%{} = own) do
-    ids = Map.take(Map.get(own, "oauthAccount") || %{}, @login_ids)
-
-    servers = %{
-      "hasCompletedOnboarding" => true,
-      "mcpServers" => Map.get(own, "mcpServers") || %{}
-    }
-
-    if map_size(ids) == length(@login_ids),
-      do: Map.put(servers, "oauthAccount", ids),
-      else: servers
-  end
-
-  defp values(_other), do: %{"hasCompletedOnboarding" => true}
+  defdelegate settings(card, dir), to: CardSettings, as: :write
 end
