@@ -44,24 +44,52 @@ defmodule Conductor.Core.CodeReview do
           blocks?: boolean()
         }
 
-  @typedoc "The result of one review. A result with no `rated` has no rated miss."
+  @typedoc """
+  The result of one review. A result with no `rated` has no rated miss. ReviewCode adds `spec`, the digest of the Card
+  text that the review read (conductor#651).
+  """
   @type result :: %{
           required(:rows) => [row()],
           required(:score) => {String.t(), String.t()},
           required(:round) => pos_integer(),
           required(:blocking) => [String.t()],
           optional(:rated) => [String.t()],
+          optional(:spec) => String.t(),
           required(:verdict) => String.t()
         }
 
   @doc """
-  The fingerprint of the inputs of one review: the Card spec, the RULE rows of the checklist (the key and the text of
-  each) and the reviewable diff, with no commit (conductor#590). The marker records it, and ReviewCode carries a pass to
-  a newer commit with the same fingerprint. It leaves out the prompt and the model: a change of them never samples a
-  saved result again (docs/decisions/20261204205500-code-review-never-loops.md).
+  The fingerprint of the inputs of one review: the Card spec and the pull request's own change (`own_change/1`), with
+  no commit (conductor#590, conductor#651). The marker records it, and ReviewCode carries a pass to a newer commit with
+  the same fingerprint. It leaves out the RULE rows of master: after a pass the blocking set is empty, and a later round
+  can only shrink it, so a change of master's guides cannot change the verdict. It leaves out the prompt and the model:
+  a change of them never samples a saved result again (docs/decisions/20261204205500-code-review-never-loops.md).
   """
   @spec inputs(keyword()) :: String.t()
   def inputs(parts), do: Fingerprinter.hash(["code-review", Map.new(parts)])
+
+  @doc """
+  The pull request's own change in `diff` (conductor#651): `diff` with no `index` line and no line numbers in a hunk
+  header. An update of the branch from master gives new blob ids and new line numbers, and the same own change.
+  """
+  @spec own_change(String.t()) :: String.t()
+  def own_change(diff) do
+    diff
+    |> String.split("\n")
+    |> Enum.reject(&String.starts_with?(&1, "index "))
+    |> Enum.map_join("\n", &hunk_header/1)
+  end
+
+  # A hunk header with no line numbers and no context text: both move when master adds lines above the change.
+  defp hunk_header("@@ " <> _rest), do: "@@"
+  defp hunk_header(line), do: line
+
+  @doc """
+  `result` with `spec`, the digest of `card_text`, the Card text that the review read (`Review.spec_digest/1`,
+  conductor#651). The marker records it.
+  """
+  @spec with_spec(result(), String.t()) :: result()
+  def with_spec(result, card_text), do: Map.put(result, :spec, Review.spec_digest(card_text))
 
   @doc """
   The part of `diff` that the Reviewer reads (conductor#285): every file part of `diff` unchanged, except each one

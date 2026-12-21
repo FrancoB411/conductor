@@ -1,7 +1,8 @@
 defmodule Conductor.Features.Conductor590Test do
   # dendral/conductor#590: a passed code review holds across an update of the branch from master. ReviewCode writes the
-  # pass again for the new commit when the diff, the Card text and the RULE rows are those of the pass, and calls no
-  # Reviewer. A push that changes the diff, or a RULE row that master changes, gets a review of its own. It drives the
+  # pass again for the new commit when the diff and the Card text are those of the pass, and calls no Reviewer. A push
+  # that changes the diff gets a review of its own. A RULE row that master changes keeps the pass (conductor#651,
+  # test/features/conductor_651_test.exs). It drives the
   # real Gitea Adapter through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex), as the tests of
   # conductor#473 and conductor#548 do.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -9,16 +10,14 @@ defmodule Conductor.Features.Conductor590Test do
   # named process.
   use Cabbage.Feature, async: false, file: "conductor-590.feature"
 
+  import Conductor.Inputs.ReviewTicks
+
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.BuildOrder
-  alias Conductor.Core.Facts.Column
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
-  alias Conductor.Inputs.Sensors
-  alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
 
@@ -61,7 +60,6 @@ defmodule Conductor.Features.Conductor590Test do
   # A guide of the Card's repo at master with one RULE row (conductor#300).
   @rule_guide "guides/rules.md"
   @rule "## Short Lines\n\nKeep each line short.\n(checked by review: a length needs judgment)\n"
-  @changed_rule "## Short Lines\n\nKeep each line under 120 characters.\n(checked by review: a length needs judgment)\n"
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -126,19 +124,6 @@ defmodule Conductor.Features.Conductor590Test do
     {:ok, %{b: "c0ffee2"}}
   end
 
-  # Scenario: A guide rule changes on master
-
-  defwhen ~r/^master changes the text of a RULE row, and Conductor updates the branch to commit B\z/,
-          _,
-          %{card: card} do
-    [repo, _number] = String.split(card, "#")
-    Twin.commit_file(repo, @rule_guide, @changed_rule)
-    b = update_from_master(card)
-    Twin.ci(card, "success")
-    ticks(card, 3)
-    {:ok, %{b: b}}
-  end
-
   defthen ~r/^ReviewCode calls the Reviewer once for B\z/, _, %{card: card, b: b} do
     assert [{_prompt_a, _ask_a}, {_prompt_b, ask_b}] = FakeReviewer.calls(card)
     assert ask_b =~ "at commit #{b}"
@@ -179,24 +164,5 @@ defmodule Conductor.Features.Conductor590Test do
     tick(card)
     assert %{head: "update-" <> _ = b} = Twin.pull_request(card)
     b
-  end
-
-  defp tick_until_review(card, tries) do
-    tick(card)
-    if reviews(card) == [] and tries > 1, do: tick_until_review(card, tries - 1)
-  end
-
-  defp reviews(card), do: Enum.filter(Twin.comments(card), &(&1 =~ "<!-- code-review "))
-
-  defp ticks(card, n), do: for(_n <- 1..n, do: tick(card))
-
-  # One Poller pass for one Card: each Sensor reads it, the board reconcile gives the Board order of the Build column,
-  # and ObanUniqueJob runs each Command picked.
-  defp tick(card) do
-    {:ok, column} = Gitea.column(card)
-    :ok = StateKeeper.update(%Column{card: card, column: column})
-    :ok = Sensors.GitHost.read(card)
-    :ok = StateKeeper.update(%BuildOrder{order: [card]})
-    Oban.drain_queue(queue: :default)
   end
 end

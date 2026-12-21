@@ -10,20 +10,49 @@ defmodule Conductor.Core.Lifecycle.ReviewAgain do
   A failed answer stops the Card at `ReviewNotFailed` again, keyed with that time, so its Engineer gets one more Fresh
   Start.
 
+  A change of the Card's text after a failed review of the newest commit is a request to run `CodeReviewPassed` again
+  too (conductor#651), at the time of the change: the Card's `updated_at`, in Unix seconds. The review names the digest
+  of the Card text that it read (`spec`), so the walk sees the change with no Fact of its own, and the review that
+  answers it reads the new text and ends it. A change after a pass, or after a `stop`, asks for nothing: a later round
+  can only shrink the blocking set, and a `stop` waits for the Owner.
+
   A stop at `MasterCurrent` runs its fix only on a request to run it again: with no request, the merge queue gives the
   update in the Card's turn (conductor#548).
   """
 
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
 
-  @doc "The time of the newest request to run `check` again that no review answered, or nil."
+  @doc """
+  The time of the newest request to run `check` again that no review answered, or nil. For `CodeReviewPassed`, a change
+  of the Card's text after a failed review of the newest commit is such a request (conductor#651).
+  """
   @spec again(module(), map()) :: String.t() | nil
-  def again(CodeReviewPassed, %{code_review: %{again: at}, run_again: %{CodeReviewPassed => at}}),
-    do: nil
-
+  def again(CodeReviewPassed, facts), do: requested(facts) || amended(facts)
   def again(check, facts), do: get_in(facts, [:run_again, check])
+
+  # The request of the Owner or the TechLead to run CodeReviewPassed again that no review answered, or nil.
+  defp requested(%{code_review: %{again: at}, run_again: %{CodeReviewPassed => at}}), do: nil
+  defp requested(facts), do: get_in(facts, [:run_again, CodeReviewPassed])
+
+  # The time of the change of the Card's text after the failed review of the newest commit, or nil (conductor#651).
+  defp amended(%{
+         code_review: %CodeReview{commit: head, verdict: "fail", spec: spec},
+         pull_request: %{head: head},
+         card: %{body: body, updated_at: updated_at}
+       })
+       when is_binary(spec) and is_binary(updated_at) do
+    with false <- CodeReview.spec_digest(body) == spec,
+         {:ok, at, _offset} <- DateTime.from_iso8601(updated_at) do
+      Integer.to_string(DateTime.to_unix(at))
+    else
+      _same_or_no_time -> nil
+    end
+  end
+
+  defp amended(_facts), do: nil
 
   @doc """
   The Check whose fix runs when the walk stops at `check`, with the time that keys that fix once more, or nil:

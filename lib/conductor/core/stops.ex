@@ -32,7 +32,8 @@ defmodule Conductor.Core.Stops do
   6. A Command of the Card failed, and Oban runs it again, or Oban stopped it after its 3 tries (conductor#309):
      `conductor-error`. Its text names the Command, its tries and its last error, with each secret removed
      (`Conductor.Core.FailedCommands`, conductor#284), and changes when they change. The view of the Card gives that
-     text.
+     text. A newer start or restart of the Card's Engineer, or a newer push, supersedes the failed Command
+     (conductor#649): the Card then has no `conductor-error` of it.
   6a. The Engineer's session lost its Claude login (`logged_out`, conductor#564): `logged-out`, from the end of the
      turn that failed. Conductor ends it once: the Stop shows, and the CommandPicker restarts the Engineer, whose start
      writes the login again (`ender/1`). The prompt of the new session ends the Stop. A login that fails again after
@@ -99,7 +100,9 @@ defmodule Conductor.Core.Stops do
      move into Build (conductor#496). Within the acting budget it has no Stop; past it Conductor has a bug:
      `conductor-error` from the end of the budget, a Delay that the TechLead acts on. The budget runs from the latest of
      the start of the Card's state and its newest done Command that moves it (`acted`, from the job queue, so a restart
-     keeps it: conductor#545); a view with neither has no Stop. Its text
+     keeps it: conductor#545), and the Clock Fact that first shows the wait (conductor#649): the end of the Card's
+     newest Stop, or this Clock Fact when the Card leaves an open Stop of another Cause than `conductor-error`. So a
+     cleared blocker gives no `conductor-error` from an old Command. A view with none of them has no Stop. Its text
      names that Command and its time (conductor#496). So no Card state falls to `no-reason`: it is no Cause, and only
      its words and its pill stay, for the Stops that it gave before (conductor#536). A Fact that the StateKeeper did
      not read yet is unknown (conductor#491): the Build queue before the first one (`waiting?`), or the required checks
@@ -338,7 +341,7 @@ defmodule Conductor.Core.Stops do
   end
 
   def changes(open, view, now) do
-    {cause, since} = view |> cause(now) |> budget_known(open)
+    {cause, since} = view |> left_stop(open, now) |> cause(now) |> budget_known(open)
 
     # None while an unread Fact hides the Cause, but the end of a refusal's Stop that the Engineer moved past
     # (conductor#512).
@@ -347,6 +350,12 @@ defmodule Conductor.Core.Stops do
       cause -> moved(open, {cause, since}, view, now)
     end
   end
+
+  # The view with the time at which the Card leaves the state of its open Stop, when that Stop is not Conductor's own
+  # `conductor-error` (conductor#649): if the Card now waits on Conductor's next Command, that wait starts at this
+  # Clock Fact, the read that first shows it, and not at an older done Command.
+  defp left_stop(view, %{cause: "conductor-error"}, _now), do: view
+  defp left_stop(view, _open, now), do: Map.put(view, :left_stop_at, now)
 
   # A green Card whose merge budget is unknown (conductor#537): an open `merge-not-run` Stop stays, as its end is
   # unknown. With any other open Stop, or none, the Card is within its budget, so no Stop starts.
@@ -567,15 +576,24 @@ defmodule Conductor.Core.Stops do
     {Known.named("no-reason", over != nil), over}
   end
 
-  # The time from which a Card waits on Conductor's next Command: the later of `since` and the time of the Card's newest
-  # done Command; nil when neither is known.
+  # The time from which a Card waits on Conductor's next Command: the latest of `since`, the time of the Card's newest
+  # done Command, and the read that first showed the wait (conductor#649): the end of the Card's newest ended Stop, or
+  # this Clock Fact when the Card leaves its open Stop. The `stops` table holds both, so a restart keeps them. nil when
+  # none is known.
   defp waits_from(since, view) do
     acted = Map.get(view, :acted)
 
-    [since, acted && acted.at]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.max(DateTime, fn -> nil end)
+    [
+      since,
+      acted && acted.at,
+      Map.get(view, :ended_at),
+      Map.get(view, :left_stop_at)
+    ]
+    |> latest()
   end
+
+  # The latest of `times`, nil ones aside; nil when none is known.
+  defp latest(times), do: times |> Enum.reject(&is_nil/1) |> Enum.max(DateTime, fn -> nil end)
 
   defp rules(%{over: over, engineer: %Engineer{}}, _now) when over != nil,
     do: {"session-not-ended", nil}

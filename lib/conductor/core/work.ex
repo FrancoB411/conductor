@@ -10,7 +10,10 @@ defmodule Conductor.Core.Work do
   1. `:not_open`: the StateKeeper holds no Facts of the Card, as after a start: it keeps no copy of them
      (conductor#545). No Engineer ends by it, and no Stop: the Board Sensor first reads the
      Card of a running Engineer (conductor#541) or of an open Stop (conductor#542) from Gitea, and its Facts decide.
-     The Stops read the route as an unknown Card (`Conductor.Core.Stops.Known.cause/2`).
+     The Stops read the route as an unknown Card (`Conductor.Core.Stops.Known.cause/2`). A Card whose Facts hold no
+     column is not open either, unless its walk gives Done (conductor#649): the Board Sensor sends the `Column` Fact
+     last, after the GitHost Sensor's read of the Card, so until it comes no Sensor read the whole Card since the
+     start. An unknown column is not `:off_board`.
   2. `:done`: the walk of the Card gives Done, or the Card is in the Done column with no merge: the Owner moved it
      there by hand, so the walk does not reach Done (Dendral-Platform#805).
   3. `:off_board`: the Board Sensor read no column for the Card: the Owner took it off the Board.
@@ -30,6 +33,8 @@ defmodule Conductor.Core.Work do
 
       iex> Conductor.Core.Work.over(nil, nil)
       :not_open
+      iex> Conductor.Core.Work.over(%{blockers: []}, %{stage: :draft})
+      :not_open
       iex> Conductor.Core.Work.over(%{column: "Done"}, %{stage: :done})
       :done
       iex> Conductor.Core.Work.over(%{column: "Done"}, %{stage: :review})
@@ -44,6 +49,7 @@ defmodule Conductor.Core.Work do
   @spec over(Facts.t() | nil, map() | nil) :: why() | nil
   def over(nil, _walk), do: :not_open
   def over(_facts, %{stage: :done}), do: :done
+  def over(facts, _walk) when not is_map_key(facts, :column), do: :not_open
   def over(%{column: "Done"}, _walk), do: :done
   def over(%{column: nil}, _walk), do: :off_board
   def over(%{card: %{state: "closed"}}, _walk), do: :closed
