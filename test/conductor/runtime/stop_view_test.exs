@@ -17,6 +17,7 @@ defmodule Conductor.Runtime.StopViewTest do
       green: %{},
       merge_budget: 600,
       unreported: %{},
+      no_ci_started_after: 600,
       errors: %{},
       acting: %{},
       ended: %{},

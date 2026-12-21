@@ -6,6 +6,9 @@ defmodule Conductor.Runtime.NoCIStartedTest do
 
   conductor#527: while a job of the newest commit runs, the StateKeeper times no commit. A job that needs other jobs,
   such as `e2e` of `pr-qa.yml`, has no status until those jobs end. That wait is not "No CI started".
+
+  conductor#673: a job that waits for a runner after the other jobs end has no status either. "No CI started after"
+  runs from the newest end of a required check, not only from the push.
   """
 
   # Not async: the test names the Gitea module as the GitHost Adapter in the app's config, and the StateKeeper and the
@@ -135,6 +138,44 @@ defmodule Conductor.Runtime.NoCIStartedTest do
 
     assert [%Stop{cause: "ci-running", ended_at: nil, text: text}] = stops(card)
     refute String.starts_with?(text, "No CI started")
+  end
+
+  # Scenario: A job waits its turn after the other jobs of the run ended (conductor#673)
+  #   Given a Card in Build whose CI file has the jobs e2e-1, e2e-2 and e2e, and e2e needs e2e-1 and e2e-2
+  #   And Gitea saw the push 15 minutes ago, e2e-1 and e2e-2 ended 2 minutes ago, and e2e has no status
+  #   When a Clock Fact comes
+  #   Then the Card's Stop is ci-running, and its text does not start with "No CI started"
+  test "a job that waits its turn after the other jobs ended gives no No CI started within its wait" do
+    card = Twin.add_card()
+    Twin.write_card(card, CardText.valid())
+    Twin.move(card, "Build")
+    tick(card)
+
+    Twin.open_pull_request(card, "c0ffee1", [], at: @t0)
+    [%{merge_base: base}] = Twin.pulls("conductor")
+    Twin.commit_tree("conductor", base, %{".gitea/workflows/pr-qa.yml" => @needs_ci_file})
+
+    # Both parts ended green 13 minutes after the push. e2e waits for a runner, so Gitea gives it no status, and the
+    # combined CI result is green: the guard of conductor#527 does not hold.
+    org = Application.fetch_env!(:conductor, Gitea)[:org]
+    ended = DateTime.add(@t0, 13 * 60)
+
+    for {part, job} <- [{"e2e-1", 1}, {"e2e-2", 2}] do
+      url = "/#{org}/conductor/actions/runs/7/jobs/#{job}"
+      Twin.post_status(card, "PR QA / #{part} (pull_request)", "success", url, at: ended)
+    end
+
+    HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "Pushed."})
+    tick(card)
+    StopsPass.run(DateTime.add(@t0, 10))
+    StopsPass.run(DateTime.add(@t0, 15 * 60))
+
+    assert [%Stop{cause: "ci-running", ended_at: nil, text: text}] = stops(card)
+    refute String.starts_with?(text, "No CI started")
+
+    # Past the wait from the newest end, e2e is "No CI started".
+    StopsPass.run(DateTime.add(ended, @no_ci_started_after + 5))
+    assert %Stop{ended_at: nil, text: "No CI started" <> _rest} = List.last(stops(card))
   end
 
   # One tick of the Poller for one Card: each Sensor reads it, and ObanUniqueJob runs each Command picked.
