@@ -201,9 +201,12 @@ defmodule Conductor.Core.CommandPicker do
       ...> )
       [%{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer:41"}]
   """
-  @spec after_end([command()], map()) :: [command()]
+  @spec after_end([command()], %{
+          required(:ends) => %{binary() => binary()},
+          optional(atom()) => term()
+        }) ::
+          [command()]
   def after_end(commands, %{ends: ends}), do: for(command <- commands, do: keyed(command, ends))
-  def after_end(commands, _event), do: commands
 
   defp keyed(%{command: @start_engineer, card: card, fingerprint: fingerprint} = command, ends) do
     case ends do
