@@ -122,8 +122,10 @@ defmodule Conductor.Features.Conductor661Test do
     %{url: MenuBrowser.serve(), env: [{"STEP_URL", StepServer.serve(steps)}]}
   end
 
+  # One project at a time: the tests share one world, and CI runs two Playwright workers, which would run two projects
+  # at once (PLAYWRIGHT_WORKERS=2). Each test changes the world and counts the Lane cards.
   defp spec(%{url: url, env: env}, test, projects),
-    do: MenuBrowser.run(@spec_file, url, test, projects, env)
+    do: Enum.each(projects, &MenuBrowser.run(@spec_file, url, test, [&1], env))
 
   # The number of Lane cards that the page shows.
   defp lanes(conn) do
