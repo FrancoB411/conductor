@@ -1,5 +1,7 @@
 # The Owner Approves an Irreversible Merge by Grant, and Conductor Merges It in Its Turn
 
+**Date:** Mon 2026-12-21
+
 **Status:** accepted. The Owner picked it on 2026-12-21 through the TechLead's question, in
 [card 652: The Owner approves an Irreversible Card's merge with a grant line](https://git.dendral.net/dendral/conductor/issues/652):
 "Approve by grant (Recommended)". It changes the second approval of [0024](0024-two-owner-approvals.md): the Owner
@@ -16,7 +18,8 @@ the merge is needed.
 
 ## Decision
 
-1. **The grant line `merge <repo>#<n>` approves the merge.** It is a grant kind of the existing grants (card 325). The
+1. **The grant line `merge <repo>#<n>` approves the merge.** It is a grant kind of the existing grants of
+   [card 325: The Owner grants a move into Build in the TechLead chat](https://git.dendral.net/dendral/conductor/issues/325). The
    TechLead spends it with the tool `approve_merge`, and the Authorizer refuses the tool with no live grant for the
    Card. The Command writes one marker comment on the Card. The GitHost Sensor reads it back into the approval of the
    move, so a restart reads the same grant, and a move back to Draft withdraws it.

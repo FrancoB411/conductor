@@ -16,6 +16,7 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.NoBlockers
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.SpecValid
   alias Conductor.Core.OwnerTime
   alias Conductor.Core.Stops
@@ -1545,7 +1546,19 @@ defmodule Conductor.Core.StopsTest do
       assert Stops.alert(spent) =~ "The Owner must act."
     end
 
-    # conductor#630: only a walk that stops at CodeReviewPassed with Fail makes an owner-decision in Build the Owner's.
+    # conductor#652: an Irreversible Card with no grant of its merge waits in Build at Reversible, on the Owner.
+    test "The alert of an Irreversible Card that waits in Build on the Owner's grant names the Owner" do
+      waiting =
+        open("owner-decision", @now)
+        |> Map.put(:stage, :build)
+        |> Map.put(:stopped_at, {Reversible, :wait})
+
+      assert Stops.alert(waiting) =~ "The Owner must act."
+      refute Stops.alert(waiting) =~ "The TechLead must act"
+    end
+
+    # conductor#630: only a walk that stops at CodeReviewPassed with Fail, or at Reversible with Wait (conductor#652),
+    # makes an owner-decision in Build the Owner's.
     test "The alert of an owner-decision in Build names the Owner only for a spent code review" do
       build = Map.put(open("owner-decision", @now), :stage, :build)
 

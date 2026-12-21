@@ -43,8 +43,9 @@ defmodule Conductor.Core.Stops do
      until the Command's result comes. Past the acting budget (`acting_budget`, 10 minutes) the Command hangs:
      `conductor-error` from the end of the budget, whose text names the Command. A Card that moves keeps its own
      state and time, and an open dialog of the Engineer stays the Owner's `owner-decision`.
-  7. The Card is in Review, and the code review of its newest commit still blocks after the last fix try: its walk
-     stops at `CodeReviewPassed` with Fail: `owner-decision` (conductor#165).
+  7. The code review of the Card's newest commit still blocks after the last fix try: its walk stops at
+     `CodeReviewPassed` with Fail: `owner-decision` (conductor#165). An Irreversible Card with no grant of its merge
+     stops its walk at `Reversible` with Wait, in Build: `owner-decision` too (conductor#652).
   8. The Card is in Review, its CI is green, and it has the label `change/irreversible` with no grant of its merge:
      `owner-decision` from the green CI. Only the Owner approves the merge of an irreversible Card, so it gets no
      merge budget (conductor#94, conductor#652).
@@ -198,8 +199,9 @@ defmodule Conductor.Core.Stops do
 
   # The Causes whose Delay only the Owner can end (conductor#275): a refusal of the AI Coding Tool's guard (only the
   # Owner grants), a blocker (the Owner's own move), and an item of the TechLead's list that the TechLead did not see.
-  # `owner-decision` is the Owner's only for a Card in Review, whose code review spent its budget (conductor#165). The
-  # TechLead can end each other Delay.
+  # `owner-decision` is the Owner's only for a Card in Review, and for a Card in Build whose walk stops at a spent code
+  # review (conductor#630) or at an Irreversible merge with no grant (conductor#652). The TechLead can end each other
+  # Delay.
   @owner_causes ["guard-refused", "blocked", "not-acknowledged"]
 
   # The start of the text of a `ci-running` Stop past "No CI started after" (conductor#122): its wait passed.
@@ -494,7 +496,8 @@ defmodule Conductor.Core.Stops do
   @doc """
   The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
   (conductor#275). The Owner must act on a Cause that only the Owner can end (`@owner_causes`), on `owner-decision`
-  of a Card in Review (`open.stage`), and on a code review that spent its fix tries (`open.stopped_at`, conductor#630).
+  of a Card in Review (`open.stage`), on a code review that spent its fix tries (`open.stopped_at`, conductor#630), and
+  on an Irreversible Card that waits in Build on the grant of its merge (`Reversible` with Wait, conductor#652).
   The TechLead must act on each other Delay, or Conductor has a bug. For a
   `conductor-error` Stop it also quotes the text of the Stop, the failed Command and its last error (conductor#284).
   For a `blocked` Stop it quotes the text that names each blocker (conductor#122). For `not-acknowledged`, an item of
@@ -515,7 +518,8 @@ defmodule Conductor.Core.Stops do
   defp actor(%{cause: cause}) when cause in @owner_causes, do: "The Owner must act."
   defp actor(%{cause: "owner-decision", stage: :review}), do: "The Owner must act."
 
-  # A code review that spent its fix tries waits on the Owner in Build (conductor#630).
+  # A code review that spent its fix tries, and an Irreversible Card with no grant of its merge, wait on the Owner in
+  # Build (conductor#630, conductor#652): `walk_cause/1` names `owner-decision` for both.
   defp actor(%{cause: "owner-decision", stopped_at: {_check, _result}} = open) do
     if walk_cause(open) == "owner-decision",
       do: "The Owner must act.",
