@@ -3,6 +3,8 @@ defmodule Conductor.Core.CodeReview.Comment do
   The comment that records one code review on the Card (conductor#165): a sentence for the Engineer, the rows, the Score
   with its reason, and the marker that the GitHost Sensor reads back as the Card's `CodeReview` Fact:
   `<!-- code-review commit=<commit> inputs=<fingerprint> round=<n> blocking=<keys> verdict=<pass|fail|stop> -->`.
+  A review with a Fail of a rated RULE row adds ` rated=<keys>` after the verdict (conductor#643). Each such row shows
+  as `Rated` and never blocks. A reader counts it from the marker.
   A review that ran for a request to run `CodeReviewPassed` again ends its marker with ` again=<time>`, the time of that
   request, so the review answers the request (conductor#473). A carried pass (`carried/3`, conductor#590) has the
   marker and no rows. Conductor writes each comment once and never edits it
@@ -12,7 +14,7 @@ defmodule Conductor.Core.CodeReview.Comment do
   alias Conductor.Core.Facts.CodeReview, as: Review
   alias Conductor.Core.Facts.ReviewScores
 
-  @marker ~r/<!-- code-review commit=(\S+) inputs=(\S+) round=(\d+) blocking=(.*?) verdict=(\w+)(?: again=(\S+))? -->/
+  @marker ~r/<!-- code-review commit=(\S+) inputs=(\S+) round=(\d+) blocking=(.*?) verdict=(\w+)(?: rated=(.*?))?(?: again=(\S+))? -->/
 
   # The Score row of the table: `| SCORE | <score> |  |  |  | <reason> |`.
   @score_row ~r/^\| SCORE \| (\d+) \|[^|]*\|[^|]*\|[^|]*\| (.*) \|$/m
@@ -25,6 +27,7 @@ defmodule Conductor.Core.CodeReview.Comment do
           String.t()
   def text(result, commit, inputs, again \\ nil) do
     {score, reason} = result.score
+    rated = Map.get(result, :rated, [])
 
     rows =
       for row <- result.rows,
@@ -37,9 +40,9 @@ defmodule Conductor.Core.CodeReview.Comment do
     | --- | --- | --- | --- | --- | --- |
     #{Enum.join(rows ++ [cells(["SCORE", score, "", "", "", reason])], "\n")}
 
-    A Fail row blocks only when its row is on the checklist, its quote is in that row's text word for word, and it names a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice.
+    A Fail row blocks only when its row is on the checklist and its quote is in that row's text word for word. It must also name a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice. A Rated row missed a guide rule marked rated by review: the review records it and never blocks for it.#{rated_line(rated)}
 
-    <!-- code-review commit=#{commit} inputs=#{inputs} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict}#{again(again)} -->
+    <!-- code-review commit=#{commit} inputs=#{inputs} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict}#{marker_rated(rated)}#{again(again)} -->
     """
   end
 
@@ -56,6 +59,12 @@ defmodule Conductor.Core.CodeReview.Comment do
     <!-- code-review commit=#{commit} inputs=#{inputs} round=#{round} blocking= verdict=pass -->
     """
   end
+
+  defp marker_rated([]), do: ""
+  defp marker_rated(keys), do: " rated=" <> Enum.join(keys, ",")
+
+  defp rated_line([]), do: ""
+  defp rated_line(keys), do: " Rated rows: " <> Enum.join(keys, ", ") <> "."
 
   defp again(nil), do: ""
   defp again(at), do: " again=" <> at
@@ -88,8 +97,9 @@ defmodule Conductor.Core.CodeReview.Comment do
   @spec reviews(String.t(), [String.t()]) :: [Review.t()]
   def reviews(card, comments) do
     for comment <- comments,
-        [_marker, commit, inputs, round, blocking, verdict | again] <-
+        [_marker, commit, inputs, round, blocking, verdict | rest] <-
           Regex.scan(@marker, comment),
+        [rated, again] = Enum.take(rest ++ ["", nil], 2),
         do: %Review{
           card: card,
           commit: commit,
@@ -97,7 +107,8 @@ defmodule Conductor.Core.CodeReview.Comment do
           round: String.to_integer(round),
           blocking: String.split(blocking, ",", trim: true),
           verdict: verdict,
-          again: List.first(again)
+          again: if(again in [nil, ""], do: nil, else: again),
+          rated: String.split(rated, ",", trim: true)
         }
   end
 

@@ -1,11 +1,12 @@
 defmodule Conductor.Core.CodeReview.Checklist do
   @moduledoc """
-  The closed checklist of a code review (conductor#165; guides/architecture/validation-and-review.md, section 5): one
-  row for each Definition of Done line of the Card (`DOD n`), one for each scenario (`SCENARIO n`), one for each line
-  of the Card's `### Enforced Rules` (`ENFORCED n`, conductor#260), and one for each guide section that holds a line
-  `(checked by review: ...)` (`RULE <guide>#<anchor>`, conductor#300). The review drops every other row. Each row
-  keeps its text: a Fail row must quote it word for word to block. The text of an `ENFORCED` row is the Card's line itself, so its Fail
-  quotes the Card's line.
+  The closed checklist of a code review (conductor#165; guides/architecture/validation-and-review.md, section 5).
+  It has one row for each Definition of Done line of the Card (`DOD n`) and one for each scenario (`SCENARIO n`).
+  It has one row for each line of the Card's `### Enforced Rules` (`ENFORCED n`, conductor#260).
+  It has one row for each guide section that holds a line `(checked by review: ...)` or `(rated by review: ...)`.
+  A guide row has the key `RULE <guide>#<anchor>` (conductor#300 and conductor#643). The review drops every other row.
+  Each row keeps its text: a Fail row must quote it word for word to block. The text of an `ENFORCED` row is the
+  Card's line itself, so its Fail quotes the Card's line.
   """
 
   alias Conductor.Core.CardSpec
@@ -13,17 +14,26 @@ defmodule Conductor.Core.CodeReview.Checklist do
   # A Scenario line, with the lines after it up to the next Scenario line or the end of the gherkin fence.
   @scenario ~r/^[ \t]*Scenario(?: Outline)?:.*(?:\n(?![ \t]*(?:Scenario(?: Outline)?:|```)).*)*/m
 
-  @typedoc "One row of the checklist: its key, such as `DOD 2`, and the text that a quote must come from."
-  @type item :: %{key: String.t(), text: String.t()}
+  @typedoc """
+  One row of the checklist: its key, such as `DOD 2`, and the text that a quote must come from. A RULE row of a rated
+  section carries `rated: true` (conductor#643): its Fail never blocks.
+  """
+  @type item :: %{
+          required(:key) => String.t(),
+          required(:text) => String.t(),
+          optional(:rated) => true
+        }
 
   @typedoc "A guide: its path in its repo, such as `testing.md`, and its Markdown text."
   @type guide :: {String.t(), String.t()}
 
   @doc ~S"""
-  The RULE rows of `guides`, in order (conductor#300): one for each section that holds a line with
-  `(checked by review:`, keyed `RULE <path>#<anchor>`, with the section's text. The section of a line is the one under
-  the nearest heading above it. A line inside a code fence, a line before the first heading, and a mark in backticks
-  make no row.
+  The RULE rows of `guides`, in order (conductor#300). Each section that holds a line with `(checked by review:` or
+  `(rated by review:` gives one row. The row has the key `RULE <path>#<anchor>` and the section's text.
+  The section of a line is the one under the nearest heading above it. A line inside a code fence makes no row. A line
+  before the first heading and a mark in backticks make no row either. A section whose own marks all say
+  `(rated by review:` gives a row with `rated: true` (conductor#643). A section with a checked mark of its own stays
+  checked.
 
       iex> Conductor.Core.CodeReview.Checklist.rules([{"a.md", "# A\n\n## Rule\n\nDo it.\n(checked by review: why)\n"}])
       [%{key: "RULE a.md#rule", text: "## Rule\n\nDo it.\n(checked by review: why)"}]
@@ -32,19 +42,32 @@ defmodule Conductor.Core.CodeReview.Checklist do
   def rules(guides) do
     rows =
       for {path, text} <- guides,
-          anchor <- reviewed_anchors(text),
-          do: %{key: "RULE #{path}##{anchor}", text: section(text, anchor)}
+          {anchor, marks} <- marked_anchors(text),
+          do: rated(%{key: "RULE #{path}##{anchor}", text: section(text, anchor)}, marks)
 
     Enum.uniq_by(rows, & &1.key)
   end
 
-  # The anchor of each section of `text` that holds a checked by review line, once each, in order.
-  defp reviewed_anchors(text) do
+  # A row whose own mark lines are all rated marks carries `rated: true`.
+  defp rated(row, marks) do
+    if Enum.all?(marks, &CardSpec.rated_mark?/1), do: Map.put(row, :rated, true), else: row
+  end
+
+  # Each section of `text` that holds a checked or rated by review line, in order, as `{anchor, mark lines}`. The mark
+  # lines are those under its own heading, not those of a lower heading.
+  defp marked_anchors(text) do
+    pairs = marks(text)
+    lines = Enum.group_by(pairs, &elem(&1, 0), &elem(&1, 1))
+    for anchor <- pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq(), do: {anchor, lines[anchor]}
+  end
+
+  # Each mark line of `text` with the anchor of the heading above it, in order.
+  defp marks(text) do
     text
     |> lines()
     |> Enum.map_reduce(nil, fn
       {line, nil, false}, anchor ->
-        {if(anchor && CardSpec.review_mark?(line), do: anchor), anchor}
+        {if(anchor && CardSpec.review_mark?(line), do: {anchor, line}), anchor}
 
       {line, _level, false}, _anchor ->
         {nil, anchor(line)}
@@ -54,7 +77,6 @@ defmodule Conductor.Core.CodeReview.Checklist do
     end)
     |> elem(0)
     |> Enum.reject(&is_nil/1)
-    |> Enum.uniq()
   end
 
   # Each line of `text` as `{line, level, fenced}`: the level of a heading, nil for a line that is no heading, and true

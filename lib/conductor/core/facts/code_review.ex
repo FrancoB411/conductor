@@ -12,6 +12,9 @@ defmodule Conductor.Core.Facts.CodeReview do
 
   A review that ran for a request to run `CodeReviewPassed` again names the time of that request (`again`, conductor#473):
   it answers the request. Any other review has none.
+
+  `rated` names the RULE rows of rated guide sections that missed (conductor#643). They never block, so a reader can
+  count the misses of each rule over time.
   """
 
   @type t :: %__MODULE__{
@@ -21,13 +24,14 @@ defmodule Conductor.Core.Facts.CodeReview do
           blocking: [String.t()],
           verdict: String.t(),
           inputs: String.t() | nil,
-          again: String.t() | nil
+          again: String.t() | nil,
+          rated: [String.t()]
         }
 
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
 
   @enforce_keys [:card, :commit, :round, :verdict]
-  defstruct [:card, :commit, :round, :verdict, blocking: [], inputs: nil, again: nil]
+  defstruct [:card, :commit, :round, :verdict, blocking: [], inputs: nil, again: nil, rated: []]
 
   @doc """
   The requests to run a Check again, `run_again` (a time for each Check), less the request to run `CodeReviewPassed`
