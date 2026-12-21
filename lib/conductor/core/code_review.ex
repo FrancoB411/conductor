@@ -15,8 +15,8 @@ defmodule Conductor.Core.CodeReview do
      file, so its row never blocks. Any other Fail row is advice. A plain code check fails an `ENFORCED` row whose
      quoted Rule is in a Guide line that does not name its Check (`CodeReview.EnforcedRules`, conductor#287): its row
      names the Guide line and the text to add, and it needs no citation of the Reviewer. A RULE row of a guide section
-     marked `(rated by review: ...)` never blocks (conductor#643): its Fail shows as `Rated`, and the comment records
-     it in `rated`.
+     marked `(rated by review: ...)` never blocks (conductor#643). Its Fail shows as `Rated`. The comment records it
+     in `rated`.
   3. **The blocking set can only shrink.** In each round after the first, a row blocks only when it blocked in the
      round before. So a later round never adds a blocking row.
   4. **A budget of fix tries.** The Engineer gets `@fix_tries` tries; when the review after the last try still blocks,
@@ -145,8 +145,7 @@ defmodule Conductor.Core.CodeReview do
 
   defp rated(rows), do: for(%{result: "Rated", key: key} <- rows, do: key)
 
-  # `rows` with each Fail row of a rated item of `items` as `Rated` (conductor#643), which no later step reads as a
-  # Fail.
+  # `rows` with each Fail row of a rated item of `items` as `Rated` (conductor#643). No later step reads it as a Fail.
   defp rate(rows, items) do
     rated = for %{rated: true, key: key} <- items, do: key
 
@@ -155,8 +154,8 @@ defmodule Conductor.Core.CodeReview do
     end
   end
 
-  # The Score of `answer` with its reason, its rows of the checklist `items`, once each, with a Pass, a Fail or a Rated
-  # (`rate/2`), and the text of each item by its key.
+  # The Score of `answer` with its reason, and its rows of the checklist `items`, once each. Each row has a Pass, a Fail
+  # or a Rated (`rate/2`). The third value gives the text of each item by its key.
   defp rows(answer, items) do
     texts = Map.new(items, &{&1.key, &1.text})
     {score, rows} = answer |> Answer.rows() |> Enum.split_with(&(&1.key == "SCORE"))

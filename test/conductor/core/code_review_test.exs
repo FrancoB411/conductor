@@ -762,13 +762,22 @@ defmodule Conductor.Core.CodeReviewTest do
       assert [%{score: 7}] = Comment.scores([text])
     end
 
-    test "a review with no rated miss writes no rated field, and an old marker reads as no miss" do
+    test "a review with no rated miss writes no rated field" do
       result = rated_answer([]) |> CodeReview.judge(rated_items(), @diff, [])
       text = Comment.text(result, "c0ffee1", "v1:abc")
 
       refute text =~ "rated="
       assert text =~ "blocking= verdict=pass -->"
       assert [%Review{rated: []}] = Comment.reviews("c#1", [text])
+    end
+
+    test "an old marker with again and no rated field reads as no rated miss" do
+      old =
+        "<!-- code-review commit=c0ffee1 inputs=v1:abc round=2 blocking= verdict=pass " <>
+          "again=2026-12-19T10:00:00Z -->"
+
+      assert [%Review{rated: [], again: "2026-12-19T10:00:00Z", verdict: "pass", round: 2}] =
+               Comment.reviews("c#1", [old])
     end
 
     test "Scenario: A checked rule still blocks" do

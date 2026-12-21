@@ -3,8 +3,8 @@ defmodule Conductor.Core.CodeReview.Comment do
   The comment that records one code review on the Card (conductor#165): a sentence for the Engineer, the rows, the Score
   with its reason, and the marker that the GitHost Sensor reads back as the Card's `CodeReview` Fact:
   `<!-- code-review commit=<commit> inputs=<fingerprint> round=<n> blocking=<keys> verdict=<pass|fail|stop> -->`.
-  A review with a Fail of a rated RULE row adds ` rated=<keys>` after the verdict (conductor#643): each such row shows
-  as `Rated`, never blocks, and stays countable in the marker.
+  A review with a Fail of a rated RULE row adds ` rated=<keys>` after the verdict (conductor#643). Each such row shows
+  as `Rated` and never blocks. A reader counts it from the marker.
   A review that ran for a request to run `CodeReviewPassed` again ends its marker with ` again=<time>`, the time of that
   request, so the review answers the request (conductor#473). A carried pass (`carried/3`, conductor#590) has the
   marker and no rows. Conductor writes each comment once and never edits it
@@ -40,7 +40,7 @@ defmodule Conductor.Core.CodeReview.Comment do
     | --- | --- | --- | --- | --- | --- |
     #{Enum.join(rows ++ [cells(["SCORE", score, "", "", "", reason])], "\n")}
 
-    A Fail row blocks only when its row is on the checklist, its quote is in that row's text word for word, and it names a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice. A Rated row missed a guide rule marked rated by review: the review records it and never blocks for it.#{rated_line(rated)}
+    A Fail row blocks only when its row is on the checklist and its quote is in that row's text word for word. It must also name a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice. A Rated row missed a guide rule marked rated by review: the review records it and never blocks for it.#{rated_line(rated)}
 
     <!-- code-review commit=#{commit} inputs=#{inputs} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict}#{marker_rated(rated)}#{again(again)} -->
     """
