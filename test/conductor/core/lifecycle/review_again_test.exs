@@ -48,6 +48,10 @@ defmodule Conductor.Core.Lifecycle.ReviewAgainTest do
       changed = String.replace(@diff, "[card]", "[card, :tests]")
       refute CodeReview.own_change(changed) == CodeReview.own_change(@diff)
     end
+
+    test "an empty diff gives an empty own change" do
+      assert CodeReview.own_change("") == ""
+    end
   end
 
   describe "the marker" do
@@ -98,6 +102,11 @@ defmodule Conductor.Core.Lifecycle.ReviewAgainTest do
 
     test "a review with no digest asks for nothing" do
       facts = put_in(facts("fail", @amended), [:code_review, Access.key(:spec)], nil)
+      assert ReviewAgain.again(CodeReviewPassed, facts) == nil
+    end
+
+    test "a time of the change that does not parse asks for nothing" do
+      facts = put_in(facts("fail", @amended), [:card, Access.key(:updated_at)], "not a time")
       assert ReviewAgain.again(CodeReviewPassed, facts) == nil
     end
 
