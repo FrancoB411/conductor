@@ -721,8 +721,8 @@ defmodule ConductorWeb.ScreenComponents do
       aria-label={gettext("What %{label} means", label: @label)}
       data-info-icon
     >
-      <svg class="block size-5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <circle data-info-ring cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.5" />
+      <svg class="block size-5 stroke-thin" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <circle data-info-ring cx="10" cy="10" r="8.25" stroke="currentColor" />
         <circle data-info-ink cx="10" cy="6.3" r="1.15" />
         <rect data-info-ink x="9.1" y="8.7" width="1.8" height="5.4" rx="0.9" />
       </svg>

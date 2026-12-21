@@ -167,8 +167,12 @@
   --color-band: color-mix(in oklab, var(--color-base-content) 10%, transparent);
   --mark-opacity: 0.22;
   --stroke-width-chart: 1.75;
-  /* The info pop-up of a Performance chart (conductor#645): its width on a wide screen, 392 px. */
+  /* The info pop-up of a Performance chart (conductor#645): its width on a wide screen, 392 px, the most height of its
+     phone drawer, 90 % of the screen, and the dim of the page behind the drawer (a mix of a base color, so it follows
+     the theme). */
   --container-info: 24.5rem;
+  --height-drawer: 90vh;
+  --color-scrim: color-mix(in srgb, var(--color-base-200) 45%, transparent);
 }
 
 /* Add variants based on LiveView classes */

@@ -137,9 +137,8 @@ defmodule Conductor.Features.Conductor645Test do
     run(file, "the phone shows a drawer that fits its content", "measure-info-390")
   end
 
-  # The spec's test of the drawer taps outside it too.
-  defthen ~r/^a tap outside it closes it\z/, _, _ do
-    :ok
+  defthen ~r/^a tap outside it closes it\z/, _, %{saved: file} do
+    run(file, "a tap outside closes the drawer", "measure-info-390")
   end
 
   # The pop-up that the info icon of `name` opens: the icon names it in `popovertarget`.

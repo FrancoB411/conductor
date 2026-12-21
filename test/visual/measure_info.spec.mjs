@@ -3,7 +3,7 @@
 // out/stories/<MEASURE_INFO_PAGE> and runs each test by its name (--grep). The saved page loads only the stylesheet,
 // so each test loads the placement script of the pop-up itself, assets/js/measure_info.js, as app.js does.
 //
-// Each test checks the boxes of the pop-up in the window, and compares one picture with its baseline:
+// Each test checks the boxes of the pop-up in the window. Three tests compare one picture with its baseline:
 // - measure-info-below-1440.png: "Lead time (Build to merge)" opens below its icon;
 // - measure-info-above-1440.png: "Change failure rate", in the last row, opens above its icon, with its yellow box;
 // - measure-info-drawer-390.png: "Page load (p90)" opens as a drawer from the bottom of a phone.
@@ -24,7 +24,7 @@ async function open(page) {
   await page.route("**/*", (route) => (route.request().url().startsWith(server.origin) ? route.continue() : route.abort()))
   await page.goto(`${server.origin}/stories/${file}`)
   await page.addScriptTag({ url: "/js/measure_info.js", type: "module" })
-  await page.waitForFunction(() => document.documentElement.hasAttribute("data-measure-info"))
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-measure-info-ready"))
   await page.evaluate(() => document.fonts.ready)
 }
 
@@ -139,8 +139,15 @@ test("the phone shows a drawer that fits its content", async ({ page }) => {
   expect(found.pop.height).toBeLessThanOrEqual(found.window.height * 0.9)
   await expect(popup(page, "page_load").locator("[data-info-handle]")).toBeVisible()
   await expect(page).toHaveScreenshot("measure-info-drawer-390.png")
+})
 
+test("a tap outside closes the drawer", async ({ page }) => {
+  await open(page)
+
+  await icon(page, "page_load").click()
+  await expect(popup(page, "page_load")).toBeVisible()
   // A tap above the drawer closes it.
-  await page.mouse.click(found.window.width / 2, 8)
+  const width = page.viewportSize().width
+  await page.mouse.click(width / 2, 8)
   await expect(popup(page, "page_load")).not.toBeVisible()
 })

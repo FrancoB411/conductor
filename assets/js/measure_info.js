@@ -6,7 +6,8 @@
 //   shifts sideways to stay in the window, and its arrow points at the icon;
 // - on a phone, a drawer from the bottom (`data-side="sheet"`, assets/css/measure_info.css). A swipe down closes it.
 // It reads only the page: it starts no server call. app.js imports it; test/visual/measure_info.spec.mjs loads it on
-// its own. It sets `data-measure-info` on the root, so a reader knows that it runs.
+// its own. It sets `data-measure-info-ready` on the root, so a reader knows that it runs.
+// Why a native popover and no library: docs/decisions/20261221033559-the-info-pop-up-is-a-native-popover.md.
 
 // The width below which the pop-up is a drawer: Tailwind's `sm` breakpoint, 40rem, as in assets/css/measure_info.css.
 const phone = matchMedia("(width < 40rem)")
@@ -97,4 +98,4 @@ document.addEventListener("touchend", () => {
   if (down > SWIPE) pop.hidePopover()
 })
 
-document.documentElement.setAttribute("data-measure-info", "")
+document.documentElement.setAttribute("data-measure-info-ready", "")

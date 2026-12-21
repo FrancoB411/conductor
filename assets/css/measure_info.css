@@ -93,7 +93,7 @@
     inset: auto 0 0 0;
     width: 100%;
     max-width: none;
-    max-height: 90vh;
+    max-height: var(--height-drawer);
     margin: 0;
     border-bottom-width: 0;
     border-bottom-left-radius: 0;
@@ -110,6 +110,6 @@
 
 .measure-info::backdrop {
   @variant max-sm {
-    background: color-mix(in srgb, var(--color-base-200) 45%, transparent);
+    background: var(--color-scrim);
   }
 }
