@@ -46,15 +46,15 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
     [repo, _number] = String.split(card, "#", parts: 2)
     {:ok, required} = GitHost.required_checks(repo, base, files)
 
-    running = Map.get(pull_request, :running, [])
+    running = pull_request[:running] || []
 
     %RequiredChecks{
       card: card,
       commit: pull_request.head,
       required: required,
-      reported: Map.get(pull_request, :reported, []),
+      reported: pull_request[:reported] || [],
       running: Enum.filter(required, &(&1 in running)),
-      ended_at: ended_at(required, Map.get(pull_request, :ended, %{}))
+      ended_at: ended_at(required, pull_request[:ended] || %{})
     }
   end
 
@@ -78,14 +78,14 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
         head: pull_request.head,
         ci: pull_request.ci,
         merged: pull_request.merged,
-        behind: Map.get(pull_request, :behind),
-        title: Map.get(pull_request, :title),
-        mergeable: Map.get(pull_request, :mergeable),
-        ci_commit: Map.get(pull_request, :ci_commit),
-        merge_commit: Map.get(pull_request, :merge_commit),
-        pushed_at: Map.get(pull_request, :pushed_at),
-        green_at: Map.get(pull_request, :green_at),
-        failed: Map.get(pull_request, :failed),
+        behind: pull_request[:behind],
+        title: pull_request[:title],
+        mergeable: pull_request[:mergeable],
+        ci_commit: pull_request[:ci_commit],
+        merge_commit: pull_request[:merge_commit],
+        pushed_at: pull_request[:pushed_at],
+        green_at: pull_request[:green_at],
+        failed: pull_request[:failed],
         files: files
       }
       |> PullRequest.with_failed_jobs(failed_jobs(card, pull_request))
