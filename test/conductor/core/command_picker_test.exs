@@ -373,11 +373,11 @@ defmodule Conductor.Core.CommandPickerTest do
   end
 
   describe "the code review (conductor#165)" do
-    test "a Card in Review whose walk stops at the review gives one review of its newest commit" do
+    test "a Card in Build whose walk stops at the review gives one review of its newest commit (conductor#630)" do
       event = %CardChanged{
         card: "c#1",
-        stage: :review,
-        column: "Review",
+        stage: :build,
+        column: "Build",
         fix: :review_code,
         fingerprint: "v1:code-review-passed",
         head: "abc"
@@ -396,9 +396,8 @@ defmodule Conductor.Core.CommandPickerTest do
       # With a review of the newest commit, the walk names no fingerprint, so no second review comes.
       assert CommandPicker.pick(%{event | fingerprint: nil}) == []
 
-      # A Card in Build gets it too, where a request to run CodeReviewPassed again sets a failed review aside
-      # (conductor#473); a Card in Draft or Done gets none.
-      assert CommandPicker.pick(%{event | stage: :build, column: "Build"}) == [review]
+      # CodeReviewPassed stops a Card only in Build, so a Card in Draft, Review or Done gets none.
+      assert CommandPicker.pick(%{event | stage: :review, column: "Review"}) == []
       assert CommandPicker.pick(%{event | stage: :draft, column: "Draft"}) == []
       assert CommandPicker.pick(%{event | stage: :done, column: "Done"}) == []
     end

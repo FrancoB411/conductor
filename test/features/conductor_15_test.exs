@@ -56,6 +56,9 @@ defmodule Conductor.Features.Conductor15Test do
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)
     read(card)
+
+    # The code review runs in Build right after the first green CI, and the next read finds its Pass (conductor#630).
+    review(card)
     :ok
   end
 
@@ -92,7 +95,6 @@ defmodule Conductor.Features.Conductor15Test do
   defgiven ~r/^a Card in Review whose CI passed\z/, _, %{card: card} do
     StateKeeperReads.subscribe_to_events()
     in_review(card)
-    review(card)
     assert_receive {:event, %{card: ^card, fix: :merge_pull_request} = event}
     {:ok, %{event: event}}
   end
@@ -149,6 +151,8 @@ defmodule Conductor.Features.Conductor15Test do
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)
     read(card)
+    # The code review passes in Build before the move to Review (conductor#630).
+    review(card)
     assert StateKeeperReads.stage(card) == :review
   end
 

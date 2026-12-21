@@ -55,17 +55,7 @@ defmodule Conductor.Features.Conductor59Test do
    end
   """
 
-  # A review with two verified Fail rows, DOD 2 and SCENARIO 1: each quote is in its row, and each names a new line.
-  @fail_two_rows """
-  | Row | Result | Quote | Where | Reason |
-  | --- | --- | --- | --- | --- |
-  | DOD 1 | Pass | | | |
-  | DOD 2 | Fail | The report lists each test of the Card. | lib/report.ex:2 | It lists the Card only. |
-  | SCENARIO 1 | Fail | Scenario: The report names the Card | lib/report.ex:2 | The report holds no Card. |
-  | SCORE | 5 | | | Two rows are missing. |
-  """
-
-  @moved_back "Moved back to Build: the code review failed on rows DOD 2 and SCENARIO 1."
+  @moved_back "Moved back to Build: the branch at commit c0ffee1 is behind master."
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -92,7 +82,9 @@ defmodule Conductor.Features.Conductor59Test do
 
   defwhen ~r/^Conductor moves the Card to Review\z/, _, %{card: card} do
     open_green_pull_request(card)
-    tick(card)
+
+    # The code review runs in Build right after the green CI, and the next tick reads its Pass (conductor#630).
+    ticks(card, 2)
     assert Twin.column(card) == "Review"
     :ok
   end
@@ -112,20 +104,21 @@ defmodule Conductor.Features.Conductor59Test do
 
   # Scenario: A move back has a reason in the log
 
-  defgiven ~r/^a Card in Build whose design review gives blocking findings\z/, _, _ do
-    card = card_in_build()
-    FakeReviewer.answer(card, @fail_two_rows)
-    {:ok, %{card: card}}
+  # Since conductor#630 the code review passes before Review, and a later review only shrinks its blocking rows, so a
+  # failed review never moves a Card back from Review. A branch behind master does: master moves while the Card waits
+  # in Review on the Owner's merge, and the walk fails at MasterCurrent.
+  defgiven ~r/^a Card in Review whose branch falls behind master\z/, _, _ do
+    {:ok, %{card: card_in_review()}}
   end
 
   defwhen ~r/^Conductor moves the Card back to an earlier Stage\z/, _, %{card: card} do
-    open_green_pull_request(card)
-    ticks(card, 3)
+    Twin.move_master(card)
+    tick(card)
     assert StateKeeperReads.stage(card) == :build
     :ok
   end
 
-  defthen ~r/^the log has one line for the move, and its reason names the blocking findings\z/,
+  defthen ~r/^the log has one line for the move, and its reason names the failed Check\z/,
           _,
           %{conn: conn, card: card} do
     %{"actions" => actions} = action_log(conn, tech_lead(conn), card)
@@ -182,17 +175,14 @@ defmodule Conductor.Features.Conductor59Test do
   # Scenario: The Owner and the TechLead read the log of one Card
 
   defgiven ~r/^a Card that Conductor moved two times\z/, _, _ do
-    card = card_in_build()
-    FakeReviewer.answer(card, @fail_two_rows)
-    open_green_pull_request(card)
-    tick(card)
-    assert Twin.column(card) == "Review"
+    card = card_in_review()
 
     # One second passes between the two moves, so the time of each entry shows the order. Each entry keeps whole
     # seconds, so one second is enough. A longer jump makes a Stop that an earlier test left in the StateKeeper show,
     # and a shown pull-request-unlinked Stop crashes the StateKeeper on master (reported on conductor#59).
     clock_ahead(1)
-    ticks(card, 2)
+    Twin.move_master(card)
+    tick(card)
     assert StateKeeperReads.stage(card) == :build
     {:ok, %{card: card}}
   end
@@ -255,6 +245,17 @@ defmodule Conductor.Features.Conductor59Test do
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.diff(card, @diff)
     Twin.ci(card, "success")
+  end
+
+  # A Card in Review: its pull request at c0ffee1 passed CI, and its code review passed (conductor#630). The Card is
+  # Irreversible, so it waits in Review on the Owner's merge (conductor#84), and no tick merges it.
+  defp card_in_review do
+    card = card_in_build()
+    Twin.label(card, "change/irreversible")
+    open_green_pull_request(card)
+    ticks(card, 2)
+    assert Twin.column(card) == "Review"
+    card
   end
 
   defp ticks(card, n), do: for(_n <- 1..n, do: tick(card))

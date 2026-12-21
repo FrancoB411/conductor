@@ -20,16 +20,16 @@ defmodule Conductor.Laws.CommandPicker do
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.CardChanged
 
-  # Each Stage with the fix of a Check that stops a Card there (`stops/0`, conductor#473).
+  # Each Stage with the fix of a Check that stops a Card there (`stops/0`, conductor#473). The search for shortcut tags
+  # and the code review stop a Card in Build only, right after its first green CI (conductor#630).
   @stops [
     {:build, :fresh_start},
+    {:build, :find_shortcuts},
     {:build, :notify_engineer},
     {:build, :review_code},
     {:build, :tell_engineer},
     {:build, :update_branch},
-    {:review, :find_shortcuts},
-    {:review, :merge_pull_request},
-    {:review, :review_code}
+    {:review, :merge_pull_request}
   ]
 
   # docs/laws/core.md, Law 2.2.3 (conductor#408): the picker gives the merge if and only if the Card is in Review, the
@@ -144,8 +144,8 @@ defmodule Conductor.Laws.CommandPicker do
 
   @doc """
   Each Stage with the fix Command of a Check that stops a Card at that Stage: the fix of each Check of a Transition at
-  the Stage the Transition starts from, and the code review in Build too, where a failed review with fix tries left is
-  the result of `CodeReviewPassed` (conductor#473). The laws test compares it with the Transitions.
+  the Stage the Transition starts from. `CodeReviewPassed` is a Check of `BuildToReview` (conductor#630), so the code
+  review stops a Card in Build only. The laws test compares it with the Transitions.
   """
   @spec stops() :: [{atom(), atom()}]
   def stops, do: @stops

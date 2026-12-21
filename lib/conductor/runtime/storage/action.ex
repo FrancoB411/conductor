@@ -12,6 +12,9 @@ defmodule Conductor.Runtime.Storage.Action do
 
   **Remover:** once a day the StateKeeper deletes every entry of a Card that is not open and whose newest entry is
   older than 30 days, and each entry of a key that is not a Card when it is older than 30 days.
+
+  **Home:** the job queue: Oban holds each done job 30 days with its Reason. The table is a copy, and card
+  conductor#636 deletes it (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema

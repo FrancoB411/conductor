@@ -96,8 +96,8 @@ defmodule Conductor.Core.LifecycleChecksTest do
              {CIGreen, :fail}
            ]
 
-    # A green CI walks on into ReviewToDone. A Card that lists no shortcut tag passes NoShortcuts (conductor#198), and
-    # a Card of no Epic passes EpicTestMatchesFeature (conductor#201).
+    # A green CI walks on to the code review, before MasterCurrent (conductor#630). A Card that lists no shortcut tag
+    # passes NoShortcuts (conductor#198), and a Card of no Epic passes EpicTestMatchesFeature (conductor#201).
     green = put_in(@red.pull_request.ci, "success")
     green = Map.put(green, :card, %Card{card: "c#1", labels: []})
 
@@ -111,7 +111,6 @@ defmodule Conductor.Core.LifecycleChecksTest do
              {RequiredChecksReported, :pass},
              {CIEnded, :pass},
              {CIGreen, :pass},
-             {MasterCurrent, :pass},
              {NoShortcuts, :pass},
              {CodeReviewPassed, :wait}
            ]

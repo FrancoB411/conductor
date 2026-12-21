@@ -3,6 +3,8 @@ defmodule Conductor.Laws.StopsTest do
   The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#575), as
   properties over Card states and Command results:
 
+  - A spent code review waits on the Owner in Build and in Review, and never names a place in the merge queue
+    (conductor#165, conductor#630): the merge queue holds only a Card whose walk stops at MasterCurrent.
   - A Card that waits for an Engineer has a Stop that names its place in the build queue, and no Delay
     (conductor#575): its place is its place in the list from which `CommandPicker.admit/1` starts the Engineers.
   - No Stop contradicts a finished Command: a pull request that Conductor merged starts no `merge-not-run`,
@@ -99,8 +101,8 @@ defmodule Conductor.Laws.StopsTest do
   @acting_budget Application.compile_env!(:conductor, [Stops, :acting_budget])
 
   #   Rule: A green Card that waits its turn has a Stop that names its place, and no Delay (conductor#548)
-  #     Given any open Card in Build with green CI, an idle Engineer or none, and any count of Cards ahead of it in the
-  #     merge queue of its repo
+  #     Given any open Card in Build with green CI and a passed code review, an idle Engineer or none, and any count of
+  #     Cards ahead of it in the merge queue of its repo; the merge queue holds no other Card (conductor#630)
   #     When a Clock Fact comes, with any open Stop
   #     Then its Stop is merge-waiting, never conductor-error or no-reason, its text names its place, and it has no time
   #     budget, so it is no Delay; the Build queue ends it
@@ -121,6 +123,7 @@ defmodule Conductor.Laws.StopsTest do
           ci: "success",
           checks: "head-2",
           behind?: true,
+          review: "pass",
           hook: hook,
           waiting: []
       }
@@ -141,6 +144,52 @@ defmodule Conductor.Laws.StopsTest do
         assert Known.ender(stop.cause, false) == "build-queue", seen
         refute Stops.needs_action?(stop), seen
       end
+    end
+  end
+
+  #   Rule: A spent code review waits on the Owner in Build and in Review, and never names a place in the merge queue
+  #   (conductor#165, conductor#630)
+  #     Given any open Card in Build or Review whose walk stops at CodeReviewPassed with Fail, any Engineer that does
+  #     not work, any place in the merge queue, and any Build queue
+  #     When a Clock Fact comes, with no open Stop
+  #     Then no merge-waiting, no-reason or conductor-error Stop starts
+  #     And an owner-decision Stop starts, unless the Engineer lost its login, or the Build queue holds the Card in
+  #     Build
+  #   Scenario: A spent review stops the Card in Build for the Owner (conductor#630)
+  property "a spent code review waits on the Owner in Build and in Review, and never names a merge-queue place" do
+    check all(
+            state <- card_state(),
+            stage <- member_of([:build, :review]),
+            hook <- member_of([:none, "Stop", "Notification", "StopFailure"]),
+            ahead <- member_of([nil, 0, 2]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      state = %{
+        state
+        | stage: stage,
+          closed?: false,
+          read?: true,
+          head: "head-2",
+          ci: "success",
+          checks: "head-2",
+          reported?: true,
+          review: "stop",
+          hook: hook
+      }
+
+      assert %{check: CodeReviewPassed} = entry(state).walk, inspect(state)
+
+      queued = if ahead, do: %{@card => ahead}, else: %{}
+      view = StopView.of(@card, Map.put(known(state, []), :queued, queued))
+      started = for {:start, %{cause: cause}} <- Stops.changes(nil, view, @now), do: cause
+      seen = inspect({state, ahead, started})
+
+      refute Enum.any?(started, &(&1 in ["merge-waiting", "no-reason", "conductor-error"])), seen
+
+      waits_for_engineer? = view.stage == :build and view[:waiting?] == true
+
+      if hook != "StopFailure" and not waits_for_engineer?,
+        do: assert(started == ["owner-decision"], seen)
     end
   end
 

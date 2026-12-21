@@ -9,6 +9,9 @@ defmodule Conductor.Runtime.Storage.GrantUse do
   (guides/architecture/capacity.md).
 
   **Remover:** none yet. A use stays as the record of the command that its grant let run.
+
+  **Home:** none: nothing reads the table, and card conductor#636 deletes it
+  (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema

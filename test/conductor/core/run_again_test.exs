@@ -68,9 +68,13 @@ defmodule Conductor.Core.RunAgainTest do
     test "a saved result stays until a request names its Check, and then the Check runs again" do
       facts = %{column: "Build", approved: @approved, pull_request: @red}
       plain = Fingerprinter.fingerprint(CIGreen, facts)
-      # A wrong saved Pass: CI ended red. The walk reuses it while no request names CIGreen.
+
+      # A wrong saved Pass: CI ended red. The walk reuses it while no request names CIGreen, so it walks past CIGreen
+      # to the code review (conductor#630).
       saved = %{CIGreen => %{fingerprint: plain, result: :pass}}
-      assert {%{stage: :review}, _results} = ValidSpec.walk("c#1", facts, saved)
+
+      assert {%{stage: :build, check: CodeReviewPassed}, _results} =
+               ValidSpec.walk("c#1", facts, saved)
 
       again = Map.put(facts, :run_again, %{CIGreen => "100"})
       {walk, results} = ValidSpec.walk("c#1", again, saved)

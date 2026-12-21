@@ -40,6 +40,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   days ago: the jobs that name no Card, and the jobs of a Card that left the Board with no Done, or that reached Done
   just before a restart. A job that waits or retries stays until it runs or Oban discards it, at most 30 minutes after
   its first try.
+
+  **Home:** the job queue: the `oban_jobs` table is the job queue itself
+  (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   # The tries of each job (conductor#309).

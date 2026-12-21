@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor79Test do
 
   alias Conductor.Commands.MoveCard
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
@@ -48,7 +49,11 @@ defmodule Conductor.Features.Conductor79Test do
     # Its text passes SpecValid (conductor#199), and the repo requires no check (conductor#408). The Sensors read
     # each Fact after the deploy: Conductor keeps no saved copy (conductor#545).
     text = %Card{card: card, body: CardText.valid()}
-    facts = [text, %RequiredChecks{card: card, commit: "c0ffee1"}]
+
+    # The code review passed the green commit, as a Card that goes to Review has one (conductor#630); the GitHost
+    # Sensor reads it before the pull request.
+    review = %CodeReview{card: card, commit: "c0ffee1", round: 1, verdict: "pass"}
+    facts = [text, %RequiredChecks{card: card, commit: "c0ffee1"}, review]
 
     old =
       Oban.insert!(
@@ -97,7 +102,7 @@ defmodule Conductor.Features.Conductor79Test do
     jobs =
       from(job in Oban.Job, where: job.state == "available" and job.id != ^old.id)
       |> Repo.all()
-      # The walk of the Card in Review also picks its code review (conductor#165); this scenario is about the move.
+      # The walk of the Card in Review also picks other Commands, such as its merge; this scenario is about the move.
       |> Enum.filter(&(&1.args["card"] == card and &1.args["command"] == "move_card"))
 
     assert [job] = jobs

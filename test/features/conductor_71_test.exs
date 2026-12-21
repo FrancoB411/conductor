@@ -7,6 +7,7 @@ defmodule Conductor.Features.Conductor71Test do
   use Cabbage.Feature, async: false, file: "conductor-71.feature"
 
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
@@ -56,6 +57,9 @@ defmodule Conductor.Features.Conductor71Test do
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     # A text that passes SpecValid (conductor#199), so the walk reaches CIGreen.
     :ok = StateKeeper.update(%Card{card: card, body: CardText.valid()})
+
+    # The code review passed c1, so a green CI moves the Card to Review (conductor#630).
+    :ok = StateKeeper.update(%CodeReview{card: card, commit: "c1", round: 1, verdict: "pass"})
 
     # As the GitHost Sensor does, the required checks of the newest commit come before the pull request (conductor#408).
     :ok = StateKeeper.update(%RequiredChecks{card: card, commit: "c1"})

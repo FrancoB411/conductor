@@ -13,6 +13,9 @@ defmodule Conductor.Runtime.Storage.SessionState do
 
   **Remover:** `StateKeeper.SessionStates` deletes the row of a session whose `SessionEnd` Fact comes, and of each
   session that an `Engineers` Fact no longer names as running.
+
+  **Home:** memory, rebuilt at start: the state is unknown until the next hook or `Engineers` Fact. Card
+  conductor#636 deletes the table (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema

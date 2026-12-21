@@ -11,7 +11,7 @@ commit ..." more than once each, and no check had failed. A close and reopen of 
 a new set of runs on the same commit, and CI's concurrency rule cancels the older set. Gitea writes each cancelled job
 as a commit status `failure` with the description `Canceled after <time>`. Gitea's combined state of the commit is then
 `failure` until the new run of each check writes its own status. The GitHost Adapter read the combined state as the CI
-result ([ADR 0020](0020-tell-engineer-on-red-ci.md)).
+result ([Tell the Engineer once](20261202000610-tell-engineer-on-red-ci.md)).
 
 ## Decision
 

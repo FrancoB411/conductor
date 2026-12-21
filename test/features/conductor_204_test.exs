@@ -64,7 +64,7 @@ defmodule Conductor.Features.Conductor204Test do
 
   # Scenario: The TechLead runs the code review again
 
-  defgiven ~r/^a Card in Review whose saved CodeReviewPassed result came from a timed-out call\z/,
+  defgiven ~r/^a green Card in Build whose saved CodeReviewPassed result came from a timed-out call\z/,
            _,
            _ do
     card = green_card()
@@ -77,7 +77,8 @@ defmodule Conductor.Features.Conductor204Test do
     assert %{result: :wait, fingerprint: saved} = StateKeeperReads.results(card)[CodeReviewPassed]
     ticks(card, 2)
     assert length(FakeReviewer.calls(card)) == 1
-    assert StateKeeperReads.stage(card) == :review
+    # The Card waits in Build, where CodeReviewPassed stops it since conductor#630.
+    assert StateKeeperReads.stage(card) == :build
     {:ok, %{card: card, saved: saved}}
   end
 

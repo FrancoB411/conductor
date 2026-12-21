@@ -10,9 +10,12 @@ defmodule Conductor.Core.Events.MovedBackTest do
   alias Conductor.Core.Events.MovedBack
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.PullRequest
+  alias Conductor.Core.Facts.Shortcuts
   alias Conductor.Core.Lifecycle.Checks.CIEnded
+  alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.CommitMatches
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
+  alias Conductor.Core.Lifecycle.Checks.NoShortcuts
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
 
@@ -62,6 +65,27 @@ defmodule Conductor.Core.Events.MovedBackTest do
     assert MovedBack.of(@card, @facts, @review, %{@failed | check: RequiredChecksReported}) == []
     assert MovedBack.of(@card, @facts, @review, %{@failed | check: CommitMatches}) == []
     assert MovedBack.of(@card, @facts, @review, %{stage: :done, fix: nil, fingerprint: nil}) == []
+  end
+
+  # conductor#630: the review runs in Build, so a green new commit of a Card in Review waits in Build for its review.
+  # That wait on Conductor's own work is no failure: no comment says that the Card moved back.
+  test "a new green commit in Review that waits for its review or its search for shortcut tags gives none" do
+    new = %{@facts | pull_request: %PullRequest{card: @card, head: "c0ffee2", ci: "success"}}
+    waits = %{stage: :build, fix: :review_code, fingerprint: "c0ffee2", check: CodeReviewPassed}
+    assert MovedBack.of(@card, new, @review, waits) == []
+
+    shortcuts = %{waits | fix: :find_shortcuts, check: NoShortcuts}
+
+    listed =
+      Map.put(new, :shortcuts, %Shortcuts{card: @card, listed: ["sc-0f9566ea"], search: nil})
+
+    assert MovedBack.of(@card, listed, @review, shortcuts) == []
+
+    # One: a review whose budget is spent is a failure, so it gives its Event.
+    spent = %{new | code_review: %{@facts.code_review | commit: "c0ffee2", verdict: "stop"}}
+
+    assert [%MovedBack{reason: "Moved back to Build: CodeReviewPassed gave Fail."}] =
+             MovedBack.of(@card, spent, @review, %{waits | fix: nil, fingerprint: nil})
   end
 
   test "the CommandPicker picks one comment of the Reason, once for each Stage and commit" do

@@ -11,6 +11,7 @@ defmodule Conductor.Core.LifecycleTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
   alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
@@ -71,11 +72,12 @@ defmodule Conductor.Core.LifecycleTest do
 
     green = %{@open | ci: "success"}
 
-    # With no code review of the newest commit, the walk stops at CodeReviewPassed, whose fix reviews that commit.
+    # With no code review of the newest commit, the walk stops at CodeReviewPassed in Build, whose fix reviews that
+    # commit right after the first green CI (conductor#630).
     unreviewed = %{column: "Build", approved: @approved, card: @reversible, pull_request: green}
 
     assert walk(unreviewed) == %{
-             stage: :review,
+             stage: :build,
              fix: :review_code,
              fingerprint: fp(CodeReviewPassed, unreviewed),
              check: CodeReviewPassed
@@ -147,7 +149,7 @@ defmodule Conductor.Core.LifecycleTest do
   end
 
   # conductor#165: the code review of the newest commit decides the walk after CI.
-  test "a failed code review sends the Card back to Build, and a spent budget holds it in Review with no fix" do
+  test "a failed code review sends the Card back to Build, and a spent budget holds it in Build with no fix" do
     green = %{@open | ci: "success"}
     facts = %{column: "Review", approved: @approved, card: @reversible, pull_request: green}
 
@@ -163,11 +165,12 @@ defmodule Conductor.Core.LifecycleTest do
              check: ReviewNotFailed
            }
 
-    # The review after the last fix try still blocks: the Card waits in Review, and no Command reviews it again.
+    # The review after the last fix try still blocks: the Card waits in Build for the Owner (conductor#630), and no
+    # Command reviews it again.
     stopped = %{failed | round: 3, verdict: "stop"}
 
     assert walk(Map.put(facts, :code_review, stopped)) ==
-             %{stage: :review, fix: :review_code, fingerprint: nil, check: CodeReviewPassed}
+             %{stage: :build, fix: :review_code, fingerprint: nil, check: CodeReviewPassed}
 
     # A review of an older commit counts for nothing: the Engineer pushed, so the new commit gets its own review.
     pushed = %{facts | pull_request: %{green | head: "def", ci_commit: "def"}}
@@ -176,7 +179,7 @@ defmodule Conductor.Core.LifecycleTest do
       facts = Map.put(pushed, :code_review, review)
 
       assert walk(facts) == %{
-               stage: :review,
+               stage: :build,
                fix: :review_code,
                fingerprint: fp(CodeReviewPassed, facts),
                check: CodeReviewPassed
@@ -189,6 +192,35 @@ defmodule Conductor.Core.LifecycleTest do
     for review <- [nil, failed, stopped] do
       assert walk(Map.put(merged, :code_review, review)).stage == :done
     end
+  end
+
+  # conductor#630 with conductor#590: the review runs before the branch update, and a passed review carries over it.
+  test "a passed review carries over the branch update, so the update commit merges with no second review" do
+    reviewed = %{
+      column: "Build",
+      approved: @approved,
+      card: @reversible,
+      pull_request: %{@open | ci: "success", behind: "m2"},
+      code_review: @passed
+    }
+
+    # The review of abc passed, so the walk reaches MasterCurrent, whose fix the merge queue runs.
+    assert %{stage: :build, check: MasterCurrent, fix: :update_branch} = walk(reviewed)
+
+    # The update gives the commit upd, and CI passes on it. The review of abc does not count for upd: the walk stops at
+    # CodeReviewPassed, whose fix, ReviewCode, writes the pass of abc again for upd with no call to the Reviewer.
+    updated = %{reviewed | pull_request: %{@open | head: "upd", ci_commit: "upd", ci: "success"}}
+
+    assert walk(updated) == %{
+             stage: :build,
+             fix: :review_code,
+             fingerprint: fp(CodeReviewPassed, updated),
+             check: CodeReviewPassed
+           }
+
+    # With the carried pass of upd, the walk goes to the merge.
+    carried = %{updated | code_review: %{@passed | commit: "upd"}}
+    assert %{stage: :review, check: PullRequestMerged, fix: :merge_pull_request} = walk(carried)
   end
 
   # conductor#193: ReviewToDone holds no copy of a BuildToReview Check, so a new head in Review stops the walk at
@@ -269,8 +301,10 @@ defmodule Conductor.Core.LifecycleTest do
         CIGreen => %{fingerprint: Fingerprinter.fingerprint(CIGreen, facts), result: :pass}
       }
 
-      # CI ended red, so a new run of CIGreen fails; the saved Pass moves the Card on.
-      assert {%{stage: :review}, ^saved} = ValidSpec.walk("c#1", facts, saved) |> keep(CIGreen)
+      # CI ended red, so a new run of CIGreen fails; the saved Pass moves the walk on to the code review
+      # (conductor#630).
+      assert {%{stage: :build, check: CodeReviewPassed}, ^saved} =
+               ValidSpec.walk("c#1", facts, saved) |> keep(CIGreen)
     end
 
     test "Many: a change of a Fact the Check reads runs it again; a change of another Fact does not" do

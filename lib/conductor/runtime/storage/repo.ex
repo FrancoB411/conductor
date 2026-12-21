@@ -12,6 +12,9 @@ defmodule Conductor.Runtime.Storage.Repo do
   with Card runs, so each holds under 100 rows after 1,000 Card runs (guides/architecture/capacity.md).
 
   **Remover:** none: each row stays while its migration or its table stays.
+
+  **Home:** Conductor's own record: Ecto writes `schema_migrations` from the migration files, and SQLite writes
+  `sqlite_sequence` (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Repo,

@@ -14,6 +14,9 @@ defmodule Conductor.Runtime.Storage.Grant do
   (guides/architecture/capacity.md).
 
   **Remover:** none yet. An ended grant stays as the record of the Owner's word.
+
+  **Home:** Conductor's own record: each grant is a contract between the Owner and Conductor, and no Card holds it
+  (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema
