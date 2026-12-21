@@ -72,9 +72,10 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
           do: table
 
     assert "oban_jobs" in tables
-    assert "card_states" in tables
     # conductor#615 dropped merge_times, so no migration needs to declare it any more.
     refute "merge_times" in tables
+    # conductor#546 dropped card_states.
+    refute "card_states" in tables
 
     assert undeclared == [],
            "No module declares the bound and the remover of these tables " <>

@@ -67,7 +67,7 @@ defmodule Conductor.DataCase do
     _result =
       Ecto.Adapters.SQL.query!(
         Conductor.Runtime.Storage.Repo,
-        "DELETE FROM card_states WHERE 0",
+        "DELETE FROM settings WHERE 0",
         [],
         sandbox_subtransaction: false
       )

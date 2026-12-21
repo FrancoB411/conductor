@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor615Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.ContractCardSteps
   alias Conductor.FakeAISession
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.Sensors
@@ -106,17 +107,7 @@ defmodule Conductor.Features.Conductor615Test do
   # Scenario: The shortcut is gone
 
   defgiven ~r/^the merge of this Card\z/, _, _ do
-    {files, 0} = System.cmd("git", ["ls-files"])
-
-    {:ok,
-     %{
-       files:
-         for(
-           path <- String.split(files, "\n", trim: true),
-           File.regular?(path),
-           do: {path, File.read!(path)}
-         )
-     }}
+    {:ok, %{files: ContractCardSteps.files()}}
   end
 
   defwhen ~r/^the NoShortcuts Check searches the repo for the shortcut tag that card conductor#537 adds for merge_times\z/,
@@ -127,10 +118,7 @@ defmodule Conductor.Features.Conductor615Test do
   end
 
   defthen ~r/^it finds no tag\z/, _, %{tags: tags} do
-    assert tags != [], "the search reads the tags of the repo"
-    assert for(%{id: @tag_id} = tag <- tags, do: tag) == []
-    assert {1, _no_tag} = ShortcutTags.card(File.cwd!(), "conductor#615")
-    :ok
+    ContractCardSteps.assert_gone(tags, @tag_id, "conductor#615")
   end
 
   # A Card in Review whose CI turned green at `green_at`, which the GitHost Sensor reads at that time.
