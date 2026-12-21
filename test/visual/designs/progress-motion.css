@@ -139,15 +139,18 @@
   /* The Milestones panel: one drawer per open milestone */
   .drawers > .drawer + .drawer { border-top: calc(var(--spacing) * 0.25) solid var(--line); }
   .drawer { display: block; width: auto; position: relative; background: var(--color-base-100); scroll-margin-top: calc(var(--spacing) * 4); }
-  .dhead { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: flex; align-items: center; gap: calc(var(--spacing) * 3); padding: calc(var(--spacing) * 3) calc(var(--spacing) * 1); }
+  /* Two lines (conductor#662): the name left and the count right; under them the bar, from the start of the name to the right edge, at the same x on every row. */
+  .dhead { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; column-gap: calc(var(--spacing) * 3); row-gap: calc(var(--spacing) * 2); padding: calc(var(--spacing) * 3) calc(var(--spacing) * 1) calc(var(--spacing) * 4); }
+  .dhead.no-place { grid-template-columns: auto minmax(0, 1fr) auto; }
   .dhead:hover { background: var(--color-base-300); }
   .dhead:focus-visible { outline: calc(var(--spacing) * 0.5) solid var(--color-accent); outline-offset: calc(var(--spacing) * 0.5); }
   .disc { width: calc(var(--spacing) * 2); height: calc(var(--spacing) * 2); flex: none; fill: var(--muted); transition: transform var(--t-expand) var(--ease-out); }
   .drawer.open .disc { transform: rotate(90deg); }
   .drawer.open .dhead { border-bottom: calc(var(--spacing) * 0.25) solid var(--line); }
-  .dplace { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .dname { flex: 1; min-width: 0; font-weight: 600; text-wrap: pretty; }
-  .mbar { width: calc(var(--spacing) * 12); height: calc(var(--spacing) * 1); flex: none; background: var(--color-base-300); display: flex; overflow: hidden; }
+  .dplace { min-width: calc(var(--spacing) * 6); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dname { min-width: 0; font-weight: 600; text-wrap: pretty; }
+  .dmeta { display: flex; gap: calc(var(--spacing) * 3); white-space: nowrap; }
+  .mbar { grid-column: -3 / -1; grid-row: 2; height: calc(var(--spacing) * 1.5); background: var(--color-base-300); display: flex; overflow: hidden; }
   .mbar i { display: block; height: 100%; }
   .mbar .b-done { background: var(--color-accent); } .mbar .b-run { background: var(--color-info); }
   .dcount { font-size: --theme(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -203,7 +206,7 @@
     .lane-title { font-size: --theme(--text-base); }
     .tray { padding: calc(var(--spacing) * 3); }
   }
-  @media (width < calc(--theme(--spacing) * 140)) { .layer .gcard { width: 100%; } .graph { gap: calc(var(--spacing) * 6.5); } .dhead { gap: calc(var(--spacing) * 2.25); } }
+  @media (width < calc(--theme(--spacing) * 140)) { .layer .gcard { width: 100%; } .graph { gap: calc(var(--spacing) * 6.5); } .dhead { column-gap: calc(var(--spacing) * 2.25); } }
 
   /* Performance (8): two sections, the Dashboard's chart style */
   .perf-legend { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 1) calc(var(--spacing) * 3.5); font-size: --theme(--text-xs); color: var(--muted); align-items: center; margin: 0; }

@@ -248,8 +248,8 @@ function drawDrawers() {
   $("#drawers").innerHTML = MS.map(m => {
     const done = m.cards.filter(c => nodeState(c) === "done").length, run = m.cards.filter(c => nodeState(c) === "live").length, t = m.cards.length;
     return `<div class="drawer" id="${m.id}"><button class="dhead" aria-expanded="false"><svg class="disc" viewBox="0 0 10 10" aria-hidden="true"><path d="M0,0 L10,5 L0,10 Z"/></svg>
-      <span class="dplace">${m.place}.</span><span class="dname">${m.name}</span><span class="mbar" aria-hidden="true"><i class="b-done" style="width:${100 * done / t}%"></i><i class="b-run" style="width:${100 * run / t}%"></i></span>
-      <span class="dcount">${done}/${t}</span></button><div class="dclip" hidden><div class="dinner"><div class="graph"></div></div></div></div>`;
+      <span class="dplace">${m.place}.</span><span class="dname">${m.name}</span><span class="dmeta"><span class="dcount">${done}/${t}</span></span>
+      <span class="mbar" aria-hidden="true"><i class="b-done" style="width:${100 * done / t}%"></i><i class="b-run" style="width:${100 * run / t}%"></i></span></button><div class="dclip" hidden><div class="dinner"><div class="graph"></div></div></div></div>`;
   }).join("");
   $$(".drawer").forEach(d => $(".dhead", d).onclick = () => setDrawer(d, !d.classList.contains("open")));
 }

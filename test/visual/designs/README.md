@@ -166,6 +166,14 @@ motion. The Owner also approved items 2 (the merged-today count) and 8 (the Perf
 |---|---|---|
 | `progress-motion.html` | conductor#569 | Approved 2026-12-18: items 1 and 3 to 7, and reduced motion |
 | `progress-motion.html` | [conductor#582](https://git.dendral.net/dendral/conductor/issues/582) | Approved 2026-12-18: items 2 and 8 |
+| `progress-motion.html` | [conductor#662](https://git.dendral.net/dendral/conductor/issues/662) | Approved 2026-12-21: the milestone row of two lines, "Beautiful. Approved" |
+
+The milestone row of two lines (conductor#662): line 1 holds the name on the left and the count on the right, with
+the close date beside the count on a Shipped row; line 2 holds the bar, 6 px thick, from the start of the name to the
+right edge. Every bar of a panel starts and ends at the same x (kept by `test/visual/milestone_bars.spec.mjs`). The
+Owner approved the row on 2026-12-21: "Beautiful. Approved". `progress-motion.html` holds the approved row, and is
+the evidence of the approval. `progress.html` and `progress-lanes.html` hold no milestone row. The new pictures of the
+row's story pages match it (kept by `test/visual/stories.spec.mjs`).
 
 ## Components of the Performance tray
 
