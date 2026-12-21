@@ -8,7 +8,9 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
 
   - **Each table of the database.** The module that declares a table names it in backticks beside the declaration.
     A table that no module owns any more, as it waits for the Contract Card that drops it, is declared by the
-    comments of the migration that made it.
+    comments of the migration that made it. The declaration of a table also has a `**Home:**` paragraph: the place
+    where its data truly lives (conductor#591; guides/architecture/loop-and-state.md, section 4).
+    `Conductor.Runtime.Storage.TableHomes` holds this check.
   - **Each module of lib/ that writes a file or a folder**: it calls a `File` or `:file` function that writes, opens
     a `:dets` table or a `:disk_log`, or runs `git clone`. That module declares the files it writes.
   - **Each script of priv/ that sends output into a file** with a shell redirect, such as a log. The script declares
@@ -18,6 +20,8 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
   """
 
   use Conductor.DataCase, async: true
+
+  alias Conductor.Runtime.Storage.TableHomes
 
   # The `File` and `:file` functions that make or change a file or a folder, a `:dets` table, a `:disk_log`, and the
   # `git clone` of a command of `ClaudeCode.Programs`.
@@ -55,30 +59,15 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
   end
 
   test "a module of lib/, or the migration of a table that no module owns, declares each table, and names it" do
-    %{rows: rows} =
-      Repo.query!("select name from sqlite_master where type = 'table' order by name")
-
-    tables = List.flatten(rows)
-
-    declarations =
-      for pattern <- ["lib/**/*.ex", "priv/repo/migrations/*.exs"],
-          {_file, source} <- sources(pattern),
-          declares?(source),
-          do: source
-
-    undeclared =
-      for table <- tables,
-          not Enum.any?(declarations, &String.contains?(&1, "`#{table}`")),
-          do: table
+    tables = TableHomes.tables()
+    undeclared = TableHomes.undeclared(tables, TableHomes.sources())
 
     assert "oban_jobs" in tables
     assert "card_states" in tables
     # conductor#615 dropped merge_times, so no migration needs to declare it any more.
     refute "merge_times" in tables
 
-    assert undeclared == [],
-           "No module declares the bound and the remover of these tables " <>
-             "(guides/architecture/capacity.md):\n" <> Enum.join(undeclared, "\n")
+    assert undeclared == [], TableHomes.message(undeclared)
   end
 
   test "each module, script or config file that writes a file, a folder or a log declares its bound and its remover" do
@@ -99,8 +88,14 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
     assert Keyword.has_key?(Application.fetch_env!(:conductor, Oban), :pruner)
   end
 
-  test "declares?/1 needs both parts, and writes?/2 finds a write of each kind" do
+  test "declares?/1 needs both parts, TableHomes.declares?/1 needs the home too, and writes?/2 finds each write" do
     assert declares?("**Bound:** 7 files.\n\n**Remover:** each Deploy.")
+    refute TableHomes.declares?("**Bound:** 7 rows.\n\n**Remover:** each Deploy.")
+
+    assert TableHomes.declares?(
+             "**Bound:** 7 rows.\n\n**Remover:** each Deploy.\n\n**Home:** Gitea."
+           )
+
     refute declares?("**Bound:** 7 files.")
     refute declares?("Size: 7 files. The remover: each Deploy.")
 
