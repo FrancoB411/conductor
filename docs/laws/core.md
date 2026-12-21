@@ -339,10 +339,12 @@ Command carries `column_of(stage)` and the fingerprint `<card>:<stage>`.
 - Check: unit test over the whole input. Why: four Stages and six columns (the four, nil and one other string) make 24
   inputs; the existing Lynx law proves the carried column, and `command_picker_test.exs:55,117` list part of the 24.
 
-**Law 2.2.8. `show/1` alerts the Owner once for each Delay, and gives no Command for any other change.** For any
-`StopChanged` Event, `show/1` gives one `:report_delay` with the Event's comment for `:delayed` (fingerprint
-`<card>:delay:<stop>`) and for `:not_acknowledged` (fingerprint `<card>:not-acknowledged:<stop>`), and no Command for
-`:shown` and `:ended`: the Progress page shows the state of each Card (conductor#182).
+**Law 2.2.8. `show/1` alerts the Owner once for each Delay that the Owner ends, and gives no Command for any other
+change.** For any `StopChanged` Event, `show/1` gives one `:report_delay` with the Event's comment for `:delayed` whose
+ender is `owner` (fingerprint `<card>:delay:<stop>`) and for `:not_acknowledged` (fingerprint
+`<card>:not-acknowledged:<stop>`). It gives no Command for a `:delayed` of another ender, for `:shown` and for
+`:ended`: the Progress page shows the state of each Card (conductor#182), and the TechLead's to-do list holds each
+other Delay (conductor#650).
 - Where: `command_picker.ex`, `show/1`.
 - Check: unit test over the whole input. Why: four changes, one Command or none each.
 

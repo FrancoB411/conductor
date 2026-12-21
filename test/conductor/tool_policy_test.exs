@@ -93,4 +93,15 @@ defmodule Conductor.ToolPolicyTest do
 
     assert answered.question == nil
   end
+
+  test "the Comments Fact keeps only the question form of an Engineer's mark, whatever the other form" do
+    fact =
+      Comments.of("conductor#650", [
+        %{id: 1, body: "Pushed. <!-- from=engineer -->", on: :card},
+        %{id: 2, body: "Pushed. <!-- from=engineer round=2 -->", on: :card},
+        %{id: 3, body: "Question: which column? <!-- from=engineer question -->", on: :card}
+      ])
+
+    assert [%{id: 3}] = fact.comments
+  end
 end

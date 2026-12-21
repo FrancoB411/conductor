@@ -28,7 +28,7 @@ defmodule Conductor.Core.Facts.Comments do
   defstruct [:card, comments: [], question: nil]
 
   # The markers of the Comments that Conductor or an Engineer wrote, but an Engineer's question.
-  @not_a_person ~r/<!-- (from=conductor|from=engineer -->|code-review |shortcuts |approved-input-changed )/
+  @not_a_person ~r/<!-- (from=conductor|from=engineer(?! question)|code-review |shortcuts |approved-input-changed )/
 
   # The marker of an Engineer's question to the TechLead (conductor#650).
   @question "<!-- from=engineer question -->"

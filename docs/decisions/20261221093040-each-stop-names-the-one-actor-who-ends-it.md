@@ -1,5 +1,7 @@
 # Each Stop Names the One Actor Who Ends It
 
+**Date:** Mon 2026-12-21
+
 **Status:** accepted. The TechLead filed
 [card 650: Each Stop names the one Actor who ends it, and only that Actor hears of it](https://git.dendral.net/dendral/conductor/issues/650)
 from the audit of the bugs of 2026-12-21. This record replaces the part of
