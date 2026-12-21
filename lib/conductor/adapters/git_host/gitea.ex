@@ -927,6 +927,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          ci_commit: status["sha"] || sha,
          base: get_in(pull, ["base", "sha"]),
          reported: reported(statuses),
+         running: running(statuses),
+         ended: ended(statuses),
          merge_commit: merge_commit(pull)
        }}
     end
@@ -1222,6 +1224,22 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       |> Enum.filter(&actions_job?/1)
       |> Enum.map(& &1["context"])
       |> Enum.uniq()
+
+  # The names of the CI checks whose status on the commit is pending (conductor#673): their job runs or waits for a
+  # runner.
+  defp running(statuses),
+    do: statuses |> jobs() |> Enum.filter(&pending?/1) |> Enum.map(& &1["context"]) |> Enum.uniq()
+
+  # The time each CI check of the commit ended, by its name, in Unix seconds (conductor#673): the time Gitea stamped on
+  # its status that is not pending. A status with no time is left out.
+  defp ended(statuses) do
+    for status <- jobs(statuses),
+        not pending?(status),
+        at = unix(status["updated_at"]),
+        is_integer(at),
+        into: %{},
+        do: {status["context"], at}
+  end
 
   # A status that Conductor posted (conductor#54): CIGreen never reads it, whatever its link. Gitea gives each status
   # its context.

@@ -90,7 +90,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Ender" =>
       "card 650 adds it: one function names the Actor who ends each Stop, and only that Actor hears of it",
     "Question comment" =>
-      "card 650 adds it: an Engineer asks the TechLead with it, and the Card waits on the TechLead"
+      "card 650 adds it: an Engineer asks the TechLead with it, and the Card waits on the TechLead",
+    "Owner step" =>
+      "card 674 adds it: a red CI job that names it waits on the Owner, and its Engineer gets no Fresh Start"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.

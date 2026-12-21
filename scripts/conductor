@@ -7,6 +7,7 @@
 #   conductor stop     stops the copy that holds the Lock; the sessions of the TechLead and the Engineers keep running
 #   conductor status   names the state of the unit, the copy that holds the Lock and its commit, and the pinned tools;
 #                      when the unit is not active, the last lines of its journal, which name the error of a failed start
+#                      start and status end with the line that opens the TechLead (conductor#686)
 #   conductor attach [name]  lists the tmux sessions of the Conductor user, or opens the session `name`, such as
 #                      tech-lead, with the tmux that the root step pinned from Conductor's flake (conductor#676). The tmux
 #                      of PATH may be another version, which cannot talk to the tmux server of Conductor.
@@ -19,6 +20,8 @@
 set -euo pipefail
 
 say() { echo "conductor: $*"; }
+# The last line of `start` and `status`: the next step of a new user (conductor#686).
+attach_line() { echo "Open the TechLead: conductor attach tech-lead"; }
 die() { echo "conductor: $*" >&2; exit 1; }
 
 # The tool pins that the root step writes; CONDUCTOR_TOOLS_CONF names another file in the tests.
@@ -106,6 +109,7 @@ case "${1:-}" in
     journalctl --unit=conductor --since="$since" --output=cat --no-pager || true
     [ "$rc" = 0 ] || die "the start failed: the lines above say why."
     as_conductor "$0" lock-line
+    attach_line
     ;;
   stop)
     sudo systemctl stop conductor
@@ -118,6 +122,7 @@ case "${1:-}" in
     systemctl status conductor --no-pager --lines="$lines" || true
     as_conductor "$0" lock-line
     sed -n 's/^TOOL=\([a-z]*\):/conductor: the pinned \1: /p' "$tools_conf" 2>/dev/null || true
+    attach_line
     ;;
   attach) attach "${2:-}" ;;
   lock-line) lock_line ;;

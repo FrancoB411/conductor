@@ -1,7 +1,7 @@
 defmodule Conductor.Laws.StopsTest do
   @moduledoc """
   The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#575,
-  conductor#649), as
+  conductor#649, conductor#673), as
   properties over Card states and Command results:
 
   - Each Stop names the one Actor who ends it (conductor#650): for each Cause, the words of the Cause, the two to-do
@@ -34,10 +34,14 @@ defmodule Conductor.Laws.StopsTest do
     started after" needs the TechLead, and a Command still running in Review starts no Stop of a merge or of
     Conductor. A `logged-out` Stop names Conductor until its one restart of the Engineer, and the TechLead after it
     (conductor#564).
+  - "No CI started" means CI stopped (conductor#673): a `ci-running` Stop says "No CI started" only when no required
+    check of the commit runs, and the wait passed after the later of the push and the newest end of a required check.
   - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
     of the Stop before it, and ends at or after its own start.
   - A Stop holds no engineer and no last_hook (conductor#528): each Stop that starts holds only its Cause, its start and
     its text, since no code reads the other two columns.
+  - A red CI whose failed jobs each name an Owner step waits on the Owner (conductor#674): its Stop is
+    `owner-decision`, whose text names each step and which the Owner ends; each other red CI is `ci-failed`.
   - No Card is stopped by a refusal that the Engineer moved past (conductor#512): over a run of hooks of the Engineer's
     session through `Conductor.Core.EngineerState`, a Card whose Engineer sent a later hook after a refusal starts no
     `guard-refused` Stop and keeps none open; a Card whose Engineer is stuck on it is stopped with `guard-refused`.
@@ -390,6 +394,60 @@ defmodule Conductor.Laws.StopsTest do
     end
   end
 
+  #   Rule: A red CI whose failed jobs each name an Owner step waits on the Owner (conductor#674)
+  #     Given any open Card in Build whose newest commit has red CI, read since its Engineer's newest hook, whose
+  #     Engineer is idle or has no session, any failed jobs of that commit, each with or without an Owner step, and
+  #     any open Stop
+  #     When a Clock Fact comes
+  #     Then the Card waits on the Owner, with a Stop whose text names each step, when every failed job names one
+  #     And it waits on the Engineer's fix of the red CI otherwise
+  #   Scenario: The PR rules job waits for the Owner's write review (conductor#674)
+  #   Scenario: A red job with no Owner step (conductor#674)
+  property "a red CI whose failed jobs each name an Owner step waits on the Owner, and each other red CI on the Engineer" do
+    check all(
+            state <- card_state(),
+            jobs <- list_of(failed_job(), max_length: 3),
+            open <- member_of([nil | @causes]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      state = %{
+        state
+        | stage: :build,
+          closed?: false,
+          head: "head-2",
+          ci: "failure",
+          checks: "head-2",
+          reported?: true,
+          behind?: false,
+          review: nil,
+          hook: if(state.hook in [:none, nil], do: :none, else: "Stop"),
+          waiting: [],
+          read?: true
+      }
+
+      state = Map.put(state, :jobs, jobs)
+
+      steps = for %{owner_step: step} <- jobs, do: step
+      owner? = jobs != [] and Enum.all?(steps, &is_binary/1)
+      cause = if owner?, do: "owner-decision", else: "ci-failed"
+
+      changes = Stops.changes(open_stop(open), StopView.of(@card, known(state, [])), @now)
+      starts = for {:start, stop} <- changes, do: stop
+      seen = inspect({state, open, changes})
+
+      if open == cause do
+        assert starts == [], seen
+      else
+        assert [%{cause: ^cause} = stop] = starts, seen
+
+        if owner?,
+          do: assert(stop.text == steps |> Enum.uniq() |> Enum.join("\n"), seen)
+
+        assert Stops.ender(stop) == if(owner?, do: "owner", else: "tech-lead"), seen
+      end
+    end
+  end
+
   #   Scenario: A merge that Conductor ran gives no merge-not-run Stop
   #   Scenario: An unread Build queue starts no Stop
   #   Scenario: A required-checks Fact of an older commit is unknown
@@ -701,6 +759,55 @@ defmodule Conductor.Laws.StopsTest do
 
       # A Card that has just moved into Build, with no pull request and no Engineer, waits on Conductor: no Stop.
       if just_moved?(state, acted) and acting != :hangs, do: assert(started == [], seen)
+    end
+  end
+
+  #   Rule: "No CI started" means CI stopped (conductor#673)
+  #     Given an open Card in Build whose idle Engineer's walk stops at a required check with no status, any push time,
+  #     a required check that still runs or none, and any newest end of a required check or none
+  #     When a Clock Fact comes, with no open Stop
+  #     Then a ci-running Stop says "No CI started" only when no required check runs and the wait passed after the
+  #     later of the push and the newest end; it says so then, and the TechLead ends it
+  #   Scenario: The e2e job waits behind the other jobs of a running run (conductor#673)
+  #   Scenario: CI really stopped (conductor#673)
+  #   Scenario: One check never starts after the others end (conductor#673)
+  property "a Stop says No CI started only when no required check runs, a wait after the newest end" do
+    check all(
+            state <- no_ci_state(),
+            running <- member_of([[], ["e2e"]]),
+            pushed_age <- integer(0..3600),
+            ended_age <- one_of([constant(nil), integer(0..3600)]),
+            max_runs: LawCases.max_runs(500)
+          ) do
+      state =
+        Map.merge(state, %{
+          hook: "Stop",
+          read?: true,
+          reported?: false,
+          pushed_age: pushed_age,
+          running: running,
+          ended_age: ended_age
+        })
+
+      if entry(state).walk[:check] == RequiredChecksReported do
+        view = StopView.of(@card, known(state, []))
+        starts = for {:start, fields} <- Stops.changes(nil, view, @now), do: fields
+
+        no_ci =
+          Enum.filter(starts, &String.starts_with?(&1.text || "", "No CI started on commit "))
+
+        # The newest of the push and the end, as an age: the smaller age is the later time.
+        since = min(pushed_age, ended_age || pushed_age)
+        due? = running == [] and since >= 600
+        seen = inspect({state, starts})
+
+        if due? do
+          assert [%{cause: "ci-running"} = stop] = no_ci, seen
+          assert Known.ender(stop.cause, past_wait?(stop, view)) == "tech-lead", seen
+        else
+          assert no_ci == [], seen
+        end
+      end
     end
   end
 
@@ -1388,6 +1495,8 @@ defmodule Conductor.Laws.StopsTest do
           engineers_at: seen_at,
           green: if(state.green?, do: %{@card => @green}, else: %{}),
           unreported: unreported_heads(state),
+          # "No CI started after": 600 seconds when NO_CI_STARTED_AFTER is not set.
+          no_ci_started_after: 600,
           merge_budget: 600,
           errors: %{},
           acting: %{},
@@ -1443,20 +1552,49 @@ defmodule Conductor.Laws.StopsTest do
     if state.review, do: Map.put(facts, :code_review, review(state)), else: facts
   end
 
-  # The required checks of the commit `state.checks`, which reported or not; none when no read of them came.
+  # The required checks of the commit `state.checks`, which reported or not; none when no read of them came. The checks
+  # `state.running` still run, and a check `laws` ended `state.ended_age` seconds before @now (conductor#673).
   defp put_required_checks(facts, %{checks: nil}), do: facts
 
-  defp put_required_checks(facts, state),
-    do:
-      Map.put(facts, :required_checks, %RequiredChecks{
-        card: @card,
-        commit: state.checks,
-        required: ["ci"],
-        reported: if(state.reported?, do: ["ci"], else: [])
-      })
+  defp put_required_checks(facts, state) do
+    running = Map.get(state, :running, [])
+    ended_age = Map.get(state, :ended_age)
+    ended = if ended_age, do: ["laws"], else: []
 
-  # The pull request: the CI result of its head, and the newest master when the branch lacks it.
+    Map.put(facts, :required_checks, %RequiredChecks{
+      card: @card,
+      commit: state.checks,
+      required: ["ci"] ++ running ++ ended,
+      reported: if(state.reported?, do: ["ci"], else: []) ++ running ++ ended,
+      running: running,
+      ended_at: ended_age && DateTime.to_unix(DateTime.add(@now, -ended_age))
+    })
+  end
+
+  # One failed CI job of the head, with or without an Owner step in its log (conductor#674).
+  defp failed_job do
+    gen all(
+          name <- member_of(["PR rules / pr-rules", "PR QA / test", "PR QA / laws"]),
+          step <-
+            member_of([
+              nil,
+              "OWNER STEP: make review-writes REPO=Dendral-Platform PR=954",
+              "OWNER STEP: x"
+            ])
+        ) do
+      %{name: name, owner_step: step}
+    end
+  end
+
+  # The pull request: the CI result of its head, the newest master when the branch lacks it, and the failed jobs of a
+  # red head, as the GitHost Sensor reads them (conductor#674).
   defp pull_request(state),
+    do:
+      state
+      |> red_pull_request()
+      |> PullRequest.with_failed_jobs(Map.get(state, :jobs))
+
+  defp red_pull_request(state),
     do: %PullRequest{
       card: @card,
       number: 12,

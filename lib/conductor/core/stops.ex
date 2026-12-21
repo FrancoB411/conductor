@@ -96,11 +96,14 @@ defmodule Conductor.Core.Stops do
      links it, `Closes #<n>`.
   15. The Engineer is idle, and its walk stops at `RequiredChecksReported`: a check that master requires has no
      status on the newest commit (`unreported`, conductor#122): `ci-running`. The time "No CI started after" runs from
-     the Git host's time of the newest push (conductor#533). When it passes, a new `ci-running` Stop starts. Its text
+     the later of the Git host's time of the newest push (conductor#533) and the newest end of a required check, and
+     not while a required check runs (`unreported/3`, conductor#673). When it passes, a new `ci-running` Stop starts. Its text
      names each check with no status. Past that time no CI ends the Stop, so it needs the TechLead (`needs_action?/1`,
      conductor#516).
   16. The Engineer is idle, and its walk stops at `CIEnded`, as CI runs: `ci-running`; at `CIGreen`, as CI is red:
-     `ci-failed`. A pull request whose newest commit has no CI status yet, such as the new commit of an
+     `ci-failed`. When the log of each failed job of the newest commit names an Owner step (`owner_step`, a line that
+     starts with `OWNER STEP:`, conductor#674), the red CI waits on the Owner: `owner-decision`, whose text names each
+     step. Green CI on the newest commit ends it. A pull request whose newest commit has no CI status yet, such as the new commit of an
      `update_branch`, waits on CI too: `ci-running` (conductor#496).
   17. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `tech-lead-decision`
      (conductor#121, conductor#650). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm
@@ -292,6 +295,8 @@ defmodule Conductor.Core.Stops do
   - `unread?`: whether the StateKeeper did not read the Card since its newest write (conductor#600).
   - `question`: the text of the Engineer's open question: the newest comment on the Card, while it is the Engineer's
     question (conductor#650).
+  - `owner_step`: the Owner step of each failed job of the red newest commit, one line each, when every failed job
+    names one (the `PullRequest` Fact, conductor#674).
   """
   @type view :: %{
           required(:stage) => atom() | nil,
@@ -320,7 +325,8 @@ defmodule Conductor.Core.Stops do
           optional(:ended_at) => DateTime.t() | nil,
           optional(:acted) => acted() | nil,
           optional(:unread?) => boolean(),
-          optional(:question) => String.t() | nil
+          optional(:question) => String.t() | nil,
+          optional(:owner_step) => String.t() | nil
         }
 
   @typedoc """
@@ -492,6 +498,28 @@ defmodule Conductor.Core.Stops do
 
   def unreported_head(_entry), do: nil
 
+  @doc """
+  The required checks of `checks`, a `RequiredChecks` Fact, with no status on its commit, and the time `over` that
+  "No CI started after" passes for them (conductor#122, conductor#673). `over` is `wait` seconds after the later of
+  `pushed_at`, the Git host's time of the newest push (conductor#533), and `ended_at`, the newest end of a required
+  check of the commit. So a job that waits its turn after the other jobs end gets its full wait.
+
+  nil while a required check of the commit runs (`running`): a job that needs other jobs, such as `e2e`, has no status
+  until they end, so no check of the commit is "No CI started".
+  """
+  @spec unreported(map(), integer(), non_neg_integer()) :: unreported() | nil
+  def unreported(checks, pushed_at, wait) do
+    if Map.get(checks, :running, []) == [] do
+      from = max(pushed_at, Map.get(checks, :ended_at) || pushed_at)
+
+      %{
+        commit: checks.commit,
+        checks: checks.required -- checks.reported,
+        over: DateTime.add(DateTime.from_unix!(from), wait)
+      }
+    end
+  end
+
   @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`, or of the state `:background`.)
   @spec words(String.t() | :background) :: String.t()
   # No Cause: a Card whose idle Engineer waits on its own background job has no Stop (conductor#492).
@@ -601,6 +629,7 @@ defmodule Conductor.Core.Stops do
   # `Conductor.Core.Stops.Known` reads it against the finished Commands and the unread Facts (conductor#491).
   defp cause(view, now) do
     view = view |> Map.put(:waits_on, walk_cause(view)) |> Map.replace(:queued, Known.place(view))
+
     {cause, since} = rules(view, now)
 
     case Known.cause(cause, unread(view, cause)) do
@@ -806,6 +835,10 @@ defmodule Conductor.Core.Stops do
   # first (conductor#121, conductor#650).
   defp waits(%Engineer{}, %{stage: :build, ci: nil, pull: nil}), do: "tech-lead-decision"
 
+  # A red CI whose failed jobs each name an Owner step waits on the Owner, not on the Engineer (conductor#674).
+  defp waits(_engineer, %{waits_on: "ci-failed", owner_step: step}) when is_binary(step),
+    do: "owner-decision"
+
   # Each other Card waits on what the Check that stops its walk names (conductor#531): CI while a required check has no
   # status or CI runs, such as after `update_branch` (conductor#496), a red CI, or Conductor's next Command.
   defp waits(_engineer, view), do: view.waits_on
@@ -912,6 +945,12 @@ defmodule Conductor.Core.Stops do
 
     "Gitea does not link pull request ##{pull} to #{card}, so its merge would not close the Card. " <>
       "Write `Closes ##{number}` on the first line of its body."
+  end
+
+  # The Owner step of a red CI names what the Owner runs (conductor#674). An open dialog of the Engineer keeps its own
+  # text.
+  defp text("owner-decision", %{owner_step: step} = view) when is_binary(step) do
+    if asking?(view.engineer), do: text(nil, view), else: String.slice(step, 0, @text_length)
   end
 
   # An Engineer's open question (conductor#650): the TechLead's to-do list quotes it.

@@ -67,6 +67,11 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 - `conductor attach` lists the `tmux` sessions of the Conductor user, and `conductor attach tech-lead` opens the
   session of the TechLead. It uses the pinned tmux: a `tmux` of another version cannot reach the tmux server of
   Conductor. (checked by review: `guides/start.md` names `conductor attach`)
+- `conductor start` and `conductor status` end with the line that opens the TechLead:
+  `Open the TechLead: conductor attach tech-lead`. (kept by `test/conductor/conductor_command_test.exs`)
+- Each session that Conductor starts finds this command `conductor`, not the release's own program of the same name:
+  Conductor takes the release's `bin/` out of its PATH at boot. (kept by
+  `test/conductor/runtime/deploy/release_path_test.exs`)
 - `journalctl -u conductor` shows the output of each start, root step and stop. `conductor start` prints the lines of
   its own start. Your account reads them as a member of the group `adm` or `systemd-journal`.
 - On WSL, Windows must start WSL at boot too

@@ -30,6 +30,17 @@ if config_env() == :prod and System.get_env("CONDUCTOR_COPY") not in [nil, ""] d
   Conductor.Runtime.Deploy.Settings.load(Path.join(System.fetch_env!("HOME"), "conductor/.env"))
 end
 
+# Erlang's launcher puts the release's bin/, which holds the release's own program `conductor`, before the PATH.
+# Each session that Conductor starts gets this PATH, so the release's bin/ goes: there `conductor` names the command
+# of scripts/conductor (conductor#686, Conductor.Runtime.Deploy.ReleasePath).
+case {System.get_env("RELEASE_ROOT"), System.get_env("PATH")} do
+  {root, path} when is_binary(root) and is_binary(path) ->
+    System.put_env("PATH", Conductor.Runtime.Deploy.ReleasePath.without_bin(path, root))
+
+  _not_a_release ->
+    :ok
+end
+
 # A setting with an empty value counts as not set: a copy of .env.example may hold `NAME=` (conductor#115).
 setting = fn name -> if (value = System.get_env(name)) not in [nil, ""], do: value end
 

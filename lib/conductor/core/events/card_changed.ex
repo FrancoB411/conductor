@@ -16,6 +16,10 @@ defmodule Conductor.Core.Events.CardChanged do
   acts on: `behind`, the newest commit of master that the branch lacks (nil when it has it); `listed`, the shortcut
   tags that the Card lists; and `scenarios`, the hash of the Scenarios of the Epic's Feature and of the Epic test (nil
   with no Epic test).
+
+  `owner_step` holds the Owner step of each failed job of the red newest commit, when every failed job names one
+  (`Conductor.Core.Facts.owner_step/1`, conductor#674): the CommandPicker then picks no prompt of red CI and no Fresh
+  Start, as only the Owner clears that failure. nil otherwise.
   """
 
   alias Conductor.Core.Lifecycle
@@ -33,7 +37,8 @@ defmodule Conductor.Core.Events.CardChanged do
           feature: String.t() | nil,
           behind: String.t() | nil,
           listed: [String.t()],
-          scenarios: String.t() | nil
+          scenarios: String.t() | nil,
+          owner_step: String.t() | nil
         }
 
   @enforce_keys [:card, :stage]
@@ -49,6 +54,7 @@ defmodule Conductor.Core.Events.CardChanged do
     :feature,
     :behind,
     :scenarios,
+    :owner_step,
     failed_commits: [],
     listed: []
   ]

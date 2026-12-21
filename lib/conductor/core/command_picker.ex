@@ -19,7 +19,9 @@ defmodule Conductor.Core.CommandPicker do
     commit (`:review`), so the Engineer gets one for each failed review (conductor#165). `:tell_engineer` names the
     red commit (`:commit`, conductor#66);
   - `:fresh_start`, when CI failed on two or more commits of the Card's pull request and the Card is in Build, unless
-    the fix is the Fresh Start of a failed code review, so the Engineer never gets two Fresh Starts for one Event. Its
+    the fix is the Fresh Start of a failed code review, so the Engineer never gets two Fresh Starts for one Event.
+    Neither it nor `:tell_engineer` comes while each failed job of the newest commit names an Owner step
+    (`owner_step`, conductor#674): an Engineer gets a Fresh Start only for a failure it can fix. Its
     fingerprint is `<card>:fresh-start:<commit>`, with the newest failed commit, so the Engineer gets one Fresh Start
     for each failed commit after the first (guides/architecture/card-lifecycle.md, "The Fresh Start");
   - `:move_card`, when the Card's Stage is later than its Board column. It carries the column of the Stage
@@ -655,12 +657,14 @@ defmodule Conductor.Core.CommandPicker do
        ]
 
   # The Fresh Start of two or more red commits replaces the prompt of a red CI (guides/architecture/card-lifecycle.md).
+  # A red CI whose failed jobs each name an Owner step waits on the Owner: the Engineer gets no prompt (conductor#674).
   defp fix(%CardChanged{
          card: card,
          fix: :tell_engineer,
          fingerprint: fingerprint,
          head: head,
-         failed_commits: failed
+         failed_commits: failed,
+         owner_step: nil
        })
        when is_binary(fingerprint) and is_binary(head) and length(failed) < 2,
        do: [
@@ -673,12 +677,14 @@ defmodule Conductor.Core.CommandPicker do
   defp review(card, fingerprint, head),
     do: %{command: @review_code, card: card, fingerprint: fingerprint, head: head, fix: true}
 
-  # The Fresh Start of a failed code review comes from the fix, so the Event gives one Fresh Start only.
+  # The Fresh Start of a failed code review comes from the fix, so the Event gives one Fresh Start only. An Engineer
+  # gets a Fresh Start only for a failure it can fix: none while each failed job names an Owner step (conductor#674).
   defp fresh_start(%CardChanged{
          card: card,
          stage: :build,
          fix: fix,
-         failed_commits: [_first, _second | _] = failed
+         failed_commits: [_first, _second | _] = failed,
+         owner_step: nil
        })
        when fix != :fresh_start,
        do: [

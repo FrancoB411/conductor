@@ -35,7 +35,9 @@ defmodule Conductor.Adapters.GitHost do
   `title`, `mergeable` (false on a merge conflict with master), `ci_commit` (the commit whose statuses gave `ci`),
   `base` (the newest commit of master) and `reported` (the names of the CI checks that reported a status on `head`)
   serve the Checks of conductor#122. `pushed_at` is the time the Git host saw the newest push to an open pull request,
-  in Unix seconds. "No CI started after" runs from it (conductor#533). `green_at` is the time CI turned green on
+  in Unix seconds. "No CI started after" runs from it (conductor#533). `running` names the CI checks whose status on
+  `head` is pending, and `ended` gives the time each other CI check of `head` ended, by its name, in Unix seconds
+  (conductor#673). `green_at` is the time CI turned green on
   `head`, in Unix seconds, nil while it is not green (conductor#537). `failed` names each commit of the pull request on
   which CI failed, oldest first, while CI on `head` failed, and is nil otherwise (conductor#544). A Git host may leave
   them out.
@@ -52,6 +54,8 @@ defmodule Conductor.Adapters.GitHost do
           optional(:ci_commit) => String.t() | nil,
           optional(:base) => String.t() | nil,
           optional(:reported) => [String.t()],
+          optional(:running) => [String.t()],
+          optional(:ended) => %{String.t() => integer()},
           optional(:merge_commit) => String.t() | nil,
           optional(:pushed_at) => integer() | nil,
           optional(:green_at) => integer() | nil,

@@ -30,6 +30,13 @@ defmodule Conductor.Core.Facts.PullRequest do
   commit statuses (conductor#544). The GitHost Sensor reads it only while CI on `head` failed, as it reads `merge_failed`
   only for a merged Card. It is nil while CI on `head` passes or runs, and in a Fact of a Git host that does not give it:
   `Conductor.Core.Facts.FailedCommits` then holds the list of the last red read.
+
+  `failed_jobs` names each failed CI job of `head` and the Owner step that its log names (`owner_step`, the line that
+  starts with `OWNER STEP:`, nil for none), from `Conductor.Core.CILog.owner_step/1` (conductor#674). The GitHost Sensor
+  reads the logs once for each red `head`, and keeps the list while `head` and `ci` stay the same. It is nil while CI
+  on `head` passes or runs, and in a Fact of a Git host that does not give it. `owner_step` holds the Owner step of each
+  failed job, one line each, when every failed job names one (`with_failed_jobs/2`): then CI waits on the Owner, not on
+  the Engineer. It is nil otherwise.
   """
 
   @type t :: %__MODULE__{
@@ -49,8 +56,15 @@ defmodule Conductor.Core.Facts.PullRequest do
           merge_failed: [String.t()],
           pushed_at: integer() | nil,
           green_at: integer() | nil,
-          failed: [String.t()] | nil
+          failed: [String.t()] | nil,
+          failed_jobs: [failed_job()] | nil,
+          owner_step: String.t() | nil
         }
+
+  @typedoc "One failed CI job of `head`: the name of its check, and the Owner step that its log names, or nil."
+  @type failed_job :: %{name: String.t(), owner_step: String.t() | nil}
+
+  alias Conductor.Core.CILog
 
   @enforce_keys [:card]
   defstruct [
@@ -68,8 +82,29 @@ defmodule Conductor.Core.Facts.PullRequest do
     :pushed_at,
     :green_at,
     :failed,
+    :failed_jobs,
+    :owner_step,
     merged: false,
     files: [],
     merge_failed: []
   ]
+
+  @doc """
+  The failed jobs of `logs`, the logs of the failed CI jobs of a commit, each with the Owner step that its log names
+  (`Conductor.Core.CILog.owner_step/1`, conductor#674).
+  """
+  @spec failed_jobs([%{name: String.t(), log: String.t()}]) :: [failed_job()]
+  def failed_jobs(logs),
+    do: for(%{name: name, log: log} <- logs, do: %{name: name, owner_step: CILog.owner_step(log)})
+
+  @doc """
+  `pull_request` with its failed jobs `jobs`, and the Owner steps that they name while CI on its newest commit failed
+  (`Conductor.Core.CILog.owner_steps/1`, conductor#674). nil `jobs` gives no Owner step.
+  """
+  @spec with_failed_jobs(t(), [failed_job()] | nil) :: t()
+  def with_failed_jobs(%__MODULE__{ci: ci} = pull_request, jobs) when ci in ~w(failure error),
+    do: %{pull_request | failed_jobs: jobs, owner_step: CILog.owner_steps(jobs)}
+
+  def with_failed_jobs(pull_request, _jobs),
+    do: %{pull_request | failed_jobs: nil, owner_step: nil}
 end
