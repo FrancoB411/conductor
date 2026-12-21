@@ -678,7 +678,8 @@ defmodule Conductor.Runtime.StateKeeper do
       results: %{},
       engineer?: false,
       jobs?: false,
-      read_at: nil
+      read_at: nil,
+      known_at: nil
     }
 
   # What the request `fact` to run a Check of `card` again does, from the walk with it and the Events of that walk, as
@@ -715,6 +716,12 @@ defmodule Conductor.Runtime.StateKeeper do
 
   defp read_at(cards, %{card: card, ci_commit: _commit}, now),
     do: put_in(cards[card].read_at, now)
+
+  # The first `Column` Fact of the Card since the start ends the Card's unknown state (conductor#649): the entry keeps
+  # the time of the last Clock Fact as `known_at`. A wait of the Card starts no earlier than it, as no Sensor read the
+  # whole Card before. It names the Fact by its field `column`, which no other Fact has.
+  defp read_at(cards, %{card: card, column: _column}, now),
+    do: update_in(cards[card].known_at, &(&1 || now))
 
   defp read_at(cards, _fact, _now), do: cards
 

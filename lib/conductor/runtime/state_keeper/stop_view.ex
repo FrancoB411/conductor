@@ -177,6 +177,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         cards: cards,
         engineers: engineers,
         engineers_at: Map.get(times, :engineers_at),
+        booted_at: Map.get(times, :booted_at),
         green: times.green,
         unreported: times.unreported,
         merge_budget: times.merge_budget,
@@ -192,7 +193,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   newest merge queue does not hold, and 0 for the head of an order (conductor#600). The Card is `unread?` while its newest read
   (`read_at`) is older than its newest write: the Engineer's newest hook, or the Card's newest done Command
   (conductor#600). The view also holds the Card's newest done Command that moves it (`acted`), from which the Rules
-  time a Card that waits on Conductor's next Command (conductor#496). It holds the Check that stops the Card's walk and its result (`stopped_at`), from which the Rules read why the Card waits
+  time a Card that waits on Conductor's next Command (conductor#496). Its `started` runs from the start of the Card's Engineer, moved later by the time that the API
+  refused the Engineer's hooks before the Card's first full read since Conductor's start (conductor#649). It holds the Check that stops the Card's walk and its result (`stopped_at`), from which the Rules read why the Card waits
   (conductor#531).
   """
   @spec of(binary(), known()) :: map()
@@ -215,8 +217,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       refused: refused(known.engineers[card], get_in(known.cards, [card, :facts, :card])),
       acting: known.acting[card],
       ended_at: known.ended[card],
-      blockers: blockers(get_in(known.cards, [card, :facts])),
-      started: known.started[card]
+      blockers: blockers(get_in(known.cards, [card, :facts]))
     }
     |> Map.merge(known_facts(card, known, pull_request))
   end
@@ -254,6 +255,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       ending?:
         ending?(Map.fetch(done, :ending), known.engineers[card], Map.get(known, :engineers_at)),
       acted: acted,
+      started:
+        started(known.started[card], Map.get(entry, :known_at), Map.get(known, :booted_at)),
       unread?: unread?(entry, known.engineers[card], acted)
     }
   end
@@ -281,6 +284,21 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   # True when the Card has the label that marks it irreversible: only the Owner merges it (conductor#94).
   defp irreversible?(%Card{labels: labels}), do: Card.irreversible?(labels)
   defp irreversible?(_card), do: false
+
+  # The time from which the start budget of the Card's Engineer runs (conductor#533): the start that Conductor queued,
+  # moved later by the time that the API refused the Engineer's hooks (conductor#649). The API refuses them from the
+  # later of this copy's first Clock Fact (`booted_at`) and the start, until the Card's first full read since then
+  # (`known_at`). So a restart keeps the end of the budget when the Sensors read the Card at once.
+  defp started(nil, _known_at, _booted_at), do: nil
+
+  defp started(at, %DateTime{} = known_at, %DateTime{} = booted_at) do
+    refused = DateTime.diff(known_at, later(booted_at, at))
+    if refused > 0, do: DateTime.add(at, refused), else: at
+  end
+
+  defp started(at, _known_at, _booted_at), do: at
+
+  defp later(one, other), do: if(DateTime.after?(one, other), do: one, else: other)
 
   # The failed Command of a Card, or nil when the Engineer pushed a commit after its last try (conductor#649): the push
   # is newer work of the Card, so the old failure is no longer its state. A push and a try in the same second count

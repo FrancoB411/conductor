@@ -1,5 +1,5 @@
 defmodule Conductor.Features.Conductor649Test do
-  # dendral/conductor#649: after each Deploy the new copy of Conductor read a Fact that no Sensor read yet as a real
+  # conductor#649: after each Deploy the new copy of Conductor read a Fact that no Sensor read yet as a real
   # value. A Card with no column yet ended its open blocked Stop and started it again, an Engineer's token "ended" as
   # its Card was "in no column", a cleared blocker gave conductor-error at once from an 8 hours old Command, an old
   # failed tell_engineer kept its conductor-error through a restart of the Engineer, and a restarted Engineer got
@@ -18,6 +18,7 @@ defmodule Conductor.Features.Conductor649Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.GitHost
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.CommandJobs
@@ -197,6 +198,8 @@ defmodule Conductor.Features.Conductor649Test do
       @t0
     )
 
+    # The restart ran: the Engineer's new session runs, and the Engineers Sensor names it.
+    :ok = FakeAISession.start(card, "The first prompt.")
     :ok
   end
 
@@ -218,6 +221,12 @@ defmodule Conductor.Features.Conductor649Test do
     # The start budget from the restart passes before the new copy reads the whole Card.
     StopsPass.run(later(@t0, @start_budget + 5))
     StopsPass.run(later(@t0, @start_budget + 30))
+    refute "engineer-not-started" in causes(card)
+
+    # The first Board read since the start: the start budget now runs from it, as the API refused each hook before it.
+    :ok = BoardActions.read_column(card)
+    StopsPass.run(later(@t0, @start_budget + 40))
+    StopsPass.run(later(@t0, @start_budget + 50))
     :ok
   end
 
