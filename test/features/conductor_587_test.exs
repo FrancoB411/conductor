@@ -18,6 +18,7 @@ defmodule Conductor.Features.Conductor587Test do
   alias Conductor.Inputs.API.Authenticator.Account
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.Sensors.GitHost.DependencyReader
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
   alias Conductor.StateKeeperReads
@@ -103,8 +104,6 @@ defmodule Conductor.Features.Conductor587Test do
   # Scenario: A move to the next column names its Transition
 
   defgiven ~r/^a Card that Conductor moves from Build to Review\z/, _, %{card: card} do
-    # The test GitHost refuses the merge, so the Card stays in Review (conductor#652).
-    Fake.hold_merge(card)
     # The StateKeeper writes the Action log from its first Clock Fact on.
     :ok = StateKeeper.update_time(%Clock{now: @now})
     drag_into_build(card)
@@ -117,8 +116,9 @@ defmodule Conductor.Features.Conductor587Test do
     :ok = Board.read_all()
     reconcile()
 
-    # The code review of the green commit ran in Build, and this read finds its Pass (conductor#630).
-    reconcile()
+    # The code review of the green commit ran in Build, and this read finds its Pass (conductor#630). It cancels the
+    # merge, so the Card stays in Review (conductor#652).
+    reconcile_holding_merge(card)
     assert Fake.moves(card) == ["Build", "Review"]
     {:ok, actions} = StateKeeper.actions_of(card)
     assert [move] = Enum.filter(actions, &(&1.command == "move_card"))
@@ -139,5 +139,14 @@ defmodule Conductor.Features.Conductor587Test do
       :ok = Fake.add(card, column)
       {column, card}
     end
+  end
+
+  # The board reconcile, with each merge of `card` cancelled before ObanUniqueJob runs it: the Card stays in Review
+  # with no merge (conductor#652).
+  defp reconcile_holding_merge(card) do
+    :ok = Board.read_all()
+    :ok = CommandJobs.cancel(card, "merge_pull_request")
+    Oban.drain_queue(queue: :default)
+    :ok
   end
 end

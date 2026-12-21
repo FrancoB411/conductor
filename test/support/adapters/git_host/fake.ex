@@ -334,42 +334,25 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def put_job_logs(card, logs),
     do: Agent.update(__MODULE__, &Map.put(&1, {:job_logs, card}, logs))
 
-  @doc """
-  Makes the test GitHost refuse each merge of `card` as a conflict, which stops the merge Command for good. A test
-  holds a green Card in Review with it, with no merge (conductor#652): an Irreversible label now holds a Card in Build.
-  """
-  @spec hold_merge(String.t()) :: :ok
-  def hold_merge(card), do: Agent.update(__MODULE__, &Map.put(&1, {:held_merge, card}, true))
-
   @impl true
   def merge(card, head) do
     Agent.get_and_update(__MODULE__, fn cards ->
-      case {cards[{:held_merge, card}], cards[card].pull_request} do
-        {true, %{merged: false}} ->
-          {{:error, {:conflict, "the test holds the merge"}}, cards}
+      case cards[card].pull_request do
+        %{head: ^head, merged: false} ->
+          merged = %{cards[card] | merges: cards[card].merges + 1, state: "closed"}
+          {:ok, Map.put(cards, card, put_in(merged, [:pull_request, :merged], true))}
 
-        {_held, pull_request} ->
-          merge(cards, card, head, pull_request)
+        # The merge is done, as Gitea's Adapter answers (conductor#307).
+        %{merged: true} ->
+          {:ok, cards}
+
+        nil ->
+          {{:error, {:no_pull_request, card}}, cards}
+
+        _other ->
+          {{:error, :not_mergeable}, cards}
       end
     end)
-  end
-
-  defp merge(cards, card, head, pull_request) do
-    case pull_request do
-      %{head: ^head, merged: false} ->
-        merged = %{cards[card] | merges: cards[card].merges + 1, state: "closed"}
-        {:ok, Map.put(cards, card, put_in(merged, [:pull_request, :merged], true))}
-
-      # The merge is done, as Gitea's Adapter answers (conductor#307).
-      %{merged: true} ->
-        {:ok, cards}
-
-      nil ->
-        {{:error, {:no_pull_request, card}}, cards}
-
-      _other ->
-        {{:error, :not_mergeable}, cards}
-    end
   end
 
   # The test GitHost holds no master, so no pull request of it is behind master (conductor#49), and it updates nothing.
