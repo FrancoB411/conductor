@@ -3,9 +3,9 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
   # TechLead session gets at its start. conductor#672: the Engineer limit bounds every start, also a restart.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
-  use Mimic
   import Phoenix.ConnTest
   import Plug.Conn
+  import ExUnit.CaptureLog, only: [with_log: 1]
   import Conductor.BoardActions, only: [drag_into_build: 1]
   import Conductor.Test.APIRequests, only: [as: 3, save_settings: 2]
 
@@ -13,7 +13,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Inputs.StopsPass
-  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.Storage.Repo
   alias Conductor.Test.APIRequests
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
@@ -130,7 +130,7 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
     if Clock.now() == second do
       {first, other}
     else
-      Conductor.Runtime.Storage.Repo.delete_all(Oban.Job)
+      Repo.delete_all(Oban.Job)
       two_requests_in_one_second(conn, params)
     end
   end
@@ -184,9 +184,16 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
          tech_lead: tech_lead
        } do
     card = card_in("Build")
-    stub(StateKeeper, :restart_room, fn ^card -> :error end)
 
-    assert json_response(restart(tech_lead, %{card: card}), 503)["reason"] ==
+    # A failed read of the Settings (`EngineerQueue.room/3`). The sandbox rolls the drop back when the test ends.
+    Repo.query!("DROP TABLE settings")
+
+    {reply, _log} =
+      with_log(fn ->
+        post_json(tech_lead, "/api/commands/restart_engineer", %{card: card})
+      end)
+
+    assert json_response(reply, 503)["reason"] ==
              "Conductor could not count the running Engineers, so it restarts no Engineer of #{card}; try again"
 
     assert FakeAISession.calls() == []

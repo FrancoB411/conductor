@@ -1,5 +1,5 @@
 defmodule Conductor.Features.Conductor672Test do
-  # dendral/conductor#672: the Engineer limit bounds every start. The TechLead's restart_engineer of a Card with no
+  # conductor#672: the Engineer limit bounds every start. The TechLead's restart_engineer of a Card with no
   # running Engineer gets 409 while the limit is full, and the reply names the Card's place in the Build queue: the
   # Build queue starts its Engineer in its turn (conductor#654). A restart of a running Engineer ends one session and
   # starts one, so it runs at a full limit too.
