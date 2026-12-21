@@ -1,9 +1,10 @@
 defmodule Conductor.Features.Conductor215Test do
-  # dendral/conductor#215: Conductor starts by itself when the workstation boots. Each `make start` installs and
-  # enables the systemd user unit conductor.service (priv/systemd/conductor.service), and the unit runs `make start` in
-  # the run copy at each boot; lingering lets it start with no login. A step runs the real `make start` and the Mix
-  # task's logic in a temporary home, with the stand-ins of test/support/start_command.ex and a stand-in systemctl, so
-  # no test changes the systemd of the machine. The real reboot is the smoke test: the TechLead records it on the Card.
+  # dendral/conductor#215: Conductor starts by itself when the workstation boots. Since conductor#622, the one-time
+  # setup installs and enables the system unit conductor (priv/systemd/conductor.service), and the unit runs
+  # scripts/start.sh of the run copy at each boot. A step runs the real scripts/start.sh and the Mix task's logic in a
+  # temporary home, with the stand-ins of test/support/start_command.ex, so no test changes the systemd of the machine.
+  # test/features/conductor_622_test.exs runs the unit itself through a stand-in systemctl. The real reboot is the
+  # smoke test: the TechLead records it on the Card.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-215.feature"
 
@@ -21,22 +22,22 @@ defmodule Conductor.Features.Conductor215Test do
     {:ok, %{start: ctx, started: started}}
   end
 
-  defwhen ~r/^the workstation boots\z/, _, %{start: start, started: started} do
-    # systemd starts each enabled unit of default.target: the start enabled conductor.service there.
-    assert ["daemon-reload"] in started.systemctl
-    assert ["enable", "conductor.service"] in started.systemctl
-    unit = File.read!(Path.join(start.home, ".config/systemd/user/conductor.service"))
+  defwhen ~r/^the workstation boots\z/, _, %{started: started} do
+    # systemd starts each enabled unit of multi-user.target: the one-time setup enabled the unit conductor there.
+    assert started.result == :ok
+    unit = File.read!("priv/systemd/conductor.service")
     {:ok, %{unit: unit, settings: StartCommand.unit_settings(unit)}}
   end
 
   defthen ~r/^Conductor runs within 5 minutes, holds the Lock and reads the Board\z/,
           _,
           %{unit: unit, settings: settings} do
-    # The installed unit is the file of the run copy, enabled at boot: test/conductor/start/boot_test.exs checks that it
-    # runs make start in the run copy and names no secret. make start takes the Lock and starts the Poller, which reads
-    # the Board (test/features/conductor_31_test.exs). The real reboot is the smoke test that the TechLead records.
-    assert unit == File.read!("priv/systemd/conductor.service")
-    assert settings["WantedBy"] == ["default.target"]
+    # The unit runs scripts/start.sh of the run copy, and names no secret. The start takes the Lock and starts the
+    # Poller, which reads the Board (test/features/conductor_31_test.exs). The real reboot is the smoke test that the
+    # TechLead records.
+    assert Enum.all?(settings["ExecStart"], &(&1 =~ "/conductor/blue/scripts/start.sh"))
+    refute unit =~ ~r/TOKEN|SECRET/
+    assert settings["WantedBy"] == ["multi-user.target"]
 
     # A boot before the Git host answers fails; systemd tries again each 30 s, so Conductor runs within 5 minutes of
     # the Git host.

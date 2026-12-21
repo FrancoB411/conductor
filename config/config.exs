@@ -205,12 +205,16 @@ config :conductor, Conductor.Adapters.AISession.ClaudeCode,
     "projects/dendral-platform/scripts/gitea-mcp-headers.sh"
   ]
 
-# The Reviewer Adapter: the module of the AI coding tool that runs each code review (conductor#165). claude is the
-# program; timeout_secs limits one review; model nil runs the default model of claude, as the Engineer does.
+# The program of the AI Coding Tool (conductor#622): the TechLead, each Engineer's copy and each code review run it.
+# AI_TOOL_PROGRAM of ~/conductor/.env gives its full path (config/runtime.exs); with none, PATH finds claude.
+config :conductor, :ai_tool_program, "claude"
+
+# The Reviewer Adapter: the module of the AI coding tool that runs each code review (conductor#165). It runs the
+# program of :ai_tool_program; timeout_secs limits one review; model nil runs the default model of claude, as the
+# Engineer does.
 config :conductor, :reviewer, Conductor.Adapters.Reviewer.ClaudeCode
 
 config :conductor, Conductor.Adapters.Reviewer.ClaudeCode,
-  claude: "claude",
   timeout_secs: 600,
   model: nil
 

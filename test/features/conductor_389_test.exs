@@ -21,7 +21,7 @@ defmodule Conductor.Features.Conductor389Test do
   }
 
   # The commands of the full start steps.
-  @start_commands ["mkdir -p ~/conductor", "setup-session-helper.sh", "make start"]
+  @start_commands ["mkdir -p ~/conductor", "setup-session-helper.sh", "conductor start"]
 
   # Scenario: The README is the approved text
 
