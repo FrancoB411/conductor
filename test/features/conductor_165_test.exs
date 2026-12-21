@@ -102,7 +102,7 @@ defmodule Conductor.Features.Conductor165Test do
 
   # Scenario: A pull request that meets its Card passes and merges
 
-  defgiven ~r/^a reversible Card in Review whose diff meets each Definition of Done line\z/,
+  defgiven ~r/^a reversible green Card in Build whose diff meets each Definition of Done line\z/,
            _,
            _ do
     card = green_card()
@@ -249,9 +249,11 @@ defmodule Conductor.Features.Conductor165Test do
     assert third =~ "round=3 blocking=DOD 2 verdict=stop"
     # Two Fresh Starts, one for each failed try; the spent budget gives none.
     assert length(FakeAISession.fresh_start_prompts()) == 2
-    # The Card waits in Review, and a later tick reviews nothing again.
+
+    # The Card waits in Build, where CodeReviewPassed stops it since conductor#630, and a later tick reviews nothing
+    # again.
     ticks(card, 2)
-    assert StateKeeperReads.stage(card) == :review
+    assert StateKeeperReads.stage(card) == :build
     assert %{merged: false} = Twin.pull_request(card)
     assert length(FakeReviewer.calls(card)) == 3
 

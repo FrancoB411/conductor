@@ -176,13 +176,18 @@ defmodule Conductor.Features.Conductor496Test do
   defp reads(%{update: :branch}), do: [2 * 60, 4 * 60, 12 * 60]
   defp reads(_start), do: [5, 60, 4 * 60]
 
-  # The Card goes into Review with green CI, and its Engineer ends its turn, as conductor#492 does.
+  # The Card goes into Review with green CI and a passed code review, and its Engineer ends its turn, as conductor#492
+  # does.
   defp in_review(card) do
     StopsPass.run(@t0)
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
     Fake.ci_passed(card)
+
+    # The first reconcile runs the code review of the green commit, and the next reads its Pass: the review comes
+    # before Review (conductor#630). The test Reviewer passes every pull request.
+    reconcile()
     reconcile()
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(later(@t0, 10))

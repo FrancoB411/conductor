@@ -137,6 +137,7 @@ defmodule Conductor.Features.Conductor64Test do
     # ends (conductor#72). Its field card holds an Account.
     # The redraw of the roadmap names the roadmap as its Card (conductor#73); here it names the test's Card, so the
     # step reads its job back with the others.
+    # The code review and the search for shortcut tags run in Build since conductor#630.
     commands =
       CommandPicker.admit(%BuildQueue{waiting: [card], running: 0, limit: 1}) ++
         CommandPicker.pick(%CardChanged{
@@ -171,19 +172,19 @@ defmodule Conductor.Features.Conductor64Test do
         CommandPicker.pick(%CardChanged{card: card, stage: :review, column: "Build"}) ++
         CommandPicker.pick(%CardChanged{
           card: card,
-          stage: :review,
+          stage: :build,
           fix: :review_code,
           fingerprint: "c0ffee2",
           head: "c0ffee2",
-          column: "Review"
+          column: "Build"
         }) ++
         CommandPicker.pick(%CardChanged{
           card: card,
-          stage: :review,
+          stage: :build,
           fix: :find_shortcuts,
           fingerprint: "c0ffee2:conductor/sc-0f9566ea",
           head: "c0ffee2",
-          column: "Review"
+          column: "Build"
         }) ++
         CommandPicker.update(%CardChanged{
           card: card,

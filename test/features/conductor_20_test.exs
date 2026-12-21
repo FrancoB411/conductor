@@ -93,6 +93,9 @@ defmodule Conductor.Features.Conductor20Test do
   end
 
   defwhen ~r/^Conductor reads the board\z/, _, _ do
+    # The first read runs the code review of the green commit, and the next read finds its Pass (conductor#630): the
+    # test Reviewer passes every pull request.
+    reconcile()
     reconcile()
     :ok
   end

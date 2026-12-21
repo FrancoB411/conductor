@@ -22,6 +22,7 @@ defmodule Conductor.Features.Conductor525Test do
   alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
@@ -101,9 +102,9 @@ defmodule Conductor.Features.Conductor525Test do
   # Scenario: A saved Card behind its column
 
   defgiven ~r/^a saved Card whose Stage is Review and whose column is Build\z/, _, %{card: card} do
-    # A green pull request with no code review yet: its walk stops in Review, while the Board holds it in Build. Its
-    # text passes SpecValid, the Owner's move into Build approved it, and the repo requires no check, as in
-    # conductor#79.
+    # A green pull request whose code review passed: its walk stops in Review once the GitHost Sensor reads the review
+    # again, while the Board holds it in Build (conductor#630: the row saves no review). Its text passes SpecValid,
+    # the Owner's move into Build approved it, and the repo requires no check, as in conductor#79.
     green = %PullRequest{
       card: card,
       number: 1,
@@ -128,12 +129,20 @@ defmodule Conductor.Features.Conductor525Test do
     {:ok, %{facts: facts}}
   end
 
-  defwhen ~r/^the StateKeeper starts\z/, _, %{card: card} do
+  defwhen ~r/^the StateKeeper starts\z/, _, %{card: card, facts: facts} do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
 
     # The first Fact of the saved Card after the start: a saved Card that is not behind publishes nothing here.
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+
+    # The row saves no code review, so the walk holds the Card in its column until the GitHost Sensor reads the Card
+    # again (conductor#630). That read sends the review and then the pull request, and gives the Stage Review.
+    :ok =
+      StateKeeper.update(%CodeReview{card: card, commit: "c0ffee1", round: 1, verdict: "pass"})
+
+    :ok = StateKeeper.update(facts.pull_request)
+
     :ok
   end
 

@@ -10,7 +10,7 @@ Feature: The Stops wait for a read after each change of a Card
     Then the StateKeeper gives Card A no ci-failed Stop
 
   Scenario: The code review passes
-    Given CI ended green on Card A in Review
+    Given CI ended green on Card A, before its code review
     And Conductor ends the code review of Card A with a pass
     When the StateKeeper gives the Stops before its next read of Card A
     Then the StateKeeper gives Card A no merge-not-run Stop

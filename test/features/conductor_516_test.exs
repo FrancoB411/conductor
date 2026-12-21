@@ -13,17 +13,20 @@ defmodule Conductor.Features.Conductor516Test do
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Conductor.Test.APIRequests, only: [clock_fact: 1]
-
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.BuildOrder
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.MeasuresPass
+  alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
@@ -37,6 +40,9 @@ defmodule Conductor.Features.Conductor516Test do
 
   # "No CI started after": 600 seconds when NO_CI_STARTED_AFTER is not set.
   @no_ci_started_after 600
+
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   # The jobs of master's CI files: the branch reports the first only, as Dendral-Platform#901 did.
   @test_job "PR QA / test (pull_request)"
@@ -105,7 +111,14 @@ defmodule Conductor.Features.Conductor516Test do
     # the Gitea Adapter gives it. The Measures Sensor reads no merges, so the budget is 10 minutes.
     MeasuresPass.run(start)
     pull_request = StateKeeperReads.facts(card).pull_request
+    # The Sensor reads the passed code review before the pull request (conductor#630).
+    :ok =
+      StateKeeper.update(%CodeReview{card: card, commit: "commit-1", round: 1, verdict: "pass"})
+
     :ok = StateKeeper.update(%{pull_request | green_at: DateTime.to_unix(@green_at)})
+
+    # The read ends the hold of the restart, so the walk queues the merge again; nobody merges in this scenario.
+    CommandJobs.cancel(card, "merge_pull_request")
     StopsPass.run(later(@green_at, @merge_budget + 60))
     assert for(%Stop{cause: "merge-not-run"} = stop <- stops(card), do: stop) == []
 
@@ -173,6 +186,8 @@ defmodule Conductor.Features.Conductor516Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, nil)
+    # The code review passed commit-1, so the walk reaches MasterCurrent (conductor#630).
+    :ok = Fake.add_comment(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
     reconcile()
 
     # The GitHost Sensor reads the pull request green on commit-1, behind master-2, whose CI files add a job.
@@ -215,7 +230,13 @@ defmodule Conductor.Features.Conductor516Test do
     HookPass.send(card, "Stop", later(green_at, -60), %{"last_assistant_message" => "PR open."})
     Fake.open_pull_request(card, "commit-1")
     Fake.ci_passed(card)
-    reconcile()
+
+    # The code review passed commit-1 in Build, so the Card goes into Review (conductor#630). Nobody merges the pull
+    # request in these scenarios, so the test cancels the merge that the walk queues before ObanUniqueJob runs it.
+    :ok = Fake.add_comment(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+    :ok = Board.read_all()
+    CommandJobs.cancel(card, "merge_pull_request")
+    Oban.drain_queue(queue: :default)
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(green_at)
   end

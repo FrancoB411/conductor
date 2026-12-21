@@ -489,8 +489,8 @@ defmodule Conductor.Core.Stops do
 
   @doc """
   The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
-  (conductor#275). The Owner must act on a Cause that only the Owner can end (`@owner_causes`), and on `owner-decision`
-  of a Card in Review (`open.stage`); the TechLead must act on each other Delay, or Conductor has a bug. For a
+  (conductor#275). The Owner must act on a Cause that only the Owner can end (`@owner_causes`), on `owner-decision`
+  of a Card in Review (`open.stage`), and on a code review that spent its fix tries (`open.stopped_at`, conductor#630); the TechLead must act on each other Delay, or Conductor has a bug. For a
   `conductor-error` Stop it also quotes the text of the Stop, the failed Command and its last error (conductor#284).
   For a `blocked` Stop it quotes the text that names each blocker (conductor#122). For `not-acknowledged`, an item of
   the TechLead's to-do list that no read list held in time, it says that the TechLead did not see it.
@@ -509,6 +509,14 @@ defmodule Conductor.Core.Stops do
 
   defp actor(%{cause: cause}) when cause in @owner_causes, do: "The Owner must act."
   defp actor(%{cause: "owner-decision", stage: :review}), do: "The Owner must act."
+
+  # A code review that spent its fix tries waits on the Owner in Build (conductor#630).
+  defp actor(%{cause: "owner-decision", stopped_at: {_check, _result}} = open) do
+    if walk_cause(open) == "owner-decision",
+      do: "The Owner must act.",
+      else: "The TechLead must act, or Conductor has a bug."
+  end
+
   defp actor(_open), do: "The TechLead must act, or Conductor has a bug."
 
   # The text of a `conductor-error` or a `blocked` Stop, as a block below the comment; nothing for any other Stop.
@@ -597,8 +605,13 @@ defmodule Conductor.Core.Stops do
   end
 
   # The code review of the newest commit still blocks after the last fix try: the walk stops at CodeReviewPassed with
-  # Fail (conductor#165, conductor#531).
+  # Fail (conductor#165, conductor#531), in Build since the review runs there (conductor#630), whatever the Engineer
+  # runs. A Card in Build that waits its turn in a queue shows its place first, as Rule 10 gives it.
   defp rules(%{stage: :review, waits_on: "owner-decision"}, _now), do: {"owner-decision", nil}
+
+  defp rules(%{stage: :build, waits_on: "owner-decision"} = view, _now)
+       when not is_map_key(view, :waiting?) or view.waiting? != true,
+       do: if(queued?(view), do: {"merge-waiting", nil}, else: {"owner-decision", nil})
 
   # Only the Owner merges an irreversible Card: it waits on the Owner from its green CI (conductor#94).
   defp rules(
@@ -652,6 +665,10 @@ defmodule Conductor.Core.Stops do
   end
 
   defp asking?(engineer), do: EngineerState.state(engineer) == :asking
+
+  # True when the Card waits its turn in the merge queue of its repo (conductor#548).
+  defp queued?(%{queued: ahead}) when is_integer(ahead) and ahead > 0, do: true
+  defp queued?(_view), do: false
 
   # No Stop within the acting budget from the queue of the Command; past it, `conductor-error` from its end.
   defp in_flight(since, now) do

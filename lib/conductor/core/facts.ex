@@ -4,10 +4,10 @@ defmodule Conductor.Core.Facts do
   StateKeeper keeps the Facts; this module calculates them, as pure functions.
 
   A `CodeReview` Fact is the newest code review of the Card (conductor#165); a Card with no review has no
-  `:code_review` key. A restart keeps no review, so `restarted/1` marks each
-  saved Card with `:review_unread` until the GitHost Sensor reads the review again (conductor#630). A `CodeReview` Fact
-  ends the mark, and so does a `PullRequest` Fact: the Sensor reads the review before the pull request, and sends no
-  Fact for a Card with no review. A `Shortcuts` Fact is the shortcut tags that the Card fixes, and the newest search for them
+  `:code_review` key. A restart keeps no review, so `restarted/1` marks each saved Card with `:review_unread` until
+  the GitHost Sensor reads the Card again (conductor#630). Only a `PullRequest` Fact ends the mark: the Sensor reads
+  the review before the pull request, and sends no Fact for a Card with no review. A `CodeReview` Fact keeps it, so
+  the walk never pairs a new review with the saved pull request of an older commit. A `Shortcuts` Fact is the shortcut tags that the Card fixes, and the newest search for them
   (conductor#198); a Card that lists no tag and has no search has no `:shortcuts` key, so its Facts stay as before, and
   a Card that drops its list loses the key at the next read.
 
@@ -157,7 +157,7 @@ defmodule Conductor.Core.Facts do
   defp put_fact(facts, %Column{column: column}), do: Map.put(facts, :column, column)
 
   defp put_fact(facts, %CodeReview{} = review),
-    do: facts |> Map.put(:code_review, review) |> Map.delete(:review_unread) |> answered(review)
+    do: facts |> Map.put(:code_review, review) |> answered(review)
 
   defp put_fact(facts, %{comments: _comments} = comments), do: Map.put(facts, :comments, comments)
 

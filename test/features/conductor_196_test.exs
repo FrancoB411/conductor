@@ -118,9 +118,11 @@ defmodule Conductor.Features.Conductor196Test do
     Fake.ci_passed(card)
     :ok = Board.read_all()
     :ok = Engineers.read_all()
-    assert StateKeeperReads.stage(card) == :review
+
+    # The code review runs in Build right after the green CI, and the next read finds its Pass (conductor#630).
     Oban.drain_queue(queue: :default)
     :ok = Board.read_all()
+    assert StateKeeperReads.stage(card) == :review
   end
 
   # One Poller pass: the board reconcile and the Engineers Sensor, then each Command it picked.

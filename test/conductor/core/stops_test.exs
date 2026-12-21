@@ -76,7 +76,7 @@ defmodule Conductor.Core.StopsTest do
 
   defp stopped_at(%{stage: :build, ci: ci}) when ci in ["failure", "error"], do: {CIGreen, :fail}
 
-  defp stopped_at(%{stage: :review, review_spent?: true}), do: {CodeReviewPassed, :fail}
+  defp stopped_at(%{review_spent?: true}), do: {CodeReviewPassed, :fail}
   defp stopped_at(_fields), do: nil
 
   defp over(nil), do: :not_open
@@ -324,17 +324,21 @@ defmodule Conductor.Core.StopsTest do
 
     # conductor#165: the code review after the last fix try still blocks, so the Card waits for the Owner's decision,
     # not for a merge.
-    test "a Card in Review whose code review spent its budget is owner-decision, before merge-not-run" do
+    # conductor#630: the review runs in Build, so a spent review stops the walk in Build, whatever the Engineer runs.
+    test "a Card whose code review spent its budget is owner-decision, in Build and in Review" do
       green = DateTime.add(@now, -3600)
-      spent = view(stage: :review, ci: "success", green_since: green, review_spent?: true)
+      spent = view(stage: :build, ci: "success", green_since: green, review_spent?: true)
       assert cause(spent, @now) == {"owner-decision", @now}
 
-      # In Build, a failed review sends the Card back to its Engineer: the Rules of the Engineer give the Cause.
-      assert cause(
-               view(stage: :build, review_spent?: true, engineer: engineer("UserPromptSubmit")),
-               @now
-             ) ==
-               nil
+      assert cause(%{spent | engineer: engineer("UserPromptSubmit")}, @now) ==
+               {"owner-decision", @now}
+
+      # A Card that the Owner moved to Review by hand still gives the Stop before merge-not-run.
+      assert cause(%{spent | stage: :review}, @now) == {"owner-decision", @now}
+
+      # Zero: a failed review with fix tries left stops the walk at ReviewNotFailed: the Rules of the Engineer give the
+      # Cause.
+      assert cause(view(stage: :build, engineer: engineer("UserPromptSubmit")), @now) == nil
     end
 
     test "Boundaries: a green pull request in Review is merge-not-run from 10 minutes on" do
@@ -1469,6 +1473,14 @@ defmodule Conductor.Core.StopsTest do
       review = Stops.alert(Map.put(open("owner-decision", @now), :stage, :review))
       assert review =~ "The Owner must act."
       refute review =~ "The TechLead must act"
+
+      # conductor#630: a spent review waits in Build, and its Delay names the Owner too.
+      spent =
+        open("owner-decision", @now)
+        |> Map.put(:stage, :build)
+        |> Map.put(:stopped_at, {CodeReviewPassed, :fail})
+
+      assert Stops.alert(spent) =~ "The Owner must act."
     end
 
     test "The alert of an item that the TechLead did not see says so" do

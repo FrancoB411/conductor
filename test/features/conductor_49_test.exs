@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor49Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.FakeAISession
@@ -46,6 +47,9 @@ defmodule Conductor.Features.Conductor49Test do
   +  def lines(card), do: [card]
    end
   """
+
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   # Gitea's words for a branch that it cannot update from master (test/cassettes/gitea_update_branch_conflict.json).
   @conflict "merge failed because of conflict"
@@ -205,6 +209,8 @@ defmodule Conductor.Features.Conductor49Test do
            _ do
     card = card_in_build()
     Twin.ci(card, "success")
+    # The code review passed c0ffee1: the review runs before the branch update (conductor#630).
+    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
     # Another Card merged into master.
     Twin.move_master(card)
     {:ok, %{card: card}}
@@ -286,12 +292,14 @@ defmodule Conductor.Features.Conductor49Test do
     card
   end
 
-  # The Card in Review, whose code review passed on c0ffee1: the last read picked the merge, and it waits to run.
+  # The Card in Review, whose code review passed on c0ffee1: the last read picked the move to Review and the merge, and
+  # both wait to run. The review comes before Review, so the same read picks both (conductor#630).
   defp reviewed_card do
     card = card_in_build()
     Twin.ci(card, "success")
     until_merge_waits(card, 5)
-    assert Twin.column(card) == "Review"
+    assert StateKeeperReads.stage(card) == :review
+    assert [_move] = waiting(card, "move_card")
     assert [review] = Enum.filter(Twin.comments(card), &(&1 =~ "<!-- code-review "))
     assert review =~ "verdict=pass"
     card

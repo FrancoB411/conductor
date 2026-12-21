@@ -65,9 +65,10 @@ defmodule Conductor.Features.Conductor322Test do
   # Scenario: The TechLead runs CodeReviewPassed again on a reviewed commit
 
   defgiven ~r/^a Card whose pull request head has a failed code review\z/, _, _ do
-    # A review of c0ffee1 whose budget is spent: the Card waits in Review for the Owner, and no fix runs.
+    # A review of c0ffee1 whose budget is spent: the Card waits in Build for the Owner, where CodeReviewPassed stops it
+    # since conductor#630, and no fix runs.
     card = reviewed_card("verdict=stop", "round=3 blocking=DOD 2")
-    assert StateKeeperReads.stage(card) == :review
+    assert StateKeeperReads.stage(card) == :build
     assert FakeReviewer.calls(card) == []
     {:ok, %{card: card}}
   end
@@ -123,7 +124,7 @@ defmodule Conductor.Features.Conductor322Test do
     assert [_only] = reviews(card)
   end
 
-  # A reversible Card in Review whose pull request at c0ffee1 passed CI, and which has one code review of c0ffee1 that
+  # A reversible Card in Build whose pull request at c0ffee1 passed CI, and which has one code review of c0ffee1 that
   # Conductor wrote, with `verdict` and `rest` in its marker.
   defp reviewed_card(verdict, rest) do
     card = Twin.add_card("again-review-#{System.unique_integer([:positive])}")

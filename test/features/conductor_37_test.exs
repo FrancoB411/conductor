@@ -10,12 +10,16 @@ defmodule Conductor.Features.Conductor37Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Board
   alias Conductor.Runtime.EventBus
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
+
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -39,8 +43,9 @@ defmodule Conductor.Features.Conductor37Test do
           _,
           %{card: card, facts: facts} do
     # The approval lives on the Card, and the GitHost Sensor reads it again at the next read (conductor#543). Until
-    # then, the StateKeeper approves the Card from its saved column and text.
-    approval = [:approved, :approval_marker, :withdrawn]
+    # then, the StateKeeper approves the Card from its saved column and text. The code review lives on the Card too,
+    # and is unread until that read (conductor#630): the Card keeps the Stage of its column.
+    approval = [:approved, :approval_marker, :withdrawn, :code_review, :review_unread]
     restarted = StateKeeperReads.facts(card)
     assert Map.drop(restarted, approval) == Map.drop(facts, approval)
     assert Map.has_key?(restarted, :approved)
@@ -125,6 +130,9 @@ defmodule Conductor.Features.Conductor37Test do
     Fake.move(card, "Review")
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)
+
+    # A Card in Review passed the code review of its newest commit (conductor#630): the review comes before Review.
+    :ok = Fake.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
     :ok = Board.read_all()
     assert StateKeeperReads.stage(card) == :review
   end

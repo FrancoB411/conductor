@@ -23,9 +23,9 @@ defmodule Conductor.Core.Lifecycle do
   with fix tries left is CodeReviewPassed's result in Build: a request to run CodeReviewPassed again sets it aside until
   a review answers the request, so the review runs again on the same commit (conductor#473).
 
-  After a restart, the code review is unread until the GitHost Sensor reads it again (`:review_unread`,
-  `Conductor.Core.Facts.restarted/1`, conductor#630). A walk that a Check of the review then stops holds the Card at
-  the Stage of its column, with no fix: a restart moves no Card (conductor#40), and runs no review and no merge before
+  After a restart, the code review is unread until the GitHost Sensor reads the Card again (`:review_unread`,
+  `Conductor.Core.Facts.restarted/1`, conductor#630). The walk then stops at `CodeReviewPassed`, whatever it gives, and
+  a walk that a Check of the review stops holds the Card at the Stage of its column, with no fix: a restart moves no Card (conductor#40), and runs no review and no merge before
   that read.
 
   The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same
@@ -172,11 +172,16 @@ defmodule Conductor.Core.Lifecycle do
 
       results = Map.put(results, check, %{fingerprint: saved_as, result: result})
 
-      if result == :pass,
+      if result == :pass and not unread?(check, facts),
         do: {:cont, {nil, results}},
         else: {:halt, {{check, fingerprint}, results}}
     end)
   end
+
+  # True when `check` runs the code review, and the review is unread after a restart (conductor#630): the walk stops
+  # there whatever its result, so a review read before the pull request never moves the walk on to an older commit.
+  defp unread?(check, %{review_unread: true}), do: check.fix() == :review_code
+  defp unread?(_check, _facts), do: false
 
   # The result of a walk that `check` of `transition` stops: its fix, the fingerprint of the fix, the Check, and the
   # time of the newest request to run `check` again, when one exists. A request to run CodeReviewPassed again sets a

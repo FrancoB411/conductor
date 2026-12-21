@@ -1,7 +1,7 @@
 defmodule Conductor.Core.Events.MovedBack do
   @moduledoc """
   The Event the StateKeeper publishes when a Check that failed moves a Card back to an earlier Stage (conductor#59),
-  such as a failed code review that moves a Card from Review back to Build. It holds the Card, the Stage it left
+  such as a branch behind master that moves a Card from Review back to Build. It holds the Card, the Stage it left
   (`from`), the Stage it shows now (`to`), the newest commit of its pull request (nil before it has one), and the Reason
   of the move back (`Conductor.Core.Reasons.moved_back/2`). The CommandPicker picks one comment on the Card from it
   (`Conductor.Core.CommandPicker.back/1`), so the Owner reads the Reason on the Card. The Board column stays where it
@@ -12,6 +12,10 @@ defmodule Conductor.Core.Events.MovedBack do
   `RequiredChecksReported`, which wait on the reports of CI on the newest commit and have no fix). The GitHost Sensor
   sends the required checks of a new commit just before its pull request, so for one walk they name a newer commit than
   the head; that walk gives no comment either (conductor#408). A restart gives none: the walk before it is unknown.
+
+  A stop at a Check that gives Wait is no failure either (conductor#630): the code review runs in Build, so a green new
+  commit of a Card in Review waits in Build for its review (`CodeReviewPassed`) or for the search for shortcut tags
+  (`NoShortcuts`). A review whose budget is spent gives Fail, so its stop still gives the Event.
   """
 
   alias Conductor.Core.Facts
@@ -47,7 +51,7 @@ defmodule Conductor.Core.Events.MovedBack do
 
   def of(card, facts, %{stage: from}, %{stage: to, check: check} = walk)
       when check not in @no_failure do
-    if @ranks[to] < @ranks[from],
+    if @ranks[to] < @ranks[from] and check.check(facts) != :wait,
       do: [
         %__MODULE__{
           card: card,

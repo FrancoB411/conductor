@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor79Test do
 
   alias Conductor.Commands.MoveCard
   alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.FailedCommits
   alias Conductor.Core.Facts.PullRequest
@@ -81,7 +82,11 @@ defmodule Conductor.Features.Conductor79Test do
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
 
     # The Board Sensor reads the Card again, with the same Facts as before the deploy, in the order of
-    # Board.read_all/0: the pull request first, then the column.
+    # Board.read_all/0: the pull request first, then the column. The GitHost Sensor reads the passed code review of
+    # the green commit before the pull request, as a Card that goes to Review has one (conductor#630).
+    :ok =
+      StateKeeper.update(%CodeReview{card: card, commit: "c0ffee1", round: 1, verdict: "pass"})
+
     :ok = StateKeeper.update(pull_request)
     :ok = StateKeeper.update(%Column{card: card, column: "Build"})
     :ok
@@ -102,7 +107,7 @@ defmodule Conductor.Features.Conductor79Test do
     jobs =
       from(job in Oban.Job, where: job.state == "available" and job.id != ^old.id)
       |> Repo.all()
-      # The walk of the Card in Review also picks its code review (conductor#165); this scenario is about the move.
+      # The walk of the Card in Review also picks other Commands, such as its merge; this scenario is about the move.
       |> Enum.filter(&(&1.args["card"] == card and &1.args["command"] == "move_card"))
 
     assert [job] = jobs

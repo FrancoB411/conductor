@@ -203,20 +203,20 @@ defmodule Conductor.Features.Conductor58Test do
     :ok
   end
 
-  # A Card in Review whose Engineer runs: the Owner's drag into Build starts it, and its green pull request moves the
-  # Card to Review, and its code review passes. The Owner's move approved the Card, so Conductor merges it.
+  # A Card in Review whose Engineer runs: the Owner's drag into Build starts it, its code review passes, and its green
+  # pull request moves the Card to Review. The Owner's move approved the Card, so Conductor merges it.
   defp in_review(card) do
     drag_into_build(card)
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)
     :ok = Board.read_all()
     :ok = Engineers.read_all()
-    assert StateKeeperReads.stage(card) == :review
 
-    # The code review of the green commit runs, and the next read finds its Pass, so the merge waits in ObanUniqueJob
-    # (conductor#165): the test Reviewer passes every pull request.
+    # The code review of the green commit runs in Build, and the next read finds its Pass, so the Card shows in Review
+    # and the merge waits in ObanUniqueJob (conductor#165, conductor#630): the test Reviewer passes every pull request.
     Oban.drain_queue(queue: :default)
     :ok = Board.read_all()
+    assert StateKeeperReads.stage(card) == :review
     assert FakeAISession.running?(card)
   end
 

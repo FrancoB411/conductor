@@ -245,6 +245,13 @@ defmodule Conductor.Core.LifecycleTest do
     assert walk(Map.put(restarted, :column, "Build")) ==
              %{stage: :build, fix: nil, fingerprint: nil, check: CodeReviewPassed}
 
+    # Many: the GitHost Sensor reads the review before the pull request. A passed review of the saved head still holds
+    # the Card with no fix, so the walk picks no merge of a commit that the pull request may no longer name.
+    reviewed = restarted |> Map.put(:column, "Review") |> Map.put(:code_review, @passed)
+
+    assert walk(reviewed) ==
+             %{stage: :review, fix: nil, fingerprint: nil, check: CodeReviewPassed}
+
     # Zero: with no mark, the same Card in Review goes back to Build for its review, as before.
     assert %{stage: :build, fix: :review_code} =
              walk(restarted |> Map.delete(:review_unread) |> Map.put(:column, "Review"))

@@ -291,8 +291,12 @@ defmodule Conductor.Runtime.StateKeeperTest do
       refute_received {:event, %CardChanged{}}
       assert StateKeeperReads.stage(card) == :review
 
-      # Then the review, and the pull request: the walk goes on to the merge, in Review.
+      # Then the review: the pull request is still unread, so the walk still names no fix and publishes nothing.
       :ok = StateKeeper.update(%CodeReview{card: card, commit: "c1", round: 1, verdict: "pass"})
+      refute_received {:event, %CardChanged{}}
+      assert %{stage: :review, fix: nil} = StateKeeperReads.walk(card)
+
+      # Then the pull request: the walk goes on to the merge, in Review.
       :ok = StateKeeper.update(green)
       assert StateKeeperReads.stage(card) == :review
       refute Map.has_key?(Repo.get!(CardState, card).facts, "review_unread")

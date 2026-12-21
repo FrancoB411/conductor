@@ -11,26 +11,30 @@ defmodule Conductor.Features.Conductor491Test do
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Conductor.Test.APIRequests, only: [as: 3, clock_fact: 1]
-  import Ecto.Query, only: [from: 2]
   import Phoenix.ConnTest
   import Plug.Conn, only: [put_req_header: 3]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
+  alias Conductor.Inputs.Sensors.Board
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
-  alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Tokens
 
   @endpoint ConductorWeb.Endpoint
+
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   # The times of Dendral-Platform#863: the merge at 17:06:50, one second before the merge budget ran out.
   @merged_at ~U[2026-12-16 17:06:50Z]
@@ -206,7 +210,13 @@ defmodule Conductor.Features.Conductor491Test do
     })
 
     Fake.ci_passed(card)
-    reconcile()
+
+    # The code review passed commit-1 in Build, so the Card goes into Review (conductor#630). The walk queues the
+    # merge at once; the test cancels it before ObanUniqueJob runs it, so the steps run the merge themselves.
+    :ok = Fake.add_comment(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+    :ok = Board.read_all()
+    :ok = CommandJobs.cancel(card, "merge_pull_request")
+    Oban.drain_queue(queue: :default)
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(green_at)
   end
@@ -230,12 +240,5 @@ defmodule Conductor.Features.Conductor491Test do
     stops
   end
 
-  defp jobs(card, command),
-    do:
-      Repo.all(
-        from(job in Oban.Job,
-          where: fragment("json_extract(?, '$.card')", job.args) == ^card,
-          where: fragment("json_extract(?, '$.command')", job.args) == ^command
-        )
-      )
+  defp jobs(card, command), do: CommandJobs.of(card, command)
 end

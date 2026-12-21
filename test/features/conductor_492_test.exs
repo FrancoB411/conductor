@@ -320,11 +320,15 @@ defmodule Conductor.Features.Conductor492Test do
   end
 
   # The Card goes into Review with green CI, and its Engineer ends its turn, as conductor#491 does.
+  # The code review runs in Build right after the green CI, and the next reconcile reads its Pass and moves the Card
+  # to Review (conductor#630). The Card is Irreversible, so its walk waits on the Owner's merge, and no step merges it.
   defp in_review(card) do
+    :ok = Fake.add_label(card, "change/irreversible")
     drag_into_build(card)
     Fake.open_pull_request(card, "commit-1")
     HookPass.send(card, "Stop", @t0, %{"last_assistant_message" => "PR open."})
     Fake.ci_passed(card)
+    reconcile()
     reconcile()
     assert StateKeeperReads.stage(card) == :review
     StopsPass.run(later(@t0, 10))
