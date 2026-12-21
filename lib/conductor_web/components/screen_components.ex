@@ -594,6 +594,9 @@ defmodule ConductorWeb.ScreenComponents do
 
   The tile holds its state in `data-state`, so a reader finds a measure that misses its goal (conductor#581). It holds
   its place on the page in `data-tile`. Each next tile draws in 90 ms later (`assets/css/progress_motion.css`).
+
+  With `info`, the label has an info icon at its right, and the icon opens the info pop-up of the measure
+  (`measure_info/1`, conductor#645), with the id `<id>-info`.
   """
   attr :id, :string, required: true
   attr :tile, :integer, default: 0, doc: "the place of the tile on the page, from 0"
@@ -616,6 +619,10 @@ defmodule ConductorWeb.ScreenComponents do
   attr :band, :any, default: nil, doc: "the normal band, {low, high}, in the units of the values"
   attr :state, :atom, values: @states, default: :idle
 
+  attr :info, :map,
+    default: nil,
+    doc: "the words and numbers of the info pop-up, as `ConductorWeb.ProgressMeasures` gives them"
+
   @spec measure(map()) :: Phoenix.LiveView.Rendered.t()
   def measure(assigns) do
     assigns = assign(assigns, :chart, assigns.id <> "-chart")
@@ -628,12 +635,15 @@ defmodule ConductorWeb.ScreenComponents do
       data-state={@state}
       data-tile={@tile}
     >
-      <p
-        class="progress-fade text-tag font-semibold uppercase tracking-wide text-muted"
-        data-fade="label"
-      >
-        {@label}
-      </p>
+      <div class="flex items-center justify-between gap-2">
+        <p
+          class="progress-fade text-tag font-semibold uppercase tracking-wide text-muted"
+          data-fade="label"
+        >
+          {@label}
+        </p>
+        <.measure_info :if={@info} id={@id <> "-info"} label={@label} info={@info} state={@state} />
+      </div>
       <p
         :if={!@measured}
         id={@id <> "-value"}
@@ -672,6 +682,259 @@ defmodule ConductorWeb.ScreenComponents do
     </article>
     """
   end
+
+  @doc """
+  The info icon of a measure and its info pop-up (conductor#645), as the Owner approved them in the design "Progress
+  chart info pop-up". The icon is a drawn circle with a dot and a stem, 20 px, in the info color. It fills while its
+  pop-up is open (`assets/css/measure_info.css`).
+
+  The pop-up is an HTML `popover` that the icon opens (`popovertarget`). So the browser closes it at a click outside,
+  at Escape and at its ×, and keeps one pop-up open at a time, with no script. `assets/js/measure_info.js` places it
+  below or above its icon, and draws it as a drawer from the bottom of a phone. It holds, in this order:
+
+    1. the name of the measure and what it counts;
+    2. "Where it stands": a bar from 0 to the end of its scale, green to the goal, amber past it and red past the far
+       line; a tick and a label at the goal; a grey line under the bar for the normal band, and one sentence that names
+       it; a triangle in the color of the state at the value of now. A value past the end of the scale pins the
+       triangle at the end, and its text says "(off the scale)";
+    3. "When it turns red, usually": two or three causes;
+    4. "Weak data today", a yellow box, only with a caveat;
+    5. the chart to read next, and "updates every 10 min".
+
+  The content security policy forbids a `style` attribute, so the bar is an SVG with no `viewBox`, placed with
+  attributes in percent. The browser lays out the pop-up only when it opens, so a closed pop-up costs no work.
+  """
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :info, :map, required: true, doc: "as `ConductorWeb.ProgressMeasures` gives it"
+  attr :state, :atom, values: @states, default: :idle
+
+  @spec measure_info(map()) :: Phoenix.LiveView.Rendered.t()
+  def measure_info(assigns) do
+    assigns = assign(assigns, :bar, info_bar(assigns.info, assigns.state))
+
+    ~H"""
+    <button
+      type="button"
+      class="-m-0.5 grid size-6 flex-none cursor-pointer place-items-center rounded-full text-info transition-colors duration-(--t-info) hover:bg-info/10 focus-visible:outline-2 focus-visible:outline-info"
+      popovertarget={@id}
+      aria-label={gettext("What %{label} means", label: @label)}
+      data-info-icon
+    >
+      <svg class="block size-5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <circle data-info-ring cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.5" />
+        <circle data-info-ink cx="10" cy="6.3" r="1.15" />
+        <rect data-info-ink x="9.1" y="8.7" width="1.8" height="5.4" rx="0.9" />
+      </svg>
+    </button>
+    <div
+      id={@id}
+      popover="auto"
+      role="dialog"
+      aria-labelledby={@id <> "-title"}
+      class="measure-info flex-col gap-3.5 rounded-2xl border border-line bg-base-300 px-4.5 pb-4 pt-4.5 text-base-content shadow-2xl"
+      phx-mounted={JS.ignore_attributes(["style", "data-side"])}
+      data-measure-info
+    >
+      <div
+        data-info-handle
+        class="-mt-1.5 mb-0.5 hidden h-1 w-10 self-center rounded-full bg-base-content/30"
+      >
+      </div>
+      <div class="flex items-start justify-between gap-3">
+        <div class="grid gap-1">
+          <h4 id={@id <> "-title"} class="font-bold">{@label}</h4>
+          <p data-info-counts class="text-note leading-card text-base-content/80">{@info.counts}</p>
+        </div>
+        <button
+          type="button"
+          class="-mr-1 -mt-1 cursor-pointer rounded-sm px-1 text-lg leading-none text-base-content/60 hover:text-base-content"
+          popovertarget={@id}
+          popovertargetaction="hide"
+          aria-label={gettext("Close")}
+          data-info-close
+        >
+          ×
+        </button>
+      </div>
+
+      <div class="grid gap-1.5">
+        <div class="flex justify-between gap-3 text-xs text-base-content/70">
+          <span>{gettext("Where it stands")}</span>
+          <span
+            :if={@bar.now}
+            data-info-now
+            data-state={@state}
+            class={["font-bold", text_class(@state)]}
+          >
+            {gettext("now")} {@bar.now}
+          </span>
+        </div>
+        <svg data-info-bar class="block h-11 w-full overflow-visible" aria-hidden="true">
+          <defs>
+            <clipPath id={@id <> "-track"}>
+              <rect x="0" y="10" width="100%" height="10" rx="5" />
+            </clipPath>
+          </defs>
+          <g clip-path={"url(#" <> @id <> "-track)"}>
+            <rect x="0" y="10" width="100%" height="10" class="fill-base-100" />
+            <rect
+              :for={{from, width, state} <- @bar.segments}
+              x={from}
+              y="10"
+              width={width}
+              height="10"
+              data-segment={state}
+              class={["opacity-55", fill_class(state)]}
+            />
+          </g>
+          <rect
+            data-info-band-line
+            x={@bar.band_x}
+            y="25"
+            width={@bar.band_width}
+            height="4"
+            rx="2"
+            class="fill-base-content/45"
+          />
+          <svg :if={@bar.goal} x={@bar.goal.x} y="4" overflow="visible">
+            <rect x="-1" y="0" width="2" height="22" class="fill-base-content" />
+          </svg>
+          <svg
+            :if={@bar.marker}
+            data-info-marker
+            data-state={@state}
+            x={@bar.marker}
+            y="0"
+            overflow="visible"
+          >
+            <polygon points="-7,0 7,0 0,9" class={fill_class(@state)} />
+          </svg>
+          <g class="fill-base-content/70 font-mono text-tag">
+            <text :if={@bar.zero?} x="0" y="42">0</text>
+            <text
+              :if={@bar.goal}
+              data-info-goal
+              x={@bar.goal.x}
+              y="42"
+              text-anchor={@bar.goal.anchor}
+              class="fill-base-content"
+            >
+              {gettext("goal")} {@bar.goal.label}
+            </text>
+            <text x="100%" y="42" text-anchor="end">{@bar.scale}</text>
+          </g>
+        </svg>
+        <p data-info-band class="text-xs text-base-content/70">
+          {gettext("Grey line under the bar: the normal range, %{band}. A healthy day stays in it.",
+            band: @info.band_label
+          )}
+        </p>
+      </div>
+
+      <div class="grid gap-1.5">
+        <h5 class="text-xs font-semibold uppercase tracking-wide text-base-content/80">
+          {gettext("When it turns red, usually")}
+        </h5>
+        <ul class="grid gap-1.5">
+          <li :for={cause <- @info.red} data-info-red class="flex gap-2 text-note leading-card">
+            <span class="mt-1.5 size-1.5 flex-none rounded-full bg-error" aria-hidden="true"></span>
+            <span>{cause}</span>
+          </li>
+        </ul>
+      </div>
+
+      <div
+        :if={@info.caveat}
+        data-info-caveat
+        data-state="warning"
+        class="grid gap-1 rounded-card border border-warning/45 bg-warning/8 px-3 py-2.5"
+      >
+        <span class="text-xs font-bold text-warning">{gettext("Weak data today")}</span>
+        <p class="text-note leading-card">{@info.caveat}</p>
+      </div>
+
+      <div class="flex items-center justify-between gap-3 border-t border-line/40 pt-2.5 text-xs text-base-content/70">
+        <span data-info-next>
+          {gettext("Look next:")}
+          <a class="text-info hover:underline" href={elem(@info.next, 1)}>{elem(@info.next, 0)}</a>
+        </span>
+        <span>{gettext("updates every 10 min")}</span>
+      </div>
+    </div>
+    """
+  end
+
+  # The bar of an info pop-up, in percent of its scale: the segments of the states, the band, the goal tick and its
+  # label, the triangle of now and its text. A value past the end of the scale pins the triangle at the end.
+  defp info_bar(info, state) do
+    {scale, scale_label} = info.scale
+    at = fn value -> round1(min(max(value / scale * 100, 0), 100)) end
+    goal = info.goal && at.(elem(info.goal, 0))
+    {band_x, band_width} = band_line(info.band, at)
+    {marker, now} = now_mark(info.now, state, scale, at)
+
+    %{
+      segments: segments(info.rising, goal, info.far && at.(info.far)),
+      goal: goal && goal_tick(goal, elem(info.goal, 1)),
+      zero?: goal == nil or goal >= 8,
+      scale: scale_label,
+      band_x: band_x,
+      band_width: band_width,
+      marker: marker,
+      now: now
+    }
+  end
+
+  # The grey line of the normal band, at least 1.5 % wide, so a band of one value still shows.
+  defp band_line({low, high}, at),
+    do: {percent(at.(low)), percent(max(at.(high) - at.(low), 1.5))}
+
+  # The triangle of now and its text. An idle measure has no triangle.
+  defp now_mark(nil, _state, _scale, _at), do: {nil, nil}
+
+  defp now_mark({value, _label} = now, state, scale, at),
+    do: {state != :idle && percent(at.(value)), now_label(now, scale)}
+
+  # The bar's states from 0 to the end: a measure that rises to its goal is amber below it and green past it; any
+  # other measure is green to its goal, amber past it, and red past its far line.
+  defp segments(_rising, nil, _far), do: []
+
+  defp segments(true, goal, _far), do: runs([{0, :warning}, {goal, :success}])
+
+  defp segments(false, goal, nil), do: runs([{0, :success}, {goal, :warning}])
+
+  defp segments(false, goal, far), do: runs([{0, :success}, {goal, :warning}, {far, :error}])
+
+  defp runs(starts) do
+    ends = tl(Enum.map(starts, &elem(&1, 0))) ++ [100]
+
+    for {{from, state}, to} <- Enum.zip(starts, ends),
+        to > from,
+        do: {percent(from), percent(to - from), state}
+  end
+
+  # The goal tick and its label. Near an end, the label starts or ends at the tick, so it stays on the bar.
+  defp goal_tick(x, label) do
+    anchor =
+      cond do
+        x < 8 -> "start"
+        x > 92 -> "end"
+        true -> "middle"
+      end
+
+    %{x: percent(x), label: label, anchor: anchor}
+  end
+
+  defp now_label({value, label}, scale) when value > scale,
+    do: label <> " " <> gettext("(off the scale)")
+
+  defp now_label({_value, label}, _scale), do: label
+
+  # The text of now shows only with a value, so never in the idle state.
+  defp text_class(:success), do: "text-success"
+  defp text_class(:warning), do: "text-warning"
+  defp text_class(:error), do: "text-error"
 
   @doc """
   The chart of a measure over the hours of a window, as a dashboard sparkline (conductor#582, conductor#619). It has

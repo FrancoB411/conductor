@@ -11,6 +11,10 @@ defmodule ConductorWeb.ProgressMeasures do
     * its chart over the hours of the window: the value, the state and the Owner's clock hour of each hour, and the
       normal band.
 
+  Each measure also has its `info`, the words and the numbers of its info pop-up (conductor#645,
+  `ScreenComponents.measure_info/1`): what it counts, its scale end, its goal, its far line, its normal band and its
+  value of now, its usual causes of red, the chart to read next, and its caveat of weak data, if any.
+
   It also gives the count of the Cards merged today: the sum of the hours of "Cards merged per hour" from the Owner's
   midnight. It computes no measure. The values come from the one Query of the window (`Queries.Performance.today/1`).
 
@@ -41,6 +45,86 @@ defmodule ConductorWeb.ProgressMeasures do
     "delays" => {:at_least, 3},
     "change_failure_rate" => {:over, 0.25},
     "owner_messages_per_card" => {:over, 2}
+  }
+
+  # The info pop-up of each measure (conductor#645), in the words of the design that the Owner approved, "Progress
+  # chart info pop-up": what it counts, the end of the scale of its bar in the units of its value, its usual causes of
+  # red, the chart to read next (a measure, or the Owner's to-do list), and its caveat of weak data, or nil. A caveat
+  # goes away when the measure that it describes is fixed.
+  @info %{
+    "cards_merged" => %{
+      counts: "How many Cards Gitea merged in each hour.",
+      scale: 4,
+      red: [
+        "Engineers wait for a free slot.",
+        "Cards go round CI and review many times.",
+        "Cards wait for your merge or answer."
+      ],
+      next: "lead_time",
+      caveat: nil
+    },
+    "lead_time" => %{
+      counts: "The median time from a Card’s first move into Build to its merge.",
+      scale: 8 * 3600,
+      red: [
+        "Cards wait “on deck” for a free Engineer slot.",
+        "Cards go round CI and review many times.",
+        "Cards wait for your merge or answer."
+      ],
+      next: "ci_wait",
+      caveat:
+        "The clock starts when a Card enters Build, so the time it waits for an Engineer counts as work. " <>
+          "A split into waiting, work and waiting on you is planned."
+    },
+    "ci_wait" => %{
+      counts:
+        "All the minutes one Card waited on CI, over all its rounds. 9 of 10 merged Cards waited less.",
+      scale: 3600,
+      red: [
+        "Too many rounds: failed reviews, re-pushes, hand merges.",
+        "Slow CI runs: one job grew.",
+        "A full runner queue: jobs wait for a slot."
+      ],
+      next: "delays",
+      caveat: nil
+    },
+    "page_load" => %{
+      counts: "The seconds each page takes to load its data. 9 of 10 loads are faster.",
+      scale: 6,
+      red: ["A Query reads too much data.", "The server is overloaded."],
+      next: "delays",
+      caveat: nil
+    },
+    "delays" => %{
+      counts: "The Stops that passed their time budget, each hour.",
+      scale: 5,
+      red: [
+        "A Card waits on you.",
+        "An Engineer or CI is stuck.",
+        "Conductor raised a false alarm."
+      ],
+      next: :owner_to_do,
+      caveat:
+        "About 85% of Delays this week were false alarms: waits that clear by themselves, or one per Card for " <>
+          "one shared cause. The alert cleanup will fix this count."
+    },
+    "change_failure_rate" => %{
+      counts: "The share of merges whose commit on master shows red CI.",
+      scale: 0.4,
+      red: ["A merge broke master.", "A Deploy failed or rolled back."],
+      next: "delays",
+      caveat:
+        "Only the nightly run tests master, so about 1 merge in 24 gets a result. 0% here means “not measured”. " <>
+          "Planned: also count failed Deploys, RollBacks and red smoke tests."
+    },
+    "owner_messages_per_card" => %{
+      counts: "The lines you typed to the TechLead, per merged Card.",
+      scale: 4,
+      red: ["Cards need your decisions.", "The TechLead asks you too much."],
+      next: :owner_to_do,
+      caveat:
+        "It counts every line you type, design talk too. A night of design talk raises it, though no Card needed you."
+    }
   }
 
   # "Cards merged per hour" is on goal at each hour before this one.
@@ -86,7 +170,7 @@ defmodule ConductorWeb.ProgressMeasures do
   end
 
   # One measure of the tray, from its label and the newest hour.
-  defp measure({name, label, group, meets, band}, tile, newest, today) do
+  defp measure({name, label, group, meets, band} = row, tile, newest, today) do
     measure = Enum.find(newest.measures, &(&1.name == name))
     number = measure && number(measure.value)
     values = line(today.hours, name)
@@ -111,9 +195,54 @@ defmodule ConductorWeb.ProgressMeasures do
       values: values,
       states: states,
       band: band,
-      state: if(number == nil, do: :idle, else: List.last(states))
+      state: if(number == nil, do: :idle, else: List.last(states)),
+      info: info(row, number, today.hours)
     }
   end
+
+  # The Owner's target of `name` at the newest hour that holds it: the goal of the info pop-up.
+  defp latest_target(hours, name),
+    do: hours |> Enum.reverse() |> Enum.find_value(&target(&1, name))
+
+  # The info pop-up of one measure: the words of `@info`, and the numbers of its bar with their labels.
+  defp info({name, _label, _group, meets, {low, high}}, number, hours) do
+    words = @info[name]
+
+    Map.merge(words, %{
+      next: next(words.next),
+      rising: meets == :at_least,
+      scale: labeled(name, words.scale),
+      goal: labeled(name, latest_target(hours, name)),
+      far: far_line(@far[name]),
+      band: {low, high},
+      band_label: band_label(value(name, low), value(name, high)),
+      now: labeled(name, number)
+    })
+  end
+
+  # A number of `name` and its label, or nil.
+  defp labeled(_name, nil), do: nil
+  defp labeled(name, number), do: {number, label(value(name, number))}
+
+  # The chart to read next: its label and the id of its tile, or the Owner's to-do list.
+  defp next(:owner_to_do), do: {"Needs you", "#owner-to-do"}
+
+  defp next(name) do
+    {^name, label, _group, _meets, _band} = List.keyfind(@labels, name, 0)
+    {label, "#measure-" <> name}
+  end
+
+  defp far_line(nil), do: nil
+  defp far_line({_side, line}), do: line
+
+  # The band, with one unit when both ends share it: "5 to 18 min".
+  defp band_label({low, low_unit}, {high, unit}),
+    do:
+      if(low_unit == unit, do: low, else: label({low, low_unit})) <> " to " <> label({high, unit})
+
+  # A value and its unit as one label: "2/h", "15%", "2.5 h" or "1".
+  defp label({n, unit}) when unit in ["", "%", "/h"], do: n <> unit
+  defp label({n, unit}), do: n <> " " <> unit
 
   defp shown(_name, nil), do: {nil, nil}
   defp shown(name, number), do: value(name, number)

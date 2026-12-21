@@ -167,6 +167,8 @@
   --color-band: color-mix(in oklab, var(--color-base-content) 10%, transparent);
   --mark-opacity: 0.22;
   --stroke-width-chart: 1.75;
+  /* The info pop-up of a Performance chart (conductor#645): its width on a wide screen, 392 px. */
+  --container-info: 24.5rem;
 }
 
 /* Add variants based on LiveView classes */
@@ -188,6 +190,9 @@
 
 /* The motion of the Progress page (conductor#569): its timings and curves, and the glow layers. */
 @import "./progress_motion.css";
+
+/* The info pop-up of each Performance chart, and its phone drawer (conductor#645). */
+@import "./measure_info.css";
 
 /* Reduced motion: nothing pulses, drifts or slides. */
 @media (prefers-reduced-motion: reduce) {
