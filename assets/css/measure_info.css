@@ -1,0 +1,115 @@
+/* The info pop-up of a Performance chart (conductor#645, `ConductorWeb.ScreenComponents.measure_info/1`), as the Owner
+   approved it in the design "Progress chart info pop-up". It is an HTML `popover` in the top layer. With no script, the
+   browser shows it in the center of the window. assets/js/measure_info.js sets `data-side`: "below" or "above" its
+   icon at `left` and `top`, "center" when neither side fits, and "sheet" on a phone, a drawer from the bottom. */
+:root {
+  /* The pop-up fades in and slides a little out of its icon. The reduced-motion rule of app.css stops it. */
+  --t-info: 120ms;
+}
+
+.measure-info {
+  width: min(var(--container-info), calc(100vw - var(--spacing) * 4));
+  max-height: calc(100vh - var(--spacing) * 4);
+  overflow-y: auto;
+  --info-from: 0;
+  transition:
+    opacity var(--t-info) ease-out,
+    transform var(--t-info) ease-out,
+    overlay var(--t-info) allow-discrete,
+    display var(--t-info) allow-discrete;
+}
+
+.measure-info:popover-open {
+  display: flex;
+}
+
+.measure-info:not(:popover-open) {
+  opacity: 0;
+}
+
+@starting-style {
+  .measure-info:popover-open {
+    opacity: 0;
+    transform: translateY(var(--info-from));
+  }
+}
+
+/* Below or above its icon: the script places it, and the arrow points at the icon. It does not scroll, so the arrow
+   shows outside its edge. */
+.measure-info:is([data-side="below"], [data-side="above"]) {
+  inset: auto;
+  margin: 0;
+  overflow: visible;
+}
+
+.measure-info[data-side="below"] {
+  --info-from: calc(var(--spacing) * -1.5);
+}
+
+.measure-info[data-side="above"] {
+  --info-from: calc(var(--spacing) * 1.5);
+}
+
+.measure-info:is([data-side="below"], [data-side="above"])::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--arrow-x, 50%) - var(--spacing) * 1.5);
+  width: calc(var(--spacing) * 3);
+  height: calc(var(--spacing) * 3);
+  rotate: 45deg;
+  background: inherit;
+  border: inherit;
+}
+
+.measure-info[data-side="below"]::before {
+  top: calc(var(--spacing) * -1.5 - var(--border));
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+
+.measure-info[data-side="above"]::before {
+  bottom: calc(var(--spacing) * -1.5 - var(--border));
+  border-left-color: transparent;
+  border-top-color: transparent;
+}
+
+/* The info icon fills while its pop-up is open. */
+[data-info-icon] [data-info-ink] {
+  fill: currentColor;
+}
+
+[data-info-icon]:has(+ :popover-open) [data-info-ring] {
+  fill: currentColor;
+}
+
+[data-info-icon]:has(+ :popover-open) [data-info-ink] {
+  fill: var(--color-base-100);
+}
+
+/* A phone: a drawer from the bottom, as high as its content and at most 90 % of the screen. It scrolls inside only past
+   that. A drag handle shows on its top, and the page behind it dims. */
+.measure-info {
+  @variant max-sm {
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: var(--height-drawer);
+    margin: 0;
+    border-bottom-width: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    --info-from: calc(var(--spacing) * 6);
+  }
+}
+
+.measure-info [data-info-handle] {
+  @variant max-sm {
+    display: block;
+  }
+}
+
+.measure-info::backdrop {
+  @variant max-sm {
+    background: var(--color-scrim);
+  }
+}
