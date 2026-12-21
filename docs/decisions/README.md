@@ -68,7 +68,7 @@ read a record for the why.
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |
 | A Command result | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md) |  |
-| An unread Fact | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md) | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
+| An unread Fact | [A Card that no Sensor read since the start is unknown](20261221072057-a-card-unread-since-its-start-is-unknown.md) | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md), [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
 | A branch update that Gitea refuses with a 5xx | [Oban tries the update again](20261220203754-oban-tries-a-failed-branch-update.md) |  |

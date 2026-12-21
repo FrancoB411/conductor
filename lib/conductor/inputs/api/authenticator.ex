@@ -2,7 +2,8 @@ defmodule Conductor.Inputs.API.Authenticator do
   @moduledoc """
   Proves who sent each request of the API, before any Command, Query or Sensor gets it
   (guides/architecture/security-and-policy.md, section 2; docs/decisions/0029-api-and-authenticator.md). It answers
-  401 with the reason for a caller it cannot prove. The Authorizer decides after it (403).
+  401 with the reason for a caller it cannot prove, and 503 with `retry-after` for an Engineer whose Card's column
+  Conductor has not read since its start (conductor#649). The Authorizer decides after it (403).
 
   - `plug Authenticator, :role` proves a Role from the Linux user of the local connection and the token
     (`Authorization: Bearer <token>`); `Authenticator.Account` holds the rules. The proved Scope goes into
@@ -24,6 +25,9 @@ defmodule Conductor.Inputs.API.Authenticator do
   alias Conductor.Inputs.API.Authenticator.ProcNet
   alias Conductor.Inputs.API.Authenticator.Signature
   alias Conductor.Inputs.API.Reply
+
+  # The seconds after which a caller tries again when its Account waits on a read of the Board (conductor#649).
+  @retry_after "10"
 
   # The names of this machine in a Role's request.
   @loopback ["localhost", "127.0.0.1", "::1", "[::1]"]
@@ -61,7 +65,11 @@ defmodule Conductor.Inputs.API.Authenticator do
            ) do
       assign(conn, :scope, scope)
     else
-      {:error, reason} -> Reply.refuse(conn, 401, reason)
+      {:error, reason} ->
+        Reply.refuse(conn, 401, reason)
+
+      {:retry, reason} ->
+        conn |> put_resp_header("retry-after", @retry_after) |> Reply.refuse(503, reason)
     end
   end
 

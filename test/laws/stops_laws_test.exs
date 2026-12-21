@@ -1,6 +1,7 @@
 defmodule Conductor.Laws.StopsTest do
   @moduledoc """
-  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#575), as
+  The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#575,
+  conductor#649), as
   properties over Card states and Command results:
 
   - A spent code review waits on the Owner in Build and in Review, and never names a place in the merge queue
@@ -16,6 +17,10 @@ defmodule Conductor.Laws.StopsTest do
   - An unread Card keeps its open Stop (conductor#542): a Card that the StateKeeper holds no Facts of keeps each open
     Stop, and the read of its Facts that gave that Stop keeps its id. An idle Engineer's Card whose pull request no read
     since the Engineer's newest hook names starts no `owner-decision` Stop; an Engineer on a dialog still does.
+  - A restart changes no stopped state and sends no alert again (conductor#649): after a start, a partial read of a
+    Card, with no column yet and any part of the GitHost Sensor's Facts, ends and starts no Stop that the whole read
+    would not end or start. A Card that leaves an open Stop and waits on Conductor's next Command gets
+    `conductor-error` only one acting budget after the Clock Fact that first shows the wait.
   - An unread Card starts no Stop from its Facts (conductor#600): while the StateKeeper did not read the Card since the
     Engineer's newest hook or the Card's newest done Command, no Stop of a Cause of the Card's Facts starts.
   - No Card state falls to `no-reason` (conductor#492): whatever the Card state, the Commands in flight, the
@@ -81,6 +86,9 @@ defmodule Conductor.Laws.StopsTest do
 
   @card "conductor#491"
   @now ~U[2026-12-16 17:06:52Z]
+
+  # The Facts of a Card that the GitHost Sensor sends in one read (conductor#649): a partial read lacks any of them.
+  @read_facts [:card, :spec, :approved, :pull_request, :code_review, :required_checks]
   @green ~U[2026-12-16 16:56:51Z]
 
   # The Causes that the Card's Facts give (conductor#600), as the law AnUnreadCardStartsNoStopFromItsFacts states them.
@@ -450,6 +458,35 @@ defmodule Conductor.Laws.StopsTest do
     end
   end
 
+  #   Rule: A restart changes no stopped state and sends no alert again (conductor#649)
+  #     Given any Facts of a Card, any done Command, and any open Stop
+  #     When a Clock Fact comes after a start, and the Sensors read only a part of the Card: the GitHost Sensor sent
+  #       some of its Facts, and the Board Sensor did not send its column yet
+  #     Then no Stop ends and none starts that the whole read would not end or start
+  #   Scenario: A Deploy keeps an open Stop
+  property "a partial read after a start ends and starts no Stop that a whole read would not" do
+    check all(
+            state <- card_state(),
+            unread <- list_of(member_of(@read_facts), max_length: 6),
+            acted <- acted(),
+            open <- member_of([nil | @causes]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      known = known(state, acted_jobs(acted))
+      whole = Stops.changes(open_stop(open), StopView.of(@card, known), @now)
+
+      # The Facts that the Sensors sent so far: no column, as the Board Sensor sends it last.
+      facts = Map.drop(entry(state).facts, [:column | unread])
+      {walk, results} = Lifecycle.walk(@card, facts, %{})
+      partial_entry = %{facts: facts, walk: walk, results: results, read_at: nil}
+      partial = StopView.of(@card, %{known | cards: %{@card => partial_entry}})
+
+      changes = Stops.changes(open_stop(open), partial, @now)
+      seen = inspect({state, unread, acted, open, changes, whole})
+      for change <- changes, do: assert(change in whole, seen)
+    end
+  end
+
   #   Scenario: Conductor acts after a failed code review
   #   Scenario: The Engineer waits on its own background test run
   #   Scenario: An Engineer has just started (conductor#496)
@@ -690,7 +727,8 @@ defmodule Conductor.Laws.StopsTest do
   #     Given any Facts of a Card in Build or Review whose walk stops at a Check, and its Engineer idle, asking, logged
   #     out or gone
   #     When no Command of the Card is queued, or one runs past the acting budget, and each budget passed
-  #     Then the Card has an open Stop
+  #     Then the Card has an open Stop, at the latest one acting budget after it leaves an open Stop of another Cause
+  #     than conductor-error: its wait on Conductor starts at the Clock Fact that first shows it (conductor#649)
   #   "Any Facts" has one limit: the property leaves out an Engineer that works and an Engineer that sent no hook yet.
   #   That Engineer moves the Card itself, so its Card needs no Stop. The job queue holds the Card's newest done
   #   Command, such as the start of its Engineer: the Stops time a Card that waits on Conductor from it, as Conductor's
@@ -723,9 +761,11 @@ defmodule Conductor.Laws.StopsTest do
           |> Map.put(:acting, acting(acting))
 
         # A day later, each budget passed.
-        changes = Stops.changes(open_stop(open), view, DateTime.add(@now, 24 * 3600))
+        day = DateTime.add(@now, 24 * 3600)
+        changes = Stops.changes(open_stop(open), view, day)
         seen = inspect({state, acting, open, changes})
-        refute open_after(open_stop(open), changes) == nil, seen
+        stop = open_after(open_stop(open), changes) || (open && late_stop(view, day))
+        refute stop == nil, seen
       end
     end
   end
@@ -743,6 +783,11 @@ defmodule Conductor.Laws.StopsTest do
       assert cause == "no-reason" or cause in @causes, seen
     end
   end
+
+  # The Stop that starts one acting budget after the Card left its open Stop at `left` (conductor#649), or nil.
+  defp late_stop(view, left),
+    do:
+      open_after(nil, Stops.changes(nil, Map.put(view, :ended_at, left), DateTime.add(left, 600)))
 
   # The open Stop after `changes` to `open`.
   defp open_after(open, changes) do

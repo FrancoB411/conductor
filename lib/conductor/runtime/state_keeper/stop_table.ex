@@ -72,20 +72,22 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
 
   @doc """
   The Commands that failed, by Card: for each Card, the Command of its job that Oban tried last, the number of its
-  tries, and the error of its last try, as Oban saved it (conductor#284). A job that Oban runs again counts, and a job
-  that Oban discarded after its 3 tries counts too, marked `stopped?`, until a newer job of the same Card and Command
-  completes (conductor#309). The StateKeeper reads Oban's jobs table as the store's only reader
-  (guides/architecture/boundary.md, rule 11).
+  tries, the error of its last try, as Oban saved it (conductor#284), and the time of that try (`at`). A job that Oban
+  runs again counts, and a job that Oban discarded after its 3 tries counts too, marked `stopped?`, until a newer job
+  of the same Card and Command completes (conductor#309), or a newer job of the Card of a Command of `starts`, the
+  Commands that start its Engineer, completes (conductor#649): a new session of the Engineer supersedes each Command of
+  the old one. The StateKeeper reads Oban's jobs table as the store's only reader (guides/architecture/boundary.md,
+  rule 11).
   """
-  @spec failed_cards() :: {:ok, %{binary() => FailedCommands.t()}} | :error
-  def failed_cards do
+  @spec failed_cards([binary()]) :: {:ok, %{binary() => FailedCommands.t()}} | :error
+  def failed_cards(starts) do
     safely("read the failed Commands", fn ->
       from(job in "oban_jobs",
         as: :job,
         where: job.worker == @worker,
         where:
           job.state == "retryable" or
-            (job.state == "discarded" and not exists(completed_since())),
+            (job.state == "discarded" and not exists(completed_since(starts))),
         order_by: [asc: job.attempted_at, asc: job.id],
         select: %{
           card: fragment("json_extract(?, '$.card')", job.args),
@@ -93,7 +95,8 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
           tries: job.attempt,
           # Oban's Lite engine saves each entry of `errors` as a JSON text, so the read parses the last one again.
           error: fragment("json_extract(json_extract(?, '$[#-1]'), '$.error')", job.errors),
-          stopped?: job.state == "discarded"
+          stopped?: job.state == "discarded",
+          at: type(job.attempted_at, :utc_datetime_usec)
         }
       )
       |> Repo.all()
@@ -104,8 +107,9 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
     end)
   end
 
-  # The completed jobs of the Card and the Command of the parent job `:job` that Oban inserted after it (conductor#309).
-  defp completed_since do
+  # The completed jobs of the Card of the parent job `:job` that Oban inserted after it, of its Command (conductor#309)
+  # or of a Command of `starts` (conductor#649).
+  defp completed_since(starts) do
     from(done in "oban_jobs",
       where:
         done.worker == @worker and done.state == "completed" and done.id > parent_as(:job).id,
@@ -114,7 +118,8 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
           fragment("json_extract(?, '$.card')", parent_as(:job).args),
       where:
         fragment("json_extract(?, '$.command')", done.args) ==
-          fragment("json_extract(?, '$.command')", parent_as(:job).args),
+          fragment("json_extract(?, '$.command')", parent_as(:job).args) or
+          fragment("json_extract(?, '$.command')", done.args) in ^starts,
       select: 1
     )
   end

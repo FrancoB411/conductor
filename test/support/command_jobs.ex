@@ -61,6 +61,38 @@ defmodule Conductor.Runtime.CommandJobs do
   end
 
   @doc """
+  Keeps `command` as a job, as ObanUniqueJob keeps each picked Command, and marks it discarded after its 3 tries, the
+  last at `at` with the error `error` (conductor#649): Oban runs it no more, as a `tell_engineer` to a session that no
+  longer runs.
+  """
+  @spec discarded(ObanUniqueJob.command(), DateTime.t(), String.t()) :: :ok
+  def discarded(%{card: card, command: command} = picked, at, error) do
+    :ok = ObanUniqueJob.enqueue(picked, "A test of conductor#649 keeps it.")
+    newest = List.last(of(card, Atom.to_string(command)))
+    errors = [%{"attempt" => 3, "at" => DateTime.to_iso8601(at), "error" => error}]
+
+    {1, _rows} =
+      Repo.update_all(
+        from(job in Oban.Job,
+          where: job.id == ^newest.id,
+          update: [
+            set: [
+              state: "discarded",
+              attempt: 3,
+              inserted_at: ^at,
+              attempted_at: ^at,
+              discarded_at: ^at,
+              errors: ^errors
+            ]
+          ]
+        ),
+        []
+      )
+
+    :ok
+  end
+
+  @doc """
   The Owner's grant moves `card`, a Card in Draft whose Engineer ran in an earlier Build, into Build again
   (conductor#496): ObanUniqueJob keeps the move and runs it.
   """
