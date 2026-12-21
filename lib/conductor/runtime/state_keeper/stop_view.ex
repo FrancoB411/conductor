@@ -25,7 +25,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   alias Conductor.Core.Work
   alias Conductor.Runtime.StateKeeper.StopTable
 
-  # The Commands that start a session of the Card's Engineer (conductor#533).
+  # The Commands that start a session of the Card's Engineer (conductor#533). Each one supersedes a failed Command of
+  # the session before it (`StopTable.failed_cards/1`, conductor#649).
   @starts ~w(start_engineer restart_engineer)
 
   # The columns where an Engineer works, from the one column list of the CommandPicker (conductor#587).
@@ -96,7 +97,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           {:ok, %{binary() => StopTable.stop()}, known()} | :error
   def known(cards, engineers, times) do
     with {:ok, open} <- StopTable.open(),
-         {:ok, errors} <- StopTable.failed_cards(),
+         {:ok, errors} <- StopTable.failed_cards(@starts),
          {:ok, acting} <- StopTable.acting(),
          {:ok, done} <- StopTable.done(),
          {:ok, ended} <- StopTable.ended() do
@@ -208,7 +209,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       green_since: known.green[card],
       irreversible?: irreversible?(get_in(known.cards, [card, :facts, :card])),
       merge_budget: known.merge_budget,
-      conductor_error: failed_text(known.errors[card]),
+      conductor_error: failed_text(current(known.errors[card], pull_request)),
       stopped_at: stopped_at(known.cards[card]),
       spec: spec(get_in(known.cards, [card, :facts])),
       refused: refused(known.engineers[card], get_in(known.cards, [card, :facts, :card])),
@@ -280,6 +281,16 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   # True when the Card has the label that marks it irreversible: only the Owner merges it (conductor#94).
   defp irreversible?(%Card{labels: labels}), do: Card.irreversible?(labels)
   defp irreversible?(_card), do: false
+
+  # The failed Command of a Card, or nil when the Engineer pushed a commit after its last try (conductor#649): the push
+  # is newer work of the Card, so the old failure is no longer its state. A push and a try in the same second count
+  # as the failure.
+  defp current(%{at: %DateTime{} = at} = failed, %{pushed_at: pushed_at})
+       when is_integer(pushed_at) do
+    if pushed_at > DateTime.to_unix(at), do: nil, else: failed
+  end
+
+  defp current(failed, _pull_request), do: failed
 
   # The text of the failed Command of a Card that Oban runs again or stopped, for its `conductor-error` Stop
   # (conductor#284, conductor#309).

@@ -148,10 +148,12 @@ defmodule Conductor.Runtime.StateKeeper do
   def start_link(_arg), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
   @doc """
-  The Board column of `card` that the last `Column` Fact named, or nil when the StateKeeper has none. The Authenticator
-  reads it: an Engineer token holds only while its Card is in Build or Review (conductor#97).
+  The Board column of `card` that the last `Column` Fact named: nil for a Card that the Board Sensor read in no column,
+  and `:unknown` while no `Column` Fact of the Card came since the start (conductor#649), as `Conductor.Core.Work.over/2`
+  reads it. The Authenticator reads it: an Engineer token holds only while its Card is in Build or Review
+  (conductor#97), and an unknown column answers "retry".
   """
-  @spec column(binary()) :: binary() | nil
+  @spec column(binary()) :: binary() | nil | :unknown
   def column(card), do: GenServer.call(__MODULE__, {:column, card})
 
   @doc """
@@ -416,8 +418,12 @@ defmodule Conductor.Runtime.StateKeeper do
   end
 
   @impl true
-  def handle_call({:column, card}, _from, state),
-    do: {:reply, get_in(state.cards, [card, :facts, :column]), state}
+  def handle_call({:column, card}, _from, state) do
+    case state.cards[card] do
+      %{facts: %{column: column}} -> {:reply, column, state}
+      _unread -> {:reply, :unknown, state}
+    end
+  end
 
   def handle_call({:card, card}, _from, state),
     do: {:reply, get_in(state.cards, [card, :facts, :card]), state}
@@ -729,7 +735,7 @@ defmodule Conductor.Runtime.StateKeeper do
       for(
         %{card: card} <- engineers,
         is_binary(card),
-        not is_map_key(cards, card),
+        not read?(cards[card]),
         uniq: true,
         do: card
       )
@@ -742,10 +748,15 @@ defmodule Conductor.Runtime.StateKeeper do
 
     for {:ok, open} <- [StopRecorder.open()],
         {card, _stop} <- open,
-        not is_map_key(cards, card),
+        not read?(cards[card]),
         card not in engineers,
         do: card
   end
+
+  # True when the Board Sensor read the Card since the start: its Facts hold a column (`Conductor.Core.Work.over/2`,
+  # conductor#649). A Card that only the GitHost Sensor read so far is not read: the Board Sensor reads it still.
+  defp read?(%{facts: %{column: _column}}), do: true
+  defp read?(_entry), do: false
 
   # The time of the last Clock Fact in Unix seconds, or nil before the first.
   defp clock(%{now: nil}), do: nil

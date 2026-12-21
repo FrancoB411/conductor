@@ -128,7 +128,7 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
 
     assert StateKeeper.cards() == []
     assert :sys.get_state(StateKeeper).cards == %{}
-    assert StateKeeper.column(card) == nil
+    assert StateKeeper.column(card) == :unknown
   end
 
   # conductor#545, the rule "A restart holds each request to run a Check again".
@@ -164,7 +164,7 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
     assert Repo.query!("select name from sqlite_master where name = 'card_states'").rows == []
 
     restart()
-    assert StateKeeper.column(card) == nil
+    assert StateKeeper.column(card) == :unknown
 
     :ok = Board.read_all()
     assert StateKeeper.column(card) == "Review"

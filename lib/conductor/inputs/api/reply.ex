@@ -44,7 +44,7 @@ defmodule Conductor.Inputs.API.Reply do
   end
 
   @doc "Refuses the request with `status`, its error word and `reason`, and halts the plugs after it."
-  @spec refuse(Plug.Conn.t(), 401 | 403 | 404 | 405 | 409 | 422 | 502, String.t()) ::
+  @spec refuse(Plug.Conn.t(), 401 | 403 | 404 | 405 | 409 | 422 | 502 | 503, String.t()) ::
           Plug.Conn.t()
   def refuse(conn, status, reason), do: answer(conn, refusal(status, reason))
 

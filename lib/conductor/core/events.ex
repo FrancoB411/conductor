@@ -59,8 +59,11 @@ defmodule Conductor.Core.Events do
   def of_ending(card, {saved, before}, {facts, walk}, engineer?) do
     ending =
       case {Work.over(saved, before), Work.over(facts, walk)} do
-        {nil, why} when why != nil -> [%WorkEnded{card: card, why: why, engineer?: engineer?}]
-        _same -> []
+        {was, why} when was in [nil, :not_open] and why not in [nil, :not_open] ->
+          [%WorkEnded{card: card, why: why, engineer?: engineer?}]
+
+        _same ->
+          []
       end
 
     ending ++ EpicMet.of(card, {saved, done(before)}, {facts, done(walk)})
@@ -69,7 +72,8 @@ defmodule Conductor.Core.Events do
   @doc """
   The Event of `card`, with `facts` and `walk` (nil for a Card that the StateKeeper holds no Facts of), when a new
   `Engineers` Fact says whether its Engineer runs (`running?`, conductor#464): one `WorkEnded`, `found?: true`, when
-  the Card's work is over and its Engineer runs. The StateKeeper reads it at each `Engineers` Fact, so a Card whose
+  the Card's work is over and its Engineer runs. A Card that is not open (`:not_open`) is unknown, and no Engineer ends
+  by it (conductor#649). The StateKeeper reads it at each `Engineers` Fact, so a Card whose
   Engineer still runs after its work ended gets it at each Poller pass, until the Engineer stops; ObanUniqueJob runs
   its Stop Command once.
   """
@@ -77,6 +81,7 @@ defmodule Conductor.Core.Events do
   def of_running(card, facts, walk, true) do
     case Work.over(facts, walk) do
       nil -> []
+      :not_open -> []
       why -> [%WorkEnded{card: card, why: why, engineer?: true, found?: true}]
     end
   end

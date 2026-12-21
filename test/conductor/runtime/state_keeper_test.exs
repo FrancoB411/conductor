@@ -358,7 +358,7 @@ defmodule Conductor.Runtime.StateKeeperTest do
     end
 
     test "a put in Draft that is done gives a Card on no column the column Draft", %{card: card} do
-      assert StateKeeper.column(card) == nil
+      assert StateKeeper.column(card) == :unknown
       assert log(card, "put_in_draft", "done") == :ok
       assert StateKeeper.column(card) == "Draft"
     end

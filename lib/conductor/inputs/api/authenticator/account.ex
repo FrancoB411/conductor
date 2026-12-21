@@ -11,7 +11,9 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   - Any other Linux user has no Account.
 
   An Engineer token holds only while its Card is in Build or Review, as the StateKeeper's `Column` Fact says. So a token
-  ends with its Card, never on a clock (the harness's tokens held 30 days after their Engineer stopped).
+  ends with its Card, never on a clock (the harness's tokens held 30 days after their Engineer stopped). While no
+  `Column` Fact of the Card came since the start of Conductor, its column is unknown (conductor#649): the answer is
+  "retry", never "ended", so a Deploy locks no Engineer out of its tools.
   """
 
   alias Conductor.Core.CommandPicker
@@ -26,7 +28,8 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   The Scope of Linux user `user` with `token` (nil for none), or why there is none. `names` holds the Owner's Linux
   user (`:owner`) and the Linux user that runs Conductor (`:conductor`).
   """
-  @spec scope(String.t(), String.t() | nil, keyword()) :: {:ok, Scope.t()} | {:error, String.t()}
+  @spec scope(String.t(), String.t() | nil, keyword()) ::
+          {:ok, Scope.t()} | {:error, String.t()} | {:retry, String.t()}
   def scope(user, token, names) do
     cond do
       user == names[:owner] -> {:ok, Scope.for_account(user, :owner)}
@@ -68,11 +71,15 @@ defmodule Conductor.Inputs.API.Authenticator.Account do
   defp other_card(card, name),
     do: {:error, "the token names #{card}, but the Linux user #{name} is of another Card"}
 
-  # An Engineer token holds while its Card is in Build or Review.
+  # An Engineer token holds while its Card is in Build or Review. An unknown column asks the caller to retry.
   defp live(card) do
     case StateKeeper.column(card) do
       column when column in @live ->
         {:ok, Scope.for_engineer(card)}
+
+      :unknown ->
+        {:retry,
+         "retry: Conductor has not read the Board column of #{card} since its start; call again in a minute"}
 
       column ->
         {:error, "the Engineer token of #{card} ended: the Card is in #{column || "no column"}"}
