@@ -365,9 +365,18 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     do:
       for(
         {key, value} <- times,
-        into: %{waiting: waiting(queue), queued: queued(queue), places: places(queue)},
+        into: %{
+          waiting: waiting(queue),
+          queued: queued(queue),
+          places: places(queue),
+          dying: dying(queue)
+        },
         do: {key, value}
       )
+
+  # The Cards whose Engineer keeps dying, from the newest Build queue (conductor#654); none before the first one.
+  defp dying(%{dying: dying}), do: dying
+  defp dying(_queue), do: []
 
   # The Cards that the newest Build queue holds: unknown before the first one (conductor#491).
   defp waiting(%{waiting: waiting}), do: waiting

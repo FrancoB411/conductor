@@ -82,10 +82,14 @@ defmodule Conductor.Features.Conductor203Test do
     drag_into_build(b)
     drag_into_build(c)
 
-    # The Owner drags the later Card above the earlier one: Board order, not the Card number, sets the turn.
-    Fake.set_order("Build", [a, c, b])
+    # The Owner drags the later Card above the earlier one: Board order, not the Card number, sets the turn. The Card
+    # whose Engineer runs is at the bottom.
+    Fake.set_order("Build", [c, b, a])
     reconcile()
     assert FakeAISession.starts() == [a]
+
+    # A pass of the Engineers Sensor sees the Engineer run.
+    pass(5)
     {:ok, %{higher: c, lower: b}}
   end
 
@@ -109,6 +113,21 @@ defmodule Conductor.Features.Conductor203Test do
     _html = loaded(view)
     assert has_element?(view, "#engineer-limit", "1")
     refute has_element?(view, "#start-values")
+    :ok
+  end
+
+  # "A Card whose work goes on has an Engineer, or waits in the Build queue for one" (conductor#654): the Card of the
+  # Engineer that ended waits at its Board place, behind the lower Card, and gets no Engineer past the limit.
+  defthen ~r/^the Card of the ended Engineer waits in the Build queue again\z/, _, %{
+    card: a,
+    lower: b
+  } do
+    refute FakeAISession.running?(a)
+    assert StateKeeperReads.stage(a) == :build
+    assert {:ok, %{waiting: 2}} = StateKeeper.controls()
+
+    assert waits?(a, "1 ahead in the build queue")
+    assert waits?(b, "next")
     :ok
   end
 
@@ -228,6 +247,12 @@ defmodule Conductor.Features.Conductor203Test do
     end
 
     :ok
+  end
+
+  # True when `card` has an open `engineer-waiting` Stop with the text `place`.
+  defp waits?(card, place) do
+    {:ok, stops} = StateKeeper.stops_of(card)
+    Enum.any?(stops, &match?(%{cause: "engineer-waiting", ended_at: nil, text: ^place}, &1))
   end
 
   defp new_card do

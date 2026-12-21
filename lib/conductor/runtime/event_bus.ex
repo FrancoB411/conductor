@@ -22,7 +22,8 @@ defmodule Conductor.Runtime.EventBus do
   and their proofs stay as they are.
 
   A `BuildQueue` Event goes to the subscribers and to the CommandPicker, which picks the start of the Engineer of each
-  top waiting Card in Build while fewer Engineers than the limit run (`CommandPicker.admit/1`, conductor#203). A
+  top waiting Card in Build while fewer Engineers than the limit run (`CommandPicker.admit/1`, conductor#203), each
+  keyed by the session that it follows (`CommandPicker.after_end/2`, conductor#654). A
   `LimitChanged` Event, a move of the Engineer limit, goes to the subscribers only, such as the Controls page. A
   `MeasuresChanged` Event, a new today Fact of the Measures Sensor, goes to the subscribers only, such as the Progress
   page (conductor#582).
@@ -101,6 +102,7 @@ defmodule Conductor.Runtime.EventBus do
 
     event
     |> CommandPicker.admit()
+    |> CommandPicker.after_end(event)
     |> CommandPicker.with_card_text(event)
     |> hand_all(event)
   end

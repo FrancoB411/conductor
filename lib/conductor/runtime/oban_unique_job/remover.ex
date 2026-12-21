@@ -4,8 +4,8 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
   (guides/architecture/capacity.md, rule 3). Only the StateKeeper's helper `StateKeeper.CardTable` calls `delete_ran/1`
   (conductor#196; docs/decisions/20261205042153-done-card-jobs-go.md).
 
-  It also reads which Cards have a kept job of one Command (`kept/1`), for the StateKeeper's helper
-  `StateKeeper.EngineerQueue` (conductor#203), and the requests to run a Check again that the stored jobs of one Card
+  It also reads which Cards have a kept job of one Command (`kept/1`) and the kept starts of each Card's Engineer
+  (`starts/0`, conductor#654), for the StateKeeper's helper `StateKeeper.EngineerQueue` (conductor#203), and the requests to run a Check again that the stored jobs of one Card
   name (`requests/1`, conductor#545), for the StateKeeper's helper `StateKeeper.CardTable`.
 
   It deletes through Oban (`Oban.delete_all_jobs/2`), and reads the jobs through `Oban.Repo`.
@@ -57,6 +57,37 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
     |> Enum.reduce(%{}, fn {card, state}, kept ->
       Map.update(kept, card, kind(state), &max(&1, kind(state)))
     end)
+  end
+
+  @doc """
+  Each kept start and restart of an Engineer by Card, the oldest first (conductor#654): the id of its job, its
+  Command, `:waiting` or `:ran` as `kept/1` gives them, the time Conductor queued it, and the time it ran (nil while it
+  waits). The StateKeeper reads them at each pass: each start of a Card names the session that it follows, and the
+  times bound an Engineer that keeps dying (`Conductor.Core.Events.BuildQueue`).
+  """
+  @spec starts() :: %{String.t() => [Conductor.Core.Events.BuildQueue.start()]}
+  def starts do
+    from(job in Oban.Job,
+      where: job.worker == ^inspect(ObanUniqueJob),
+      where: job.state in ^(@waiting ++ ["completed"]),
+      where:
+        fragment("json_extract(?, '$.command')", job.args) in [
+          "start_engineer",
+          "restart_engineer"
+        ],
+      order_by: [asc: job.id],
+      select:
+        {fragment("json_extract(?, '$.card')", job.args),
+         fragment("json_extract(?, '$.command')", job.args), job.id, job.state, job.inserted_at,
+         job.completed_at}
+    )
+    |> then(&Repo.all(Oban.config(), &1))
+    |> Enum.group_by(
+      fn {card, _command, _id, _state, _queued, _ran} -> card end,
+      fn {_card, command, id, state, queued, ran} ->
+        %{id: id, command: command, state: kind(state), queued_at: queued, ran_at: ran}
+      end
+    )
   end
 
   @doc """

@@ -137,6 +137,8 @@ config :conductor, Conductor.Core.Stops,
     "engineer-waiting" => nil,
     "merge-waiting" => nil,
     "engineer-not-started" => 600,
+    # An Engineer that keeps dying soon after its start gets no new start (conductor#654): the TechLead decides.
+    "engineer-keeps-dying" => 1800,
     "blocked" => 1800,
     "spec-invalid" => 1800,
     "pull-request-unlinked" => 1800,

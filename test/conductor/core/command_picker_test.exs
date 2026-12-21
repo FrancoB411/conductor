@@ -18,7 +18,7 @@ defmodule Conductor.Core.CommandPickerTest do
   # The Owner's approval: the Owner moved the Card out of Draft, so MovedIntoBuild passes (conductor#560).
   @approved %Card{card: "c#1"}
 
-  doctest CommandPicker, only: [later?: 2, columns: 2]
+  doctest CommandPicker, only: [later?: 2, columns: 2, after_end: 2]
 
   test "an Event that names the merge as its fix gives one merge Command of its newest commit" do
     event = %CardChanged{
@@ -72,20 +72,43 @@ defmodule Conductor.Core.CommandPickerTest do
              ]
     end
 
+    # conductor#654: a Card whose Engineer ended waits again, and its start names the session that it follows.
+    test "a Card whose session ended gets a start keyed by that end; a Card never started gets the first key" do
+      queue = %BuildQueue{waiting: ["c#3", "c#1"], running: 0, limit: 2, ends: %{"c#3" => "41"}}
+
+      assert queue |> CommandPicker.admit() |> CommandPicker.after_end(queue) == [
+               %{command: :start_engineer, card: "c#3", fingerprint: "c#3:start_engineer:41"},
+               %{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}
+             ]
+
+      # The next end of the same Card follows a newer start, so it gets a new key.
+      later = %BuildQueue{queue | waiting: ["c#3"], ends: %{"c#3" => "57"}}
+
+      assert [%{fingerprint: "c#3:start_engineer:57"}] =
+               later |> CommandPicker.admit() |> CommandPicker.after_end(later)
+    end
+
     test "at the limit, or over it, no Card gets an Engineer" do
       assert CommandPicker.admit(%BuildQueue{waiting: ["c#1"], running: 2, limit: 2}) == []
       assert CommandPicker.admit(%BuildQueue{waiting: ["c#1"], running: 5, limit: 2}) == []
       assert CommandPicker.admit(%BuildQueue{waiting: [], running: 0, limit: 2}) == []
     end
 
-    property "for any Cards in Build and any limit, it never starts more Engineers than the limit" do
+    # "The Engineer limit bounds every start" (conductor#654): the first start of a Card and each start after an end.
+    property "for any Cards in Build, any ends and any limit, it never starts more Engineers than the limit" do
       check all(
               waiting <- uniq_list_of(string(:alphanumeric, min_length: 1), max_length: 12),
+              ended <- list_of(boolean(), length: length(waiting)),
               running <- integer(0..10),
               limit <- integer(1..10)
             ) do
-        starts =
-          CommandPicker.admit(%BuildQueue{waiting: waiting, running: running, limit: limit})
+        ends =
+          for {{card, true}, id} <- waiting |> Enum.zip(ended) |> Enum.with_index(1),
+              into: %{},
+              do: {card, Integer.to_string(id)}
+
+        queue = %BuildQueue{waiting: waiting, running: running, limit: limit, ends: ends}
+        starts = queue |> CommandPicker.admit() |> CommandPicker.after_end(queue)
 
         assert running + length(starts) <= max(limit, running)
         assert Enum.all?(starts, &(&1.command == :start_engineer))
@@ -93,6 +116,14 @@ defmodule Conductor.Core.CommandPickerTest do
         assert Enum.map(starts, & &1.card) == Enum.take(waiting, length(starts))
         # A free place never stays empty while a Card waits.
         assert length(starts) == min(length(waiting), max(limit - running, 0))
+        # Each start names the end that it follows, so each end gets one start.
+        for %{card: card, fingerprint: fingerprint} <- starts do
+          assert fingerprint ==
+                   if(ends[card],
+                     do: "#{card}:start_engineer:#{ends[card]}",
+                     else: "#{card}:start_engineer"
+                   )
+        end
       end
     end
   end

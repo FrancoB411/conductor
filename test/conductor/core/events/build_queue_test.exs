@@ -2,6 +2,7 @@ defmodule Conductor.Core.Events.BuildQueueTest do
   @moduledoc """
   The merge queue of each repo (conductor#548; lib/conductor/core/events/build_queue.ex): which Cards wait in
   it, in which order, and when a Card holds its repo's turn. The scenarios of card 548 cover the updates themselves.
+  Also which Cards wait for an Engineer again after its session ended, and the crash bound (conductor#654).
   """
 
   use ExUnit.Case, async: true
@@ -16,6 +17,48 @@ defmodule Conductor.Core.Events.BuildQueueTest do
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
+
+  # conductor#654: a Card whose Engineer ended waits again, unless its Engineer keeps dying soon after each start.
+  describe "waiting/3" do
+    test "a Card waits when its newest session ran and ended, or none started; a start no Fact saw still starts" do
+      starts = %{"c#2" => [start(7, 0)], "c#3" => [start(8, 0)], "c#4" => [start(9, 0, :waiting)]}
+
+      assert BuildQueue.waiting(["c#1", "c#2", "c#3"], starts, MapSet.new([7])) ==
+               %{waiting: ["c#1", "c#2"], ends: %{"c#2" => "7"}, dying: []}
+    end
+
+    test "after 3 ends within 30 minutes of their starts, the fourth end gets no start: the Card is dying" do
+      # Each start comes 10 minutes after the one before: each session ended within 30 minutes of its start.
+      four = for n <- 1..4, do: start(n, n * 600)
+      assert %{waiting: [], dying: ["c#1"]} = waiting_of(four)
+
+      # Three ends are not yet past the bound: the third end gets its start.
+      assert %{waiting: ["c#1"], ends: %{"c#1" => "3"}, dying: []} =
+               waiting_of(Enum.take(four, 3))
+    end
+
+    test "Boundaries: an end 30 minutes after its start is quick; 1 second more is not" do
+      quick = [start(1, 0), start(2, 1801), start(3, 3602), start(4, 5403)]
+      assert %{dying: ["c#1"]} = waiting_of(quick)
+
+      slow = [start(1, 0), start(2, 1802), start(3, 3603), start(4, 5404)]
+      assert %{waiting: ["c#1"], dying: []} = waiting_of(slow)
+    end
+
+    test "a restart by the TechLead begins the count again" do
+      starts = [
+        start(1, 0),
+        start(2, 60),
+        %{start(3, 120) | command: "restart_engineer"},
+        start(4, 180)
+      ]
+
+      assert %{waiting: ["c#1"], dying: []} = waiting_of(starts)
+
+      assert %{dying: ["c#1"]} =
+               waiting_of(starts ++ [start(5, 240), start(6, 300), start(7, 360)])
+    end
+  end
 
   describe "merging/3" do
     test "each repo holds its Cards that stop at MasterCurrent, in the Board order, each with its head and master" do
@@ -93,4 +136,24 @@ defmodule Conductor.Core.Events.BuildQueueTest do
 
   defp pull(head, fields \\ []),
     do: struct!(%PullRequest{card: "c#0", number: 5, head: head}, fields)
+
+  @t0 ~U[2026-12-21 06:00:00Z]
+
+  # A start of the Engineer of a Card, queued `seconds` after @t0, that ran one second later.
+  defp start(id, seconds, state \\ :ran) do
+    queued = DateTime.add(@t0, seconds)
+
+    %{
+      id: id,
+      command: "start_engineer",
+      state: state,
+      queued_at: queued,
+      ran_at: if(state == :ran, do: DateTime.add(queued, 1))
+    }
+  end
+
+  # The queue of one Card in Build with `starts`, whose newest session an `Engineers` Fact saw.
+  defp waiting_of(starts),
+    do:
+      BuildQueue.waiting(["c#1"], %{"c#1" => starts}, MapSet.new(for %{id: id} <- starts, do: id))
 end

@@ -64,10 +64,15 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :start_engineer}, %{role: role}),
     do: "Started the Engineer: the #{role(role)} asked through the API."
 
-  defp sentence(%{command: :start_engineer}, %{running: running, limit: limit}),
-    do:
-      "Started the Engineer: the Card was the top Card in Build that waited, and #{running} of the limit of " <>
-        "#{limit} Engineers ran."
+  # A start keyed by the session that it follows starts the Engineer again (conductor#654).
+  defp sentence(%{command: :start_engineer} = command, %{running: running, limit: limit}) do
+    start =
+      if String.contains?(Map.get(command, :fingerprint, ""), ":start_engineer:"),
+        do: "Started the Engineer again: its session ended while the work goes on",
+        else: "Started the Engineer: the Card was the top Card in Build that waited"
+
+    start <> ", and #{running} of the limit of #{limit} Engineers ran."
+  end
 
   defp sentence(%{command: :restart_engineer}, %{cause: "logged-out"}),
     do:

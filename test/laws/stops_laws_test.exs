@@ -334,6 +334,62 @@ defmodule Conductor.Laws.StopsTest do
     end
   end
 
+  #   Rule: A Card whose Engineer keeps dying waits in no queue, and its Stop asks the TechLead (conductor#654)
+  #     Given any Board order of the Build column, and an open Card in Build with no Engineer whose Engineer the Build
+  #     queue names as one that keeps dying
+  #     When a Clock Fact comes, with any open Stop
+  #     Then its Stop is engineer-keeps-dying, which the TechLead ends and which needs the TechLead to act
+  #     And CommandPicker.admit/1 starts no Engineer of it, as the Build queue does not hold it
+  #   Scenario: An Engineer dies again and again (conductor#654)
+  property "a Card whose Engineer keeps dying waits in no queue, and its Stop asks the TechLead" do
+    check all(
+            state <- card_state(),
+            others <- uniq_list_of(map(integer(1..400), &"conductor##{&1}"), max_length: 6),
+            running <- integer(0..4),
+            limit <- integer(1..4),
+            open <- member_of([nil | @causes]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      # A branch behind master keeps the walk in Build, whatever its CI. A code review that spent its fix tries waits
+      # on the TechLead too, by its own Cause, so the review passed.
+      state = %{
+        state
+        | stage: :build,
+          closed?: false,
+          behind?: true,
+          hook: :none,
+          review: "pass",
+          waiting: others
+      }
+
+      known =
+        known(state, [])
+        |> Map.put(:places, BuildQueue.places(others))
+        |> Map.put(:dying, [@card])
+
+      changes = Stops.changes(open_stop(open), StopView.of(@card, known), @now)
+      seen = inspect({state, open, changes})
+
+      if open == "engineer-keeps-dying" do
+        assert changes == [], seen
+      else
+        assert [{:start, %{cause: "engineer-keeps-dying"} = stop}] =
+                 for({:start, _fields} = start <- changes, do: start),
+               seen
+
+        assert Stops.ender(stop) == "tech-lead", seen
+        assert Stops.needs_action?(stop), seen
+      end
+
+      started =
+        for %{command: :start_engineer, card: card} <-
+              CommandPicker.admit(%{waiting: others, running: running, limit: limit, merging: []}),
+            do: card
+
+      refute @card in started, seen
+    end
+  end
+
   #   Scenario: A merge that Conductor ran gives no merge-not-run Stop
   #   Scenario: An unread Build queue starts no Stop
   #   Scenario: A required-checks Fact of an older commit is unknown

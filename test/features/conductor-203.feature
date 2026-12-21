@@ -12,6 +12,7 @@ Feature: The Owner sets the Engineer limit
     Given two Cards wait in Build
     When one running Engineer ends
     Then Conductor starts the Engineer of the higher Card of the Build column
+    And the Card of the ended Engineer waits in the Build queue again
 
   Scenario: A high change failure rate lowers the limit by one, once
     Given the Engineer limit is 3 and the high threshold is 25%

@@ -98,6 +98,38 @@ defmodule Conductor.Laws.CommandPickerTest do
   end
 
   @tag :laws
+  # conductor#654: "The Engineer limit bounds every start". `after_end/2` keys each start of `admit/1` by the session
+  # that it follows, and changes nothing else: the same Commands, for the same Cards, in the same order. So the laws of
+  # `admit/1` hold for each start after an end too, and no two ends of one Card share a key.
+  property "after_end/2 changes only the key of each start, so the Engineer limit bounds every start" do
+    check all(
+            waiting <- uniq_list_of(map(integer(1..400), &"conductor##{&1}"), max_length: 8),
+            ended <- list_of(member_of([nil, "7", "41"]), length: length(waiting)),
+            running <- integer(0..6),
+            limit <- integer(1..6),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      ends = for {card, id} <- Enum.zip(waiting, ended), id, into: %{}, do: {card, id}
+      queue = %{waiting: waiting, running: running, limit: limit, merging: [], ends: ends}
+      admitted = CommandPicker.admit(queue)
+      keyed = CommandPicker.after_end(admitted, queue)
+
+      assert running + length(keyed) <= max(limit, running)
+
+      assert Enum.map(keyed, &Map.delete(&1, :fingerprint)) ==
+               Enum.map(admitted, &Map.delete(&1, :fingerprint))
+
+      for %{card: card, fingerprint: key} <- keyed do
+        assert key ==
+                 if(ends[card],
+                   do: card <> ":start_engineer:" <> ends[card],
+                   else: card <> ":start_engineer"
+                 )
+      end
+    end
+  end
+
+  @tag :laws
   # conductor#587: "Events and the CommandPicker use one column order", and each module reads the Board columns from
   # `columns/2`. For any two Stages, `columns/2` gives each column that `later?/2` puts from the first Stage to the
   # second, both in, and no other column; each column of the list comes after the one before it.
