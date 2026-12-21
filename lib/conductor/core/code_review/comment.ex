@@ -2,26 +2,28 @@ defmodule Conductor.Core.CodeReview.Comment do
   @moduledoc """
   The comment that records one code review on the Card (conductor#165): a sentence for the Engineer, the rows, the Score
   with its reason, and the marker that the GitHost Sensor reads back as the Card's `CodeReview` Fact:
-  `<!-- code-review commit=<commit> inputs=<fingerprint> round=<n> blocking=<keys> verdict=<pass|fail|stop> -->`.
+  `<!-- code-review commit=<commit> inputs=<fingerprint> spec=<digest> round=<n> blocking=<keys> verdict=<pass|fail|stop> -->`.
+  `spec` is the digest of the Card text that the review read (conductor#651); a marker written before has none.
   A review with a Fail of a rated RULE row adds ` rated=<keys>` after the verdict (conductor#643). Each such row shows
   as `Rated` and never blocks. A reader counts it from the marker.
   A review that ran for a request to run `CodeReviewPassed` again ends its marker with ` again=<time>`, the time of that
   request, so the review answers the request (conductor#473). A carried pass (`carried/3`, conductor#590) has the
-  marker and no rows. Conductor writes each comment once and never edits it
+  marker and no rows, and keeps the `spec` of the pass. Conductor writes each comment once and never edits it
   (guides/architecture/card-lifecycle.md, section 5).
   """
 
   alias Conductor.Core.Facts.CodeReview, as: Review
   alias Conductor.Core.Facts.ReviewScores
 
-  @marker ~r/<!-- code-review commit=(\S+) inputs=(\S+) round=(\d+) blocking=(.*?) verdict=(\w+)(?: rated=(.*?))?(?: again=(\S+))? -->/
+  @marker ~r/<!-- code-review commit=(\S+) inputs=(\S+)(?: spec=(\S+))? round=(\d+) blocking=(.*?) verdict=(\w+)(?: rated=(.*?))?(?: again=(\S+))? -->/
 
   # The Score row of the table: `| SCORE | <score> |  |  |  | <reason> |`.
   @score_row ~r/^\| SCORE \| (\d+) \|[^|]*\|[^|]*\|[^|]*\| (.*) \|$/m
 
   @doc """
   The comment of `result`, the review of `commit` with the inputs `inputs`; `again` is the time of the request to run
-  `CodeReviewPassed` again that the review answers, or nil.
+  `CodeReviewPassed` again that the review answers, or nil. A `result` with a `spec`, the digest of the Card text that
+  the review read, records it in the marker.
   """
   @spec text(Conductor.Core.CodeReview.result(), String.t(), String.t(), String.t() | nil) ::
           String.t()
@@ -42,21 +44,22 @@ defmodule Conductor.Core.CodeReview.Comment do
 
     A Fail row blocks only when its row is on the checklist and its quote is in that row's text word for word. It must also name a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice. A Rated row missed a guide rule marked rated by review: the review records it and never blocks for it.#{rated_line(rated)}
 
-    <!-- code-review commit=#{commit} inputs=#{inputs} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict}#{marker_rated(rated)}#{again(again)} -->
+    <!-- code-review commit=#{commit} inputs=#{inputs}#{spec(result[:spec])} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict}#{marker_rated(rated)}#{again(again)} -->
     """
   end
 
   @doc """
   The comment of a pass that `review` gave and that carries to `commit` (conductor#590): `commit` has the same
-  `inputs` as `review`, the fingerprint of the Card spec, the RULE rows and the diff, so the Reviewer reads nothing new.
-  It has no rows and no Score row, so the Score list counts each review once. Its marker keeps the round of `review`.
+  `inputs` as `review`, the fingerprint of the Card spec and the pull request's own change, so the Reviewer reads
+  nothing new. It has no rows and no Score row, so the Score list counts each review once. Its marker keeps the round
+  and the `spec` of `review`.
   """
   @spec carried(Review.t(), String.t(), String.t()) :: String.t()
-  def carried(%Review{commit: from, round: round, verdict: "pass"}, commit, inputs) do
+  def carried(%Review{commit: from, round: round, verdict: "pass", spec: digest}, commit, inputs) do
     """
-    Conductor's code review of commit #{commit}: Pass, carried from commit #{from}. The diff, the Card spec and the RULE rows are those of that review, so the Reviewer got no call.
+    Conductor's code review of commit #{commit}: Pass, carried from commit #{from}. The Card spec and the pull request's own change are those of that review, so the Reviewer got no call.
 
-    <!-- code-review commit=#{commit} inputs=#{inputs} round=#{round} blocking= verdict=pass -->
+    <!-- code-review commit=#{commit} inputs=#{inputs}#{spec(digest)} round=#{round} blocking= verdict=pass -->
     """
   end
 
@@ -65,6 +68,14 @@ defmodule Conductor.Core.CodeReview.Comment do
 
   defp rated_line([]), do: ""
   defp rated_line(keys), do: " Rated rows: " <> Enum.join(keys, ", ") <> "."
+
+  # A field of the marker that it holds, or nil: Regex.scan gives "" for a field in the middle that it lacks, and no
+  # value for one at its end.
+  defp present(value) when value in [nil, ""], do: nil
+  defp present(value), do: value
+
+  defp spec(nil), do: ""
+  defp spec(digest), do: " spec=" <> digest
 
   defp again(nil), do: ""
   defp again(at), do: " again=" <> at
@@ -97,19 +108,25 @@ defmodule Conductor.Core.CodeReview.Comment do
   @spec reviews(String.t(), [String.t()]) :: [Review.t()]
   def reviews(card, comments) do
     for comment <- comments,
-        [_marker, commit, inputs, round, blocking, verdict | rest] <-
-          Regex.scan(@marker, comment),
-        [rated, again] = Enum.take(rest ++ ["", nil], 2),
-        do: %Review{
-          card: card,
-          commit: commit,
-          inputs: inputs,
-          round: String.to_integer(round),
-          blocking: String.split(blocking, ",", trim: true),
-          verdict: verdict,
-          again: if(again in [nil, ""], do: nil, else: again),
-          rated: String.split(rated, ",", trim: true)
-        }
+        [_marker | fields] <- Regex.scan(@marker, comment),
+        do: review(card, fields)
+  end
+
+  # The review of the fields of one marker. Regex.scan leaves out the optional fields at its end that it lacks.
+  defp review(card, [commit, inputs, spec, round, blocking, verdict | rest]) do
+    [rated, again] = Enum.take(rest ++ ["", nil], 2)
+
+    %Review{
+      card: card,
+      commit: commit,
+      inputs: inputs,
+      spec: present(spec),
+      round: String.to_integer(round),
+      blocking: String.split(blocking, ",", trim: true),
+      verdict: verdict,
+      again: present(again),
+      rated: String.split(rated, ",", trim: true)
+    }
   end
 
   @doc """
@@ -120,7 +137,7 @@ defmodule Conductor.Core.CodeReview.Comment do
   @spec scores([String.t()]) :: [ReviewScores.score()]
   def scores(comments) do
     for comment <- comments,
-        [_marker, commit, _inputs, round, _blocking, _verdict | _again] <-
+        [_marker, commit, _inputs, _spec, round, _blocking, _verdict | _again] <-
           Regex.scan(@marker, comment),
         [_row, score, reason] <- [Regex.run(@score_row, comment)],
         String.to_integer(score) in 1..10,
