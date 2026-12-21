@@ -103,7 +103,13 @@ defmodule Conductor.Test.ShellShapes do
       ])
 
   defp forbidden(:type_into_tech_lead),
-    do: fixed([~w(zellij action write-chars hi), ~w(zellij -s t action write 13)])
+    do:
+      fixed([
+        ~w(tmux send-keys -t tech-lead hi Enter),
+        ~w(tmux send -t =tech-lead: C-m),
+        ~w(tmux paste-buffer -p -t tech-lead),
+        ~w(tmux -L default pasteb -b b -t tech-lead)
+      ])
 
   defp forbidden(:edit_policy_files) do
     one_of([
@@ -169,7 +175,13 @@ defmodule Conductor.Test.ShellShapes do
     do: fixed([~w(curl localhost:4010/api/cards), ~w(cat docs/hooks.md), ~w(ls tokens)])
 
   defp allowed(:type_into_tech_lead),
-    do: fixed([~w(zellij list-sessions), ["echo", "zellij is a terminal"]])
+    do:
+      fixed([
+        ~w(tmux capture-pane -p -t tech-lead),
+        ~w(tmux has-session -t tech-lead),
+        ~w(tmux send-keys -t card-conductor-623 Enter),
+        ["echo", "tmux sends keys to tech-lead"]
+      ])
 
   defp allowed(:edit_policy_files),
     do:
