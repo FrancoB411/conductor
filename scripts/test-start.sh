@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Check: the bootstrap of make start (scripts/start.sh, conductor#40, #43, #115). It reads ~/conductor/.env, refuses
+# Check: the bootstrap of the start (scripts/start.sh, conductor#40, #43, #115), which the unit conductor runs
+# (conductor#622). It reads ~/conductor/.env, refuses
 # with no read token or no Owner, naming each and never a value, and runs no mix then. It runs `mix deps.get` and
 # `mix conductor.start` in the Nix devShell of the run copy, leaves the old Conductor running when the devShell does not
 # build, and refuses with no nix. The stand-in
@@ -20,7 +21,7 @@ mkdir -p "$tmp/home/conductor"
 # A machine with git and the base tools only: no nix and no mix.
 mkdir "$tmp/bin"
 for p in bash env sh git mkdir chmod flock stat true; do ln -s "$(type -P "$p")" "$tmp/bin/$p"; done
-make=$(command -v make)
+start_sh=$PWD/scripts/start.sh
 stand_ins=$PWD/test/fixtures/shell/build
 path=$stand_ins:$PWD/test/fixtures/shell/nix:$PATH
 
@@ -32,7 +33,7 @@ start() { # <lines of ~/conductor/.env>
   out=$(env -u GITEA_TOKEN -u GITEA_REVIEWER_TOKEN -u CONDUCTOR_OWNER -u GITEA_URL -u GITEA_ORG -u GITEA_PROJECT \
     -u ENGINEER_REPO_BASE -u harness_gitea_tech_lead_token -u harness_gitea_reviewer_token \
     HOME="$tmp/home" CONDUCTOR_REPO="$tmp/origin.git" PATH="$path" FAKE_MIX_LOG="$tmp/mix.log" \
-    FAKE_NIX_LOG="$tmp/nix.log" "$make" --no-print-directory start 2>&1)
+    FAKE_NIX_LOG="$tmp/nix.log" "$start_sh" 2>&1)
 }
 mix_calls() { cut -d' ' -f2- "$tmp/mix.log" 2>/dev/null | tr '\n' ' '; }
 

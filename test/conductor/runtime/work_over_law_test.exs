@@ -4,8 +4,8 @@ defmodule Conductor.Runtime.WorkOverLawTest do
   # done (conductor#491: before its result is in, Conductor still ends the session). Before it, a Card
   # whose issue was closed in Build got `session-not-ended` and kept its Engineer for 16 hours (dendral-dashboard#237).
   # This file keeps the rule "An Engineer runs only for a Card whose work goes on", and the rule of conductor#541 "A
-  # restart ends no Engineer whose Card's work goes on": a Card that the StateKeeper does not hold, as after a start
-  # with no saved copy, gets no stop_engineer until the Board Sensor reads it from Gitea.
+  # restart ends no Engineer whose Card's work goes on": a Card that the StateKeeper does not hold, as after a start,
+  # gets no stop_engineer until the Board Sensor reads it from Gitea.
   use ExUnit.Case, async: true
   use ExUnitProperties
 

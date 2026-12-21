@@ -98,21 +98,6 @@ defmodule Conductor.Laws.CommandPickerTest do
   end
 
   @tag :laws
-  # conductor#525: "Events and the CommandPicker use one column order". Events marks a saved Card as behind exactly when
-  # `later?/2` puts its Stage after its column, for any Stage and any column, a Board column or not.
-  property "Events.behind?/2 gives what CommandPicker.later?/2 gives, for every Stage and column" do
-    check all(
-            stage <- member_of([:draft, :build, :review, :done]),
-            column <-
-              one_of([member_of(["Draft", "Build", "Review", "Done", nil]), string(:printable)]),
-            max_runs: LawCases.max_runs(100)
-          ) do
-      assert Events.behind?(%{column: column}, %{stage: stage}) ==
-               CommandPicker.later?(stage, column)
-    end
-  end
-
-  @tag :laws
   # conductor#587: "Events and the CommandPicker use one column order", and each module reads the Board columns from
   # `columns/2`. For any two Stages, `columns/2` gives each column that `later?/2` puts from the first Stage to the
   # second, both in, and no other column; each column of the list comes after the one before it.

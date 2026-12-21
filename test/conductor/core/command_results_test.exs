@@ -47,6 +47,27 @@ defmodule Conductor.Core.CommandResultsTest do
     assert CommandResults.of(run("start_engineer", "done")) == [:started]
   end
 
+  # conductor#545: a restart of the Engineer starts a new session too, so the ask to end the old one is over.
+  test "a restart_engineer that is done starts a session, as a start_engineer does" do
+    assert CommandResults.of(run("restart_engineer", "done")) == [:started]
+    assert CommandResults.of(run("restart_engineer", "failed: :timeout")) == []
+  end
+
+  # conductor#545: one reader of a done result. Only `done` is done: a Command that did another job, failed or stopped
+  # is not, whatever words follow.
+  test "only the result text done is done, for each result text of ObanUniqueJob" do
+    assert CommandResults.of(run("start_engineer", "done")) == [:started]
+
+    for result <- [
+          "done: :branch_updated",
+          "failed: :timeout",
+          "stopped: {:on_board, \"Build\"}",
+          "done.",
+          nil
+        ],
+        do: assert(CommandResults.of(run("start_engineer", result)) == [], inspect(result))
+  end
+
   test "each other Command changes no Fact" do
     assert CommandResults.of(run("review_code", "done")) == []
 

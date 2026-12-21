@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# A stand-in for the release of a copy in the tests of `conductor stop` (conductor#622). A test copies it to
+# <home>/conductor/<copy>/_build/prod/rel/conductor/bin/conductor, so its command line names that path, as the
+# release's does. It takes the Lock, the file $1, writes "<copy> <commit>" ($2 and $3) into it, as a copy that works
+# does, says "held", and holds it until TERM ends it. Each sleep closes the Lock's descriptor, so only this shell holds the
+# Lock.
+set -eu
+exec 9<>"$1"
+flock -n 9 || { echo "the Lock is held" >&2; exit 1; }
+echo "$2 $3" > "$1"
+echo held
+while :; do sleep 0.2 9>&-; done

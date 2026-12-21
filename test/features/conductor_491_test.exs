@@ -69,7 +69,8 @@ defmodule Conductor.Features.Conductor491Test do
   end
 
   defthen ~r/^the StateKeeper holds the pull request as merged\z/, _, %{card: card} do
-    assert StateKeeperReads.done(card) == %{
+    # The job queue holds the done merge, which the Stops read at each Clock Fact (conductor#545).
+    assert CommandJobs.stops_view(card).done == %{
              merged: StateKeeperReads.facts(card).pull_request.head
            }
 
@@ -139,13 +140,14 @@ defmodule Conductor.Features.Conductor491Test do
   defgiven ~r/^Conductor starts after a deploy, and no Build queue came yet\z/,
            _,
            %{card: card} do
-    # A Card in Build whose Engineer ran, and ended, before the deploy: the StateKeeper reads its saved Facts at the
-    # start, and no Build queue comes before the first Engineers Fact.
+    # A Card in Build whose Engineer ran, and ended, before the deploy. The StateKeeper starts with no Card
+    # (conductor#545), and no Build queue comes before the first Engineers Fact: the Card is unknown as a whole until
+    # the Board Sensor reads it (conductor#542).
     drag_into_build(card)
     :ok = FakeAISession.stop(card)
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    assert StateKeeperReads.stage(card) == :build
+    assert StateKeeperReads.facts(card) == %{}
     :ok
   end
 

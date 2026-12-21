@@ -181,6 +181,8 @@ defmodule Conductor.Core.RunAgainTest do
                fingerprint: walk.fingerprint <> ":again-1765837000",
                head: @head,
                again: "1765837000",
+               # The fix job names the Check of the request, so a restart rebuilds it (conductor#545).
+               check: "CodeReviewPassed",
                card_text: facts.card.body,
                fix: true
              }

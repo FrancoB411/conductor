@@ -95,7 +95,15 @@ defmodule Conductor.Core.Facts.RunAgain do
     do:
       "the walk stops at no Check, so #{name(check)} does not run, and Conductor keeps no request"
 
-  defp name(check), do: check |> Module.split() |> List.last()
+  @doc """
+  The name of `check`, as a request names it: the last part of its module name. The fix job of a request keeps it, so
+  a restart rebuilds the request (`Conductor.Core.Events.CheckRanAgain`, conductor#545).
+
+      iex> Conductor.Core.Facts.RunAgain.name(Conductor.Core.Lifecycle.Checks.CodeReviewPassed)
+      "CodeReviewPassed"
+  """
+  @spec name(module()) :: String.t()
+  def name(check), do: check |> Module.split() |> List.last()
 
   @doc "The name of each Check that a request can name, in the order of the alphabet."
   @spec names() :: [String.t()]

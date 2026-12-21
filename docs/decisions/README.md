@@ -40,7 +40,7 @@ read a record for the why.
 | The API and the Authenticator | [0029](0029-api-and-authenticator.md) |  |
 | The key that signs the tokens | [The Endpoint's key](20261207164419-tokens-signed-with-the-endpoint-key.md) | [0029](0029-api-and-authenticator.md) |
 | The first build of the loop | [0003](0003-walking-skeleton-loop.md) |  |
-| The StateKeeper saves the Facts of open Cards | [0011](0011-facts-in-sqlite.md) | [0003](0003-walking-skeleton-loop.md) |
+| Where Conductor keeps state | [Gitea, then the job queue](20261220230244-state-from-gitea-and-the-job-queue.md) | [0011](0011-facts-in-sqlite.md), [0003](0003-walking-skeleton-loop.md), [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md) |
 | The Fingerprinter | [A fix is keyed by its Command's params](20261219075802-a-fix-is-keyed-by-its-command-params.md) | [0021](0021-fingerprinter.md), [0003](0003-walking-skeleton-loop.md) |
 | One word for one test: Check | [Check and the Check template](20261205071115-check-and-check-template.md) |  |
 | The results of a Check: Pass, Fail and Wait | [A Check that waits gives Wait](20261215214509-a-check-that-waits-gives-wait.md) | [Check and the Check template](20261205071115-check-and-check-template.md) |
@@ -115,8 +115,7 @@ read a record for the why.
 | The browser and the fonts of the visual test | [Visual baselines come from the Nix-pinned browser](20261210000937-visual-baselines-from-the-nix-pinned-browser.md) | [0012](0012-workstation-home-with-nix.md) |
 | Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
-| The start at boot | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md) | [0009](0009-start-command.md) |
-| Turning the boot start off, and its root step | [make boot-off and the lingering step](20261206065354-boot-start-off-and-the-root-step.md) |  |
+| The start at boot, the command conductor, and the root step | [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md) | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md), [make boot-off and the lingering step](20261206065354-boot-start-off-and-the-root-step.md), [0009](0009-start-command.md) |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |
 | The release and its migrations | [A prod release](20261204221606-conductor-runs-as-a-prod-release.md) | [0038](0038-migrate-after-the-hand-over.md), [0028](0028-blue-green-deploy.md), [0018](0018-start-logic-in-a-mix-task.md), [0009](0009-start-command.md) |

@@ -23,11 +23,6 @@ defmodule Conductor.Core.Lifecycle do
   with fix tries left is CodeReviewPassed's result in Build: a request to run CodeReviewPassed again sets it aside until
   a review answers the request, so the review runs again on the same commit (conductor#473).
 
-  After a restart, the code review is unread until the GitHost Sensor reads the Card again (`:review_unread`,
-  `Conductor.Core.Facts.restarted/1`, conductor#630). The walk then stops at `CodeReviewPassed`, whatever it gives, and
-  a walk that a Check of the review stops holds the Card at the Stage of its column, with no fix: a restart moves no Card (conductor#40), and runs no review and no merge before
-  that read.
-
   The StateKeeper calls `walk/3`; a pure function, so the same Card, Facts and saved results always give the same
   result. After each walk it calls `ran/2`, the Checks the walk ran, whose results Conductor posts on the Card's pull
   request (conductor#54).
@@ -172,26 +167,15 @@ defmodule Conductor.Core.Lifecycle do
 
       results = Map.put(results, check, %{fingerprint: saved_as, result: result})
 
-      if result == :pass and not unread?(check, facts),
+      if result == :pass,
         do: {:cont, {nil, results}},
         else: {:halt, {{check, fingerprint}, results}}
     end)
   end
 
-  # True when `check` runs the code review, and the review is unread after a restart (conductor#630): the walk stops
-  # there whatever its result, so a review read before the pull request never moves the walk on to an older commit.
-  defp unread?(check, %{review_unread: true}), do: check.fix() == :review_code
-  defp unread?(_check, _facts), do: false
-
   # The result of a walk that `check` of `transition` stops: its fix, the fingerprint of the fix, the Check, and the
   # time of the newest request to run `check` again, when one exists. A request to run CodeReviewPassed again sets a
   # failed review aside, so a stop at ReviewNotFailed runs the review (`ReviewAgain.stop/2`, conductor#473).
-  defp stop(transition, check, %{review_unread: true} = facts, fingerprint) do
-    if :code_review in check.facts(),
-      do: ReviewAgain.held(transition, check, facts),
-      else: stop(transition, check, Map.delete(facts, :review_unread), fingerprint)
-  end
-
   defp stop(transition, check, facts, fingerprint) do
     {check, at} = ReviewAgain.stop(check, facts)
     fix = check.fix()

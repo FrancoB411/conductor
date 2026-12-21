@@ -83,7 +83,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 ### Runtime
 
 - **Poller** (Actor): Runs one job again and again at an interval, such as the read of the Board; one run is a Poller pass ([Modules](architecture/modules.md#6-conductorruntime-libconductorruntime)).
-- **Start command** (Thing): `make start`, which starts the Conductor.
+- **Start command** (Thing): `conductor start`, which starts the Conductor through the unit `conductor` of systemd. `make start` runs it too, and `conductor stop` stops the Conductor.
 - **Setting** (Thing): A runtime value that the Owner saves through the API, such as the Engineer limit. Each reader reads the saved value at its next pass, so the Conductor does not restart. The Controls page shows each one ([UI and Operations](architecture/ui-and-operations.md#3-controls-and-token-tracking)).
 
 ### Card lifecycle
@@ -115,7 +115,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Threshold** (Thing): The lowest Score for which the Conductor records Pass. When a review has no Threshold, the Conductor records Pass at any Score.
 - The Checks: the tables of [Card Lifecycle](architecture/card-lifecycle.md#3-transitions-and-checks) define each one, and give their order: **MovedIntoBuild**, **NoBlockers**, **SpecValid**, **PullRequestOpen**, **NotDraft**, **CommitMatches**, **NoConflicts**, **ReviewNotFailed**, **EpicTestMatchesFeature**, **RequiredChecksReported**, **CIEnded**, **CIGreen**, **MasterCurrent**, **NoShortcuts**, **CodeReviewPassed**, **Reversible**, **PullRequestMerged** and **Shipped**. **Shipped** runs after the merge: it reads the smoke tests on the merge commit, and in its Expand step it only warns.
 - **Off the Board** (Thing): A Card that the Owner removed from the Board. The Board Sensor sends a `Column` Fact of no column for it, and its work ends.
-- **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the pull request.
+- **FailedCommits** (Thing): The Fact that lists the commits of a Card's pull request on which CI failed. The StateKeeper records it from the list that the GitHost Sensor reads from the commit statuses on Gitea.
 
 ### Commands
 

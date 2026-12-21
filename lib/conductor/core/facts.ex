@@ -4,15 +4,12 @@ defmodule Conductor.Core.Facts do
   StateKeeper keeps the Facts; this module calculates them, as pure functions.
 
   A `CodeReview` Fact is the newest code review of the Card (conductor#165); a Card with no review has no
-  `:code_review` key. A restart keeps no review, so `restarted/1` marks each saved Card with `:review_unread` until
-  the GitHost Sensor reads the Card again (conductor#630). Only a `PullRequest` Fact ends the mark: the Sensor reads
-  the review before the pull request, and sends no Fact for a Card with no review. A `CodeReview` Fact keeps it, so
-  the walk never pairs a new review with the saved pull request of an older commit. A `Shortcuts` Fact is the shortcut tags that the Card fixes, and the newest search for them
+  `:code_review` key. A `Shortcuts` Fact is the shortcut tags that the Card fixes, and the newest search for them
   (conductor#198); a Card that lists no tag and has no search has no `:shortcuts` key, so its Facts stay as before, and
   a Card that drops its list loses the key at the next read.
 
-  A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33). A Card with no failed commit has no
-  `:failed_commits` key, so its Facts stay as before.
+  A `PullRequest` Fact also updates the Card's `FailedCommits` (conductor#33) from the failed commits that it read from
+  Gitea (conductor#544). A Card with no failed commit has no `:failed_commits` key, so its Facts stay as before.
 
   A `Card` Fact also puts the Card's `:spec` Fact: the syntactic rules of the Card's spec that its text breaks
   (`Conductor.Core.CardSpec`, conductor#199), [] for none. The `SpecValid` Check reads it, and calls no module
@@ -66,7 +63,6 @@ defmodule Conductor.Core.Facts do
           optional(:pull_request) => PullRequest.t(),
           optional(:failed_commits) => FailedCommits.t(),
           optional(:code_review) => CodeReview.t(),
-          optional(:review_unread) => true,
           optional(:shortcuts) => Shortcuts.t(),
           optional(:epic) => epic(),
           optional(:comments) => comments(),
@@ -178,7 +174,7 @@ defmodule Conductor.Core.Facts do
     do: Map.update(facts, :run_again, %{check => at}, &Map.put(&1, check, at))
 
   defp put_fact(facts, %PullRequest{} = pull_request) do
-    facts = facts |> Map.put(:pull_request, pull_request) |> Map.delete(:review_unread)
+    facts = Map.put(facts, :pull_request, pull_request)
 
     case FailedCommits.record(facts[:failed_commits], pull_request) do
       %FailedCommits{heads: []} -> Map.delete(facts, :failed_commits)
@@ -208,14 +204,6 @@ defmodule Conductor.Core.Facts do
   defp put_smoke(%{card: %Card{body: body}} = facts) do
     if CardSpec.smoke?(body), do: Map.put(facts, :smoke, true), else: Map.delete(facts, :smoke)
   end
-
-  @doc """
-  `facts`, the saved Facts of a Card at the StateKeeper's start, with the mark `:review_unread`: the restart kept no
-  code review, and the GitHost Sensor has not read it again yet (conductor#630). While the mark stays, a walk that
-  reaches `CodeReviewPassed` holds the Card at the Stage of its column (`Conductor.Core.Lifecycle`).
-  """
-  @spec restarted(t()) :: t()
-  def restarted(facts), do: Map.put(facts, :review_unread, true)
 
   @doc "The commits of the Card's pull request on which CI failed, oldest first: an empty list for none."
   @spec failed_commits(t()) :: [String.t()]

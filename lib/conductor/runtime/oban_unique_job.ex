@@ -21,7 +21,8 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   Each job carries the Reason of its Command (conductor#59), which the EventBus gives from the Event that picked it, or
   the API from the person who asked. The Reason is no unique key, so a Command picked again for another Reason is still
   dropped. After each run, its helper `ObanUniqueJob.Log` writes one entry into the Action log of the Card: the Command,
-  its Reason and its result.
+  its Reason and its result. It keeps the result text in the job too, so the job queue tells a merge from a branch
+  update after a restart (conductor#545).
 
   It owns Oban's jobs table, `oban_jobs` (guides/architecture/capacity.md, rule 3). Its jobs name a Card, or two other
   keys that are not Cards: `roadmap` (the Command that redraws the roadmap) and the Account of the Command that writes
@@ -32,8 +33,8 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   after 1,000 Card runs, with 10 open Cards, the table holds about 10 x 15 + 30 x 25 = 900 jobs. A job holds about 3 KB
   on average, so the table holds about 3 MB (docs/decisions/20261205042153-done-card-jobs-go.md).
 
-  **Remover:** two removers. When a Card steps into Done, the StateKeeper deletes its row and has
-  `ObanUniqueJob.Remover` delete the Card's jobs that ran, in one transaction. Then, at each `Engineers` Fact, it has
+  **Remover:** two removers. When a Card steps into Done, the StateKeeper has `ObanUniqueJob.Remover` delete the Card's
+  jobs that ran. Then, at each `Engineers` Fact that finds no Engineer of the Card, it has
   the Remover delete the jobs of the Card that ran since, until no job of the Card waits: so the Commands that Done
   picks, such as the Stop Command, go after they run. A discarded job goes the same way. Oban's Pruner (`pruner` in config/config.exs) deletes each job that ran more than 30
   days ago: the jobs that name no Card, and the jobs of a Card that left the Board with no Done, or that reached Done
@@ -117,7 +118,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   def perform(job)
 
   for name <- CommandModules.names() do
-    def perform(%Oban.Job{args: %{"command" => unquote(Atom.to_string(name))} = args}),
-      do: Log.write(args, CommandModules.run(unquote(name), Scope.system(), args))
+    def perform(%Oban.Job{args: %{"command" => unquote(Atom.to_string(name))} = args} = job),
+      do: Log.write(job, CommandModules.run(unquote(name), Scope.system(), args))
   end
 end

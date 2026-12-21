@@ -12,12 +12,8 @@ defmodule Conductor.Core.Lifecycle.ReviewAgain do
 
   A stop at `MasterCurrent` runs its fix only on a request to run it again: with no request, the merge queue gives the
   update in the Card's turn (conductor#548).
-
-  After a restart, the code review is unread until the GitHost Sensor reads it again (conductor#630): a stop at a Check
-  of the review then holds the Card at the Stage of its column, with no fix (`held/3`).
   """
 
-  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
@@ -51,22 +47,6 @@ defmodule Conductor.Core.Lifecycle.ReviewAgain do
   @spec queued?(module(), String.t() | nil) :: boolean()
   def queued?(MasterCurrent, nil), do: true
   def queued?(_check, _at), do: false
-
-  @doc """
-  The stop of a walk at `check` of `transition`, a Check of the code review, while the review is unread after a restart
-  (conductor#630). The Card keeps the Stage of its column: Review for a Card in Review, else the Stage of
-  `transition`. It names no fix, so a restart moves no Card (conductor#40), and runs no review and no merge before the
-  GitHost Sensor reads the review.
-  """
-  @spec held(module(), module(), map()) :: map()
-  def held(transition, check, facts) do
-    stage =
-      if facts[:column] in CommandPicker.columns(:review, :review),
-        do: :review,
-        else: transition.from()
-
-    %{stage: stage, fix: nil, fingerprint: nil, check: check}
-  end
 
   # The request to run CodeReviewPassed again that the newest review answered, or nil.
   defp answered(facts), do: facts[:code_review] && facts.code_review.again

@@ -76,7 +76,14 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
       ended: %{},
       waiting: [],
       started: %{},
-      done: if(Map.get(state, :ending?, false), do: %{@card => %{ending: true}}, else: %{})
+      # The done stop_engineer asked the session to end a minute before the Clock Fact, and the newest Engineers Fact
+      # came after it (conductor#545: the Stops read the ask from the job queue).
+      done:
+        if(Map.get(state, :ending?, false),
+          do: %{@card => %{ending: DateTime.add(@now, -60)}},
+          else: %{}
+        ),
+      engineers_at: @now
     }
 
   defp cards(%{held?: false}), do: %{}
@@ -88,7 +95,6 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
         walk: %{stage: state.stage},
         results: %{},
         engineer?: state.engineer?,
-        behind?: false,
         jobs?: false
       }
     }

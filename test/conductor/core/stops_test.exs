@@ -35,8 +35,8 @@ defmodule Conductor.Core.StopsTest do
       )
 
   # A view of the Card, with `over` as `Conductor.Core.Work.over/2` gives it for the Stage: `:done` in Done, and
-  # `:not_open` for a Card that the StateKeeper holds no Facts of (Stage nil), unless the fields name it. The
-  # StateKeeper's first Clock Fact came at `@before` (`known_from`, conductor#496).
+  # `:not_open` for a Card that the StateKeeper holds no Facts of (Stage nil), unless the fields name it. The Card's
+  # newest done Command ran at `@before` (`acted`, from the job queue: conductor#496, conductor#545).
   defp view(fields) do
     fields = Map.new(fields)
     stage = Map.get(fields, :stage, :build)
@@ -48,7 +48,7 @@ defmodule Conductor.Core.StopsTest do
       engineer: nil,
       green_since: nil,
       conductor_error: nil,
-      known_from: @before
+      acted: %{command: "move_card", at: @before}
     }
     |> Map.merge(fields)
     |> then(&Map.put(&1, :stopped_at, stopped_at(&1)))
@@ -846,14 +846,8 @@ defmodule Conductor.Core.StopsTest do
   end
 
   # conductor#446: who ends the Cause of an item decides whether it makes Conductor type the TechLead's to-do list.
-  # conductor#516: a Stop starts no earlier than Conductor's start, and each Cause names who ends it.
-  describe "Known.began/2 and Known.ender/2" do
-    test "a Stop starts no earlier than Conductor's start, and at its own time when that start is unknown" do
-      assert Known.began(100, nil) == 100
-      assert Known.began(100, 160) == 160
-      assert Known.began(200, 160) == 200
-    end
-
+  # conductor#516: each Cause names who ends it.
+  describe "Known.ender/2" do
     test "no Stop names no ender; CI ends ci-running only within its wait" do
       assert Known.ender(nil, true) == nil
       assert Known.ender("ci-running", false) == "ci"
@@ -872,7 +866,7 @@ defmodule Conductor.Core.StopsTest do
       do: engineer("StopFailure", logged_out: true, at: @failed, text: "Failed to authenticate.")
 
     defp restarted(at),
-      do: %{command: "restart_engineer", at: at, done?: true}
+      do: %{command: "restart_engineer", at: at}
 
     test "a logged-out Engineer stops its Card in Build or Review from its StopFailure, with the pill Logged out" do
       for stage <- [:build, :review] do
@@ -1096,8 +1090,7 @@ defmodule Conductor.Core.StopsTest do
   # conductor#496: the moments after a move into Build, a start and a branch update name their waiter, and the no-Rule
   # fallback waits its full budget from the Card's newest Command.
   describe "the moments after a Command name their waiter (conductor#496)" do
-    defp acted(command, ago, done? \\ true),
-      do: %{command: command, at: DateTime.add(@now, -ago), done?: done?}
+    defp acted(command, ago), do: %{command: command, at: DateTime.add(@now, -ago)}
 
     test "the no-Rule fallback waits its full budget from the newest Command, and names it" do
       # alton-atland-site#32: a Card in Build with no Engineer, which the Build queue does not hold.
@@ -1113,7 +1106,7 @@ defmodule Conductor.Core.StopsTest do
 
       assert text =~ "its newest Command is `move_into_build` at " <> OwnerTime.format(moved_at)
 
-      # The latest known time wins: a newer state start, or a newer first Clock Fact after a restart.
+      # The later known time wins: a newer state start.
       idle = engineer("Stop", at: DateTime.add(@now, -60))
 
       assert cause(
@@ -1121,18 +1114,17 @@ defmodule Conductor.Core.StopsTest do
                @now
              ) == nil
 
-      assert cause(view(waiting?: false, known_from: DateTime.add(@now, -60)), @now) == nil
+      # Zero: with no time known at all, the fallback claims no time and starts no Stop (conductor#545: no floor of
+      # Conductor's start).
+      assert cause(view(waiting?: false, acted: nil), @now) == nil
 
-      # Zero: with no time known at all, the fallback claims no time and starts no Stop.
-      assert cause(view(waiting?: false, known_from: nil), @now) == nil
-
-      # A state start alone, with no Command and no first Clock Fact: the text names no Command.
+      # A state start alone, with no Command: the text names no Command.
       long_idle = engineer("Stop", at: DateTime.add(@now, -700))
 
       assert [{:start, %{cause: "conductor-error", text: alone}}] =
                Stops.changes(
                  nil,
-                 view(engineer: long_idle, ci: "success", pull: 12, known_from: nil),
+                 view(engineer: long_idle, ci: "success", pull: 12, acted: nil),
                  @now
                )
 
@@ -1161,10 +1153,10 @@ defmodule Conductor.Core.StopsTest do
       assert {"engineer-waiting", _since} =
                cause(view(waiting?: true, acted: late, started: late.at), @now)
 
-      # Boundaries: a start that is not done, or a Command that starts no session, keeps the fallback.
-      assert cause(view(waiting?: false, acted: acted("start_engineer", 240, false)), @now) == nil
+      # Boundaries: a start with no queue time (`started`), or a Command that starts no session, keeps the fallback.
+      assert cause(view(waiting?: false, acted: acted("start_engineer", 240)), @now) == nil
 
-      assert cause(view(waiting?: false, acted: acted("start_engineer", 700, false)), @now) ==
+      assert cause(view(waiting?: false, acted: acted("start_engineer", 700)), @now) ==
                {"conductor-error", DateTime.add(@now, -100)}
 
       # In Review the start names no Engineer's wait: the fallback runs from that Command, 400 seconds ago.

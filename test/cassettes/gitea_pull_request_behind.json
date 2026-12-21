@@ -209,6 +209,44 @@
         },
         "status": 200
       }
+    },
+    {
+      "recorded_at": "2026-12-05T23:55:38.674534Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {},
+        "method": "GET",
+        "query_string": "verification=false&files=false&limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/pulls/277/commits"
+      },
+      "response": {
+        "body_json": [
+          {
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/git/commits/60e7691ca82acf7a78c257879f3ec8b7df1d8cab",
+            "sha": "60e7691ca82acf7a78c257879f3ec8b7df1d8cab",
+            "html_url": "http://127.0.0.1:3000/dendral/conductor/commit/60e7691ca82acf7a78c257879f3ec8b7df1d8cab",
+            "parents": [
+              {
+                "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/git/commits/08ff419e23664eae0b801582d2f4fb0cd88a93c4",
+                "sha": "08ff419e23664eae0b801582d2f4fb0cd88a93c4"
+              }
+            ],
+            "files": null,
+            "stats": null
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "x-total-count": [
+            "1"
+          ]
+        },
+        "status": 200
+      }
     }
   ],
   "version": "2.0"

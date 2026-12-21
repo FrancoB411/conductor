@@ -12,7 +12,6 @@ defmodule Conductor.Features.Conductor543Test do
   alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors
   alias Conductor.Runtime.StateKeeper
-  alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Test.CardText
 
@@ -196,10 +195,9 @@ defmodule Conductor.Features.Conductor543Test do
       |> Enum.filter(&(&1 =~ "<!-- approved-input-changed "))
       |> Enum.reject(&(&1 =~ "input=approved "))
 
-  # Conductor stops. Its next start is empty: no saved row of a Card, and no job of a Command.
+  # Conductor stops. Its next start is empty: it holds no Card (conductor#545), and no job of a Command.
   defp stop do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
-    Repo.delete_all(CardState)
     Repo.delete_all(Oban.Job)
     :ok
   end

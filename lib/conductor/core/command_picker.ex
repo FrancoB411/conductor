@@ -669,8 +669,8 @@ defmodule Conductor.Core.CommandPicker do
   @doc """
   True when `stage` comes after `column` in the one order of the Stages and their columns (`@columns`): the
   CommandPicker then moves the Card to the column of its Stage. False for a column of no Stage, or one the Board Sensor
-  has not read, and for a Stage that is not one of the four. `Conductor.Core.Events.behind?/2` reads the same order
-  (conductor#525).
+  has not read, and for a Stage that is not one of the four (conductor#525). The first walk of each Card after a start
+  publishes its `CardChanged`, so a Card whose Stage is later than its column moves then (conductor#545).
 
       iex> Conductor.Core.CommandPicker.later?(:review, "Build")
       true

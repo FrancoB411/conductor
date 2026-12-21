@@ -110,8 +110,7 @@ defmodule Conductor.Laws.CommandPicker do
 
   # conductor#525, the law LaterFollowsTheStageOrder: `later?/2` puts a Stage after the column of each earlier Stage,
   # and never after its own column or the column of a later Stage. It is the one column order of Conductor:
-  # `Conductor.Core.Events.behind?/2` reads it too, and `test/laws/command_picker_laws_test.exs` checks that with a
-  # property.
+  # `CommandPicker.columns/2` keeps it too, and `test/laws/command_picker_laws_test.exs` checks that with a property.
   law(later_follows_the_stage_order(stage, other),
     requires: stage?(stage) and stage?(other),
     expects: CommandPicker.later?(stage, column_of(other)) == place(stage) > place(other),

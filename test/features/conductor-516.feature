@@ -8,11 +8,6 @@ Feature: Each stopped state is true and names someone who can end it
     When Conductor reads the Card
     Then the Card has no merge-not-run state, and the Owner gets no alert
 
-  Scenario: The merge wait counts from what Conductor saw
-    Given a Card whose CI turned green before Conductor started
-    When the merge budget passes after Conductor's start
-    Then the merge-not-run state starts then, not before
-
   Scenario: No CI started past its wait
     Given a Card in Build with no CI on its newest commit
     When the time "No CI started after" passes

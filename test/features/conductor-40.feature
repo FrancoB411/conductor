@@ -27,7 +27,7 @@ Feature: Conductor deploys each new master commit on its own
   Scenario: The new copy knows every Card at once
     Given a Card in Review, and Blue holds the lock
     When Green takes the lock after a Deploy
-    Then the StateKeeper of Green gives the Card's Stage before its first reconcile, and no Command is picked again
+    Then the StateKeeper of Green gives the Card's Stage at its first reconcile, and no Command runs again
 
   Scenario: The start command starts no second copy
     Given Blue holds the lock

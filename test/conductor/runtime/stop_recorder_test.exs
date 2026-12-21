@@ -10,7 +10,6 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
   import Conductor.Test.APIRequests, only: [as: 3]
-  import Conductor.Test.CommandRuns, only: [log: 3, log: 4]
   import Ecto.Query, only: [from: 2]
   import ExUnit.CaptureLog, only: [capture_log: 1]
   import Phoenix.ConnTest, only: [get: 2, json_response: 2]
@@ -20,12 +19,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
-  alias Conductor.StateKeeperReads
   alias Conductor.Test.LinuxUserHeader
 
   @endpoint ConductorWeb.Endpoint
@@ -269,10 +268,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     stops
   end
 
-  # conductor#491: a Command that is done is a Fact of its Card in the call that writes the Action log, and the Stops
-  # read it at the next Clock Fact, before any Sensor reads the change.
+  # conductor#491, conductor#545: a Command that is done is a Fact of its Card, and the Stops read it from the job queue
+  # at the next Clock Fact, before any Sensor reads the change. A restart keeps it.
   describe "a Command result is a Fact of its Card (conductor#491)" do
-    test "a merge that is done keeps the merged head, and a green Card gets no merge-not-run", %{
+    test "a merge that is done gives its merged head, and a green Card gets no merge-not-run", %{
       card: card
     } do
       drag_into_build(card)
@@ -284,79 +283,86 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
       reconcile()
       StopsPass.run(@t0)
 
-      assert log(card, "merge_pull_request", "done", %{"head" => "commit-1"}) == :ok
-      assert StateKeeperReads.done(card) == %{merged: "commit-1"}
-      assert [%{command: "merge_pull_request", result: "done"} | _] = Enum.reverse(actions(card))
+      merge(card, "commit-1", @t0, "done")
+      assert CommandJobs.stops_view(card).done == %{merged: "commit-1"}
 
       StopsPass.run(DateTime.add(@t0, 11 * 60))
       assert for(%Stop{cause: "merge-not-run"} = stop <- stops(card), do: stop) == []
 
-      # A merge that only updated the branch keeps nothing.
-      assert log(card, "merge_pull_request", "done: :branch_updated", %{"head" => "commit-2"}) ==
-               :ok
-
-      assert StateKeeperReads.done(card) == %{merged: "commit-1"}
+      # A merge that only updated the branch gives nothing: its result text is not done.
+      merge(card, "commit-2", DateTime.add(@t0, 12 * 60), "done: :branch_updated")
+      assert CommandJobs.stops_view(card).done == %{merged: "commit-1"}
     end
 
-    test "a stop_engineer that is done asks the session to end; a new start and the end of the session drop it",
+    test "a stop_engineer that is done asks the session to end, until a later start of a session",
          %{card: card} do
       drag_into_build(card)
+      :ok = CommandJobs.done_at(card, "start_engineer", DateTime.add(@t0, -60))
       StopsPass.run(@t0)
 
-      assert log(card, "stop_engineer", "done", %{"label_only" => true}) == :ok
-      assert StateKeeperReads.done(card) == nil
+      stop(card, "label-only", DateTime.add(@t0, 1), %{label_only: true})
+      assert CommandJobs.stops_view(card).done == nil
 
-      # The ask counts once an Engineers Fact after it still finds the session.
-      assert log(card, "stop_engineer", "done") == :ok
-      assert StateKeeperReads.done(card) == %{ending: :asked}
-      StopsPass.run(DateTime.add(@t0, 30))
-      assert StateKeeperReads.done(card) == %{ending: true}
+      asked = DateTime.add(@t0, 2)
+      stop(card, "stop-1", asked, %{})
+      assert CommandJobs.stops_view(card).done == %{ending: asked}
 
-      assert log(card, "start_engineer", "done") == :ok
-      assert StateKeeperReads.done(card) == nil
+      # A restart of the Engineer is a new session: the ask is over (conductor#545).
+      CommandJobs.completed(
+        %{command: :restart_engineer, card: card, fingerprint: "restart-1"},
+        DateTime.add(@t0, 40)
+      )
 
-      # The session ends: the next Engineers Fact drops the ask, as no Engineer runs on the Card.
-      assert log(card, "stop_engineer", "done") == :ok
+      assert CommandJobs.stops_view(card).done == nil
+
+      # The session ends: no Stop says that it did not.
+      stop(card, "stop-2", DateTime.add(@t0, 50), %{})
       :ok = FakeAISession.stop(card)
       StopsPass.run(DateTime.add(@t0, 60))
-      assert StateKeeperReads.done(card) == nil
       assert for(%Stop{cause: "session-not-ended"} = stop <- stops(card), do: stop) == []
     end
+
+    defp merge(card, head, at, result),
+      do:
+        CommandJobs.completed(
+          %{command: :merge_pull_request, card: card, fingerprint: head, head: head},
+          at,
+          result
+        )
+
+    defp stop(card, fingerprint, at, more),
+      do:
+        CommandJobs.completed(
+          Map.merge(%{command: :stop_engineer, card: card, fingerprint: fingerprint}, more),
+          at
+        )
   end
 
-  # conductor#496: the StopRecorder keeps the newest Command that moves each open Card, from which the Stops time a
-  # Card that waits on Conductor's next Command.
+  # conductor#496, conductor#545: the newest done Command that moves each Card comes from the job queue, from which the
+  # Stops time a Card that waits on Conductor's next Command.
   describe "the newest Command of a Card (conductor#496)" do
-    test "a run of a Command that moves the Card is kept, a run of another is not, and the Card's end drops it",
+    test "a done Command that moves the Card is its newest Command, and a Command that moves no Card is not",
          %{
            card: card
          } do
       drag_into_build(card)
+      :ok = CommandJobs.done_at(card, "start_engineer", DateTime.add(@t0, -60))
       StopsPass.run(@t0)
 
-      assert log(card, "update_branch", "done", %{"head" => "commit-1"}) == :ok
-      assert StateKeeperReads.acted(card) == %{command: "update_branch", at: @t0, done?: true}
+      CommandJobs.completed(
+        %{command: :update_branch, card: card, fingerprint: "commit-1", head: "commit-1"},
+        @t0
+      )
 
-      # A failed run counts too: Conductor ran it.
-      later = DateTime.add(@t0, 60)
-      StopsPass.run(later)
-      assert log(card, "start_engineer", "failed: :timeout") == :ok
-      assert StateKeeperReads.acted(card) == %{command: "start_engineer", at: later, done?: false}
+      assert CommandJobs.stops_view(card).acted == %{command: "update_branch", at: @t0}
 
       # A report of a Delay moves no Card, so the newest Command stays.
-      assert log(card, "report_delay", "done") == :ok
-      assert %{command: "start_engineer"} = StateKeeperReads.acted(card)
+      CommandJobs.completed(
+        %{command: :report_delay, card: card, fingerprint: "delay-1"},
+        DateTime.add(@t0, 60)
+      )
 
-      # The Card is Done: it waits on no Command.
-      Fake.move(card, "Done")
-      reconcile()
-      StopsPass.run(DateTime.add(@t0, 120))
-      assert StateKeeperReads.acted(card) == nil
+      assert CommandJobs.stops_view(card).acted == %{command: "update_branch", at: @t0}
     end
-  end
-
-  defp actions(card) do
-    {:ok, actions} = StateKeeper.actions_of(card)
-    actions
   end
 end

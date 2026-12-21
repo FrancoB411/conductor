@@ -12,7 +12,7 @@ defmodule Conductor.Features.Conductor516Test do
   use Cabbage.Feature, async: false, file: "conductor-516.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
-  import Conductor.Test.APIRequests, only: [clock_fact: 1]
+
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
@@ -68,20 +68,28 @@ defmodule Conductor.Features.Conductor516Test do
            %{card: card} do
     in_review(card, @green_at)
 
-    # The merge of conductor#496: 10 seconds before the merge budget runs out.
-    clock_fact(later(@green_at, @merge_budget - 10))
+    # The merge of conductor#496: 10 seconds before the merge budget runs out. The test GitHost still gives the pull
+    # request as open, as Gitea did before the GitHost Sensor read the merge.
     head = StateKeeperReads.facts(card).pull_request.head
-    run(%{command: :merge_pull_request, card: card, fingerprint: head, head: head})
-    assert Fake.merges(card) == 1
 
-    # The restart forgets the merge: the record of finished Commands lives in memory only.
+    CommandJobs.completed(
+      %{command: :merge_pull_request, card: card, fingerprint: head, head: head},
+      later(@green_at, @merge_budget - 10)
+    )
+
+    # The restart holds no Card; the job queue keeps the merge (conductor#545).
     restart()
-    assert StateKeeperReads.done(card) in [nil, %{}]
-    assert StateKeeperReads.facts(card).pull_request.merged == false
+    assert StateKeeperReads.facts(card) == %{}
+    assert CommandJobs.stops_view(card).done == %{merged: head}
     :ok
   end
 
-  defwhen ~r/^Conductor reads the Card\z/, _, _context do
+  defwhen ~r/^Conductor reads the Card\z/, _, %{card: card} do
+    start = later(@green_at, @merge_budget + 4)
+    MeasuresPass.run(start)
+    reconcile()
+    read_green(card)
+    assert StateKeeperReads.facts(card).pull_request.merged == false
     StopsPass.run(later(@green_at, @merge_budget + 64))
     StopsPass.run(later(@green_at, @merge_budget + 120))
     :ok
@@ -92,45 +100,6 @@ defmodule Conductor.Features.Conductor516Test do
           %{card: card} do
     assert for(%Stop{cause: "merge-not-run"} = stop <- stops(card), do: stop) == []
     assert jobs(card, "report_delay") == []
-    :ok
-  end
-
-  # Scenario: The merge wait counts from what Conductor saw
-
-  defgiven ~r/^a Card whose CI turned green before Conductor started\z/, _, %{card: card} do
-    in_review(card, @green_at)
-    restart()
-    {:ok, %{start: later(@green_at, 300)}}
-  end
-
-  defwhen ~r/^the merge budget passes after Conductor's start\z/, _, %{card: card, start: start} do
-    # The first Clock Fact after the start; then the merge budget after the green CI passes, and then the budget after
-    # the start.
-    # The GitHost Sensor reads the same pull request after the first Clock Fact (conductor#600), with the time that
-    # Gitea stamped on its green CI (conductor#537). The test GitHost gives no such time, so the step sends the Fact as
-    # the Gitea Adapter gives it. The Measures Sensor reads no merges, so the budget is 10 minutes.
-    MeasuresPass.run(start)
-    pull_request = StateKeeperReads.facts(card).pull_request
-    # The Sensor reads the passed code review before the pull request (conductor#630).
-    :ok =
-      StateKeeper.update(%CodeReview{card: card, commit: "commit-1", round: 1, verdict: "pass"})
-
-    :ok = StateKeeper.update(%{pull_request | green_at: DateTime.to_unix(@green_at)})
-
-    # The read ends the hold of the restart, so the walk queues the merge again; nobody merges in this scenario.
-    CommandJobs.cancel(card, "merge_pull_request")
-    StopsPass.run(later(@green_at, @merge_budget + 60))
-    assert for(%Stop{cause: "merge-not-run"} = stop <- stops(card), do: stop) == []
-
-    StopsPass.run(later(start, @merge_budget + 1))
-    :ok
-  end
-
-  defthen ~r/^the merge-not-run state starts then, not before\z/, _, %{card: card, start: start} do
-    assert [%Stop{cause: "merge-not-run", began_at: began}] =
-             for(%Stop{cause: "merge-not-run"} = stop <- stops(card), do: stop)
-
-    assert began == later(start, @merge_budget)
     :ok
   end
 
@@ -241,17 +210,18 @@ defmodule Conductor.Features.Conductor516Test do
     StopsPass.run(green_at)
   end
 
-  # A deploy restarts Conductor: the StateKeeper starts again from the saved Facts and the `stops` table.
+  # The GitHost Sensor reads the green pull request, with the time that Gitea stamped on its green CI (conductor#537).
+  # The test GitHost gives no such time, so the step sends the Fact as the Gitea Adapter gives it.
+  defp read_green(card) do
+    pull_request = StateKeeperReads.facts(card).pull_request
+    :ok = StateKeeper.update(%{pull_request | green_at: DateTime.to_unix(@green_at)})
+  end
+
+  # A deploy restarts Conductor: the StateKeeper starts with no Card, and reads the `stops` table and the job queue.
   defp restart do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     :ok
-  end
-
-  # ObanUniqueJob keeps the Command and runs it, as for each Command that the CommandPicker picks.
-  defp run(command) do
-    :ok = ObanUniqueJob.enqueue(command, "A test of conductor#516 runs it.")
-    Oban.drain_queue(queue: :default)
   end
 
   # One Poller pass at `now`, then each Command it picked, as conductor#446 does.

@@ -46,7 +46,7 @@ defmodule Conductor.Features.Conductor328Test do
                build: ok,
                migrate: ok,
                say: fn _line -> :ok end,
-               boot: fn _env -> [] end,
+               program: fn _env -> :ok end,
                browser: fn _env -> [] end
              )
 

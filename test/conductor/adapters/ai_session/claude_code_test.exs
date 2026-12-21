@@ -940,6 +940,26 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
       refute ClaudeCode.running?(:tech_lead)
     end
 
+    # conductor#622: the TechLead runs the program of the AI Coding Tool. With no AI_TOOL_PROGRAM, it is claude, which
+    # the PATH of the session finds; with one, it is that full path.
+    test "the session runs claude of PATH with no AI_TOOL_PROGRAM, and the program it names with one",
+         %{tmp_dir: tmp} do
+      log = Path.join(tmp, "tmux.log")
+      assert ClaudeCode.start(:tech_lead, "Hi.") == :ok
+      assert File.read!(log) =~ ~r/ claude --name tech-lead --remote-control tech-lead /
+
+      saved = Application.fetch_env!(:conductor, :ai_tool_program)
+      on_exit(fn -> Application.put_env(:conductor, :ai_tool_program, saved) end)
+      Application.put_env(:conductor, :ai_tool_program, "/opt/tool/bin/claude")
+      # The stand-in tmux forgets the first session, as if it ended.
+      File.rm!(Path.join(tmp, "sessions"))
+      File.rm!(log)
+      assert ClaudeCode.start(:tech_lead, "Hi.") == :ok
+
+      assert File.read!(log) =~
+               " /opt/tool/bin/claude --name tech-lead --remote-control tech-lead "
+    end
+
     # conductor#94: Conductor reads the TechLead chat log from the transcripts of Conductor's own user, for the folder
     # `tech-lead` of the Engineer folder. The Engineer folder of this test is new, so Claude Code holds no transcript
     # of it. The transcript test reads the lines of a real transcript.

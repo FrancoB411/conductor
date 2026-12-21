@@ -8,8 +8,7 @@ defmodule Conductor.Features.Conductor322Test do
   # named process.
   use Cabbage.Feature, async: false, file: "conductor-322.feature"
 
-  import Conductor.Test.APIRequests, only: [as: 3]
-  import Phoenix.ConnTest
+  import Phoenix.ConnTest, only: [json_response: 2]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea
@@ -19,11 +18,8 @@ defmodule Conductor.Features.Conductor322Test do
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors
   alias Conductor.StateKeeperReads
+  alias Conductor.Test.APIRequests
   alias Conductor.Test.CardText
-  alias Conductor.Test.LinuxUserHeader
-  alias Conductor.Tokens
-
-  @endpoint ConductorWeb.Endpoint
 
   @story """
   Feature: The Owner reads the report
@@ -76,15 +72,7 @@ defmodule Conductor.Features.Conductor322Test do
   defwhen ~r/^the TechLead calls run_check_again for the Card and CodeReviewPassed\z/,
           _,
           %{card: card} do
-    reply =
-      build_conn()
-      |> as(LinuxUserHeader.conductor(), Tokens.tech_lead())
-      |> Plug.Conn.put_req_header("content-type", "application/json")
-      |> post(
-        "/api/commands/run_check_again",
-        Jason.encode!(%{card: card, check: "CodeReviewPassed"})
-      )
-
+    reply = APIRequests.run_check_again(card, "CodeReviewPassed")
     assert %{"ran_again" => "CodeReviewPassed"} = json_response(reply, 202)
     ticks(card, 2)
     {:ok, %{}}

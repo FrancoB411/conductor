@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Revertible: yes - it starts, stops or reads the unit conductor only, and writes no file.
+# conductor - the command of the Owner and of the TechLead (conductor#622). The root step installs this file,
+# root-owned, as /usr/local/bin/conductor, so it runs from any folder of any account:
+#
+#   conductor start    starts Conductor, or, when the unit runs, runs its root step and its start again
+#   conductor stop     stops the copy that holds the Lock; the sessions of the TechLead and the Engineers keep running
+#   conductor status   names the state of the unit, the copy that holds the Lock and its commit
+#
+# The unit, /etc/systemd/system/conductor.service (priv/systemd/conductor.service), runs Conductor as its own user.
+# start and stop run systemctl with sudo: the Owner's own sudo, or the sudo rule of the Conductor user that the root
+# step writes. `stop-copy` is the stop of the unit (ExecStop), as the Conductor user: it ends the release of the copy
+# of the Lock with TERM, and waits until the Lock frees. The command names no port: config/config.exs is the one home of
+# each port, and the start writes the address of the start page into the journal of the unit (Conductor.Start.Browser).
+set -euo pipefail
+
+say() { echo "conductor: $*"; }
+die() { echo "conductor: $*" >&2; exit 1; }
+
+# The Lock of the Conductor home of `home`.
+lock_of() { echo "$1/conductor/lock/conductor.lock"; }
+
+# Runs a command as the Conductor user: directly when this is that user, else with sudo -u.
+as_conductor() {
+  local user
+  user=$(systemctl show --property=User --value conductor)
+  [ -n "$user" ] || die "the unit conductor has no user. Run sudo scripts/setup-session-helper.sh on <conductor user> once."
+  if [ "$(id -un)" = "$user" ]; then "$@"; else sudo -u "$user" -- "$@"; fi
+}
+
+# The line of the Lock: "<copy> works at commit <commit>", or that no copy holds it. Run as the user.
+lock_line() {
+  local lock copy commit
+  lock=$(lock_of "$HOME")
+  if [ -e "$lock" ] && ! flock -n "$lock" true; then
+    read -r copy commit < "$lock" || true
+    echo "conductor: $copy works at commit ${commit:0:7}."
+  else
+    echo "conductor: no copy holds the Lock: Conductor does not work."
+  fi
+}
+
+# ExecStop: TERM to each process of the release of the copy of the Lock, then a wait of at most 60 s for the Lock.
+stop_copy() {
+  local lock copy commit rel pid cmd
+  lock=$(lock_of "$HOME")
+  if ! [ -e "$lock" ] || flock -n "$lock" true; then
+    say "no copy holds the Lock: nothing to stop."
+    return 0
+  fi
+  read -r copy commit < "$lock" || true
+  case "$copy" in blue|green) ;; *) die "the Lock names no copy: $copy" ;; esac
+  rel=$HOME/conductor/$copy/_build/prod/rel/conductor/
+  for p in /proc/[0-9]*; do
+    pid=${p#/proc/}
+    cmd=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || continue
+    case "$cmd" in *"$rel"*) kill -TERM "$pid" 2>/dev/null || true ;; esac
+  done
+  for _ in $(seq 120); do
+    if flock -n "$lock" true; then
+      say "stopped $copy at commit ${commit:0:7}. The sessions of the TechLead and the Engineers keep running."
+      return 0
+    fi
+    sleep 0.5
+  done
+  die "$copy still holds the Lock 60 s after TERM."
+}
+
+case "${1:-}" in
+  start)
+    # systemd writes what the root step and the start say into the journal of the unit: the command prints the lines of
+    # this start, so the Owner reads each part that the root step wrote, a refusal, and the address of the start page.
+    # journalctl runs without sudo: a member of the group adm or systemd-journal reads the journal. No sudo rule names
+    # journalctl, because its pager would run as root.
+    since=$(date '+%Y-%m-%d %H:%M:%S')
+    rc=0
+    sudo systemctl reload-or-restart conductor || rc=$?
+    journalctl --unit=conductor --since="$since" --output=cat --no-pager || true
+    [ "$rc" = 0 ] || die "the start failed: the lines above say why."
+    as_conductor "$0" lock-line
+    ;;
+  stop)
+    sudo systemctl stop conductor
+    say "Conductor stopped. The sessions of the TechLead and the Engineers keep running."
+    ;;
+  status)
+    systemctl status conductor --no-pager --lines=0 || true
+    as_conductor "$0" lock-line
+    ;;
+  lock-line) lock_line ;;
+  stop-copy) stop_copy ;;
+  *) die "usage: conductor start | stop | status" ;;
+esac
