@@ -3,7 +3,8 @@
 **Date:** Thu 2026-12-03
 
 **Status:** accepted. The TechLead wrote conductor#103 from a Stop of app-template#28. This record replaces the
-fourth consequence of [0020](0020-tell-engineer-on-red-ci.md): the combined CI state no longer counts every status.
+fourth consequence of [Tell the Engineer once](20261202000610-tell-engineer-on-red-ci.md): the combined CI state no
+longer counts every status.
 
 ## Context
 
