@@ -20,6 +20,9 @@
 // - progress_motion.spec.mjs, the motion of the Progress page (conductor#569): it opens the Progress page that Conductor
 //   serves at 1440 px, changes the world of its feature test through STEP_URL, and records each animation. It runs once
 //   with motion allowed and once with reduced motion, where nothing may move. It takes no picture.
+// - lane_slide.spec.mjs, the slide of the Lane cards at a new or a merged card (conductor#661): it opens the Progress page
+//   that Conductor serves at 1440 px and 390 px, changes the world through STEP_URL while the page is connected or
+//   while its socket is down, and records each animation. It runs once more with reduced motion. It takes no picture.
 // - measure_info.spec.mjs, the info pop-up of each Performance chart (conductor#645): it opens a saved Progress page at
 //   1440 px and 390 px, opens pop-ups and compares one picture of each with its baseline.
 // - favicon.spec.mjs, the favicon of each page in light mode (conductor#370, scenario 2). It takes no picture.
@@ -48,6 +51,8 @@ const progressTop = { testMatch: ["progress_top.spec.mjs"] }
 // progress_motion.spec.mjs (conductor#569) takes no picture: it records the motion of the page, with motion allowed
 // and with reduced motion.
 const progressMotion = { testMatch: ["progress_motion.spec.mjs"] }
+// lane_slide.spec.mjs (conductor#661) takes no picture: it records the slide of the Lane cards, also after a reconnect.
+const laneSlide = { testMatch: ["lane_slide.spec.mjs"] }
 // measure_info.spec.mjs (conductor#645): the info pop-up of each Performance chart on a saved Progress page, at 1440
 // px and as the phone drawer at 390 px. measure-info-<side>-<width>.png: the test names the width.
 const measureInfo = { testMatch: ["measure_info.spec.mjs"], snapshotPathTemplate: `${base}/{arg}{ext}` }
@@ -108,6 +113,9 @@ export default defineConfig({
     { name: "progress-motion", ...progressMotion, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
     // The browser asks for reduced motion: the spec proves it, and that nothing moves (conductor#569).
     { name: "progress-motion-reduced", ...progressMotion, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
+    { name: "lane-slide-1440", ...laneSlide, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "lane-slide-390", ...laneSlide, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "lane-slide-reduced", ...laneSlide, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
     { name: "measure-info-1440", ...measureInfo, use: { viewport: { width: 1440, height: 900 } } },
     { name: "measure-info-390", ...measureInfo, use: { viewport: { width: 390, height: 844 } } },
     { name: "favicon-light", ...favicon, use: { colorScheme: "light" } },

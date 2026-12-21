@@ -8,7 +8,8 @@
 //   patch changed (`updated`): the Lane cards in front of a new or a merged card slide (FLIP), a merged card stays
 //   under them until every slide ends, each changed `data-roll` text rolls, and each new Delay glows once. The patch
 //   that brings the first data (conductor#603: the page renders its frame first, with no `data-loaded`) moves nothing,
-//   as a page load moves nothing.
+//   as a page load moves nothing. After a reconnect, the hook keeps the page over the frame of the new page process,
+//   so its first data moves as any other patch (conductor#661).
 // - One listener of `click` rolls a milestone drawer open and up, and lets the tray link roll its drawer open while
 //   the page scrolls to it.
 // - `measure/2` and `slide/4` are the FLIP of assets/js/lane_stack.js too: a press glides its card to the top.
@@ -128,6 +129,11 @@ export const ProgressMotion = {
     }, true)
   },
 
+  // The socket dropped, as at the hand-over of a Deploy: the next patch is the frame of a new page process.
+  disconnected() {
+    this.rejoin = true
+  },
+
   // A new page process knows no open drawer: the browser keeps each drawer open over a reconnect, so the hook names
   // each one again.
   reconnected() {
@@ -135,7 +141,18 @@ export const ProgressMotion = {
       if (drawer.querySelector(":scope > [data-drawer-clip]")) this.pushEvent("draw_graph", { id: drawer.id })
   },
 
-  beforeUpdate() {
+  beforeUpdate(next) {
+    // The frame of a new page process has no data (conductor#603). After a reconnect, the page keeps what the Owner
+    // sees in its place, so no card leaves and pops back in. The first load of the new process then moves as any other
+    // patch (conductor#661).
+    this.kept = this.rejoin && this.el.hasAttribute("data-loaded") && !next.hasAttribute("data-loaded")
+    this.rejoin = false
+    if (this.kept) {
+      next.setAttribute("data-loaded", "")
+      next.replaceChildren(...[...this.el.childNodes].map((node) => node.cloneNode(true)))
+      return
+    }
+
     const stack = stackOf(this.el)
     const cards = lanes(stack)
     // A merged card that still waits for its slides is no card of the server: the patch would remove it. It leaves the
@@ -152,8 +169,8 @@ export const ProgressMotion = {
   },
 
   updated() {
-    // The first data: each row and card of it is old, as at a page load.
-    if (!this.loaded) return
+    // The first data: each row and card of it is old, as at a page load. A kept page did not change.
+    if (this.kept || !this.loaded) return
     this.lanes()
     for (const el of this.el.querySelectorAll("[data-roll][id]")) {
       const was = this.texts.get(el.id)
