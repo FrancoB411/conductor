@@ -34,8 +34,8 @@
 #  again to bring the change to root.
 # **Bound:** the root step writes at most four files (the helper, the Podman pin, the sudo rule and the command) and
 #   one group, at each start; it writes nothing when each part matches. Only when the pinned Podman is gone does it
-#   build it again, and replace the out-link and the root copy's pin: one store path, kept by one link. `on` adds the root copy, of five files, and the
-#   unit file. Each file is a few KB, and each start writes it new, so 1,000 starts leave the same files
+#   build it again, and replace the out-link and the root copy's pin: one store path, kept by one link. `on` adds the
+#   root copy, of seven files and the out-link, and the unit file. Each file is a few KB, and each start writes it new, so 1,000 starts leave the same files
 #   (guides/architecture/capacity.md).
 # **Remover:** none needed: each write replaces the file; `off` removes each one.
 # Writes to production: none (local root files, the sudoers drop-in, the unit and the group only).

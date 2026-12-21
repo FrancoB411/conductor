@@ -7,7 +7,7 @@ defmodule Conductor.Features.Conductor653Test do
   # (test/fixtures/shell/systemd/systemctl) runs the lines of the real unit file with the unit's own PATH, and the
   # stand-in sudo (test/fixtures/shell/sudo) runs its command as the test's user. So no test builds Podman, or changes
   # the systemd, the sudo rules or the users of the machine. The build from a plain root shell
-  # on Workstation-1 is the smoke test: the Owner Step of the Card.
+  # on the workstation is the smoke test: the Owner Step of the Card.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-653.feature"
 

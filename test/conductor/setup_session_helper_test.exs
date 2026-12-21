@@ -83,6 +83,29 @@ defmodule Conductor.SetupSessionHelperTest do
 
   defp existing(file), do: if(File.exists?(file), do: file)
 
+  # The PATH of the test with the stand-in systemctl and no nix. A folder of PATH that holds a nix gives way to a
+  # folder of links to each of its other programs, so the script keeps bash and the core tools.
+  defp path_without_nix(tmp) do
+    links = Path.join(tmp, "bin-without-nix")
+    File.mkdir_p!(links)
+
+    dirs =
+      for dir <- String.split(System.get_env("PATH"), ":"),
+          dir != "",
+          do: if(File.exists?(Path.join(dir, "nix")), do: link_all_but_nix(dir, links), else: dir)
+
+    Enum.join([Path.expand("test/fixtures/shell/systemd") | Enum.uniq(dirs)], ":")
+  end
+
+  defp link_all_but_nix(dir, links) do
+    for program <- File.ls!(dir),
+        program != "nix",
+        not File.exists?(Path.join(links, program)),
+        do: File.ln_s!(Path.join(dir, program), Path.join(links, program))
+
+    links
+  end
+
   test "on installs the root copy, the unit and each part of the root step, and pins the helper by its sha256",
        %{tmp_dir: tmp} do
     assert {out, 0} = setup_helper(tmp, ["on", "conductor"])
@@ -201,6 +224,24 @@ defmodule Conductor.SetupSessionHelperTest do
 
     assert {out, 1} = root_step(tmp, [{"FAKE_NIX_FAIL", "1"}])
     assert out =~ "the build of the Podman of Conductor's flake failed"
+    refute File.exists?(rule(tmp))
+  end
+
+  test "on stops with the error \"no nix\" when no nix is on PATH, and writes no sudo rule",
+       %{tmp_dir: tmp} do
+    assert {out, 1} = setup_helper(tmp, ["on", "conductor"], [{"PATH", path_without_nix(tmp)}])
+    assert out =~ "no nix on PATH"
+    refute File.exists?(rule(tmp))
+  end
+
+  test "the root step stops with the error \"no nix\" when a pinned Podman is gone and no nix is on PATH",
+       %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    File.rm_rf!(store(tmp))
+    File.rm!(rule(tmp))
+
+    assert {out, 1} = root_step(tmp, [{"PATH", path_without_nix(tmp)}])
+    assert out =~ "no nix on PATH"
     refute File.exists?(rule(tmp))
   end
 
