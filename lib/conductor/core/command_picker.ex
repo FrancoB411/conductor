@@ -124,9 +124,9 @@ defmodule Conductor.Core.CommandPicker do
   The Commands for `event`, a `BuildQueue` Event of an `Engineers` Fact or of a `BuildOrder` Fact (conductor#203;
   guides/architecture/card-lifecycle.md, "Which Card gets an Engineer"): `:start_engineer` for each of the top waiting
   Cards, the top Card of the Build column first, while fewer Engineers than the limit run. So the Commands never start
-  more Engineers than the limit. The fingerprint is `<card>:start_engineer`, so ObanUniqueJob starts the Engineer of a
-  Card once, and a pass that picks the same top Card again before its Engineer runs adds no second start. StartEngineer
-  starts nothing when an Engineer runs already.
+  more Engineers than the limit. The fingerprint is `<card>:start_engineer`, so a pass that picks the same top Card
+  again before its Engineer runs adds no second start. `after_end/2` adds the end of the session that the start follows
+  (conductor#654). StartEngineer starts nothing when an Engineer runs already.
 
   Then the merge queue (conductor#548; card-lifecycle.md, "Which Card merges next"): `:update_branch` for the head of the
   order of each repo of `merging` whose turn no Card holds, and none for any other Card. So each repo gets at most one
@@ -187,6 +187,32 @@ defmodule Conductor.Core.CommandPicker do
     ]
 
   defp starts(_waiting, _free), do: []
+
+  @doc """
+  `commands`, the Commands of `admit/1` for `event`, a `BuildQueue` Event, with each start of an Engineer keyed by the
+  session that it follows (`ends`, conductor#654): `<card>:start_engineer:<end>`, where the end is the job id of the
+  Card's newest start that ran. The start of a Card whose Engineer never started keeps `<card>:start_engineer`. So
+  ObanUniqueJob starts the Engineer once for each end of a session. `admit/1` stays as it is, so its laws and their
+  proofs stay as they are; the EventBus calls both.
+
+      iex> Conductor.Core.CommandPicker.after_end(
+      ...>   [%{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}],
+      ...>   %{ends: %{"c#1" => "41"}}
+      ...> )
+      [%{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer:41"}]
+  """
+  @spec after_end([command()], map()) :: [command()]
+  def after_end(commands, %{ends: ends}), do: for(command <- commands, do: keyed(command, ends))
+  def after_end(commands, _event), do: commands
+
+  defp keyed(%{command: @start_engineer, card: card, fingerprint: fingerprint} = command, ends) do
+    case ends do
+      %{^card => ended} -> %{command | fingerprint: fingerprint <> ":" <> ended}
+      _none -> command
+    end
+  end
+
+  defp keyed(command, _ends), do: command
 
   @doc """
   The Command for `event`, a `CardChanged` whose fix is `:update_branch` with a fingerprint (conductor#49): it updates

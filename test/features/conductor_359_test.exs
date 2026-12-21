@@ -160,7 +160,10 @@ defmodule Conductor.Features.Conductor359Test do
 
     [a, b, c] = [new_card(), new_card(), new_card()]
     Enum.each([a, b, c], &drag_into_build/1)
-    Fake.set_order("Build", [d, a, b, c])
+
+    # D is at the bottom of the Build column: when its Engineer ends, its Card waits again behind A, B and C
+    # (conductor#654).
+    Fake.set_order("Build", [a, b, c, d])
     reconcile()
     pass(30)
     assert engineer_starts() == [d]

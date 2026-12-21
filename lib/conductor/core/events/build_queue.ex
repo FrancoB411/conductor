@@ -3,8 +3,13 @@ defmodule Conductor.Core.Events.BuildQueue do
   The Event the StateKeeper publishes at each `Engineers` Fact (conductor#203; guides/architecture/card-lifecycle.md,
   "Which Card gets an Engineer"): the Cards in Build that wait for an Engineer, the top Card of the Build column first,
   how many Engineers run, and the Engineer limit that the Owner saved. A Card waits when its Stage is Build, no Engineer
-  runs on it, and Conductor has not started one for it yet. From it the CommandPicker picks the start of the Engineer of
-  each top waiting Card while fewer Engineers than the limit run (`Conductor.Core.CommandPicker.admit/1`).
+  runs on it, and no start or restart of its Engineer waits or ran since the newest `Engineers` Fact. So a Card whose
+  Engineer ended while its work goes on waits again (conductor#654). From it the CommandPicker picks the start of the
+  Engineer of each top waiting Card while fewer Engineers than the limit run (`Conductor.Core.CommandPicker.admit/1`).
+
+  `ends` names the session that each waiting Card's start follows (`ended/1`), so the CommandPicker starts the
+  Engineer once for each end. `dying` holds each Card in Build whose Engineer keeps dying soon after its start
+  (`waiting/3`): it waits in no queue, and its Stop `engineer-keeps-dying` asks the TechLead.
 
   `card_texts` holds the Card text and the Epic of each waiting Card, from its Facts
   (`Conductor.Core.Facts.card_text_and_epic/1`, conductor#526): `CommandPicker.with_card_text/2` puts them into the
@@ -40,16 +45,122 @@ defmodule Conductor.Core.Events.BuildQueue do
   @typedoc "The merge queue of one repo: its name, its Cards in their order, and whether a Card holds its turn."
   @type repo :: %{repo: String.t(), order: [queued()], held: boolean()}
 
+  @typedoc """
+  One kept start of a Card's Engineer (`ObanUniqueJob.Remover.starts/0`, conductor#654): the id of its job, its
+  Command (`start_engineer`, or the TechLead's `restart_engineer`), whether it waits or ran, the time Conductor queued
+  it, and the time it ran.
+  """
+  @type start :: %{
+          required(:id) => pos_integer(),
+          required(:command) => String.t(),
+          required(:state) => :waiting | :ran,
+          required(:queued_at) => DateTime.t(),
+          required(:ran_at) => DateTime.t() | nil
+        }
+
   @type t :: %__MODULE__{
           waiting: [String.t()],
           running: non_neg_integer(),
           limit: pos_integer(),
           merging: [repo()],
-          card_texts: %{String.t() => Facts.card_text_and_epic()}
+          card_texts: %{String.t() => Facts.card_text_and_epic()},
+          ends: %{String.t() => String.t()},
+          dying: [String.t()]
         }
 
   @enforce_keys [:waiting, :running, :limit]
-  defstruct [:waiting, :running, :limit, merging: [], card_texts: %{}]
+  defstruct [:waiting, :running, :limit, merging: [], card_texts: %{}, ends: %{}, dying: []]
+
+  # The crash bound (conductor#654): after this many ends of a session, each within `@quick` seconds of its start,
+  # Conductor starts the Engineer no more, and the TechLead decides.
+  @ends 3
+  @quick 1800
+
+  @doc """
+  The session of a waiting Card that ended (conductor#654): the job id of its newest start that ran, or nil for a Card
+  whose Engineer never started. Each start of a Card names the session that it follows, so Conductor starts the Engineer
+  once for each end, and ObanUniqueJob drops the repeats of the later passes.
+
+      iex> Conductor.Core.Events.BuildQueue.ended([
+      ...>   %{id: 4, command: "start_engineer", state: :ran, queued_at: ~U[2026-12-21 06:00:00Z], ran_at: ~U[2026-12-21 06:00:01Z]},
+      ...>   %{id: 9, command: "restart_engineer", state: :ran, queued_at: ~U[2026-12-21 07:00:00Z], ran_at: ~U[2026-12-21 07:00:01Z]}
+      ...> ])
+      9
+  """
+  @spec ended([start()]) :: pos_integer() | nil
+  def ended(starts) do
+    case for(%{state: :ran, id: id} <- starts, do: id) do
+      [] -> nil
+      ran -> Enum.max(ran)
+    end
+  end
+
+  @doc """
+  The Cards of `free`, the Cards in Build with no running Engineer in Board order, sorted by their starts (conductor#654):
+  `waiting`, those that wait for an Engineer, with the session that each start follows (`ends`), and `dying`, those
+  whose Engineer keeps dying. A Card waits when none of its starts ran, or when the session of its newest
+  start ran: its job id is in `live`, as an `Engineers` Fact named it. A start whose session no Fact named yet still
+  starts: its Card waits on it, and gets `engineer-not-started` past the start budget (conductor#472).
+
+      iex> start = %{command: "start_engineer", state: :ran, queued_at: ~U[2026-12-21 06:00:00Z], ran_at: ~U[2026-12-21 06:00:01Z]}
+      iex> Conductor.Core.Events.BuildQueue.waiting(
+      ...>   ["c#1", "c#2", "c#3"],
+      ...>   %{"c#2" => [Map.put(start, :id, 7)], "c#3" => [Map.put(start, :id, 8)]},
+      ...>   MapSet.new([7])
+      ...> )
+      %{waiting: ["c#1", "c#2"], ends: %{"c#2" => "7"}, dying: []}
+  """
+  @spec waiting([String.t()], %{String.t() => [start()]}, MapSet.t(pos_integer())) :: %{
+          waiting: [String.t()],
+          ends: %{String.t() => String.t()},
+          dying: [String.t()]
+        }
+  def waiting(free, starts, live) do
+    {dying, waiting} =
+      free
+      |> Enum.filter(&ended?(starts[&1] || [], live))
+      |> Enum.split_with(&dying?(starts[&1] || []))
+
+    ends =
+      for card <- waiting,
+          id <- [ended(starts[card] || [])],
+          id,
+          into: %{},
+          do: {card, Integer.to_string(id)}
+
+    %{waiting: waiting, ends: ends, dying: dying}
+  end
+
+  # True when the newest session of a Card ran and ended, or none started.
+  defp ended?(starts, live) do
+    case ended(starts) do
+      nil -> true
+      id -> MapSet.member?(live, id)
+    end
+  end
+
+  # True when the Engineer of a Card keeps dying (conductor#654): the sessions of its newest `@ends` + 1 starts that
+  # ran all came from Conductor's `start_engineer`, and each of the first `@ends` ended within `@quick` seconds of its
+  # start. The next start came within that time, and a start comes only after the end of the session before it. Then
+  # the Card gets no new start: it would take a place of the Engineer limit again and again. A restart by the TechLead
+  # is no such end, so it begins the count again.
+  defp dying?(starts) do
+    newest =
+      starts
+      |> Enum.filter(&(&1.state == :ran))
+      |> Enum.sort_by(& &1.id)
+      |> Enum.take(-(@ends + 1))
+
+    length(newest) == @ends + 1 and Enum.all?(newest, &(&1.command == "start_engineer")) and
+      quick?(newest)
+  end
+
+  # True when each session of `starts` but the newest ended within `@quick` seconds of its start.
+  defp quick?(starts),
+    do:
+      starts
+      |> Enum.chunk_every(2, 1, :discard)
+      |> Enum.all?(fn [start, next] -> DateTime.diff(next.queued_at, start.ran_at) <= @quick end)
 
   @doc """
   The Card text and the Epic of each Card of `waiting`, from its Facts in `cards`, the StateKeeper's Cards

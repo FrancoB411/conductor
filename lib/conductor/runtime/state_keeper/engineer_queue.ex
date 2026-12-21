@@ -12,16 +12,20 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
      Engineers that run, and the limit. From it the CommandPicker picks the start of
      the Engineer of each top waiting Card while fewer Engineers than the limit run (`CommandPicker.admit/1`).
 
-  A Card waits when its Stage is Build, no Engineer runs on it, and ObanUniqueJob keeps no start of its Engineer
-  (`ObanUniqueJob.Remover.kept/1`). So a Card whose Engineer ended while its work goes on does not wait: its Engineer
-  started once, as before this Card (`StartEngineer`). The Cards wait in the Board order of the newest `BuildOrder` Fact
-  alone (conductor#525).
+  A Card waits when its Stage is Build, no Engineer runs on it, and the session of its newest start ended: an
+  `Engineers` Fact named that session, or the start ran before the first pass of this StateKeeper, as before a reboot.
+  So a Card whose Engineer ended while its work goes on waits again, at its Board place (conductor#654). A start whose
+  session no Fact named yet still starts: past the start budget its Card gets `engineer-not-started`. Each start names the session that it follows
+  (`BuildQueue.ended/1`), so the Card gets one start for each end. A Card whose Engineer keeps dying soon after its
+  start waits no more (`BuildQueue.waiting/3`): the Event names it in `dying`, and the TechLead decides. The Cards wait
+  in the Board order of the newest `BuildOrder` Fact alone (conductor#525).
 
-  An Engineer counts as running when the newest `Engineers` Fact names it, while the start of its Card waits in
-  ObanUniqueJob, and when its start ran after that Fact: the next `Engineers` Fact has not seen it yet. So the board
-  reconcile, which comes between two `Engineers` Facts, starts no Engineer past the limit. A start that the newest
-  `Engineers` Fact saw and that no longer runs ended. After a restart, no start is seen until the first `Engineers`
-  Fact, so each kept start counts as running until then, and no Engineer starts past the limit.
+  An Engineer counts as running when the newest `Engineers` Fact names it, while a start or restart of its Card waits in
+  ObanUniqueJob, and when such a job ran after that Fact: the next `Engineers` Fact has not seen it yet
+  (`ObanUniqueJob.Remover.starts/0`). So the board reconcile, which comes between two `Engineers` Facts, starts no
+  Engineer past the limit, and no second Engineer of a Card. A start that the newest `Engineers` Fact saw and that no
+  longer runs ended. After a restart, no start is seen until the first `Engineers` Fact, so each kept start counts as
+  running until then, and no Engineer starts past the limit.
 
   It also gives the merge queue of each repo (`merging`, conductor#548; `BuildQueue.merging/3`), from the kept
   `update_branch` of each Card (`ObanUniqueJob.Remover.kept/1`).
@@ -38,17 +42,25 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   alias Conductor.Runtime.StateKeeper.SettingTable
 
   @typedoc """
-  What the StateKeeper keeps between passes: the Cards whose Engineer the newest `Engineers` Fact names, and the Cards
-  whose kept start that Fact saw (`:all` at the `Engineers` Fact itself).
+  What the StateKeeper keeps between passes: the Cards whose Engineer the newest `Engineers` Fact names, and the job ids
+  of the kept starts and restarts that Fact saw (`:all` at the `Engineers` Fact itself).
   """
-  @type seen :: %{running: [String.t()], starts: MapSet.t(String.t()) | :all}
+  @type seen :: %{running: [String.t()], starts: MapSet.t(pos_integer()) | :all}
 
-  @typedoc "The turns that the StateKeeper keeps: what the newest `Engineers` Fact saw, and the newest Build queue."
-  @type turns :: %{seen: seen(), queue: BuildQueue.t() | nil}
+  @typedoc """
+  The turns that the StateKeeper keeps: what the newest `Engineers` Fact saw, the newest Build queue, and the job ids of
+  the starts and restarts whose session ran (`live`, conductor#654): an `Engineers` Fact named it, or it ran before the
+  first pass of this StateKeeper. nil before that first pass.
+  """
+  @type turns :: %{
+          seen: seen(),
+          queue: BuildQueue.t() | nil,
+          live: MapSet.t(pos_integer()) | nil
+        }
 
   @doc "The turns of a new StateKeeper: no `Engineers` Fact saw anything yet, and no pass counted the queue."
   @spec new() :: turns()
-  def new, do: %{seen: %{running: [], starts: MapSet.new()}, queue: nil}
+  def new, do: %{seen: %{running: [], starts: MapSet.new()}, queue: nil, live: nil}
 
   @doc "What an `Engineers` Fact sees: each Card whose Engineer runs, and each kept start (`:all`)."
   @spec seen([%{card: String.t()}]) :: seen()
@@ -65,14 +77,13 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
           {[BuildQueue.t() | LimitChanged.t()], turns()}
   def pass(cards, order, seen, turns, now) do
     with {:ok, saved} <- SettingTable.all(),
-         {:ok, starts} <- kept(:start_engineer, "read the starts of the Engineers"),
+         {:ok, starts} <- Safely.run("read the starts of the Engineers", &Remover.starts/0),
          {:ok, updates} <- kept(:update_branch, "read the updates of the branches") do
       {limit, moves} = follow(EngineerLimit.settings(saved), saved["limit_moved_in"], now)
-      queue = with_merging(queue(cards, order, seen, starts, limit), cards, order, updates)
-      kept = MapSet.new(for {card, _state} <- starts, do: card)
+      {queue, live} = queue(cards, order, {seen, turns.live}, starts, limit)
+      queue = with_merging(queue, cards, order, updates)
 
-      {moves ++ [queue],
-       %{queue: queue, seen: if(seen.starts == :all, do: %{seen | starts: kept}, else: seen)}}
+      {moves ++ [queue], %{turns | queue: queue, live: live, seen: seen_starts(seen, starts)}}
     else
       :error -> {[], turns}
     end
@@ -111,26 +122,72 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
     end
   end
 
-  defp queue(cards, order, seen, starts, limit) do
-    started = for {card, state} <- starts, running?(state, card, seen.starts), do: card
-    running = MapSet.union(MapSet.new(seen.running), MapSet.new(started))
+  # At an `Engineers` Fact the new turns keep each kept start as seen.
+  defp seen_starts(%{starts: :all} = seen, starts),
+    do: %{seen | starts: ids(starts, [:waiting, :ran])}
 
-    waiting =
+  defp seen_starts(seen, _starts), do: seen
+
+  # The job ids of the kept starts in one of `states`.
+  defp ids(starts, states),
+    do:
+      for(
+        {_card, jobs} <- starts,
+        %{id: id, state: state} <- jobs,
+        state in states,
+        into: MapSet.new(),
+        do: id
+      )
+
+  # The starts whose session ran (conductor#654). At the first pass of the StateKeeper: each start that ran, as before a
+  # reboot. At an `Engineers` Fact: also the newest start that ran of each Card that it names running. Only the ids of
+  # kept jobs stay.
+  defp live(nil, _seen, starts), do: ids(starts, [:ran])
+
+  defp live(live, %{starts: :all, running: running}, starts) do
+    named = for card <- running, id <- [BuildQueue.ended(starts[card] || [])], id, do: id
+    live |> MapSet.union(MapSet.new(named)) |> MapSet.intersection(ids(starts, [:waiting, :ran]))
+  end
+
+  defp live(live, _seen, _starts), do: live
+
+  # The Build queue: the Cards in Build with no running Engineer, as `BuildQueue.waiting/3` sorts them.
+  # Gives the queue and the new `live`.
+  defp queue(cards, order, {seen, live}, starts, limit) do
+    live = live(live, seen, starts)
+    running = running(seen, starts)
+
+    free =
       for card <- order,
           match?(%{walk: %{stage: :build}}, cards[card]),
           not MapSet.member?(running, card),
-          not is_map_key(starts, card),
           do: card
 
-    %BuildQueue{
-      waiting: waiting,
-      running: MapSet.size(running),
-      limit: limit
-    }
+    %{waiting: waiting, ends: ends, dying: dying} = BuildQueue.waiting(free, starts, live)
+
+    {%BuildQueue{
+       waiting: waiting,
+       running: MapSet.size(running),
+       limit: limit,
+       ends: ends,
+       dying: dying
+     }, live}
+  end
+
+  # The Cards whose Engineer runs: the newest `Engineers` Fact names it, or a start or restart of it waits or ran since.
+  defp running(seen, starts) do
+    started =
+      for {card, jobs} <- starts,
+          job <- jobs,
+          running?(job, seen.starts),
+          into: MapSet.new(),
+          do: card
+
+    MapSet.union(MapSet.new(seen.running), started)
   end
 
   # A start that waits runs soon; a start that ran runs until the next `Engineers` Fact sees it.
-  defp running?(:waiting, _card, _seen), do: true
-  defp running?(:ran, _card, :all), do: false
-  defp running?(:ran, card, seen), do: not MapSet.member?(seen, card)
+  defp running?(%{state: :waiting}, _seen), do: true
+  defp running?(%{state: :ran}, :all), do: false
+  defp running?(%{state: :ran, id: id}, seen), do: not MapSet.member?(seen, id)
 end

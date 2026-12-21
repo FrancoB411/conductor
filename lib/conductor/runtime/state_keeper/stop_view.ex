@@ -46,6 +46,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           waiting: [binary()] | :unknown,
           queued: %{binary() => non_neg_integer()},
           places: %{binary() => non_neg_integer()},
+          dying: [binary()],
           started: %{binary() => DateTime.t()},
           done: %{binary() => done()},
           acted: %{binary() => acted()}
@@ -183,7 +184,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         merge_budget: times.merge_budget,
         waiting: times.waiting,
         queued: Map.get(times, :queued, %{}),
-        places: Map.get(times, :places, %{})
+        places: Map.get(times, :places, %{}),
+        dying: Map.get(times, :dying, [])
       })
 
   @doc """
@@ -252,6 +254,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       unreported: unreported(entry, known.unreported[card]),
       waiting?: waiting?(card, known.waiting),
       place: Map.get(known, :places, %{})[card],
+      dying?: card in Map.get(known, :dying, []),
       queued: Map.get(known, :queued, %{})[card],
       merged?: merged?(pull_request, done[:merged]),
       ending?:

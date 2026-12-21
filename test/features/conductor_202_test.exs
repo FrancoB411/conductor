@@ -11,6 +11,8 @@ defmodule Conductor.Features.Conductor202Test do
   use Cabbage.Feature, async: false, file: "conductor-202.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1]
+  import Conductor.Test.APIRequests, only: [save_settings: 2]
+  import Phoenix.ConnTest, only: [build_conn: 0]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
@@ -38,6 +40,7 @@ defmodule Conductor.Features.Conductor202Test do
     HookPass.send(card, "Stop", @t0, %{})
     pass(later(10))
     assert Fake.labels(card) == ["Building"]
+    limit_full()
     :ok
   end
 
@@ -63,6 +66,7 @@ defmodule Conductor.Features.Conductor202Test do
     drag_into_build(card)
     HookPass.send(card, "Stop", @t0, %{})
     pass(later(10))
+    limit_full()
     :ok = FakeAISession.stop(card)
     pass(later(20))
     assert Fake.labels(card) == []
@@ -175,6 +179,15 @@ defmodule Conductor.Features.Conductor202Test do
     HookPass.send(card, "Stop", @t0, %{})
     pass(later(10))
     assert Fake.labels(card) == ["Building"]
+    :ok
+  end
+
+  # Another Engineer runs, and the Owner saves the Engineer limit 1. So a Card whose Engineer ends waits in the Build
+  # queue with no label: Conductor starts it again only when a place is free (conductor#654).
+  defp limit_full do
+    other = BoardActions.new_card_in_build()
+    assert FakeAISession.running?(other)
+    _saved = save_settings(build_conn(), %{"max_running_cards" => 1})
     :ok
   end
 
