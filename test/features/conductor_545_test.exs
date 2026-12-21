@@ -360,6 +360,10 @@ defmodule Conductor.Features.Conductor545Test do
     Fake.open_pull_request(card, "commit-1")
     Fake.ci_passed(card)
     reconcile()
+
+    # The code review runs in Build right after the green CI, and the next read finds its Pass (conductor#630). The
+    # read picks the merge, and runs no Command.
+    :ok = Sensors.Board.read_all()
     assert StateKeeperReads.stage(card) == :review
   end
 

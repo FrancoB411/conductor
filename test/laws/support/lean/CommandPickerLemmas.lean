@@ -761,29 +761,29 @@ open Common Picker AtMostOneCommandOfEachKind
 
 /-- The pairs of a Stage and a fix of `stops?/2`: each fix at the Stage where its Check stops a Card. -/
 theorem stops_cases {stage : Lynx.Term} {a : String} (h : «stops?/2» stage (.atom a) = .ok Lynx.Term.true) :
-    (stage = .atom "build" ∧ (a = "fresh_start" ∨ a = "notify_engineer" ∨ a = "review_code" ∨
-      a = "tell_engineer" ∨ a = "update_branch")) ∨
-    (stage = .atom "review" ∧ (a = "find_shortcuts" ∨ a = "merge_pull_request" ∨ a = "review_code")) := by
+    (stage = .atom "build" ∧ (a = "fresh_start" ∨ a = "find_shortcuts" ∨ a = "notify_engineer" ∨
+      a = "review_code" ∨ a = "tell_engineer" ∨ a = "update_branch")) ∨
+    (stage = .atom "review" ∧ a = "merge_pull_request") := by
   unfold «stops?/2» at h
   split at h <;> simp_all
 
 set_option maxHeartbeats 800000 in
 /-- `fix/1` gives the fix `a` of an Event at a Stage where its Check stops a Card, with a fingerprint: the code review
-in Build (conductor#473) and in Review, the Fresh Start of a failed review, the search for shortcut tags and the merge;
+and the search for shortcut tags in Build (conductor#473, conductor#630), the Fresh Start of a failed review and the merge;
 and the tell of red CI and the notice of a stale Epic test while CI failed on fewer than two commits. -/
 theorem fix_gives (card stage fp column head failed : Lynx.Term) (a : String) (n : Int)
     (hc : Erlang.erlang.«is_binary/1» card = .ok Lynx.Term.true)
     (hfp : Erlang.erlang.«is_binary/1» fp = .ok Lynx.Term.true)
     (hh : Erlang.erlang.«is_binary/1» head = .ok Lynx.Term.true)
     (hn : Erlang.erlang.«length/1» failed = .ok (.integer n))
-    (h : (stage = .atom "build" ∧ (a = "review_code" ∨ a = "fresh_start" ∨
+    (h : (stage = .atom "build" ∧ (a = "review_code" ∨ a = "fresh_start" ∨ a = "find_shortcuts" ∨
             ((a = "tell_engineer" ∨ a = "notify_engineer") ∧ n < 2))) ∨
-         (stage = .atom "review" ∧ (a = "review_code" ∨ a = "find_shortcuts" ∨ a = "merge_pull_request"))) :
+         (stage = .atom "review" ∧ a = "merge_pull_request")) :
     ∃ x, «fix/1» (ev card stage (.atom a) fp column head failed) = .ok (.list [x]) ∧ kind x a := by
   obtain ⟨cbytes, rfl⟩ := binary_cases hc
   obtain ⟨bytes, rfl⟩ := binary_cases hfp
   obtain ⟨hbytes, rfl⟩ := binary_cases hh
-  rcases h with ⟨rfl, rfl | rfl | ⟨rfl | rfl, hlt⟩⟩ | ⟨rfl, rfl | rfl | rfl⟩
+  rcases h with ⟨rfl, rfl | rfl | rfl | ⟨rfl | rfl, hlt⟩⟩ | ⟨rfl, rfl⟩
   all_goals first
     | (simp [«fix/1», «review/3», Erlang.erlang.«is_binary/1», ev, Lynx.Term.getMapKeys, kind, aligned, hn, hlt,
         Lynx.Term.Bitstring.binarySegment, Lynx.Term.Bitstring.append,
@@ -866,12 +866,24 @@ theorem proof (card stage fix fp column head failed : Lynx.Term)
   rw [«run_again_runs_the_fix:ensures/7», law_event]
   simp only [«fix_commands/1», pick_ev _ hE]
   have hm := move_cases card stage (.atom a) fp column head failed hc hs
-  rcases stops_cases hst with ⟨rfl, rfl | rfl | rfl | rfl | rfl⟩ | ⟨rfl, rfl | rfl | rfl⟩
+  rcases stops_cases hst with ⟨rfl, rfl | rfl | rfl | rfl | rfl | rfl⟩ | ⟨rfl, rfl⟩
   · -- fresh_start in Build: `fix/1` gives it first.
     obtain ⟨x, hf, hx⟩ := fix_gives card (.atom "build") fp column head failed "fresh_start" n hc hfp hh hn (by simp)
     have hu := update_other card (.atom "build") fp column head failed "fresh_start" (by simp)
     have hr := fresh_cases card (.atom "build") (.atom "fresh_start") fp column head failed hc hs hb ⟨_, rfl⟩
     generalize ev card (.atom "build") (.atom "fresh_start") fp column head failed = E at *
+    rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
+      simp [hf, hr, hm, hu, Erlang.erlang.«++/2», «runs?/2»] <;>
+      (try simp only [kind_in_cons _ _ _ _ hx]) <;>
+      (try simp only [kind_in_cons _ _ _ _ hy]) <;>
+      (try simp only [kind_in_cons _ _ _ _ hz]) <;>
+      (try simp only [kind_in_one _ _ _ hx]) <;>
+      simp [kind_in_nil, «replaced?/1», Lynx.Except.orElse, Lynx.Except.andAlso]
+  · -- find_shortcuts in Build (conductor#630): `fix/1` gives it first.
+    obtain ⟨x, hf, hx⟩ := fix_gives card (.atom "build") fp column head failed "find_shortcuts" n hc hfp hh hn (by simp)
+    have hu := update_other card (.atom "build") fp column head failed "find_shortcuts" (by simp)
+    have hr := fresh_cases card (.atom "build") (.atom "find_shortcuts") fp column head failed hc hs hb ⟨_, rfl⟩
+    generalize ev card (.atom "build") (.atom "find_shortcuts") fp column head failed = E at *
     rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
       simp [hf, hr, hm, hu, Erlang.erlang.«++/2», «runs?/2»] <;>
       (try simp only [kind_in_cons _ _ _ _ hx]) <;>
@@ -951,35 +963,11 @@ theorem proof (card stage fix fp column head failed : Lynx.Term)
       (try simp only [kind_in_cons _ _ _ _ hz]) <;>
       (try simp only [kind_in_one _ _ _ hx]) <;>
       simp [kind_in_nil, «replaced?/1», Lynx.Except.orElse, Lynx.Except.andAlso]
-  · -- find_shortcuts in Review: `fix/1` gives it first.
-    obtain ⟨x, hf, hx⟩ := fix_gives card (.atom "review") fp column head failed "find_shortcuts" n hc hfp hh hn (by simp)
-    have hu := update_other card (.atom "review") fp column head failed "find_shortcuts" (by simp)
-    have hr := fresh_cases card (.atom "review") (.atom "find_shortcuts") fp column head failed hc hs hb ⟨_, rfl⟩
-    generalize ev card (.atom "review") (.atom "find_shortcuts") fp column head failed = E at *
-    rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
-      simp [hf, hr, hm, hu, Erlang.erlang.«++/2», «runs?/2»] <;>
-      (try simp only [kind_in_cons _ _ _ _ hx]) <;>
-      (try simp only [kind_in_cons _ _ _ _ hy]) <;>
-      (try simp only [kind_in_cons _ _ _ _ hz]) <;>
-      (try simp only [kind_in_one _ _ _ hx]) <;>
-      simp [kind_in_nil, «replaced?/1», Lynx.Except.orElse, Lynx.Except.andAlso]
   · -- merge_pull_request in Review: `fix/1` gives it first.
     obtain ⟨x, hf, hx⟩ := fix_gives card (.atom "review") fp column head failed "merge_pull_request" n hc hfp hh hn (by simp)
     have hu := update_other card (.atom "review") fp column head failed "merge_pull_request" (by simp)
     have hr := fresh_cases card (.atom "review") (.atom "merge_pull_request") fp column head failed hc hs hb ⟨_, rfl⟩
     generalize ev card (.atom "review") (.atom "merge_pull_request") fp column head failed = E at *
-    rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
-      simp [hf, hr, hm, hu, Erlang.erlang.«++/2», «runs?/2»] <;>
-      (try simp only [kind_in_cons _ _ _ _ hx]) <;>
-      (try simp only [kind_in_cons _ _ _ _ hy]) <;>
-      (try simp only [kind_in_cons _ _ _ _ hz]) <;>
-      (try simp only [kind_in_one _ _ _ hx]) <;>
-      simp [kind_in_nil, «replaced?/1», Lynx.Except.orElse, Lynx.Except.andAlso]
-  · -- review_code in Review: `fix/1` gives it first.
-    obtain ⟨x, hf, hx⟩ := fix_gives card (.atom "review") fp column head failed "review_code" n hc hfp hh hn (by simp)
-    have hu := update_other card (.atom "review") fp column head failed "review_code" (by simp)
-    have hr := fresh_cases card (.atom "review") (.atom "review_code") fp column head failed hc hs hb ⟨_, rfl⟩
-    generalize ev card (.atom "review") (.atom "review_code") fp column head failed = E at *
     rcases hr with hr | ⟨y, hr, hy⟩ <;> rcases hm with hm | ⟨z, hm, hz⟩ <;>
       simp [hf, hr, hm, hu, Erlang.erlang.«++/2», «runs?/2»] <;>
       (try simp only [kind_in_cons _ _ _ _ hx]) <;>

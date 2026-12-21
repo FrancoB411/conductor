@@ -51,6 +51,10 @@ defmodule Conductor.Features.Conductor193Test do
     drag_into_build(card)
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)
+
+    # The first pass runs the code review of the green commit in Build, and the next pass finds its Pass and moves the
+    # Card to Review (conductor#630): the test Reviewer passes every pull request.
+    pass()
     pass()
     assert StateKeeperReads.stage(card) == :review
     assert Fake.moves(card) == ["Build", "Review"]

@@ -4,7 +4,7 @@ Feature: A person runs a Check again
   I want to run one Check of a Card again on demand
 
   Scenario: The TechLead runs the code review again
-    Given a Card in Review whose saved CodeReviewPassed result came from a timed-out call
+    Given a green Card in Build whose saved CodeReviewPassed result came from a timed-out call
     When the TechLead sends the Command to run CodeReviewPassed again for that Card
     Then Conductor drops the saved result and the review runs once more
 

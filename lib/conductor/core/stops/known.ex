@@ -104,6 +104,15 @@ defmodule Conductor.Core.Stops.Known do
   def cause(cause, _view), do: cause
 
   @doc """
+  The place of the Card of `view` in the merge queue of its repo (`queued`, conductor#548), or nil. Only a Card whose
+  walk stops at MasterCurrent has a place: the merge queue holds no other Card (`BuildQueue.merging/3`). So a stale
+  place of a Card whose walk stops before MasterCurrent, such as at its code review, names no turn (conductor#630).
+  """
+  @spec place(view()) :: non_neg_integer() | nil
+  def place(%{stopped_at: {MasterCurrent, _result}, queued: ahead}), do: ahead
+  def place(_view), do: nil
+
+  @doc """
   The Cause of a Card whose walk stops at `check` with `result` (conductor#531): `ci-running` while a required check
   has no status (`RequiredChecksReported`) or CI runs (`CIEnded`), `ci-failed` for a red CI (`CIGreen`),
   `owner-decision` for a code review that still blocks after its last fix try (`CodeReviewPassed` with Fail),

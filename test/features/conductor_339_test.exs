@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor339Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
@@ -47,6 +48,9 @@ defmodule Conductor.Features.Conductor339Test do
   +  def lines(card), do: [card]
    end
   """
+
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -163,7 +167,8 @@ defmodule Conductor.Features.Conductor339Test do
   end
 
   # A reversible Card of its own repository with @text, moved into Build by the Owner, whose pull request at c0ffee1
-  # has a green CI. Its Engineer runs.
+  # has a green CI and a passed code review: the review runs before the branch update (conductor#630). Its Engineer
+  # runs.
   defp green_card_in_build do
     card = Twin.add_card("green-#{System.unique_integer([:positive])}")
     Twin.write_card(card, @text)
@@ -173,6 +178,7 @@ defmodule Conductor.Features.Conductor339Test do
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.diff(card, @diff)
     Twin.ci(card, "success")
+    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
     card
   end
 

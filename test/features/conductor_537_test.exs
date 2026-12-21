@@ -10,7 +10,6 @@ defmodule Conductor.Features.Conductor537Test do
   use Cabbage.Feature, async: false, file: "conductor-537.feature"
 
   import Conductor.MergeBudgetSteps, only: [merge_not_run: 1, restart: 0]
-
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
@@ -18,6 +17,7 @@ defmodule Conductor.Features.Conductor537Test do
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.Test.CardText
 
@@ -132,11 +132,17 @@ defmodule Conductor.Features.Conductor537Test do
 
   defp merged(merged_at), do: Twin.merged_after_green(merged_at, @wait)
 
+  # A Card in Review passed the code review of its newest commit, in Build (conductor#630): the marker of a passed
+  # review, as Conductor writes it on the Card (conductor#165).
+  @passed "A saved review.\n\n<!-- code-review commit=c0ffee1 inputs=v1:x round=1 blocking= verdict=pass -->"
+
   # A Card in Review whose CI turned green at `green_at`. The GitHost Sensor reads it at `read_at` (default `green_at`).
   defp in_review(green_at, options \\ []) do
     card = Twin.green_in_review(CardText.valid(), green_at)
+    :ok = Gitea.add_comment(card, @passed)
     :ok = Sensors.GitHost.read(card)
     :ok = BoardActions.read_column(card)
+    CommandJobs.cancel(card, "merge_pull_request")
     Oban.drain_queue(queue: :default)
     StopsPass.run(Keyword.get(options, :read_at, green_at))
     card
