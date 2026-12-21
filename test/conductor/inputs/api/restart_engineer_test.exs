@@ -1,15 +1,19 @@
 defmodule Conductor.Inputs.API.RestartEngineerTest do
   # conductor#212: the replies of the Command restart_engineer that the scenarios do not reach, and the text that each
-  # TechLead session gets at its start.
+  # TechLead session gets at its start. conductor#672: the Engineer limit bounds every start, also a restart.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use ExUnit.Case, async: false
+  use Mimic
   import Phoenix.ConnTest
   import Plug.Conn
-  import Conductor.Test.APIRequests, only: [as: 3]
+  import Conductor.BoardActions, only: [drag_into_build: 1]
+  import Conductor.Test.APIRequests, only: [as: 3, save_settings: 2]
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Clock
+  alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Test.APIRequests
   alias Conductor.Test.LinuxUserHeader
   alias Conductor.Test.TokenFiles
@@ -129,6 +133,85 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
       Conductor.Runtime.Storage.Repo.delete_all(Oban.Job)
       two_requests_in_one_second(conn, params)
     end
+  end
+
+  # conductor#672: the Engineer limit bounds every start. `running` runs, and a pass of the Engineers Sensor sees it;
+  # the Engineer of `card` does not run.
+  defp one_runs(owner, limit) do
+    save_settings(owner, %{"max_running_cards" => limit})
+    [running, card] = [card_in("Build"), card_in("Build")]
+    FakeAISession.start(running, "The first prompt.")
+    StopsPass.run(DateTime.utc_now())
+    Oban.drain_queue(queue: :default)
+    {running, card}
+  end
+
+  test "at a full limit, a restart of a Card whose Engineer does not run gets 409 and starts nothing",
+       %{
+         owner: owner,
+         tech_lead: tech_lead
+       } do
+    {_running, card} = one_runs(owner, 1)
+    starts = FakeAISession.starts()
+
+    assert json_response(restart(tech_lead, %{card: card}), 409)["reason"] ==
+             "the Engineer limit of 1 is full, and no Engineer of #{card} runs: #{card} waits in no Build queue, " <>
+               "so send restart_engineer again when an Engineer ends"
+
+    assert FakeAISession.starts() == starts
+    refute FakeAISession.running?(card)
+  end
+
+  test "at a full limit, the refusal names the place of the Card in the Build queue", %{
+    owner: owner,
+    tech_lead: tech_lead
+  } do
+    save_settings(owner, %{"max_running_cards" => 1})
+    [top, next, card] = for _n <- 1..3, do: "conductor##{System.unique_integer([:positive])}"
+    Enum.each([top, next, card], &Fake.add_card/1)
+    Fake.set_order("Build", [top, next, card])
+    Enum.each([top, next, card], &drag_into_build/1)
+    assert FakeAISession.starts() == [top]
+
+    assert json_response(restart(tech_lead, %{card: card}), 409)["reason"] =~
+             "#{card} waits in the Build queue at place 2, and Conductor starts its Engineer in its turn"
+
+    assert FakeAISession.starts() == [top]
+  end
+
+  test "when Conductor cannot count the running Engineers, a restart gets 503 and starts nothing",
+       %{
+         tech_lead: tech_lead
+       } do
+    card = card_in("Build")
+    stub(StateKeeper, :restart_room, fn ^card -> :error end)
+
+    assert json_response(restart(tech_lead, %{card: card}), 503)["reason"] ==
+             "Conductor could not count the running Engineers, so it restarts no Engineer of #{card}; try again"
+
+    assert FakeAISession.calls() == []
+  end
+
+  test "at a full limit, a restart of a running Engineer runs: it ends one session and starts one",
+       %{
+         owner: owner,
+         tech_lead: tech_lead
+       } do
+    {running, _card} = one_runs(owner, 1)
+
+    assert json_response(restart(tech_lead, %{card: running}), 202)["kept"] == "restart_engineer"
+    assert FakeAISession.stops() == [running]
+    assert FakeAISession.running?(running)
+  end
+
+  test "with a free slot, a restart of a Card whose Engineer does not run starts its Engineer", %{
+    owner: owner,
+    tech_lead: tech_lead
+  } do
+    {running, card} = one_runs(owner, 2)
+
+    assert json_response(restart(tech_lead, %{card: card}), 202)["kept"] == "restart_engineer"
+    assert FakeAISession.running?(card) and FakeAISession.running?(running)
   end
 
   test "an Engineer may not restart an Engineer, not even its own" do

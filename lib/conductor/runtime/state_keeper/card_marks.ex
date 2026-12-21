@@ -117,6 +117,9 @@ defmodule Conductor.Runtime.StateKeeper.CardMarks do
   @doc "The Events and the new turns of one pass (`StateKeeper.EngineerQueue.pass/5`)."
   defdelegate turns(cards, order, seen, turns, now), to: EngineerQueue, as: :pass
 
+  @doc "The room for a restart of the Engineer of a Card (`StateKeeper.EngineerQueue.room/3`)."
+  defdelegate restart_room(seen, waiting, card), to: EngineerQueue, as: :room
+
   @doc "What the Controls page shows (`StateKeeper.Settings.controls/1`)."
   defdelegate controls(queue), to: Settings
 
