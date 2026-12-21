@@ -62,6 +62,7 @@ defmodule Storybook.Screen.MilestonesPanel do
       rows: rows,
       title: "Shipped",
       count: "newest first",
-      empty: "No shipped milestone."
+      empty: "No shipped milestone.",
+      shipped: true
     }
 end

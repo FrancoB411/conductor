@@ -67,6 +67,7 @@ read a record for the why.
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |
+| When "No CI started" passes | [The newest end of a check](20261221200034-no-ci-started-runs-from-the-newest-end-of-a-check.md) | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md), point 1 |
 | A Command result | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md) |  |
 | An unread Fact | [A Card that no Sensor read since the start is unknown](20261221072057-a-card-unread-since-its-start-is-unknown.md) | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md), [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
@@ -135,3 +136,4 @@ read a record for the why.
 | The merge budget and the green time | [The merge budget reads Gitea](20261220044155-the-merge-budget-reads-gitea.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) |
 | The speed checks: the work budget in CI and the page load time | [Count work in CI, time real loads](20261220063609-speed-checks-count-work-and-time-real-loads.md) |  |
 | The info pop-up of a Performance chart | [A native popover by its icon](20261221033559-the-info-pop-up-is-a-native-popover.md) |  |
+| The milestone bar of the Progress page | [A calm bar, and a muted shipped bar](20261221192047-a-milestone-bar-is-calm-and-a-shipped-bar-is-muted.md) |  |

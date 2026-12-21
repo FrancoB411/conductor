@@ -22,6 +22,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.Refusals
+  alias Conductor.Core.Stops
   alias Conductor.Core.Work
   alias Conductor.Runtime.StateKeeper.StopTable
 
@@ -40,6 +41,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           green: map(),
           merge_budget: pos_integer() | :unknown,
           unreported: %{binary() => binary()},
+          no_ci_started_after: pos_integer(),
           errors: %{binary() => FailedCommands.t()},
           acting: %{binary() => %{command: binary(), since: DateTime.t()}},
           ended: %{binary() => DateTime.t()},
@@ -74,6 +76,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   - `green`: the time since each Card in Review has its pull request green.
   - `unreported`: the newest commit of each Card whose walk stops at a required check with no status (conductor#122).
+  - `no_ci_started_after`: the seconds after which such a check names itself on the Card's Stop (conductor#673).
   - `merge_budget`: the merge budget from the newest merges that Gitea holds (conductor#94, conductor#537). `:unknown`
     before the first today `MeasureInputs` Fact.
   - `waiting`: the Cards that the newest Build queue holds (conductor#359). `:unknown` before the first one
@@ -91,6 +94,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @spec known(map(), map(), %{
           required(:green) => map(),
           required(:unreported) => %{binary() => binary()},
+          required(:no_ci_started_after) => pos_integer(),
           required(:merge_budget) => pos_integer() | :unknown,
           required(:waiting) => [binary()] | :unknown,
           optional(atom()) => term()
@@ -181,6 +185,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
         booted_at: Map.get(times, :booted_at),
         green: times.green,
         unreported: times.unreported,
+        no_ci_started_after: times.no_ci_started_after,
         merge_budget: times.merge_budget,
         waiting: times.waiting,
         queued: Map.get(times, :queued, %{}),
@@ -254,7 +259,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     acted = Map.get(known, :acted, %{})[card]
 
     %{
-      unreported: unreported(entry, known.unreported[card]),
+      unreported: unreported(entry, known.unreported[card], known.no_ci_started_after),
       waiting?: waiting?(card, known.waiting),
       place: Map.get(known, :places, %{})[card],
       dying?: card in Map.get(known, :dying, []),
@@ -337,10 +342,12 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   # The required checks with no status on `commit`, and the time that "No CI started after" passes for it
   # (conductor#122). `commit` is the newest commit of a Card whose walk stops at RequiredChecksReported
-  # (`Conductor.Core.Stops.unreported_head/1`). The time is the Git host's time of the newest push, `pushed_at`, plus
-  # that wait (conductor#533). So a restart keeps the end of the wait. nil when each one reported, or with no push
-  # time. The required checks of a Card in Build can name an older commit than its pull request's head. They are then
-  # unknown: the StateKeeper did not read the checks of the head yet (conductor#491).
+  # (`Conductor.Core.Stops.unreported_head/1`). The time is the wait `wait`, in seconds, after the later of the Git
+  # host's time of the newest push, `pushed_at` (conductor#533), and the newest end of a required check
+  # (`Stops.unreported/3`, conductor#673). So a restart keeps the end of the wait. nil when each one reported, while a
+  # required check runs, or with no push time. The required checks of a Card in Build can name an older commit than
+  # its pull request's head. They are then unknown: the StateKeeper did not read the checks of the head yet
+  # (conductor#491).
   defp unreported(
          %{
            walk: %{stage: :build},
@@ -349,27 +356,21 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
              pull_request: %{head: head, merged: false}
            }
          },
-         nil
+         nil,
+         _wait
        )
        when is_binary(head) and commit != head,
        do: :unknown
 
   defp unreported(
          %{facts: %{required_checks: checks, pull_request: %{pushed_at: pushed_at}}},
-         commit
+         commit,
+         wait
        )
        when is_binary(commit) and is_integer(pushed_at),
-       do: %{
-         commit: commit,
-         checks: checks.required -- checks.reported,
-         over: DateTime.add(DateTime.from_unix!(pushed_at), no_ci_started_after())
-       }
+       do: Stops.unreported(%{checks | commit: commit}, pushed_at, wait)
 
-  defp unreported(_entry, _commit), do: nil
-
-  # The seconds after which a check that has no status names itself on the Card's Stop: the setting
-  # `NO_CI_STARTED_AFTER` (config :conductor, :no_ci_started_after), 10 minutes when it is not set.
-  defp no_ci_started_after, do: Application.get_env(:conductor, :no_ci_started_after) || 600
+  defp unreported(_entry, _commit, _wait), do: nil
 
   # The rules that the text of a Card in Build or Review breaks (conductor#199): a Card in Draft waits for the Owner's
   # move, and a Card in Done is closed.

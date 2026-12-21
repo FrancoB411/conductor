@@ -307,7 +307,8 @@ defmodule Conductor.Runtime.StateKeeper do
   @doc """
   Writes `entry`, one run of a Command, into the Action log of its Card, at the time of the last `Clock` Fact
   (conductor#59): `:ok`, or `:error` when the write fails or no `Clock` Fact came yet. ObanUniqueJob calls it. The
-  result of the run changes the Facts of the Card in the same call (conductor#491).
+  result of the run changes the Facts of the Card in the same call (conductor#491), and a stopped move into Build gives
+  back the grant that it spent (conductor#675).
   """
   @spec log_action(StopRecorder.action()) :: :ok | :error
   def log_action(entry), do: GenServer.call(__MODULE__, {:log_action, entry})
@@ -605,8 +606,10 @@ defmodule Conductor.Runtime.StateKeeper do
   # A run of tell_tech_lead that typed marks the TechLead's list as typed (conductor#275).
   # The result of the run is a Fact of its Card at once (conductor#491): a new column goes in as a Column Fact, as the
   # Board Sensor's would.
+  # A move into Build that the Board refused gives back the grant that it spent (conductor#675).
   def handle_call({:log_action, entry}, _from, state) do
     {result, stops, columns} = StopRecorder.log_action(state.stops, entry)
+    :ok = Grants.give_back(entry, clock(state.stops))
 
     state =
       for column <- columns,

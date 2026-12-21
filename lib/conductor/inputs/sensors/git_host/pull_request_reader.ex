@@ -39,22 +39,31 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   end
 
   # The checks that the repo's CI files on master require of a pull request that changes `files`, and those that
-  # reported on the newest commit (conductor#122, conductor#449). A merged pull request needs none: the merge ends the
-  # walk.
+  # reported on the newest commit (conductor#122, conductor#449), with those that run and the newest end of one
+  # (conductor#673). A merged pull request needs none: the merge ends the walk.
   defp required_checks(card, %{number: number, merged: false, base: base} = pull_request, files)
        when is_integer(number) and is_binary(base) do
     [repo, _number] = String.split(card, "#", parts: 2)
     {:ok, required} = GitHost.required_checks(repo, base, files)
 
+    running = Map.get(pull_request, :running, [])
+
     %RequiredChecks{
       card: card,
       commit: pull_request.head,
       required: required,
-      reported: Map.get(pull_request, :reported, [])
+      reported: Map.get(pull_request, :reported, []),
+      running: Enum.filter(required, &(&1 in running)),
+      ended_at: ended_at(required, Map.get(pull_request, :ended, %{}))
     }
   end
 
   defp required_checks(_card, _pull_request, _files), do: nil
+
+  # The newest time a required check ended, from the end of each check by its name `ended` (conductor#673); nil for
+  # none.
+  defp ended_at(required, ended),
+    do: required |> Enum.map(&ended[&1]) |> Enum.reject(&is_nil/1) |> Enum.max(fn -> nil end)
 
   defp fact(card, nil, _files), do: %PullRequest{card: card}
 

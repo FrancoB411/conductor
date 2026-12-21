@@ -220,20 +220,34 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   A person or a script posts the commit status `context` with the state `state` and the link `target_url` on the
-  newest commit of the Card's pull request (conductor#54).
+  newest commit of the Card's pull request (conductor#54). The option `at` gives the time Gitea stamps on it, as
+  `created_at` and `updated_at` (conductor#673).
   """
-  @spec post_status(String.t(), String.t(), String.t(), String.t()) :: :ok
-  def post_status(card, context, state, target_url),
+  @spec post_status(String.t(), String.t(), String.t(), String.t(), keyword()) :: :ok
+  def post_status(card, context, state, target_url, options \\ []),
     do:
       update(
         &{:ok,
-         Answers.post_status(&1, card, %{
-           "context" => context,
-           "status" => state,
-           "description" => "",
-           "target_url" => target_url
-         })}
+         Answers.post_status(
+           &1,
+           card,
+           Map.merge(
+             %{
+               "context" => context,
+               "status" => state,
+               "description" => "",
+               "target_url" => target_url
+             },
+             stamp(options[:at])
+           )
+         )}
       )
+
+  # The times Gitea stamps on a status at its write; none with no time.
+  defp stamp(nil), do: %{}
+
+  defp stamp(%DateTime{} = at),
+    do: %{"created_at" => DateTime.to_iso8601(at), "updated_at" => DateTime.to_iso8601(at)}
 
   @doc """
   A CI job of master, or the smoke test of `dendral infra apply`, posts the status `context` with the state `state`,

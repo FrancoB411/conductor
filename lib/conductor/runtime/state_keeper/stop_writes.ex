@@ -21,7 +21,7 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
   @type event :: StopChanged.t()
 
   @typedoc "The Card and the id of each open Stop that showed."
-  @type shown :: MapSet.t({String.t(), integer()})
+  @type shown :: MapSet.t({binary(), integer()})
 
   @doc "No Stop shown yet."
   @spec none_shown() :: shown()
@@ -75,7 +75,7 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
 
   # The open Stops and what the StateKeeper knows, with the green times and the merge budget (conductor#94,
   # conductor#537). It adds the newest commit of each Card whose walk stops at a required check with no status
-  # (conductor#533).
+  # (conductor#533), and the wait "No CI started after" (conductor#673).
   defp known(cards, engineers, times) do
     merge = PerformanceRecorder.merge_waits(cards, Map.get(times, :today))
 
@@ -86,8 +86,13 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
       |> Map.delete(:today)
       |> Map.merge(merge)
       |> Map.put(:unreported, unreported_heads(cards))
+      |> Map.put(:no_ci_started_after, no_ci_started_after())
     )
   end
+
+  # The seconds after which a check that has no status names itself on the Card's Stop: the setting
+  # `NO_CI_STARTED_AFTER` (config :conductor, :no_ci_started_after), 10 minutes when it is not set.
+  defp no_ci_started_after, do: Application.get_env(:conductor, :no_ci_started_after) || 600
 
   # The head of each Card of `cards` whose walk stops at RequiredChecksReported (`Stops.unreported_head/1`,
   # conductor#122, conductor#531). The StopView times "No CI started after" for it from the push time (conductor#533).

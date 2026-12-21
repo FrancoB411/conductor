@@ -132,7 +132,7 @@ in chat with the TechLead: "The PR looks good. You can merge it." The approval h
 | Milestones panel (`milestones_panel/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestones_panel.story.exs` | empty, few, picked, shipped_empty, shipped |
 | Milestone drawer (`milestone_drawer/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_drawer.story.exs` | closed, open, no_cards, one_card, all_done, none_done, long_name, shipped, loading |
 | Milestone graph (`milestone_graph/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_graph.story.exs` | hotspot, other_milestone, no_milestone, two_repos, wide, picked |
-| Milestone bar (`milestone_bar/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_bar.story.exs` | empty, part, all_done |
+| Milestone bar (`milestone_bar/1`) | `ConductorWeb.LaneComponents` | `storybook/screen/milestone_bar.story.exs` | empty, part, all_done, shipped |
 
 The approval of 2026-12-12 holds the seven other parts. Card 476 added the milestone graph under the tray.
 
@@ -167,13 +167,24 @@ motion. The Owner also approved items 2 (the merged-today count) and 8 (the Perf
 | `progress-motion.html` | conductor#569 | Approved 2026-12-18: items 1 and 3 to 7, and reduced motion |
 | `progress-motion.html` | [conductor#582](https://git.dendral.net/dendral/conductor/issues/582) | Approved 2026-12-18: items 2 and 8 |
 | `progress-motion.html` | [conductor#662](https://git.dendral.net/dendral/conductor/issues/662) | Approved 2026-12-21: the milestone row of two lines, "Beautiful. Approved" |
+| `progress-motion.html` | [conductor#667](https://git.dendral.net/dendral/conductor/issues/667) | Approved 2026-12-21: the calm bar, mockup version 6 (https://claude.ai/artifact/3dXJyvXJt6mB8mpZnojy4f), "that's approved. Bring that over to build. It looks great." |
 
 The milestone row of two lines (conductor#662): line 1 holds the name on the left and the count on the right, with
-the close date beside the count on a Shipped row; line 2 holds the bar, 6 px thick, from the start of the name to the
+the close date beside the count on a Shipped row; line 2 holds the bar, 4 px thick, from the start of the name to the
 right edge. Every bar of a panel starts and ends at the same x (kept by `test/visual/milestone_bars.spec.mjs`). The
 Owner approved the row on 2026-12-21: "Beautiful. Approved". `progress-motion.html` holds the approved row, and is
 the evidence of the approval. `progress.html` and `progress-lanes.html` hold no milestone row. The new pictures of the
 row's story pages match it (kept by `test/visual/stories.spec.mjs`).
+
+The calm bar (conductor#667): an open milestone's bar shows its done and running parts at 80 % of their colors; a
+shipped milestone's bar shows its done part in a dark muted green at full color, and its name is dimmed. The light
+theme draws the open done part in a darker green than its accent. The Owner approved the bar on 2026-12-21, in
+version 6 of the mockup, after version 5 made the open milestones "look like they're disabled". The
+[decision](../../../docs/decisions/20261221192047-a-milestone-bar-is-calm-and-a-shipped-bar-is-muted.md) records the
+choice. Each bar color passes 3:1 against the track and the panel (kept by `test/conductor_web/components/milestone_bar_contrast_test.exs`). The
+"Merged today" pill centers its dot, label and count on one line, on the Owner's word of the same day (kept by
+`test/conductor_web/live/progress_live_test.exs`). The page and the story pages match the approved design (kept by
+`test/visual/progress.spec.mjs` and `test/visual/stories.spec.mjs`).
 
 ## Components of the Performance tray
 

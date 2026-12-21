@@ -362,6 +362,20 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                     "Code Scan / code-scan (pull_request)",
                     "PR QA / test (pull_request)"
                   ],
+                  # No CI job of the head runs, and each one ended at the time Gitea stamped on its status
+                  # (conductor#673).
+                  running: [],
+                  ended: %{
+                    "PR current / pr-current (pull_request)" =>
+                      DateTime.to_unix(~U[2026-11-28 18:58:23Z]),
+                    "PR QA / lint-workflows (pull_request)" =>
+                      DateTime.to_unix(~U[2026-11-28 18:58:24Z]),
+                    "Secret Scan / secret-scan (pull_request)" =>
+                      DateTime.to_unix(~U[2026-11-28 18:58:27Z]),
+                    "Code Scan / code-scan (pull_request)" =>
+                      DateTime.to_unix(~U[2026-11-28 18:59:05Z]),
+                    "PR QA / test (pull_request)" => DateTime.to_unix(~U[2026-11-28 18:59:16Z])
+                  },
                   # The commit that the merge made on master (conductor#514).
                   merge_commit: "9da63d71ae17251ca91f8e7898857533d9917f17",
                   # A merged pull request waits on no CI, so the read gives no push time (conductor#533).

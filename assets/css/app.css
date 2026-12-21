@@ -61,6 +61,8 @@
   --color-neutral-content: #edf2f5;
   --color-info: #7dd3fc;
   --color-info-content: #11151b;
+  --bar-done: #a7e791;
+  --bar-shipped: #507647;
   --color-success: #4ade80;
   --color-success-content: #11151b;
   --color-warning: #fbbf24;
@@ -100,6 +102,8 @@
   --color-neutral-content: #182129;
   --color-info: #0369a1;
   --color-info-content: #ffffff;
+  --bar-done: #307723;
+  --bar-shipped: #6c8d62;
   --color-success: #15803d;
   --color-success-content: #ffffff;
   --color-warning: #b45309;
@@ -127,6 +131,12 @@
   --color-idle: var(--idle);
   --color-line: var(--line);
   --color-muted: var(--muted);
+  /* The milestone bar (conductor#667, test/visual/designs/progress-motion.html): the done part of an open milestone,
+     drawn at 80 %, and of a shipped one, a dark muted green at full color. Each passes 3:1 against the track
+     (kept by `test/conductor_web/components/milestone_bar_contrast_test.exs`). The light done green is darker than
+     the light accent, which alone stays at 2.87:1. */
+  --color-bar-done: var(--bar-done);
+  --color-bar-shipped: var(--bar-shipped);
   /* The Engineers panel of the Progress page (conductor#453, test/visual/designs/progress-lanes.html): its small text
      sizes and line heights (a pill and a Lane title, a Card of the tray, a description) and the measure of a
      description, the radius of a Card in the dependency tray, the tray's color (a mix of two base colors, so it follows
