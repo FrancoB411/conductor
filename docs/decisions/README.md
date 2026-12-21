@@ -133,3 +133,4 @@ read a record for the why.
 | The merge budget and the green time | [The merge budget reads Gitea](20261220044155-the-merge-budget-reads-gitea.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) |
 | The speed checks: the work budget in CI and the page load time | [Count work in CI, time real loads](20261220063609-speed-checks-count-work-and-time-real-loads.md) |  |
 | The info pop-up of a Performance chart | [A native popover by its icon](20261221033559-the-info-pop-up-is-a-native-popover.md) |  |
+| The milestone bar of the Progress page | [A calm bar, and a muted shipped bar](20261221192047-a-milestone-bar-is-calm-and-a-shipped-bar-is-muted.md) |  |

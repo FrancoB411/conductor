@@ -179,8 +179,9 @@ row's story pages match it (kept by `test/visual/stories.spec.mjs`).
 The calm bar (conductor#667): an open milestone's bar shows its done and running parts at 80 % of their colors; a
 shipped milestone's bar shows its done part in a dark muted green at full color, and its name is dimmed. The light
 theme draws the open done part in a darker green than its accent. The Owner approved the bar on 2026-12-21, in
-version 6 of the mockup, after version 5 made the open milestones "look like they're disabled". Each bar color passes
-3:1 against the track and the panel (kept by `test/conductor_web/components/milestone_bar_contrast_test.exs`). The
+version 6 of the mockup, after version 5 made the open milestones "look like they're disabled". The
+[decision](../../../docs/decisions/20261221192047-a-milestone-bar-is-calm-and-a-shipped-bar-is-muted.md) records the
+choice. Each bar color passes 3:1 against the track and the panel (kept by `test/conductor_web/components/milestone_bar_contrast_test.exs`). The
 "Merged today" pill centers its dot, label and count on one line, on the Owner's word of the same day (kept by
 `test/conductor_web/live/progress_live_test.exs`). The page and the story pages match the approved design (kept by
 `test/visual/progress.spec.mjs` and `test/visual/stories.spec.mjs`).
