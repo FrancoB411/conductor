@@ -1,0 +1,73 @@
+defmodule Conductor.ConductorCommandTest do
+  # dendral/conductor#686: `conductor start` and `conductor status` (scripts/conductor) end with the line that opens
+  # the TechLead, and a start that fails ends with its error. The stand-in systemctl (test/fixtures/shell/systemd) runs
+  # a unit of this test, whose start succeeds or fails; the stand-in sudo runs its command as the test's user, who is
+  # the unit's user.
+  use ExUnit.Case, async: true
+
+  @moduletag :tmp_dir
+  @attach "Open the TechLead: conductor attach tech-lead"
+
+  setup %{tmp_dir: tmp} do
+    bin = Path.join(tmp, "bin")
+    File.mkdir_p!(bin)
+    File.ln_s!(Path.expand("test/fixtures/shell/sudo"), Path.join(bin, "sudo"))
+    File.write!(Path.join(bin, "journalctl"), "#!/bin/sh\ncat '#{tmp}/journal' 2>/dev/null\n")
+    File.chmod!(Path.join(bin, "journalctl"), 0o755)
+    File.write!(Path.join(tmp, "tools.conf"), "TOOL=tmux:/nix/store/x-tmux/bin/tmux\n")
+    {user, 0} = System.cmd("id", ["-un"])
+
+    env = %{
+      "HOME" => tmp,
+      "PATH" =>
+        Enum.join([bin, Path.expand("test/fixtures/shell/systemd"), "/usr/bin", "/bin"], ":"),
+      "FAKE_SYSTEMD_UNIT" => Path.join(tmp, "conductor.service"),
+      "FAKE_SYSTEMD_STATE" => Path.join(tmp, "systemd.state"),
+      "FAKE_SYSTEMD_LOG" => Path.join(tmp, "systemd.log"),
+      "FAKE_SYSTEMD_JOURNAL" => Path.join(tmp, "journal"),
+      "CONDUCTOR_TOOLS_CONF" => Path.join(tmp, "tools.conf")
+    }
+
+    {:ok, %{env: env, user: String.trim(user)}}
+  end
+
+  defp unit(ctx, exec),
+    do:
+      File.write!(ctx.env["FAKE_SYSTEMD_UNIT"], """
+      User=#{ctx.user}
+      ExecStartPre=true
+      ExecStart=#{exec}
+      ExecReload=#{exec}
+      """)
+
+  defp conductor(ctx, arg),
+    do:
+      System.cmd(Path.expand("scripts/conductor"), [arg],
+        env: Enum.to_list(ctx.env),
+        stderr_to_stdout: true
+      )
+
+  defp last_line(out), do: out |> String.split("\n", trim: true) |> List.last()
+
+  test "a start that works ends with the line that opens the TechLead", ctx do
+    unit(ctx, "echo 'start: Conductor works'")
+    {out, 0} = conductor(ctx, "start")
+    assert out =~ "start: Conductor works"
+    assert last_line(out) == @attach
+  end
+
+  test "a start that fails ends with its error, not the line", ctx do
+    unit(ctx, "false")
+    {out, 1} = conductor(ctx, "start")
+    assert last_line(out) == "conductor: the start failed: the lines above say why."
+    refute out =~ @attach
+  end
+
+  test "the status ends with the line that opens the TechLead, after the pinned tools", ctx do
+    unit(ctx, "true")
+    File.write!(ctx.env["FAKE_SYSTEMD_STATE"], "active\n")
+    {out, 0} = conductor(ctx, "status")
+    assert out =~ "conductor: the pinned tmux: /nix/store/x-tmux/bin/tmux"
+    assert last_line(out) == @attach
+  end
+end
