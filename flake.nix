@@ -37,9 +37,14 @@
         } > $out
       '';
     in {
-      # The Podman of the Engineers' containers: the root step builds it from the root-owned copy of this flake, keeps it
-      # with an out-link, and pins its /nix/store path (scripts/setup-session-helper.sh, conductor#653).
-      packages.${system}.podman = pkgs.podman;
+      # The tools that the root step builds from the root-owned copy of this flake, keeps with an out-link each, and pins
+      # by their /nix/store path (scripts/setup-session-helper.sh).
+      packages.${system} = {
+        # The Podman of the Engineers' containers (conductor#653).
+        podman = pkgs.podman;
+        # The tmux of the devShell, so `conductor attach` talks to Conductor's tmux server with its version (conductor#676).
+        tmux = pkgs.tmux;
+      };
 
       # mkShell brings the C compiler and make that exqlite needs to build.
       # Elan fetches the Lean of the lean-toolchain file, which Lynx needs to check the laws of test/laws/ (conductor#64).
