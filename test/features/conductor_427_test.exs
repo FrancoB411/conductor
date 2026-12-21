@@ -142,7 +142,7 @@ defmodule Conductor.Features.Conductor427Test do
 
     [bar] =
       drawer
-      |> LazyHTML.query("summary svg[data-milestone-bar] rect.fill-accent")
+      |> LazyHTML.query("summary svg[data-milestone-bar] rect[data-bar-done]")
       |> Enum.to_list()
 
     # 2 of 7 closed: the green part of the bar.

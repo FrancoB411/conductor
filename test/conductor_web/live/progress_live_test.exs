@@ -248,6 +248,10 @@ defmodule ConductorWeb.ProgressLiveTest do
     doc = LazyHTML.from_fragment(render(element(view, "#measure-cards_merged-chart")))
     assert doc |> LazyHTML.query("[data-tick]") |> Enum.count() == 24
     assert has_element?(view, "#merged-today", "3")
+
+    # The dot, the label and the count share one centerline (conductor#667): the pill centers its items.
+    assert has_element?(view, "div.items-center > #merged-today")
+    refute has_element?(view, "div.items-baseline > #merged-today")
   end
 
   # The today Fact that the Measures Sensor sends at @t0: the last 24 hours, with `merges` (conductor#619).
