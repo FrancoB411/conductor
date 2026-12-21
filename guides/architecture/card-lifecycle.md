@@ -387,7 +387,10 @@ changes. So the Owner or the TechLead runs any Check of a Card again with one Co
    so the new review gates the Card as any review does: a pass moves the Card on, and a failure keeps it in Build and
    gives its Engineer one more Fresh Start. So an answer in the pull request text gets a review with no new commit
    ([conductor#473](https://git.dendral.net/dendral/conductor/issues/473)) (kept by
-   `test/features/conductor_473_test.exs`).
+   `test/features/conductor_473_test.exs`). A change of the Card's text after that failed review is such a request
+   too, at the time of the change, with no `run_check_again`: the review marker names the digest of the Card text that
+   it read ([conductor#651](https://git.dendral.net/dendral/conductor/issues/651)) (kept by
+   `test/features/conductor_651_test.exs`).
 6. A request that runs nothing gets an answer that names the reason, not `ran_again`: the Check where the walk stops
    first, or the fix that has nothing new to run. The StateKeeper keeps no request for a Check that the walk does not
    reach, so no fix runs later on Facts that nobody asked about (kept by `test/features/conductor_473_test.exs`).
