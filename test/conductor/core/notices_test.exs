@@ -70,6 +70,27 @@ defmodule Conductor.Core.NoticesTest do
                Notices.of(@card, facts(before), facts(after_edit), :build)
     end
 
+    # conductor#677: the Engineer writes the Read-back itself, so its edit is no Input of the Engineer.
+    test "a change of the Read-back alone gives no notice, nor does a Read-back that came or went" do
+      empty = CardText.valid() <> "### Read-back\n\n"
+      written = CardText.valid() <> "### Read-back\n- **Goal:** one.\n"
+
+      assert Notices.of(@card, facts(empty), facts(written), :build) == []
+      assert Notices.of(@card, facts(CardText.valid()), facts(written), :build) == []
+      assert Notices.of(@card, facts(written), facts(CardText.valid()), :build) == []
+    end
+
+    test "a change of the Read-back and another section names the other section only" do
+      before = CardText.valid() <> "### Read-back\n- **Goal:** one.\n"
+
+      after_edit =
+        CardText.valid(put: %{"Implementation Plan" => "- `lib/conductor/core/notices.ex`"}) <>
+          "### Read-back\n- **Goal:** two.\n"
+
+      assert [%{input: "card_changed", detail: "Implementation Plan"}] =
+               Notices.of(@card, facts(before), facts(after_edit), :build)
+    end
+
     test "the same new text names the same key, so ObanUniqueJob drops a repeat" do
       before = facts(CardText.valid())
       now = facts(CardText.valid(put: %{"Out of Scope" => "- More."}))
