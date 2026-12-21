@@ -20,7 +20,8 @@ defmodule Conductor.Core.CardSpec do
   It reads the lines of `### Enforced Rules` too (`enforced_rules/1`, conductor#260): the Engineer's first prompt lists
   them as tasks, and the code review checks each of them (`ENFORCED n`). `check_files/1` reads the check files that a
   line names, the same way for a Card and for a guide. `by_review?/1`, `review_mark?/1` and `review_reason/1` read the
-  marker `checked by review:` of a rule that no code can check. `Conductor.Core.Epic` checks an Epic's Feature by rule 2 too
+  marker `checked by review:` of a rule that no code can check, or its second form `rated by review:`, whose miss never
+  blocks a Card (`rated_mark?/1`, conductor#643). `Conductor.Core.Epic` checks an Epic's Feature by rule 2 too
   (`gherkin_problems/2`), and finds its section with `section/2` (conductor#201).
 
   Pure functions: the same text always gives the same result.
@@ -46,12 +47,13 @@ defmodule Conductor.Core.CardSpec do
   # A check file: a path in backticks under one of the folders that hold checks, with a file extension.
   @check_file ~r/`((?:test|credo|scripts)\/[\w.\/-]*\.\w+)`/
 
-  # The marker of a rule that no code can check (card-writing-guide.md, `### Enforced Rules`). Each reader of the marker
-  # calls this module.
-  @by_review "checked by review:"
+  # The marker of a rule that no code can check (card-writing-guide.md, `### Enforced Rules`), or of a rule that the
+  # code review rates and that never blocks (conductor#643). Each reader of the marker calls this module.
+  @by_review "(?:checked|rated) by review:"
   @checked_by_review Regex.compile!(@by_review, "i")
   # The marker as a guide line writes it, in parentheses. A marker in backticks only names the marker.
   @review_mark Regex.compile!("(?<!`)\\(" <> @by_review, "i")
+  @rated_mark ~r/(?<!`)\(rated by review:/i
   # The marker and its reason, up to the end of the line, with no last period.
   @review_reason Regex.compile!(@by_review <> "\\s*(.*?)\\.?\\s*$", "i")
 
@@ -155,7 +157,7 @@ defmodule Conductor.Core.CardSpec do
   end
 
   @doc ~S"""
-  True when `line` says `checked by review:`: a rule that no code can check.
+  True when `line` says `checked by review:` or `rated by review:`: a rule that no code can check.
 
       iex> Conductor.Core.CardSpec.by_review?("A rule: checked by review: no code reads prose.")
       true
@@ -165,7 +167,7 @@ defmodule Conductor.Core.CardSpec do
 
   @doc ~S"""
   True when `line`, a line of a guide, marks the rule of its section as checked by the code review: it holds
-  `(checked by review:`. A marker in backticks only names the marker.
+  `(checked by review:`, or `(rated by review:` (`rated_mark?/1`). A marker in backticks only names the marker.
 
       iex> Conductor.Core.CardSpec.review_mark?("Do it (checked by review: no test reads it).")
       true
@@ -176,7 +178,19 @@ defmodule Conductor.Core.CardSpec do
   def review_mark?(line), do: Regex.match?(@review_mark, line)
 
   @doc ~S"""
-  The reason after `checked by review:` in `line`, with no last period: nil when `line` has no
+  True when `line`, a line of a guide, marks the rule of its section as rated by the code review (conductor#643): it
+  holds `(rated by review:`. The review records a miss of a rated rule and never blocks a Card for it.
+
+      iex> Conductor.Core.CardSpec.rated_mark?("Write short sentences (rated by review: a reader judges each line).")
+      true
+      iex> Conductor.Core.CardSpec.rated_mark?("Do it (checked by review: no test reads it).")
+      false
+  """
+  @spec rated_mark?(String.t()) :: boolean()
+  def rated_mark?(line), do: Regex.match?(@rated_mark, line)
+
+  @doc ~S"""
+  The reason after `checked by review:` or `rated by review:` in `line`, with no last period: nil when `line` has no
   marker.
 
       iex> Conductor.Core.CardSpec.review_reason("A rule: checked by review: no code reads prose.")

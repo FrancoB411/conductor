@@ -14,7 +14,9 @@ defmodule Conductor.Core.CodeReview do
      check file that its line names and that the diff does not hold. A line that says `checked by review:` names no check
      file, so its row never blocks. Any other Fail row is advice. A plain code check fails an `ENFORCED` row whose
      quoted Rule is in a Guide line that does not name its Check (`CodeReview.EnforcedRules`, conductor#287): its row
-     names the Guide line and the text to add, and it needs no citation of the Reviewer.
+     names the Guide line and the text to add, and it needs no citation of the Reviewer. A RULE row of a guide section
+     marked `(rated by review: ...)` never blocks (conductor#643): its Fail shows as `Rated`, and the comment records
+     it in `rated`.
   3. **The blocking set can only shrink.** In each round after the first, a row blocks only when it blocked in the
      round before. So a later round never adds a blocking row.
   4. **A budget of fix tries.** The Engineer gets `@fix_tries` tries; when the review after the last try still blocks,
@@ -42,13 +44,14 @@ defmodule Conductor.Core.CodeReview do
           blocks?: boolean()
         }
 
-  @typedoc "The result of one review."
+  @typedoc "The result of one review. A result with no `rated` has no rated miss."
   @type result :: %{
-          rows: [row()],
-          score: {String.t(), String.t()},
-          round: pos_integer(),
-          blocking: [String.t()],
-          verdict: String.t()
+          required(:rows) => [row()],
+          required(:score) => {String.t(), String.t()},
+          required(:round) => pos_integer(),
+          required(:blocking) => [String.t()],
+          optional(:rated) => [String.t()],
+          required(:verdict) => String.t()
         }
 
   @doc """
@@ -122,8 +125,7 @@ defmodule Conductor.Core.CodeReview do
           [EnforcedRules.guide()]
         ) :: result()
   def judge(answer, items, diff, history, guides \\ []) do
-    texts = Map.new(items, &{&1.key, &1.text})
-    {score, rows} = rows(answer, texts)
+    {score, rows, texts} = rows(answer, items)
     {rows, checked} = EnforcedRules.check(rows, items, guides)
 
     blocking =
@@ -136,18 +138,34 @@ defmodule Conductor.Core.CodeReview do
       score: score,
       round: round,
       blocking: blocking,
+      rated: rated(rows),
       verdict: verdict(blocking, round)
     }
   end
 
-  # The Score of `answer` with its reason, and its rows of the checklist whose texts are `texts`, once each, with a
-  # Pass or a Fail.
-  defp rows(answer, texts) do
+  defp rated(rows), do: for(%{result: "Rated", key: key} <- rows, do: key)
+
+  # `rows` with each Fail row of a rated item of `items` as `Rated` (conductor#643), which no later step reads as a
+  # Fail.
+  defp rate(rows, items) do
+    rated = for %{rated: true, key: key} <- items, do: key
+
+    for row <- rows do
+      if row.result == "Fail" and row.key in rated, do: %{row | result: "Rated"}, else: row
+    end
+  end
+
+  # The Score of `answer` with its reason, its rows of the checklist `items`, once each, with a Pass, a Fail or a Rated
+  # (`rate/2`), and the text of each item by its key.
+  defp rows(answer, items) do
+    texts = Map.new(items, &{&1.key, &1.text})
     {score, rows} = answer |> Answer.rows() |> Enum.split_with(&(&1.key == "SCORE"))
     rows = Enum.uniq_by(rows, & &1.key)
 
-    {score(score),
-     for(row <- rows, Map.has_key?(texts, row.key), row.result in ["Pass", "Fail"], do: row)}
+    rows =
+      for row <- rows, Map.has_key?(texts, row.key), row.result in ["Pass", "Fail"], do: row
+
+    {score(score), rate(rows, items), texts}
   end
 
   # The keys of the Fail rows whose quote is in the text of their own checklist row and whose Where verifies.
