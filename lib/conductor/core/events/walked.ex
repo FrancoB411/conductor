@@ -45,7 +45,8 @@ defmodule Conductor.Core.Events.Walked do
             failed_commits: failed,
             behind: behind(facts),
             listed: listed(facts),
-            scenarios: scenarios(facts)
+            scenarios: scenarios(facts),
+            owner_step: Facts.owner_step(facts)
           },
           Facts.card_text_and_epic(facts)
         )

@@ -173,6 +173,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def card(card), do: GenServer.call(__MODULE__, {:card, card})
 
   @doc """
+  The last `PullRequest` Fact of `card`, or nil. The GitHost Sensor reads the logs of a red commit once, and takes its
+  failed jobs from this Fact at each later read of the same red commit (conductor#674).
+  """
+  @spec pull_request(binary()) :: struct() | nil
+  def pull_request(card), do: GenServer.call(__MODULE__, {:pull_request, card})
+
+  @doc """
   `command` with the Card text and the Epic of its Card, from its Facts (`Conductor.Core.Facts.card_text_and_epic/1`,
   conductor#526): each nil when the StateKeeper holds none. The API puts them into the start and the restart of an
   Engineer, as the CommandPicker puts them into its own, so StartEngineer and RestartEngineer read no Card and no
@@ -436,6 +443,9 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call({:card, card}, _from, state),
     do: {:reply, get_in(state.cards, [card, :facts, :card]), state}
+
+  def handle_call({:pull_request, card}, _from, state),
+    do: {:reply, get_in(state.cards, [card, :facts, :pull_request]), state}
 
   def handle_call({:card_text_and_epic, card}, _from, state),
     do: {:reply, Facts.card_text_and_epic(get_in(state.cards, [card, :facts]) || %{}), state}

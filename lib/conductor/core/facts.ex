@@ -210,6 +210,16 @@ defmodule Conductor.Core.Facts do
   def failed_commits(%{failed_commits: %FailedCommits{heads: heads}}), do: heads
   def failed_commits(_facts), do: []
 
+  @doc """
+  The Owner steps of the Card's red newest commit, one line each, when every failed job of it names one
+  (`Conductor.Core.Facts.PullRequest.with_failed_jobs/2`, conductor#674): then CI waits on the Owner, not on the Engineer. nil while CI
+  passes or runs, and when a failed job names no Owner step.
+  """
+  @spec owner_step(t()) :: String.t() | nil
+  def owner_step(%{pull_request: %PullRequest{owner_step: step}}), do: step
+
+  def owner_step(_facts), do: nil
+
   @doc "The newest commit of the Card's pull request: nil before the Card has one."
   @spec head(t()) :: String.t() | nil
   def head(%{pull_request: %{head: head}}), do: head

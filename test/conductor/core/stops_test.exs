@@ -583,6 +583,31 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(engineer: idle, ci: "error"), @now) == {"ci-failed", @before}
     end
 
+    # conductor#674: each failed job of the newest commit names an Owner step, so only the Owner clears the red CI.
+    test "A red CI whose failed jobs each name an Owner step is owner-decision, whose text names the step" do
+      step = "OWNER STEP: make review-writes REPO=Dendral-Platform PR=954"
+      idle = engineer("Stop", text: "Pushed.")
+
+      for engineer <- [idle, nil], ci <- ["failure", "error"] do
+        view = view(engineer: engineer, ci: ci, pull: 954, owner_step: step)
+
+        assert [{:start, %{cause: "owner-decision", text: ^step}}] =
+                 Stops.changes(nil, view, @now)
+      end
+
+      # Each Stop names the one Actor who ends it: the Owner, who sees it on the Owner's to-do list.
+      assert Stops.ender(%{cause: "owner-decision", text: step}) == "owner"
+
+      # A red job with no Owner step waits on the Engineer, as before.
+      assert cause(view(engineer: idle, ci: "failure", owner_step: nil), @now) ==
+               {"ci-failed", @before}
+
+      # Green CI on the newest commit ends the Stop.
+      open = %{cause: "owner-decision", began_at: @before, text: step}
+      green = view(engineer: idle, ci: "success", pull: 954)
+      assert [{:end, _at, _by} | _starts] = Stops.changes(open, green, @now)
+    end
+
     # conductor#160: the Card's branch has an open pull request that Gitea does not link to the Card.
     test "An idle Engineer of a Card in Build with an unlinked pull request is pull-request-unlinked" do
       unlinked = %{card: "conductor#160", pull: 182}

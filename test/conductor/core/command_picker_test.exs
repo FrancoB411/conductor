@@ -360,6 +360,31 @@ defmodule Conductor.Core.CommandPickerTest do
       event = %CardChanged{card: "c#1", stage: :build, fix: :tell_engineer, column: "Build"}
       assert CommandPicker.pick(event) == []
     end
+
+    # conductor#674: an Engineer gets a Fresh Start only for a failure it can fix. When each failed job of the newest
+    # commit names an Owner step, only the Owner clears it.
+    test "a red commit whose failed jobs each name an Owner step gives no TellEngineer and no Fresh Start" do
+      step = "OWNER STEP: make review-writes REPO=Dendral-Platform PR=954"
+
+      for failed <- [["a"], ["a", "b"], ["a", "b", "c"]] do
+        event = %CardChanged{
+          card: "c#1",
+          stage: :build,
+          fix: :tell_engineer,
+          fingerprint: "v1:ci-green",
+          head: List.last(failed),
+          column: "Build",
+          failed_commits: failed,
+          owner_step: step
+        }
+
+        assert CommandPicker.pick(event) == [], inspect(failed)
+
+        # The same Event with no Owner step tells the Engineer, or gives it the Fresh Start.
+        assert [%{command: command} | _] = CommandPicker.pick(%{event | owner_step: nil})
+        assert command in [:tell_engineer, :fresh_start]
+      end
+    end
   end
 
   describe "the Fresh Start" do
