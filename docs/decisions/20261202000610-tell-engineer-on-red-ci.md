@@ -1,4 +1,4 @@
-# 0020: Conductor Tells the Engineer Once When CI Ends Red
+# Conductor Tells the Engineer Once When CI Ends Red
 
 **Date:** Tue 2026-12-01
 

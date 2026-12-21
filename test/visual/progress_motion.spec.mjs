@@ -454,8 +454,9 @@ test("the charts draw in from the left", async ({ page }) => {
   await page.addInitScript(recordCss)
   await open(page)
   const reduced = await reducedMotion(page)
+  // The page loads its measures in the background after its first render (conductor#603), so the spec waits for them.
+  await expect(page.locator("#performance [data-chart]").nth(1), "the page draws today's charts").toBeAttached()
   const charts = await page.locator("#performance [data-chart]").count()
-  expect(charts, "the page draws today's charts").toBeGreaterThan(1)
 
   // Each line and each hour tick sits in the window that the clip edge of its chart moves: no part shows before it.
   const unclipped = await page.evaluate(() =>

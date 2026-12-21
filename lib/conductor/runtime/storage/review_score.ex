@@ -13,6 +13,9 @@ defmodule Conductor.Runtime.Storage.ReviewScore do
   **Remover:** at each weekly pass, the StateKeeper deletes the rows recorded more than 56 days ago
   (`StateKeeper.RefactorTable`). A Card that stays in Build or Review for more than 56 days records its review again,
   as a row of the week of that pass.
+
+  **Home:** Gitea: each review comment on the pull request holds its Score row. The table is a copy, and card
+  conductor#636 deletes it (docs/decisions/20261221001814-each-table-names-its-home.md).
   """
 
   use Ecto.Schema
