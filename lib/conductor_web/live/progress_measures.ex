@@ -18,6 +18,11 @@ defmodule ConductorWeb.ProgressMeasures do
   It also gives the count of the Cards merged today: the sum of the hours of "Cards merged per hour" from the Owner's
   midnight. It computes no measure. The values come from the one Query of the window (`Queries.Performance.today/1`).
 
+  A window with no hour is unread: no Sensor read it since the start of Conductor, as after a start or a Deploy. "A
+  value that no Sensor read since the start is unknown, not empty" (conductor#685, after the rule of conductor#649). So
+  each measure of an unread window is `loading`, with no value and no note, and the count of the Cards merged today is
+  `:loading`, not 0. "not measured" is only for a measure that a read window holds no value of.
+
   The state of an hour is `:success` on the Owner's goal, `:warning` off goal, and `:error` far off goal. The lines of
   far off goal come from the approved mockup (`test/visual/designs/progress-motion.html`, item 8). An hour with no value is `:idle`.
   "Cards merged per hour" is on goal at each hour before 9 AM on the Owner's clock. So a quiet night is no hour off
@@ -133,7 +138,8 @@ defmodule ConductorWeb.ProgressMeasures do
   @doc """
   The seven measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
   value at the newest hour, and the value, the state and the Owner's clock hour of each hour. A measure with no value
-  at the newest hour is "not measured". `tile` is the place of the measure on the page, from 0.
+  at the newest hour is "not measured". Each measure of an unread window, with no hour, is `loading`. `tile` is the
+  place of the measure on the page, from 0.
   """
   @spec of(%{period: String.t() | nil, hours: [map()]}) :: [map()]
   def of(%{hours: hours} = today) do
@@ -147,9 +153,11 @@ defmodule ConductorWeb.ProgressMeasures do
 
   @doc """
   The Cards merged today. It sums "Cards merged per hour" over the hours from the Owner's midnight to now. Midnight is
-  the newest hour at 12 AM.
+  the newest hour at 12 AM. `:loading` for an unread window, with no hour.
   """
-  @spec merged_today(%{hours: [map()]}) :: non_neg_integer()
+  @spec merged_today(%{hours: [map()]}) :: non_neg_integer() | :loading
+  def merged_today(%{hours: []}), do: :loading
+
   def merged_today(%{hours: hours}),
     do:
       hours
@@ -185,6 +193,7 @@ defmodule ConductorWeb.ProgressMeasures do
       value: value,
       unit: unit,
       measured: number != nil,
+      loading: today.hours == [],
       detail:
         detail(today, measure && number, %{
           name: name,
@@ -285,7 +294,8 @@ defmodule ConductorWeb.ProgressMeasures do
   defp on_target?(n, target, :under), do: n < target
 
   # The note under the chart: the value of now, the sum of a count over the window, and the Owner's goal.
-  defp detail(%{hours: []}, _number, _of), do: "not counted yet"
+  # An unread window has no note: the tile says that it loads.
+  defp detail(%{hours: []}, _number, _of), do: ""
   defp detail(_today, nil, _of), do: "no value in 24 h"
 
   defp detail(_today, number, %{name: name, meets: meets, values: values, measure: measure}) do

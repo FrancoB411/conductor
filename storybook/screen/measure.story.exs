@@ -1,6 +1,7 @@
 defmodule Storybook.Screen.Measure do
-  # A Performance measure as a dashboard tile (conductor#582). Its states are: no data yet, on its goal, an hour off
-  # its goal, an hour far off its goal, and not measured. Phoenix Storybook gives each state its own `id`. The states
+  # A Performance measure as a dashboard tile (conductor#582). Its states are: loading before the Measures Sensor's
+  # first read since the start (conductor#685), on its goal, an hour off its goal, an hour far off its goal, and not
+  # measured. Phoenix Storybook gives each state its own `id`. The states
   # with a value have the info icon of conductor#645 at the right of the label; test/visual/measure_info.spec.mjs shows
   # its open pop-up on the Progress page.
   use PhoenixStorybook.Story, :component
@@ -11,10 +12,11 @@ defmodule Storybook.Screen.Measure do
   def variations do
     [
       %Variation{
-        id: :empty,
+        id: :loading,
         attributes: %{
           label: "Lead time (Build to merge)",
-          detail: "not counted yet",
+          loading: true,
+          detail: "",
           clock: []
         }
       },

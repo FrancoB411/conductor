@@ -4,6 +4,11 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   `ConductorWeb.ProgressMeasures` gives has the words of its info pop-up: what it counts, two or three usual causes of
   red, a chart of the page to read next, and a scale that holds its goal, its far line and its normal band. Its tile
   then draws the info icon, and the pop-up holds the four parts of the approved design in their order.
+
+  Keeps the rule of conductor#685: "A value that no Sensor read since the start is unknown, not empty". A window with
+  no hour, which no read of the Measures Sensor since the start covers, gives each measure as loading, never "not
+  measured" or "not counted yet", and the count of the Cards merged today as `:loading`, never 0. "not measured" is
+  only for a measure that a read window holds no value of.
   """
 
   use ExUnit.Case, async: true
@@ -88,6 +93,39 @@ defmodule ConductorWeb.ProgressMeasuresTest do
 
       assert Enum.dedup(parts) == [:counts, :where_it_stands, :red, :next], measure.label
     end
+  end
+
+  test "a window that no Sensor read since the start is unknown: each measure loads, and the merged count is no 0" do
+    unread = %{period: "last-24-hours", hours: []}
+
+    for measure <- ProgressMeasures.of(unread) do
+      assert %{loading: true, detail: "", value: nil} = measure
+
+      doc = render_component(&ScreenComponents.measure/1, measure) |> LazyHTML.from_fragment()
+      value = LazyHTML.query(doc, "##{measure.id}-value")
+
+      assert LazyHTML.attribute(value, "data-loading") == [""], measure.label
+      assert LazyHTML.text(value) =~ "reading the last 24 hours"
+      assert LazyHTML.query(value, "[data-pulse]") |> Enum.count() == 1
+      refute LazyHTML.text(doc) =~ "not counted yet"
+      assert LazyHTML.query(doc, "##{measure.id}-note") |> Enum.count() == 0
+    end
+
+    assert ProgressMeasures.merged_today(unread) == :loading
+  end
+
+  test "a read window with no value of a measure shows that measure as not measured, not as loading" do
+    %{hours: [first, second]} = read = today()
+    hours = for hour <- [first, second], do: %{hour | measures: tl(hour.measures)}
+    [no_value | measured] = ProgressMeasures.of(%{read | hours: hours})
+
+    assert %{id: "measure-cards_merged", loading: false, measured: false} = no_value
+    doc = render_component(&ScreenComponents.measure/1, no_value) |> LazyHTML.from_fragment()
+    assert LazyHTML.text(LazyHTML.query(doc, "#measure-cards_merged-value")) =~ "not measured"
+    assert LazyHTML.query(doc, "[data-loading]") |> Enum.count() == 0
+
+    for measure <- measured, do: assert(%{loading: false, measured: true} = measure)
+    assert ProgressMeasures.merged_today(%{read | hours: hours}) == 0
   end
 
   test "a measure with no hour of today still has its info, with no value of now" do

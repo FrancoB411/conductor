@@ -418,8 +418,8 @@ defmodule ConductorWeb.ProgressRowsTest do
     assert %{measured: false, detail: "no value in 24 h", group: "Reliability"} =
              measures["measure-owner_messages_per_card"]
 
-    # Before the Measures Sensor read today: no hour.
-    assert %{detail: "not counted yet", measured: false} =
+    # Before the Measures Sensor read the window since the start: no hour, and the measure loads (conductor#685).
+    assert %{detail: "", loading: true} =
              Map.new(ProgressRows.of(read()).measures, &{&1.id, &1})["measure-lead_time"]
   end
 

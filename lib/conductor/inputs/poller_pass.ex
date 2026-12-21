@@ -8,8 +8,9 @@ defmodule Conductor.Inputs.PollerPass do
   - `:engineers`: the state line of each Engineer (`Sensors.Engineers.read_all/0`), every `every`.
   - `:git_host`: the dependencies of the open Cards (`Sensors.GitHost.read_dependencies/0`), every `every`, only when
     the config names a roadmap repo (conductor#73).
-  - `:measures`: the inputs of the Performance measures of each due day and week (`Sensors.Measures.read/0`,
-    conductor#94), every `measures_every` (10 minutes): a period is due once, after its end.
+  - `:measures`: the inputs of the Performance measures of each due day and week (`Sensors.Measures.FirstClock.read/1`,
+    conductor#94), every `measures_every` (10 minutes): a period is due once, after its end. Each read first waits
+    for the StateKeeper's first Clock Fact, up to 30 seconds (conductor#685).
   - `:clock`: the time (`Sensors.Clock.read/0`), every `clock_every` (1 s), so the StateKeeper records the Stops each
     second, and no read of another Sensor holds it.
 
@@ -22,8 +23,11 @@ defmodule Conductor.Inputs.PollerPass do
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.Sensors.GitHost
-  alias Conductor.Inputs.Sensors.Measures
+  alias Conductor.Inputs.Sensors.Measures.FirstClock
   alias Conductor.Runtime.Poller
+
+  # The longest wait of a Measures read for the StateKeeper's first Clock Fact, in ms (conductor#685).
+  @first_clock_wait 30_000
 
   @doc """
   The Poller of each Sensor, with the interval and the time limit of `config`
@@ -67,7 +71,7 @@ defmodule Conductor.Inputs.PollerPass do
   defp run(:board), do: &Board.read_all/0
   defp run(:engineers), do: &Engineers.read_all/0
   defp run(:git_host), do: &GitHost.read_dependencies/0
-  defp run(:measures), do: &Measures.read/0
+  defp run(:measures), do: fn -> FirstClock.read(@first_clock_wait) end
   defp run(:clock), do: &Clock.read/0
 
   # The name and the telemetry id of the Poller of `sensor`; telemetry takes only atoms.

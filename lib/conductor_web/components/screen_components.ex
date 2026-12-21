@@ -502,9 +502,12 @@ defmodule ConductorWeb.ScreenComponents do
 
   @doc """
   The word "Loading" of a skeleton, with a dot that pulses: the panel and the drawer of a graph say it while the page
-  loads their content. Its `role="status"` lets a screen reader say it.
+  loads their content. Its `role="status"` lets a screen reader say it. A measure of the tray and the count "Merged
+  today" say it with their own `label` until the Measures Sensor's first read since the start (conductor#685).
   """
   attr :id, :string, default: nil
+  attr :label, :string, default: nil, doc: "the words of the mark; \"Loading\" when not given"
+  attr :class, :string, default: "text-sm", doc: "the size of the words"
 
   @spec loading_mark(map()) :: Phoenix.LiveView.Rendered.t()
   def loading_mark(assigns) do
@@ -513,13 +516,14 @@ defmodule ConductorWeb.ScreenComponents do
       id={@id}
       role="status"
       data-loading
-      class="inline-flex items-center gap-2 text-sm text-muted"
+      class={["inline-flex items-center gap-2 text-muted", @class]}
     >
       <span
         class="size-2 rounded-full bg-idle animate-pulse motion-reduce:animate-none"
         aria-hidden="true"
+        data-pulse
       ></span>
-      {gettext("Loading")}
+      {@label || gettext("Loading")}
     </p>
     """
   end
@@ -588,6 +592,8 @@ defmodule ConductorWeb.ScreenComponents do
   (`trend_line/1`). The tile ends with its note in the mono font.
 
   With no value, the tile shows a dash. `measured={false}` says that Conductor does not count the measure yet.
+  `loading` says that no Sensor read the window since the start (conductor#685): the tile says "reading the last 24
+  hours" with the loading mark of the page (`loading_mark/1`), and a grey bar that pulses stands in for its chart.
 
   The tile, its value, its chart and its note have the element ids `<id>`, `<id>-value`, `<id>-chart` and `<id>-note`.
   The chart's `clipPath`s need a unique `id` on the page.
@@ -604,6 +610,10 @@ defmodule ConductorWeb.ScreenComponents do
   attr :value, :string, default: nil
   attr :unit, :string, default: nil, doc: "the unit after the value, such as h or %"
   attr :measured, :boolean, default: true
+
+  attr :loading, :boolean,
+    default: false,
+    doc: "no Sensor read the window since the start: the tile shows the loading mark, not a value"
 
   attr :detail, :string,
     required: true,
@@ -644,8 +654,22 @@ defmodule ConductorWeb.ScreenComponents do
         </p>
         <.measure_info :if={@info} id={@id <> "-info"} label={@label} info={@info} state={@state} />
       </div>
+      <.loading_mark
+        :if={@loading}
+        id={@id <> "-value"}
+        label={gettext("reading the last 24 hours")}
+        class="h-8 text-note"
+      />
+      <div
+        :if={@loading}
+        id={@chart}
+        class="h-14 rounded-sm bg-base-300 animate-pulse motion-reduce:animate-none"
+        aria-hidden="true"
+        data-chart-loading
+      >
+      </div>
       <p
-        :if={!@measured}
+        :if={!@loading and !@measured}
         id={@id <> "-value"}
         class="progress-fade text-2xl font-bold text-idle"
         data-fade="value"
@@ -653,7 +677,7 @@ defmodule ConductorWeb.ScreenComponents do
         {gettext("not measured")}
       </p>
       <p
-        :if={@measured}
+        :if={!@loading and @measured}
         id={@id <> "-value"}
         class="progress-fade flex items-center gap-2 text-2xl font-bold tabular-nums"
         data-fade="value"
@@ -663,7 +687,7 @@ defmodule ConductorWeb.ScreenComponents do
         <small :if={@unit not in [nil, ""]} class="text-note font-medium text-muted">{@unit}</small>
       </p>
       <.trend_line
-        :if={@measured}
+        :if={!@loading and @measured}
         id={@chart}
         label={@label}
         values={@values}
@@ -673,6 +697,7 @@ defmodule ConductorWeb.ScreenComponents do
         state={@state}
       />
       <p
+        :if={!@loading}
         id={@id <> "-note"}
         class="progress-fade font-mono text-xs text-muted"
         data-fade="note"
