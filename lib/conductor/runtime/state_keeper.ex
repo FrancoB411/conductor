@@ -157,6 +157,14 @@ defmodule Conductor.Runtime.StateKeeper do
   def column(card), do: GenServer.call(__MODULE__, {:column, card})
 
   @doc """
+  The room for a restart of the Engineer of `card` under the Engineer limit (conductor#672;
+  `StateKeeper.EngineerQueue.room/3`): `:ok`, `{:full, limit, place}` with the place of `card` in the Build queue or
+  nil, or `:error` when a read failed.
+  """
+  @spec restart_room(binary()) :: :ok | {:full, pos_integer(), pos_integer() | nil} | :error
+  def restart_room(card), do: GenServer.call(__MODULE__, {:restart_room, card})
+
+  @doc """
   The last `Card` Fact of `card`, or nil. The tool policy reads its labels, by name and by id: only the Owner's word
   removes the label `change/irreversible` (conductor#72, conductor#216, conductor#126). The settings of the Card's
   Engineer read its text: a locked file that its Implementation Plan names is no longer denied (conductor#126).
@@ -568,6 +576,10 @@ defmodule Conductor.Runtime.StateKeeper do
 
     {:reply, :ok, turns(state, CardMarks.seen(engineers))}
   end
+
+  def handle_call({:restart_room, card}, _from, state),
+    do:
+      {:reply, CardMarks.restart_room(state.turns.seen, waiting(state.turns.queue), card), state}
 
   def handle_call(:controls, _from, state),
     do: {:reply, CardMarks.controls(state.turns.queue), state}

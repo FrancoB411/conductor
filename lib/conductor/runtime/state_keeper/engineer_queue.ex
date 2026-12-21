@@ -89,6 +89,34 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
     end
   end
 
+  @doc """
+  The room for a restart of the Engineer of `card` under the Engineer limit (conductor#672): the Engineer limit bounds
+  every start. `seen` is what the newest `Engineers` Fact saw, and `waiting` the Cards of the newest Build queue. `:ok`
+  when the Engineer of `card` runs, as a restart ends one session and starts one, or when fewer Engineers than the
+  limit run. Else `{:full, limit, place}`, with the place of `card` in `waiting` (nil for a Card that does not wait in
+  it): the Build queue starts its Engineer in its turn (conductor#654). It counts the running Engineers and reads the
+  limit now, as `pass/5` does, so a start since the newest pass counts. A failed read gives `:error`, and no restart
+  runs.
+  """
+  @spec room(seen(), [String.t()], String.t()) ::
+          :ok | {:full, pos_integer(), pos_integer() | nil} | :error
+  def room(seen, waiting, card) do
+    with {:ok, saved} <- SettingTable.all(),
+         {:ok, starts} <- Safely.run("read the starts of the Engineers", &Remover.starts/0) do
+      running = running(seen, starts)
+      limit = EngineerLimit.settings(saved)["max_running_cards"]
+
+      if MapSet.member?(running, card) or MapSet.size(running) < limit,
+        do: :ok,
+        else: {:full, limit, place(waiting, card, 1)}
+    end
+  end
+
+  # The place of `card` in `waiting`, from `at`, or nil.
+  defp place([card | _rest], card, at), do: at
+  defp place([_other | rest], card, at), do: place(rest, card, at + 1)
+  defp place([], _card, _at), do: nil
+
   # `queue` with the merge queue of each repo (conductor#548), and the Card text and the Epic of each waiting Card
   # (conductor#526).
   defp with_merging(queue, cards, order, updates),
