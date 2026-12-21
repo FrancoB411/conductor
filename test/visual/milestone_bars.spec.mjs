@@ -63,11 +63,11 @@ for (const { name, id, rows: fewest, closedOn } of panels) {
       // Line 1: the name on the left, the count on the right edge.
       expect(same(count.right, head.right), `${row}: the count ends at the right edge`).toBe(true)
       expect(title.right <= count.left, `${row}: the name stands left of the count`).toBe(true)
-      // Line 2: the bar under line 1, from the start of the name to the right edge, 6 px thick.
+      // Line 2: the bar under line 1, from the start of the name to the right edge, 4 px thick (conductor#667).
       expect(bar.top >= Math.max(title.bottom, count.bottom), `${row}: the bar is under the name and the count`).toBe(true)
       expect(same(bar.left, title.left), `${row}: the bar starts under the name`).toBe(true)
       expect(same(bar.right, head.right), `${row}: the bar ends at the right edge`).toBe(true)
-      expect(bar.height, `${row}: the bar is 6 px thick`).toBe(6)
+      expect(bar.height, `${row}: the bar is 4 px thick`).toBe(4)
       // A Shipped row shows its close date on line 1, beside the count.
       if (closedOn) {
         expect(date, `${row}: the close date`).not.toBeNull()
