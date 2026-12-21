@@ -7,7 +7,7 @@
 # (inactive, active or failed) is the file FAKE_SYSTEMD_STATE.
 #   start: ExecStartPre, then ExecStart, when the unit is not active.   stop: ExecStop.
 #   reload-or-restart: ExecReload when the unit is active, else the start.
-#   status, is-active, show --property=User --value: read the unit.   daemon-reload, enable, disable: log only.
+#   status [--lines=N], is-active, show --property=User --value: read the unit.   daemon-reload, enable, disable: log only.
 set -uo pipefail
 
 echo "$*" >> "$FAKE_SYSTEMD_LOG"
@@ -38,6 +38,9 @@ case "$1" in
   status)
     echo "* conductor.service - $(values Description)"
     echo "     Active: $(state)"
+    # --lines=N: as systemd, a blank line, then the last N lines of the journal of the unit.
+    lines=$(printf '%s\n' "$@" | sed -n 's/^--lines=//p')
+    if [ "${lines:-0}" -gt 0 ]; then echo; tail -n "$lines" "${FAKE_SYSTEMD_JOURNAL:-/dev/null}" 2>/dev/null; fi
     [ "$(state)" = active ] || exit 3 ;;
   is-active) state; [ "$(state)" = active ] ;;
   show) values User ;;

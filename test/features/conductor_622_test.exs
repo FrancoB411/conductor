@@ -73,6 +73,7 @@ defmodule Conductor.Features.Conductor622Test do
            [
              journal,
              Path.expand("test/fixtures/shell/systemd"),
+             Path.expand("test/fixtures/shell/nix"),
              Path.expand("test/fixtures/shell")
            ] ++
              [System.get_env("PATH")],
@@ -83,7 +84,7 @@ defmodule Conductor.Features.Conductor622Test do
         {"SETUP_HELPER_TEST", "1"},
         {"SETUP_HELPER_ROOT", root},
         {"SETUP_HELPER_HOME", start.home},
-        {"PODMAN", "/nix/store/0000-podman/bin/podman"},
+        {"FAKE_NIX_STORE", Path.join(tmp, "nix/store")},
         {"FAKE_SYSTEMD_UNIT", Path.join(root, "etc/systemd/system/conductor.service")},
         {"FAKE_SYSTEMD_STATE", systemd <> ".state"},
         {"FAKE_SYSTEMD_LOG", systemd <> ".log"},
