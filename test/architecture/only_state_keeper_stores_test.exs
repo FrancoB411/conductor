@@ -1,8 +1,8 @@
 defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
   @moduledoc """
-  Only the StateKeeper calls `Repo` and reads or writes the `card_states` table (guides/architecture/boundary.md,
-  rule 11). The `boundary` compiler keeps every module outside Runtime from `Repo`; this test keeps the other modules
-  of Runtime from it, and names each file that breaks the rule.
+  Only the StateKeeper calls `Repo` (guides/architecture/boundary.md, rule 11). The `boundary` compiler keeps every
+  module outside Runtime from `Repo`; this test keeps the other modules of Runtime from it, and names each file that
+  breaks the rule.
   """
 
   use ExUnit.Case, async: true
@@ -12,8 +12,7 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
   @allowed [
     "lib/conductor/runtime/state_keeper.ex",
     "lib/conductor/runtime/state_keeper/grants.ex",
-    # The StateKeeper's helper for the `session_ends` table (conductor#117) and the jobs of a Card (conductor#196). It
-    # names the `card_states` table in its shortcut tag (conductor#545).
+    # The StateKeeper's helper for the `session_ends` table (conductor#117) and the jobs of a Card (conductor#196).
     "lib/conductor/runtime/state_keeper/card_table.ex",
     # The StateKeeper's helper for the `stops` table: only the StateKeeper's StopRecorder calls it (conductor#53).
     "lib/conductor/runtime/state_keeper/stop_table.ex",
@@ -44,10 +43,10 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
     "lib/conductor/application.ex"
   ]
 
-  @doc "True when `source` calls `Repo`, or names the `card_states` table or its schema."
-  def stores?(source), do: source =~ ~r/\bRepo\.\w|\bCardState\b|card_states/
+  @doc "True when `source` calls `Repo`."
+  def stores?(source), do: source =~ ~r/\bRepo\.\w/
 
-  test "no module but the StateKeeper calls Repo or names the card_states table" do
+  test "no module but the StateKeeper calls Repo" do
     breaks =
       for file <- Path.wildcard("lib/**/*.{ex,exs}"),
           file not in @allowed,
@@ -58,10 +57,8 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
            "Only the StateKeeper may store, and these files do:\n" <> Enum.join(breaks, "\n")
   end
 
-  test "stores?/1 finds a call of Repo and a use of the table" do
+  test "stores?/1 finds a call of Repo" do
     assert stores?("Repo.all(Foo)")
-    assert stores?("alias Conductor.Runtime.Storage.CardState")
-    assert stores?(~s|from(s in "card_states")|)
     refute stores?("alias Conductor.Runtime.StateKeeper")
   end
 end

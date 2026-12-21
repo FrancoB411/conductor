@@ -63,9 +63,10 @@ defmodule Conductor.Architecture.StoresDeclareBoundsTest do
     undeclared = TableHomes.undeclared(tables, TableHomes.sources())
 
     assert "oban_jobs" in tables
-    assert "card_states" in tables
     # conductor#615 dropped merge_times, so no migration needs to declare it any more.
     refute "merge_times" in tables
+    # conductor#546 dropped card_states.
+    refute "card_states" in tables
 
     assert undeclared == [], TableHomes.message(undeclared)
   end

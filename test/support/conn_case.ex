@@ -45,7 +45,7 @@ defmodule ConductorWeb.ConnCase do
     # A test that is not async takes SQLite's write lock before it reads, as Conductor.DataCase.take_write_lock/0
     # states why (conductor#456).
     unless tags[:async] do
-      lock = "DELETE FROM card_states WHERE 0"
+      lock = "DELETE FROM settings WHERE 0"
 
       Ecto.Adapters.SQL.query!(Conductor.Runtime.Storage.Repo, lock, [],
         sandbox_subtransaction: false

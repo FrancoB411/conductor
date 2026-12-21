@@ -13,6 +13,9 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
   # conductor#545: this file keeps the rules "The StateKeeper starts empty" and "A restart holds each request to run a
   # Check again". The StateKeeper keeps no copy of a Card's Facts, and rebuilds each request from the args of its fix
   # job in the job queue.
+  #
+  # conductor#546: this file keeps the rule "Conductor's database holds no saved copy of the Card Facts". A migration
+  # drops the `card_states` table, so a restart can read each Card only from Gitea.
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.GitHost.Fake
@@ -148,6 +151,23 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
              CodeReviewPassed => "1797000600",
              CIGreen => "1797000300"
            }
+  end
+
+  # conductor#546, the rule "Conductor's database holds no saved copy of the Card Facts".
+  test "the database holds no card_states table, so a restarted StateKeeper reads each Card from Gitea" do
+    DataCase.setup_sandbox(%{async: false})
+    start_supervised!(Fake)
+    card = "conductor##{System.unique_integer([:positive])}"
+    :ok = StateKeeper.update(%Column{card: card, column: "Build"})
+    :ok = Fake.add(card, "Review")
+
+    assert Repo.query!("select name from sqlite_master where name = 'card_states'").rows == []
+
+    restart()
+    assert StateKeeper.column(card) == nil
+
+    :ok = Board.read_all()
+    assert StateKeeper.column(card) == "Review"
   end
 
   # The fix job `command` of a request to run `check` again at `again`, as `CheckRanAgain` names it (conductor#545).

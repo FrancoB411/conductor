@@ -9,8 +9,6 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   queue holds each request to run a Check again in the args of the request's fix job (`requests/1`), so the StateKeeper
   rebuilds the request from there.
 
-  shortcut: [sc-28b9b518] the card_states table stays for a RollBack; the upgrade path is conductor#546
-
   When a Card steps into Done, `delete_jobs/1` deletes the Card's jobs that ran, and later the jobs of the Done Card
   that ran since, such as the Stop Command that Done picked (conductor#196). Oban owns its jobs table
   (guides/architecture/capacity.md, rule 3), so `ObanUniqueJob.Remover` deletes and reads the jobs through Oban.

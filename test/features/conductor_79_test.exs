@@ -69,7 +69,9 @@ defmodule Conductor.Features.Conductor79Test do
   end
 
   defwhen ~r/^this Card deploys\z/, _, %{card: card, pull_request: pull_request, facts: facts} do
-    # The start of the deploy runs the new migration, then starts the StateKeeper, which holds no Card.
+    # The start of the deploy runs the new migration, then starts the StateKeeper, which holds no Card. The database
+    # of that deploy held the card_states table, which conductor#546 drops later, so the test makes it again first.
+    migrate("add_card_states")
     migrate("cancel_old_form_moves")
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
