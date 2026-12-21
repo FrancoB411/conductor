@@ -84,6 +84,7 @@ defmodule Conductor.Runtime.FailedCommandTest do
       engineers: %{},
       green: %{},
       unreported: %{},
+      no_ci_started_after: 600,
       merge_budget: :unknown,
       waiting: :unknown,
       errors: %{card => failed},

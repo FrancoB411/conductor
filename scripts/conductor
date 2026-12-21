@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Revertible: yes - it starts, stops or reads the unit conductor only, and writes no file.
+# Revertible: yes - it starts, stops or reads the unit conductor, or opens a tmux session, and writes no file.
 # conductor - the command of the Owner and of the TechLead (conductor#622). The root step installs this file,
 # root-owned, as /usr/local/bin/conductor, so it runs from any folder of any account:
 #
 #   conductor start    starts Conductor, or, when the unit runs, runs its root step and its start again
 #   conductor stop     stops the copy that holds the Lock; the sessions of the TechLead and the Engineers keep running
-#   conductor status   names the state of the unit, the copy that holds the Lock and its commit; when the unit is not
-#                      active, the last lines of its journal, which name the error of a failed start
+#   conductor status   names the state of the unit, the copy that holds the Lock and its commit, and the pinned tools;
+#                      when the unit is not active, the last lines of its journal, which name the error of a failed start
+#   conductor attach [name]  lists the tmux sessions of the Conductor user, or opens the session `name`, such as
+#                      tech-lead, with the tmux that the root step pinned from Conductor's flake (conductor#676). The tmux
+#                      of PATH may be another version, which cannot talk to the tmux server of Conductor.
 #
 # The unit, /etc/systemd/system/conductor.service (priv/systemd/conductor.service), runs Conductor as its own user.
 # start and stop run systemctl with sudo: the Owner's own sudo, or the sudo rule of the Conductor user that the root
@@ -17,6 +20,30 @@ set -euo pipefail
 
 say() { echo "conductor: $*"; }
 die() { echo "conductor: $*" >&2; exit 1; }
+
+# The tool pins that the root step writes; CONDUCTOR_TOOLS_CONF names another file in the tests.
+tools_conf=${CONDUCTOR_TOOLS_CONF:-/opt/dendral-session-helper/session-tools.conf}
+
+# The program of the pinned tool `name`, a /nix/store path of Conductor's flake.
+pinned() {
+  local program
+  program=$(sed -n "s/^TOOL=$1://p" "$tools_conf" 2>/dev/null | head -n1)
+  [ -n "$program" ] && [ -x "$program" ] ||
+    die "no pinned $1 in $tools_conf. Run sudo scripts/setup-session-helper.sh on <conductor user> once more."
+  echo "$program"
+}
+
+# Lists the sessions of the Conductor user, or opens the session `name` when it runs, else names the sessions that run.
+attach() {
+  local name=${1:-} tmux sessions
+  tmux=$(pinned tmux)
+  [ -n "$name" ] || { as_conductor "$tmux" list-sessions; return; }
+  if ! as_conductor "$tmux" has-session -t "=$name" >/dev/null 2>&1; then
+    sessions=$(as_conductor "$tmux" list-sessions -F '#{session_name}' 2>/dev/null | paste -sd ' ') || true
+    die "no session $name runs. The sessions that run: ${sessions:-none}."
+  fi
+  as_conductor "$tmux" attach -t "$name"
+}
 
 # The Lock of the Conductor home of `home`.
 lock_of() { echo "$1/conductor/lock/conductor.lock"; }
@@ -90,8 +117,10 @@ case "${1:-}" in
     systemctl is-active conductor >/dev/null 2>&1 || lines=20
     systemctl status conductor --no-pager --lines="$lines" || true
     as_conductor "$0" lock-line
+    sed -n 's/^TOOL=\([a-z]*\):/conductor: the pinned \1: /p' "$tools_conf" 2>/dev/null || true
     ;;
+  attach) attach "${2:-}" ;;
   lock-line) lock_line ;;
   stop-copy) stop_copy ;;
-  *) die "usage: conductor start | stop | status" ;;
+  *) die "usage: conductor start | stop | status | attach [name]" ;;
 esac
