@@ -140,6 +140,17 @@ defmodule Conductor.Core.NoticesTest do
     assert question == "Question: which lines must I change?"
   end
 
+  test "a Comment with no text after an Engineer's question is a Comment of a person, and the Card waits on no question" do
+    comments = [
+      comment(1, "Question: which lines? <!-- from=engineer question -->"),
+      comment(2, nil)
+    ]
+
+    assert %Comments{comments: kept, question: nil} = Comments.of(@card, comments)
+    assert Enum.map(kept, & &1.id) == [1, 2]
+    refute Comments.question?(comment(2, nil))
+  end
+
   # conductor#650: the Engineer's own question waits on the TechLead, and is no Input of the Engineer.
   test "an Engineer's question is no Input of its Engineer; the TechLead's answer is" do
     question = comment(2, "Question: which lines? <!-- from=engineer question -->")
