@@ -3,14 +3,16 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   The helper of `StateKeeper.StopRecorder` that reads what the Stops need, and gives no write of the `stops` table
   (conductor#53, conductor#222). Only the StopRecorder calls it.
 
-  - `known/3`: at a Clock Fact, the open Stops, the Cards whose failed Command Oban runs again or stopped, and the
-    Command in flight of each Card and the end of its newest ended Stop (conductor#492).
+  - `known/3`: at a Clock Fact, the open Stops, the Cards whose failed Command Oban runs again or stopped, the Command
+    in flight of each Card and the end of its newest ended Stop (conductor#492), and the done Commands of each Card
+    (`StateKeeper.StopTable.done/0`, conductor#545).
   - `of/2`: the view of one Card that `Conductor.Core.Stops` takes, from what the StateKeeper knows. It holds the
     refusal of the AI Coding Tool's guard that the Card's Engineer is stuck on, when a line of the Card names its call
     (`Conductor.Core.Refusals.named/2`, conductor#512).
-  - `keep_done/3`, `seen_running/2` and `still_done/3`: the results of Conductor's own Commands that no Sensor read
-    yet (conductor#491).
-  - `keep_acted/3` and `still_acted/2`: the newest Command that moves each open Card (conductor#496).
+
+  It keeps no Command in memory: the job queue holds each done Command, so a restart gives the same view
+  (conductor#545). It reads the result of each done job through `Conductor.Core.CommandResults`, the one reader of a
+  done result.
 
   A read that fails gives `:error`; the helper of the table logs it, and the next Clock Fact tries again.
   """
@@ -33,6 +35,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   @type known :: %{
           cards: map(),
           engineers: map(),
+          engineers_at: DateTime.t() | nil,
           green: map(),
           merge_budget: pos_integer() | :unknown,
           unreported: %{binary() => binary()},
@@ -44,123 +47,24 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
           places: %{binary() => non_neg_integer()},
           started: %{binary() => DateTime.t()},
           done: %{binary() => done()},
-          acted: %{binary() => acted()},
-          known_from: DateTime.t() | nil
+          acted: %{binary() => acted()}
         }
 
   @typedoc """
-  The results of Conductor's own Commands of one Card that no Sensor read yet (conductor#491): the head that Conductor
-  merged, and the ask of `stop_engineer` to end the Card's session: `:asked`, then `true` once an `Engineers` Fact
-  after the ask still finds the session.
+  The results of Conductor's own Commands of one Card, from its done jobs (conductor#491, conductor#545): the head that
+  Conductor merged, and the time that a `stop_engineer` asked the Card's session to end, until a later start of a
+  session; nil for an ask before the first Clock Fact.
   """
   @type done :: %{
           optional(:merged) => binary(),
-          optional(:ending) => :asked | true
+          optional(:ending) => DateTime.t() | nil
         }
 
   @typedoc """
-  The newest run of a Command that moves a Card (`StateKeeper.StopTable.acting_run?/2`, conductor#496): its name,
-  the time of the Clock Fact before it, and whether it is done.
+  The newest done Command that moves a Card (`StateKeeper.StopTable.done/0`, conductor#496): its name and the time that
+  Oban completed its job.
   """
-  @type acted :: %{command: binary(), at: DateTime.t(), done?: boolean()}
-
-  @typedoc "The `Column` Fact that a move or a put in Draft gives (`Conductor.Core.CommandResults`)."
-  @type column :: CommandResults.result()
-
-  @doc """
-  Keeps the result of `action`, one run of a Command at `at`, in `done`, the results of Conductor's own Commands by
-  Card (`Conductor.Core.CommandResults`, conductor#491): the head of a merge, the ask to end the session, which a new
-  session ends. Gives `done` and each `Column` Fact of the run, for the StateKeeper to put.
-  """
-  @spec keep_done(%{binary() => done()}, CommandResults.run(), DateTime.t() | nil) ::
-          {%{binary() => done()}, [column()]}
-  def keep_done(done, %{card: card} = action, at) do
-    results = CommandResults.of(action)
-
-    kept =
-      for result <- results,
-          reduce: Map.get(done, card, %{}),
-          do: (kept -> keep(kept, result, at))
-
-    done = if kept == %{}, do: Map.delete(done, card), else: Map.put(done, card, kept)
-    {done, for(%{column: _column} = column <- results, do: column)}
-  end
-
-  defp keep(kept, {:merged, head}, _at), do: Map.put(kept, :merged, head)
-  defp keep(kept, :ending, _at), do: Map.put(kept, :ending, :asked)
-  defp keep(kept, :started, _at), do: Map.delete(kept, :ending)
-  defp keep(kept, _column, _at), do: kept
-
-  @doc """
-  Marks each ask to end a session in `done` that the `Engineers` Fact `engineers` still finds running, after the ask
-  (conductor#491): then the session did not end, and the Stops give `session-not-ended`. An ask whose session the
-  Fact does not find is done.
-  """
-  @spec seen_running(%{binary() => done()}, list()) :: %{binary() => done()}
-  def seen_running(done, engineers) do
-    running = for engineer <- engineers, do: engineer.card
-
-    for {card, kept} <- done,
-        kept = seen(kept, card in running),
-        kept != %{},
-        into: %{},
-        do: {card, kept}
-  end
-
-  defp seen(%{ending: _ending} = kept, true), do: Map.put(kept, :ending, true)
-  defp seen(kept, false), do: Map.delete(kept, :ending)
-  defp seen(kept, _running?), do: kept
-
-  @doc """
-  The results of `done` that still say something that no Sensor read (conductor#491): a merge while the walk of its
-  Card in `cards` stays in Review, and an ask to end a session while an Engineer of `engineers` runs on its Card. So
-  `done` holds only the Cards on which a Sensor did not catch up yet.
-  """
-  @spec still_done(%{binary() => done()}, map(), map()) :: %{binary() => done()}
-  def still_done(done, cards, engineers) do
-    for {card, kept} <- done,
-        kept = Map.reject(kept, &read?(&1, get_in(cards, [card, :walk]), engineers[card])),
-        kept != %{},
-        into: %{},
-        do: {card, kept}
-  end
-
-  defp read?({:merged, _head}, walk, _engineer), do: not match?(%{stage: :review}, walk)
-  defp read?({:ending, _ending}, _walk, engineer), do: engineer == nil
-
-  @doc """
-  Keeps `action`, one run of a Command at `at`, as the newest Command of its Card in `acted` (conductor#496), when the
-  Command moves a Card (`StateKeeper.StopTable.acting_run?/2`), whatever its result. A run before the first Clock
-  Fact has no time, so it keeps nothing.
-  """
-  @spec keep_acted(%{binary() => acted()}, CommandResults.run(), DateTime.t() | nil) ::
-          %{binary() => acted()}
-  def keep_acted(
-        acted,
-        %{card: card, command: command, result: result} = action,
-        %DateTime{} = at
-      ) do
-    if StopTable.acting_run?(command, Map.get(action, :args, %{})),
-      do: Map.put(acted, card, %{command: command, at: at, done?: done?(result)}),
-      else: acted
-  end
-
-  def keep_acted(acted, _action, nil), do: acted
-
-  defp done?("done" <> _what), do: true
-  defp done?(_result), do: false
-
-  @doc """
-  The newest Commands of `acted` whose Card's work goes on in `cards`, the StateKeeper's Cards
-  (`Conductor.Core.Work.over/2`): a Card whose work is over, or that the StateKeeper does not hold, waits on no
-  Command. So `acted` holds at most one entry for each open Card.
-  """
-  @spec still_acted(%{binary() => acted()}, map()) :: %{binary() => acted()}
-  def still_acted(acted, cards),
-    do:
-      Map.filter(acted, fn {card, _acted} ->
-        Work.over(get_in(cards, [card, :facts]), get_in(cards, [card, :walk])) == nil
-      end)
+  @type acted :: %{command: binary(), at: DateTime.t()}
 
   @doc """
   The open Stops by Card, and what the StateKeeper knows at a Clock Fact. It takes its Cards `cards`, the Engineers by
@@ -174,41 +78,96 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     (conductor#491).
   - `queued` and `places`: the count of the Cards ahead of each Card in the merge queue of its repo (conductor#548),
     and in the build queue (conductor#575).
-  - `done`: the results of Conductor's own Commands by Card (conductor#491).
-  - `acted`: the newest Command that moves each Card (conductor#496).
-  - `known_from`: the time of the StateKeeper's first Clock Fact (conductor#496).
+  - `engineers_at`: the time of the Clock Fact before the newest `Engineers` Fact, nil before the first one.
 
   It reads the Command in flight of each Card and the end of its newest ended Stop (`StateKeeper.StopTable`,
-  conductor#492). It also reads the time that Conductor queued the start of each Card's Engineer
-  (`StopTable.newest_done/0`, conductor#533). It keeps that time only when the start is the Card's newest completed
-  Command that moves it.
+  conductor#492). It reads the done Commands of each Card from the job queue (`StopTable.done/0`, conductor#545): the
+  newest Command that moves the Card (`acted`), the time that Conductor queued the start of the Card's Engineer when
+  that start is the Card's newest Command (conductor#533), and the results of the merge and of the ask to end the
+  session (`done`).
   """
   @spec known(map(), map(), %{
-          green: map(),
-          unreported: %{binary() => binary()},
-          merge_budget: pos_integer() | :unknown,
-          waiting: [binary()] | :unknown,
-          done: %{binary() => done()},
-          acted: %{binary() => acted()},
-          known_from: DateTime.t() | nil
+          required(:green) => map(),
+          required(:unreported) => %{binary() => binary()},
+          required(:merge_budget) => pos_integer() | :unknown,
+          required(:waiting) => [binary()] | :unknown,
+          optional(atom()) => term()
         }) ::
           {:ok, %{binary() => StopTable.stop()}, known()} | :error
   def known(cards, engineers, times) do
     with {:ok, open} <- StopTable.open(),
          {:ok, errors} <- StopTable.failed_cards(),
          {:ok, acting} <- StopTable.acting(),
-         {:ok, newest} <- StopTable.newest_done(),
+         {:ok, done} <- StopTable.done(),
          {:ok, ended} <- StopTable.ended() do
-      read = %{errors: errors, acting: acting, started: started(newest), ended: ended}
-      {:ok, open, known_of(cards, engineers, times, read)}
+      read = %{errors: errors, acting: acting, ended: ended}
+      {:ok, open, known_of(cards, engineers, times, Map.merge(read, of_jobs(done)))}
     end
   end
 
-  # The time that Conductor queued the start of each Card's Engineer (conductor#533). It holds a Card only when its
-  # newest completed Command that moves it starts the Engineer. Take a later Command, such as the move into Build after
-  # the Card went back to Draft. The Card then waits on that Command, as `keep_acted/3` keeps only the newest one.
-  defp started(newest),
-    do: for({card, {command, at}} <- newest, command in @starts, into: %{}, do: {card, at})
+  @doc """
+  What the done jobs `jobs` (`StateKeeper.StopTable.done/0`), the oldest completion first, tell the Stops of each Card
+  (conductor#545):
+
+  - `acted`: its newest done Command with a time, and the time of its run (conductor#496). A run before the first
+    Clock Fact has no time, so it is no newest Command.
+  - `started`: the time that Conductor queued the start of its Engineer, when that start is its newest done Command
+    (conductor#533). Take a later Command, such as the move into Build after the Card went back to Draft: the Card then
+    waits on that Command.
+  - `done`: the results of its Commands (`Conductor.Core.CommandResults.of/1`): the head of its newest merge, and the
+    time of the ask to end its session, until a later start of a session. A job of an older release keeps no result
+    text; Oban completed it, so it counts as done.
+  """
+  @spec of_jobs([StopTable.done()]) :: %{
+          acted: %{binary() => acted()},
+          started: %{binary() => DateTime.t()},
+          done: %{binary() => done()}
+        }
+  def of_jobs(jobs) do
+    newest = Map.new(jobs, &{&1.card, &1})
+
+    %{
+      acted:
+        for(
+          %{at: %DateTime{} = at} = job <- jobs,
+          into: %{},
+          do: {job.card, %{command: job.command, at: at}}
+        ),
+      started:
+        for(
+          {card, %{command: command} = job} <- newest,
+          command in @starts,
+          into: %{},
+          do: {card, job.queued}
+        ),
+      done: for(job <- jobs, reduce: %{}, do: (done -> put_results(job, done)))
+    }
+  end
+
+  # Keeps the results of the done job `job` in `done`, by Card.
+  defp put_results(%{card: card} = job, done) do
+    run = %{
+      card: card,
+      command: job.command,
+      result: job.result || "done",
+      args: %{"head" => job.head}
+    }
+
+    kept =
+      for result <- CommandResults.of(run),
+          reduce: Map.get(done, card, %{}),
+          do: (kept -> keep(kept, result, job.at))
+
+    case kept do
+      none when none == %{} -> Map.delete(done, card)
+      kept -> Map.put(done, card, kept)
+    end
+  end
+
+  defp keep(kept, {:merged, head}, _at), do: Map.put(kept, :merged, head)
+  defp keep(kept, :ending, at), do: Map.put(kept, :ending, at)
+  defp keep(kept, :started, _at), do: Map.delete(kept, :ending)
+  defp keep(kept, _column, _at), do: kept
 
   # What the StateKeeper knows: its Cards and Engineers, the times of the StopRecorder, and the reads of the tables.
   defp known_of(cards, engineers, times, read),
@@ -216,15 +175,13 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       Map.merge(read, %{
         cards: cards,
         engineers: engineers,
+        engineers_at: Map.get(times, :engineers_at),
         green: times.green,
         unreported: times.unreported,
         merge_budget: times.merge_budget,
         waiting: times.waiting,
         queued: Map.get(times, :queued, %{}),
-        places: Map.get(times, :places, %{}),
-        done: times.done,
-        acted: times.acted,
-        known_from: times.known_from
+        places: Map.get(times, :places, %{})
       })
 
   @doc """
@@ -233,9 +190,8 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   required checks name an older commit than the head of the Card's pull request. `queued` is nil for a Card that the
   newest merge queue does not hold, and 0 for the head of an order (conductor#600). The Card is `unread?` while its newest read
   (`read_at`) is older than its newest write: the Engineer's newest hook, or the Card's newest done Command
-  (conductor#600). The view also holds the Card's newest Command that moves it (`acted`) and the StateKeeper's first
-  Clock Fact (`known_from`), from which the Rules time a Card that waits on Conductor's next Command (conductor#496). It
-  holds the Check that stops the Card's walk and its result (`stopped_at`), from which the Rules read why the Card waits
+  (conductor#600). The view also holds the Card's newest done Command that moves it (`acted`), from which the Rules
+  time a Card that waits on Conductor's next Command (conductor#496). It holds the Check that stops the Card's walk and its result (`stopped_at`), from which the Rules read why the Card waits
   (conductor#531).
   """
   @spec of(binary(), known()) :: map()
@@ -266,7 +222,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   # True while the Card's newest read, `read_at`, is older than its newest write (conductor#600): the Engineer's newest
   # hook, or the Card's newest done Command, such as a push, the end of a code review or a merge. Each Fact of the Card
-  # may be old then. All are times of a Clock Fact, so a read at the time of the write counts.
+  # may be old then. A read at the time of the write counts.
   defp unread?(entry, engineer, acted),
     do: written?(entry, hook_at(engineer)) or written?(entry, done_at(acted))
 
@@ -276,7 +232,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp hook_at(%{at: %DateTime{} = at}), do: at
   defp hook_at(_engineer), do: nil
 
-  defp done_at(%{done?: true, at: %DateTime{} = at}), do: at
+  defp done_at(%{at: %DateTime{} = at}), do: at
   defp done_at(_acted), do: nil
 
   defp read_since?(%{read_at: %DateTime{} = read_at}, at), do: not DateTime.before?(read_at, at)
@@ -284,7 +240,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
 
   # The Facts of the view that can be unknown, and those that Conductor's own Commands give (conductor#491).
   defp known_facts(card, known, pull_request) do
-    done = Map.get(known.done, card, %{})
+    done = Map.get(Map.get(known, :done, %{}), card, %{})
     entry = known.cards[card] || %{}
     acted = Map.get(known, :acted, %{})[card]
 
@@ -294,12 +250,22 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       place: Map.get(known, :places, %{})[card],
       queued: Map.get(known, :queued, %{})[card],
       merged?: merged?(pull_request, done[:merged]),
-      ending?: Map.get(done, :ending) == true,
+      ending?:
+        ending?(Map.fetch(done, :ending), known.engineers[card], Map.get(known, :engineers_at)),
       acted: acted,
-      known_from: Map.get(known, :known_from),
       unread?: unread?(entry, known.engineers[card], acted)
     }
   end
+
+  # True when a `stop_engineer` asked the Card's session to end at `asked`, and an `Engineers` Fact after the ask still
+  # finds the session (conductor#491): then the session did not end. A Fact at the time of the ask may come before it.
+  # An ask before the first Clock Fact has no time: each Engineers Fact with a time comes after it.
+  defp ending?({:ok, nil}, %{} = _engineer, %DateTime{}), do: true
+
+  defp ending?({:ok, %DateTime{} = asked}, %{} = _engineer, %DateTime{} = seen),
+    do: DateTime.after?(seen, asked)
+
+  defp ending?(_asked, _engineer, _seen), do: false
 
   defp waiting?(_card, :unknown), do: :unknown
   defp waiting?(card, waiting), do: card in waiting

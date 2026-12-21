@@ -1,22 +1,24 @@
 defmodule Conductor.Runtime.StateKeeper.CardTable do
   @moduledoc """
-  The helper of the StateKeeper that reads and writes the tables of the Facts of a Card: the `card_states` table
-  (docs/decisions/0011-facts-in-sqlite.md), and the `session_ends` table, the end of each Engineer session of a Card
-  (conductor#117; `Storage.SessionEnd` states its bound). Only the StateKeeper calls it, so the StateKeeper stays the
-  one owner of the tables (guides/architecture/boundary.md, rule 11).
+  The helper of the StateKeeper that reads and writes the tables of the Facts of a Card: the `session_ends` table, the
+  end of each Engineer session of a Card (conductor#117; `Storage.SessionEnd` states its bound), and the jobs of a Card
+  in Oban's jobs table. Only the StateKeeper calls it, so the StateKeeper stays the one owner of the tables
+  (guides/architecture/boundary.md, rule 11).
 
-  The ends of the sessions have a table of their own, not a key of `card_states`: a RollBack starts the old code on the
-  database, and the old code cannot read a key of `card_states` that it does not know.
+  The StateKeeper keeps no copy of a Card's Facts: it reads each Card from Gitea after a start (conductor#545). The job
+  queue holds each request to run a Check again in the args of the request's fix job (`requests/1`), so the StateKeeper
+  rebuilds the request from there.
 
-  When a Card steps into Done, its row and its jobs that ran go in one transaction. Later, `delete_jobs/1` deletes the
-  jobs of the Done Card that ran since, such as the Stop Command that Done picked (conductor#196). Oban owns its jobs
-  table (guides/architecture/capacity.md, rule 3), so `ObanUniqueJob.Remover` deletes the jobs through Oban.
+  shortcut: [sc-28b9b518] the card_states table stays for a RollBack; the upgrade path is conductor#546
+
+  When a Card steps into Done, `delete_jobs/1` deletes the Card's jobs that ran, and later the jobs of the Done Card
+  that ran since, such as the Stop Command that Done picked (conductor#196). Oban owns its jobs table
+  (guides/architecture/capacity.md, rule 3), so `ObanUniqueJob.Remover` deletes and reads the jobs through Oban.
   """
 
-  alias Conductor.Core.Approval
+  alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Facts.SessionEnd
   alias Conductor.Runtime.ObanUniqueJob.Remover
-  alias Conductor.Runtime.Storage.CardState
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.SessionEnd, as: SessionEndRow
 
@@ -24,45 +26,19 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   @type session_end :: SessionEnd.t()
 
   @doc """
-  The saved Facts of each open Card, by Card, with the Owner's approval decided again by its one rule
-  (`Conductor.Core.Approval.approve/1`, conductor#560): a row whose column a migration removed has no approval, so the
-  next Column Fact changes the walk of its Card (conductor#79). An empty map when the test sandbox has no owner
-  (`Repo.unless_unowned/2`, conductor#336): the StateKeeper then starts empty between two tests, and the next test
-  that is not async restarts it on its own sandbox (`Conductor.DataCase`).
+  The requests to run a Check again of `card`, as `RunAgain` Facts, from the args of the Card's stored fix jobs
+  (`ObanUniqueJob.Remover.requests/1`, conductor#545): the newest request of each Check. A job names its Check by the
+  name that a request names, so a name of no Check gives no Fact.
   """
-  @spec all() :: %{String.t() => map()}
-  def all,
+  @spec requests(String.t()) :: [RunAgain.t()]
+  def requests(card),
     do:
-      Repo.unless_unowned(%{}, fn ->
-        Map.new(Repo.all(CardState), &{&1.card, &1 |> CardState.facts() |> Approval.approve()})
-      end)
-
-  @doc "Saves `facts` as the row of `card`."
-  @spec save(String.t(), map()) :: :ok
-  def save(card, facts) do
-    Repo.insert!(CardState.new(card, facts),
-      on_conflict: {:replace, [:facts, :updated_at]},
-      conflict_target: :card
-    )
-
-    :ok
-  end
-
-  @doc """
-  Deletes the row of `card`, a Card in Done. A Card with no row yet is fine: it reached Done before its first save.
-  When `step_in?` (the Card's step into Done), its jobs that ran go too, in the same transaction. The Commands that
-  Done picks wait to run then, so `delete_jobs/1` deletes them later.
-  """
-  @spec delete_done(String.t(), boolean()) :: :ok
-  def delete_done(card, step_in?) do
-    {:ok, _deleted} =
-      Repo.transaction(fn ->
-        if step_in?, do: Remover.delete_ran(card)
-        Repo.delete!(%CardState{card: card}, allow_stale: true)
-      end)
-
-    :ok
-  end
+      for(
+        {name, at} <- Remover.requests(card),
+        {at, ""} <- [Integer.parse(at)],
+        {:ok, fact} <- [RunAgain.new(card, name, at)],
+        do: fact
+      )
 
   @doc """
   Deletes the jobs of `card`, a Done Card, that ran. Gives `:waiting` while a job of the Card has still to run, and

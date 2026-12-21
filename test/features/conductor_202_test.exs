@@ -105,6 +105,9 @@ defmodule Conductor.Features.Conductor202Test do
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
     refute FakeAISession.running?(card)
     :ok = EventBus.subscribe()
+
+    # The StateKeeper starts with no Card (conductor#545): the Board Sensor of the first Poller pass reads it.
+    :ok = BoardActions.read_column(card)
     pass(later(20))
     :ok
   end

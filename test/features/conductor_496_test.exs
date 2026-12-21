@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor496Test do
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.StopsPass
-  alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.StartJobs
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
@@ -127,13 +127,7 @@ defmodule Conductor.Features.Conductor496Test do
     assert StateKeeperReads.stage(card) == :draft
     StopsPass.run(@t0)
 
-    :ok =
-      ObanUniqueJob.enqueue(
-        %{command: :move_into_build, card: card, fingerprint: "#{card}:grant-1"},
-        "The Owner's grant: move #{card} into Build."
-      )
-
-    Oban.drain_queue(queue: :default)
+    :ok = CommandJobs.grant_into_build(card)
     assert StateKeeperReads.stage(card) == :build
     assert %{command: "move_into_build", result: "done", at: @t0} = last_action(card)
     {:ok, %{move: :build}}

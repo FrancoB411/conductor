@@ -23,13 +23,9 @@ defmodule Conductor.Core.Events do
   Sensor failed, still stops the Engineer at the next Poller pass.
 
   `of_checks/3` gives the `ChecksRan` Event of a walk that ran Checks on a Card's pull request (conductor#54).
-
-  `behind?/2` tells the StateKeeper, at its start, which saved Card waits on a move to the column of its Stage
-  (conductor#171).
   """
 
   # The specs name a Card as `binary()`, not `String.t()`, so the module stays within the limit of its dependencies.
-  alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.ChecksRan
   alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.EpicMet
@@ -94,14 +90,6 @@ defmodule Conductor.Core.Events do
   """
   @spec of_checks(binary(), {Facts.t(), map()}, {Facts.t(), map()}) :: [ChecksRan.t()]
   defdelegate of_checks(card, before, now), to: ChecksRan, as: :of
-
-  @doc """
-  True when the saved `facts` and `walk` of a Card put its Stage later than its column, so the CommandPicker moves it:
-  such as a merge that an older release read, and kept in Build (conductor#171). False for a column of no Stage, or
-  none. The order is the one of the CommandPicker's move (`Conductor.Core.CommandPicker.later?/2`, conductor#525).
-  """
-  @spec behind?(Facts.t(), map()) :: boolean()
-  def behind?(facts, %{stage: stage}), do: CommandPicker.later?(stage, facts[:column])
 
   @doc """
   The Event of a new `Dependencies` Fact (conductor#73): one `DependenciesChanged` when it differs from the `saved` one

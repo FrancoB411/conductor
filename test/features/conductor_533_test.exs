@@ -66,8 +66,8 @@ defmodule Conductor.Features.Conductor533Test do
 
   defwhen ~r/^Conductor restarts, and 2 minutes pass\z/, _, %{card: card} do
     restart()
-    # The StateKeeper reads the Card state that it saved: no Sensor read the Card again yet.
-    assert StateKeeperReads.walk(card).stage == :build
+    # The StateKeeper starts with no Card (conductor#545): no Sensor read the Card again yet.
+    assert StateKeeperReads.walk(card) == nil
     StopsPass.run(@t0)
 
     # A restart keeps no read, so the Poller reads the Card once before the Stop Rules know its Facts (conductor#600).

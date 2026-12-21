@@ -15,7 +15,6 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
   alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Runtime.StateKeeper
-  alias Conductor.Runtime.Storage.CardState
   alias Conductor.StateKeeperReads
   alias Conductor.Test.HookServer
   alias Conductor.Test.LinuxUserHeader
@@ -66,9 +65,6 @@ defmodule Conductor.Inputs.API.RunCheckAgainTest do
       facts = StateKeeperReads.facts(card)
       assert %{Conductor.Core.Lifecycle.Checks.MovedIntoBuild => at} = facts.run_again
       assert is_binary(at)
-
-      # The saved row of the Card holds no request: a RollBack's older code reads each key of the row.
-      refute Map.has_key?(CardState.new(card, facts).facts, "run_again")
     end
 
     # conductor#514: a request for Shipped reads the Card again first; a Card that the Board does not hold keeps the
