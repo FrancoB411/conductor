@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Revertible: yes - reads one file of this user, changes nothing.
-# The headersHelper of the gitea MCP entry (conductor#623, first in Dendral-Platform#704): Claude Code runs it before it
+# The headersHelper of the gitea MCP entry (conductor#623): Claude Code runs it before it
 # connects to the shared Gitea MCP server and sends the header it prints. The server holds no token of its own, so each
 # call runs as the token sent here, read from a file only this user can read.
 # The token is in no environment and in no ~/.claude.json. Conductor copies the file and this script into the home of
