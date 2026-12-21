@@ -223,6 +223,40 @@ defmodule Conductor.Core.LifecycleTest do
     assert %{stage: :review, check: PullRequestMerged, fix: :merge_pull_request} = walk(carried)
   end
 
+  # conductor#630: a restart keeps no code review (CardState), and the GitHost Sensor reads it again before the pull
+  # request. Until that read, a walk that reaches CodeReviewPassed holds the Card at the Stage of its column, with no
+  # fix: no move back to Build, no review and no merge before the read (the rule of conductor#40: a restart moves no
+  # Card).
+  test "an unread code review holds the Card at the Stage of its column, with no fix" do
+    green = %{@open | ci: "success"}
+
+    restarted = %{
+      approved: @approved,
+      card: @reversible,
+      pull_request: green,
+      review_unread: true
+    }
+
+    # One: a Card in Review stays in Review, and the walk picks no merge before the read.
+    assert walk(Map.put(restarted, :column, "Review")) ==
+             %{stage: :review, fix: nil, fingerprint: nil, check: CodeReviewPassed}
+
+    # One: a Card in Build stays in Build, and the walk picks no second review before the read.
+    assert walk(Map.put(restarted, :column, "Build")) ==
+             %{stage: :build, fix: nil, fingerprint: nil, check: CodeReviewPassed}
+
+    # Zero: with no mark, the same Card in Review goes back to Build for its review, as before.
+    assert %{stage: :build, fix: :review_code} =
+             walk(restarted |> Map.delete(:review_unread) |> Map.put(:column, "Review"))
+
+    # Boundaries: a Check before CodeReviewPassed still stops the walk as before, and a merged pull request is Done.
+    running = %{restarted | pull_request: @open} |> Map.put(:column, "Review")
+    assert %{stage: :build, check: CIEnded} = walk(running)
+
+    merged = %{restarted | pull_request: %{green | merged: true}} |> Map.put(:column, "Review")
+    assert walk(merged).stage == :done
+  end
+
   # conductor#193: ReviewToDone holds no copy of a BuildToReview Check, so a new head in Review stops the walk at
   # BuildToReview (test/features/conductor-193.feature, scenario 2).
   test "a new head in Review gives Build while its CI runs or after it fails" do
@@ -301,7 +335,8 @@ defmodule Conductor.Core.LifecycleTest do
         CIGreen => %{fingerprint: Fingerprinter.fingerprint(CIGreen, facts), result: :pass}
       }
 
-      # CI ended red, so a new run of CIGreen fails; the saved Pass moves the walk on to the code review (conductor#630).
+      # CI ended red, so a new run of CIGreen fails; the saved Pass moves the walk on to the code review
+      # (conductor#630).
       assert {%{stage: :build, check: CodeReviewPassed}, ^saved} =
                ValidSpec.walk("c#1", facts, saved) |> keep(CIGreen)
     end

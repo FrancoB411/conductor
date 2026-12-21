@@ -11,6 +11,7 @@ defmodule Conductor.Features.Conductor40Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Adapters.Shell
   alias Conductor.BoardActions
+  alias Conductor.Core.CodeReview.Comment
   alias Conductor.DeployPage
   alias Conductor.DeployWorld
   alias Conductor.FakeAISession
@@ -19,6 +20,9 @@ defmodule Conductor.Features.Conductor40Test do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StartCommand
   alias Conductor.StateKeeperReads
+
+  # A passed code review, as Conductor writes it on the Card (conductor#165).
+  @passed_review %{rows: [], score: {"9", "None."}, round: 1, blocking: [], verdict: "pass"}
 
   # The Oban of Green in the scenario "One copy only runs the reconcile during a Deploy".
   @green_oban Conductor.Features.Conductor40Test.GreenOban
@@ -186,6 +190,9 @@ defmodule Conductor.Features.Conductor40Test do
     Fake.move(card, "Review")
     Fake.open_pull_request(card, "c0ffee1")
     Fake.ci_passed(card)
+
+    # A Card in Review passed the code review of its newest commit (conductor#630): the review comes before Review.
+    :ok = Fake.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
     :ok = BoardActions.reconcile()
     assert StateKeeperReads.stage(card) == :review
     world = DeployWorld.home(tmp)

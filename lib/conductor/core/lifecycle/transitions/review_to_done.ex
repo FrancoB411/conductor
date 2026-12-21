@@ -13,8 +13,8 @@ defmodule Conductor.Core.Lifecycle.Transitions.ReviewToDone do
   # The Checks that are new in Review: a Card in Review passed each Check of BuildToReview already, so CI is green
   # (conductor#193, conductor#122), and the code review passed its newest commit, so the Owner merges only reviewed
   # code (conductor#165, conductor#630). Reversible comes before the merge, so an Irreversible Card waits on the
-  # Owner's merge (conductor#84). Shipped comes last, after the merge: it reads the merge commit, and the walk of a merged Card runs
-  # it only to show its result, so it never keeps the Card out of Done (conductor#514).
+  # Owner's merge (conductor#84). Shipped comes last, after the merge: it reads the merge commit, and the walk of a
+  # merged Card runs it only to show its result, so it never keeps the Card out of Done (conductor#514).
   @impl true
   def checks, do: [Reversible, PullRequestMerged, Shipped]
 

@@ -38,7 +38,6 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle
-  alias Conductor.Core.Lifecycle.CheckTemplate
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
@@ -48,6 +47,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
   alias Conductor.Core.Lifecycle.Checks.Shipped
+  alias Conductor.Core.Lifecycle.CheckTemplate
   alias Conductor.Core.Lifecycle.Transitions.BuildToReview
   alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
   alias Conductor.Core.Work

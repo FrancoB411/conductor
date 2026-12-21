@@ -274,6 +274,62 @@ defmodule Conductor.Runtime.StateKeeperTest do
       :ok = StateKeeper.update(%Column{card: card, column: "Build"})
       refute_received {:event, %CardChanged{}}
     end
+
+    # conductor#630: the row saves no code review, and the review is a Check of BuildToReview. Until the GitHost Sensor
+    # reads the review again, the Card keeps the Stage of its column, and no Event moves it (the rule of conductor#40).
+    test "a saved Card in Review keeps its Stage until the GitHost Sensor reads its review again",
+         %{
+           card: card
+         } do
+      green = save_green(card, "Review")
+      restart()
+
+      assert StateKeeperReads.stage(card) == :review
+
+      # The GitHost Sensor reads the text first: the review is still unread, so nothing moves.
+      :ok = StateKeeper.update(%Card{card: card, body: CardText.valid(), labels: ["Building"]})
+      refute_received {:event, %CardChanged{}}
+      assert StateKeeperReads.stage(card) == :review
+
+      # Then the review, and the pull request: the walk goes on to the merge, in Review.
+      :ok = StateKeeper.update(%CodeReview{card: card, commit: "c1", round: 1, verdict: "pass"})
+      :ok = StateKeeper.update(green)
+      assert StateKeeperReads.stage(card) == :review
+      refute Map.has_key?(Repo.get!(CardState, card).facts, "review_unread")
+    end
+
+    # The pull request read ends the mark: the GitHost Sensor reads the review before it, so a Card with no review gets
+    # its review now, in Build.
+    test "the pull request read ends the mark of a Card with no review, which then waits for its review in Build",
+         %{
+           card: card
+         } do
+      green = save_green(card, "Build")
+      restart()
+
+      assert %{stage: :build, fix: nil} = StateKeeperReads.walk(card)
+      :ok = StateKeeper.update(green)
+      assert %{stage: :build, fix: :review_code} = StateKeeperReads.walk(card)
+    end
+
+    # Saves the row of `card` in `column`, with a valid text, a green pull request at c1 and its required checks, as the
+    # StateKeeper saves a Card that passed each Check before the code review. Gives the pull request.
+    defp save_green(card, column) do
+      green = %PullRequest{card: card, number: 7, head: "c1", ci: "success", ci_commit: "c1"}
+      checks = %RequiredChecks{card: card, commit: "c1", required: ["ci"], reported: ["ci"]}
+      text = %Card{card: card, body: CardText.valid(), labels: ["Building"]}
+
+      Repo.insert!(
+        CardState.new(card, %{
+          column: column,
+          card: text,
+          pull_request: green,
+          required_checks: checks
+        })
+      )
+
+      green
+    end
   end
 
   describe "the end of a Card's work (conductor#58)" do

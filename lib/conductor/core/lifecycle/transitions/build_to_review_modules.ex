@@ -31,9 +31,9 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
   # waits; a red CI stops it at CIGreen (conductor#66). A failed code review of the newest commit keeps the Card in
   # Build (conductor#165). A Card of an Epic waits in Build until its Epic test holds the Epic's newest Feature
   # (conductor#201). The code review runs right after the first green CI (conductor#630): NoShortcuts and
-  # CodeReviewPassed come after CIGreen, so the review sees only green code, and before MasterCurrent, so a failed review
-  # costs no merge-queue turn and no second CI run. NoShortcuts comes before the code review, so no review runs while a
-  # tag that the Card fixes stays (conductor#198). A green, reviewed branch behind master stops the walk at
+  # CodeReviewPassed come after CIGreen, so the review sees only green code, and before MasterCurrent, so a failed
+  # review costs no merge-queue turn and no second CI run. NoShortcuts comes before the code review, so no review runs
+  # while a tag that the Card fixes stays (conductor#198). A green, reviewed branch behind master stops the walk at
   # MasterCurrent, whose fix updates the branch in its turn of the merge queue, so CI runs on the newest master
   # (conductor#49, conductor#548); a passed review carries over that update (conductor#590). MasterCurrent comes after
   # CIGreen: a red CI goes to the Engineer first, and an Engineer at work gets no update between its pushes.

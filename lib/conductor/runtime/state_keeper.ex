@@ -405,7 +405,8 @@ defmodule Conductor.Runtime.StateKeeper do
   @impl true
   def init(nil) do
     cards =
-      for {card, facts} <- CardTable.all(), into: %{} do
+      for {card, saved} <- CardTable.all(), into: %{} do
+        facts = Facts.restarted(saved)
         {walk, results} = Lifecycle.walk(card, facts, %{})
 
         {card,

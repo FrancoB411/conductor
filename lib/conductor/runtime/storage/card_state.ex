@@ -8,8 +8,10 @@ defmodule Conductor.Runtime.Storage.CardState do
 
   It does not hold the `:code_review` Fact (conductor#165): the GitHost Sensor reads it from the Card's comments on
   each pass, and a RollBack starts the old code on this table, which cannot read a key it does not know
-  (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). After a restart, the walk may pick the
-  review of a commit before the Sensor reads it again; the ReviewCode Command then finds the saved review and runs none.
+  (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). After a restart, the StateKeeper marks the
+  review as unread (`Conductor.Core.Facts.restarted/1`, conductor#630), and the walk holds the Card at the Stage of its
+  column until the Sensor reads the review again: no move, no review and no merge before that read. The row does not
+  save the mark either.
   It does not hold the `:shortcuts` Fact either, for the same reasons (conductor#198): the Sensor reads it from the
   Card's text and comments (`Conductor.Core.Lifecycle.Checks.NoShortcuts` says why no merge comes before that read).
 
@@ -81,6 +83,7 @@ defmodule Conductor.Runtime.Storage.CardState do
         facts
         |> Map.drop([
           :code_review,
+          :review_unread,
           :shortcuts,
           :epic,
           :spec,
