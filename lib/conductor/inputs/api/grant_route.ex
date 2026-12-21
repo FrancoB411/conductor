@@ -12,7 +12,8 @@ defmodule Conductor.Inputs.API.GrantRoute do
   route reads the live grants of the caller's Account that name the Card, and the Authorizer allows the TechLead only
   with one. A refusal (403) names the line that the Owner writes to grant the move. When ObanUniqueJob keeps the
   Command (202), the route spends the grant, and the Reason of the Command names the Owner's line. The fingerprint
-  holds the id of the grant, so each grant moves its Card once, and a later grant moves it again.
+  holds the id of the grant, so each grant moves its Card once, and a later grant moves it again. The job carries the id
+  too: a move that the Board refuses gives the grant back (conductor#675; `Conductor.Runtime.StateKeeper.Grants`).
 
   The Command `approve_merge` (`{"card": ...}`, conductor#652) records the Owner's approval of the merge of an
   Irreversible Card on the grant line "merge <repo>#<n>". Its route is the route of `move_into_build`, with its own
@@ -95,7 +96,7 @@ defmodule Conductor.Inputs.API.GrantRoute do
     grant = Enum.find(live, &(&1.card == card))
 
     {id, line} = if grant, do: {grant.id, grant.line}, else: {at, nil}
-    command = card_command(name, card, "#{card}:#{name}:#{id}", line)
+    command = card_command(name, card, "#{card}:#{name}:#{id}", line, grant)
 
     with :ok <-
            Authorizer.authorize(scope, name, %{card: card, granted: Enum.map(live, & &1.card)}),
@@ -104,7 +105,7 @@ defmodule Conductor.Inputs.API.GrantRoute do
     end
   end
 
-  defp card_command(:approve_merge, card, fingerprint, line),
+  defp card_command(:approve_merge, card, fingerprint, line, _grant),
     do: %{
       command: :approve_merge,
       card: card,
@@ -112,8 +113,13 @@ defmodule Conductor.Inputs.API.GrantRoute do
       line: line || line_for(:approve_merge, card)
     }
 
-  defp card_command(name, card, fingerprint, _line),
+  # The move carries the id of the grant that it spends, so the StateKeeper gives that grant back when the Board refuses
+  # the move (conductor#675). The Owner's move spends no grant, and carries none.
+  defp card_command(name, card, fingerprint, _line, nil),
     do: %{command: name, card: card, fingerprint: fingerprint}
+
+  defp card_command(name, card, fingerprint, _line, grant),
+    do: %{command: name, card: card, fingerprint: fingerprint, grant: grant.id}
 
   # The Owner acts with no grant, so nothing is spent.
   defp spend_card_grant(_live, _name, nil, _at), do: :ok

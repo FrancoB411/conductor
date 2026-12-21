@@ -39,6 +39,31 @@ defmodule Conductor.Runtime.StateKeeper.Grants do
     if used.count > 0, do: used, else: finish(used, at, "count")
   end
 
+  @doc """
+  Gives back the grant that a stopped move into Build spent (conductor#675): `run` is one run of a Command, as
+  ObanUniqueJob writes it into the Action log, and its args carry the id of the grant. A stopped move did not move its
+  Card, as the Board refused it, so the grant is live again at `at`, with its first time limit. A grant whose time ran
+  out, a grant that the Owner withdrew, and a grant of a Card that has another live grant stay ended. Each other run
+  changes nothing, and a failed move keeps its rule: Oban tries it again.
+  """
+  @spec give_back(map(), integer() | nil) :: :ok
+  def give_back(
+        %{command: "move_into_build", result: "stopped: " <> _why, args: %{"grant" => id}},
+        at
+      )
+      when is_integer(id) and is_integer(at) do
+    with %Grant{ended_why: "count", expires_at: expires_at} = grant when expires_at > at <-
+           Repo.get(Grant, id),
+         false <-
+           Enum.any?(open(grant.account), &(&1.rule == grant.rule and &1.card == grant.card)) do
+      Repo.update!(Changeset.change(grant, count: grant.count + 1, ended_at: nil, ended_why: nil))
+    end
+
+    :ok
+  end
+
+  def give_back(_run, _at), do: :ok
+
   @doc "Ends every live grant of `account` at `at`, as the Owner's withdraw, and gives them."
   @spec withdraw(String.t(), integer()) :: [Grant.t()]
   def withdraw(account, at), do: Enum.map(open(account), &finish(&1, at, "withdraw"))

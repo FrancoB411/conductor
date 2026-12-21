@@ -96,7 +96,8 @@ defmodule Conductor.Core.Stops do
      links it, `Closes #<n>`.
   15. The Engineer is idle, and its walk stops at `RequiredChecksReported`: a check that master requires has no
      status on the newest commit (`unreported`, conductor#122): `ci-running`. The time "No CI started after" runs from
-     the Git host's time of the newest push (conductor#533). When it passes, a new `ci-running` Stop starts. Its text
+     the later of the Git host's time of the newest push (conductor#533) and the newest end of a required check, and
+     not while a required check runs (`unreported/3`, conductor#673). When it passes, a new `ci-running` Stop starts. Its text
      names each check with no status. Past that time no CI ends the Stop, so it needs the TechLead (`needs_action?/1`,
      conductor#516).
   16. The Engineer is idle, and its walk stops at `CIEnded`, as CI runs: `ci-running`; at `CIGreen`, as CI is red:
@@ -491,6 +492,28 @@ defmodule Conductor.Core.Stops do
       do: if(Known.unreported?(check), do: head)
 
   def unreported_head(_entry), do: nil
+
+  @doc """
+  The required checks of `checks`, a `RequiredChecks` Fact, with no status on its commit, and the time `over` that
+  "No CI started after" passes for them (conductor#122, conductor#673). `over` is `wait` seconds after the later of
+  `pushed_at`, the Git host's time of the newest push (conductor#533), and `ended_at`, the newest end of a required
+  check of the commit. So a job that waits its turn after the other jobs end gets its full wait.
+
+  nil while a required check of the commit runs (`running`): a job that needs other jobs, such as `e2e`, has no status
+  until they end, so no check of the commit is "No CI started".
+  """
+  @spec unreported(map(), integer(), non_neg_integer()) :: unreported() | nil
+  def unreported(checks, pushed_at, wait) do
+    if Map.get(checks, :running, []) == [] do
+      from = max(pushed_at, Map.get(checks, :ended_at) || pushed_at)
+
+      %{
+        commit: checks.commit,
+        checks: checks.required -- checks.reported,
+        over: DateTime.add(DateTime.from_unix!(from), wait)
+      }
+    end
+  end
 
   @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`, or of the state `:background`.)
   @spec words(String.t() | :background) :: String.t()

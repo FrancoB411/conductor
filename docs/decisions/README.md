@@ -67,6 +67,7 @@ read a record for the why.
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |
+| When "No CI started" passes | [The newest end of a check](20261221200034-no-ci-started-runs-from-the-newest-end-of-a-check.md) | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md), point 1 |
 | A Command result | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md) |  |
 | An unread Fact | [A Card that no Sensor read since the start is unknown](20261221072057-a-card-unread-since-its-start-is-unknown.md) | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md), [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |

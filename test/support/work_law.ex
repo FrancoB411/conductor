@@ -68,6 +68,7 @@ defmodule Conductor.Runtime.StateKeeper.WorkLaw do
       engineers: Map.new(engineers(state), &{&1.card, &1}),
       green: %{},
       unreported: %{},
+      no_ci_started_after: 600,
       merge_budget: 600,
       errors: %{},
       refused: %{},

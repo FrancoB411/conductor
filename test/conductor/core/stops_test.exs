@@ -9,6 +9,7 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.Refusal
+  alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.FailedCommands
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
@@ -227,6 +228,74 @@ defmodule Conductor.Core.StopsTest do
                before_over,
                DateTime.add(over, 60)
              ) == []
+    end
+
+    # conductor#673: a required check that waits its turn in a running CI run gives no "No CI started". While a
+    # required check of the commit runs, no check is timed. Else the wait runs from the later of the push and the
+    # newest end of a required check.
+    test "unreported/3 times no check while a required check runs, and times from the newest end of a check" do
+      pushed = DateTime.to_unix(@before)
+      fifteen_later = DateTime.add(@before, 15 * 60)
+
+      running = %RequiredChecks{
+        card: "conductor#1",
+        commit: "c0ffee1",
+        required: ["laws", "e2e"],
+        reported: ["laws"],
+        running: ["laws"]
+      }
+
+      assert Stops.unreported(running, pushed, 600) == nil
+
+      # The other checks ended 2 minutes ago: e2e waits its turn, and its wait runs from that end.
+      ended = DateTime.add(fifteen_later, -120)
+      waits = %{running | running: [], ended_at: DateTime.to_unix(ended)}
+
+      assert %{commit: "c0ffee1", checks: ["e2e"], over: over} =
+               Stops.unreported(waits, pushed, 600)
+
+      assert over == DateTime.add(ended, 600)
+      assert DateTime.compare(fifteen_later, over) == :lt
+
+      # No check has a status: the wait runs from the push.
+      none = %{running | reported: [], running: []}
+
+      assert %{checks: ["laws", "e2e"], over: from_push} = Stops.unreported(none, pushed, 600)
+      assert from_push == DateTime.add(@before, 600)
+    end
+
+    # conductor#673: with no status for any required check, 15 minutes after the push, the Stop names each check, and
+    # the TechLead ends it: "A to-do item needs the TechLead".
+    test "With no status for any required check past the wait, the Stop says No CI started, and the TechLead ends it" do
+      idle = engineer("Stop", text: "Pushed.")
+      now = DateTime.add(@before, 15 * 60)
+
+      checks = %RequiredChecks{
+        card: "conductor#1",
+        commit: "c0ffee1",
+        required: ["laws", "e2e"]
+      }
+
+      unreported = Stops.unreported(checks, DateTime.to_unix(@before), 600)
+      open = %{cause: "ci-running", began_at: @before}
+
+      assert [{:end, _over, _by}, {:start, %{cause: "ci-running", text: text} = item}] =
+               Stops.changes(open, view(engineer: idle, unreported: unreported), now)
+
+      assert "No CI started on commit c0ffee1" <> _rest = text
+      assert text =~ "laws, e2e"
+      assert Stops.ender(item) == "tech-lead"
+
+      # A running required check gives no such Stop: it waits on CI, and CI ends it.
+      running = %{checks | reported: ["laws"], running: ["laws"]}
+      assert Stops.unreported(running, DateTime.to_unix(@before), 600) == nil
+
+      walk = {RequiredChecksReported, :wait}
+
+      assert Stops.changes(open, view(engineer: idle, unreported: nil, stopped_at: walk), now) ==
+               []
+
+      assert Stops.ender(open) == "ci"
     end
 
     test "One: a closed Card whose session runs is session-not-ended" do
