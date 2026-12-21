@@ -130,6 +130,42 @@ defmodule Conductor.Laws.CommandPickerTest do
   end
 
   @tag :laws
+  # conductor#674: "An Engineer gets a Fresh Start only for a failure it can fix". For any Event as the StateKeeper
+  # makes it, whose red newest commit has failed jobs that each name an Owner step (`owner_step`), `pick/1` gives no
+  # TellEngineer and no Fresh Start of red CI: only the Owner clears that failure. A Fresh Start of a failed code review
+  # is the fix of another Check, so it stays. Each other Command stays as the same Event with no Owner step picks it.
+  # The Lean laws of `pick/1` read Events with no Owner step, so this law is a property over every Event.
+  property "an Engineer gets a Fresh Start only for a failure it can fix" do
+    check all(
+            event <- card_changed(),
+            step <- string(:printable, min_length: 1),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      owner = %{event | owner_step: step}
+      picked = CommandPicker.pick(owner)
+      seen = inspect({owner, picked})
+
+      refute Enum.any?(picked, &(&1.command == :tell_engineer)), seen
+
+      assert for(%{command: :fresh_start} = command <- picked, do: command) ==
+               for(
+                 %{command: :fresh_start, review: _review} = command <-
+                   CommandPicker.pick(event),
+                 do: command
+               ),
+             seen
+
+      # Each other Command stays as the Event with no Owner step picks it.
+      assert Enum.reject(picked, &(&1.command == :fresh_start)) ==
+               Enum.reject(
+                 CommandPicker.pick(event),
+                 &(&1.command in [:tell_engineer, :fresh_start])
+               ),
+             seen
+    end
+  end
+
+  @tag :laws
   # conductor#587: "Events and the CommandPicker use one column order", and each module reads the Board columns from
   # `columns/2`. For any two Stages, `columns/2` gives each column that `later?/2` puts from the first Stage to the
   # second, both in, and no other column; each column of the list comes after the one before it.

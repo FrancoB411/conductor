@@ -38,6 +38,8 @@ defmodule Conductor.Laws.StopsTest do
     of the Stop before it, and ends at or after its own start.
   - A Stop holds no engineer and no last_hook (conductor#528): each Stop that starts holds only its Cause, its start and
     its text, since no code reads the other two columns.
+  - A red CI whose failed jobs each name an Owner step waits on the Owner (conductor#674): its Stop is
+    `owner-decision`, whose text names each step and which the Owner ends; each other red CI is `ci-failed`.
   - No Card is stopped by a refusal that the Engineer moved past (conductor#512): over a run of hooks of the Engineer's
     session through `Conductor.Core.EngineerState`, a Card whose Engineer sent a later hook after a refusal starts no
     `guard-refused` Stop and keeps none open; a Card whose Engineer is stuck on it is stopped with `guard-refused`.
@@ -387,6 +389,60 @@ defmodule Conductor.Laws.StopsTest do
             do: card
 
       refute @card in started, seen
+    end
+  end
+
+  #   Rule: A red CI whose failed jobs each name an Owner step waits on the Owner (conductor#674)
+  #     Given any open Card in Build whose newest commit has red CI, read since its Engineer's newest hook, whose
+  #     Engineer is idle or has no session, any failed jobs of that commit, each with or without an Owner step, and
+  #     any open Stop
+  #     When a Clock Fact comes
+  #     Then the Card waits on the Owner, with a Stop whose text names each step, when every failed job names one
+  #     And it waits on the Engineer's fix of the red CI otherwise
+  #   Scenario: The PR rules job waits for the Owner's write review (conductor#674)
+  #   Scenario: A red job with no Owner step (conductor#674)
+  property "a red CI whose failed jobs each name an Owner step waits on the Owner, and each other red CI on the Engineer" do
+    check all(
+            state <- card_state(),
+            jobs <- list_of(failed_job(), max_length: 3),
+            open <- member_of([nil | @causes]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      state = %{
+        state
+        | stage: :build,
+          closed?: false,
+          head: "head-2",
+          ci: "failure",
+          checks: "head-2",
+          reported?: true,
+          behind?: false,
+          review: nil,
+          hook: if(state.hook in [:none, nil], do: :none, else: "Stop"),
+          waiting: [],
+          read?: true
+      }
+
+      state = Map.put(state, :jobs, jobs)
+
+      steps = for %{owner_step: step} <- jobs, do: step
+      owner? = jobs != [] and Enum.all?(steps, &is_binary/1)
+      cause = if owner?, do: "owner-decision", else: "ci-failed"
+
+      changes = Stops.changes(open_stop(open), StopView.of(@card, known(state, [])), @now)
+      starts = for {:start, stop} <- changes, do: stop
+      seen = inspect({state, open, changes})
+
+      if open == cause do
+        assert starts == [], seen
+      else
+        assert [%{cause: ^cause} = stop] = starts, seen
+
+        if owner?,
+          do: assert(stop.text == steps |> Enum.uniq() |> Enum.join("\n"), seen)
+
+        assert Stops.ender(stop) == if(owner?, do: "owner", else: "tech-lead"), seen
+      end
     end
   end
 
@@ -1455,8 +1511,30 @@ defmodule Conductor.Laws.StopsTest do
         reported: if(state.reported?, do: ["ci"], else: [])
       })
 
-  # The pull request: the CI result of its head, and the newest master when the branch lacks it.
+  # One failed CI job of the head, with or without an Owner step in its log (conductor#674).
+  defp failed_job do
+    gen all(
+          name <- member_of(["PR rules / pr-rules", "PR QA / test", "PR QA / laws"]),
+          step <-
+            member_of([
+              nil,
+              "OWNER STEP: make review-writes REPO=Dendral-Platform PR=954",
+              "OWNER STEP: x"
+            ])
+        ) do
+      %{name: name, owner_step: step}
+    end
+  end
+
+  # The pull request: the CI result of its head, the newest master when the branch lacks it, and the failed jobs of a
+  # red head, as the GitHost Sensor reads them (conductor#674).
   defp pull_request(state),
+    do:
+      state
+      |> red_pull_request()
+      |> PullRequest.with_failed_jobs(Map.get(state, :jobs))
+
+  defp red_pull_request(state),
     do: %PullRequest{
       card: @card,
       number: 12,
