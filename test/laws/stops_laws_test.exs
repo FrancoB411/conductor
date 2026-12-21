@@ -1,7 +1,7 @@
 defmodule Conductor.Laws.StopsTest do
   @moduledoc """
   The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#575,
-  conductor#649), as
+  conductor#649, conductor#673), as
   properties over Card states and Command results:
 
   - Each Stop names the one Actor who ends it (conductor#650): for each Cause, the words of the Cause, the two to-do
@@ -34,6 +34,8 @@ defmodule Conductor.Laws.StopsTest do
     started after" needs the TechLead, and a Command still running in Review starts no Stop of a merge or of
     Conductor. A `logged-out` Stop names Conductor until its one restart of the Engineer, and the TechLead after it
     (conductor#564).
+  - "No CI started" means CI stopped (conductor#673): a `ci-running` Stop says "No CI started" only when no required
+    check of the commit runs, and the wait passed after the later of the push and the newest end of a required check.
   - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
     of the Stop before it, and ends at or after its own start.
   - A Stop holds no engineer and no last_hook (conductor#528): each Stop that starts holds only its Cause, its start and
@@ -701,6 +703,55 @@ defmodule Conductor.Laws.StopsTest do
 
       # A Card that has just moved into Build, with no pull request and no Engineer, waits on Conductor: no Stop.
       if just_moved?(state, acted) and acting != :hangs, do: assert(started == [], seen)
+    end
+  end
+
+  #   Rule: "No CI started" means CI stopped (conductor#673)
+  #     Given an open Card in Build whose idle Engineer's walk stops at a required check with no status, any push time,
+  #     a required check that still runs or none, and any newest end of a required check or none
+  #     When a Clock Fact comes, with no open Stop
+  #     Then a ci-running Stop says "No CI started" only when no required check runs and the wait passed after the
+  #     later of the push and the newest end; it says so then, and the TechLead ends it
+  #   Scenario: The e2e job waits behind the other jobs of a running run (conductor#673)
+  #   Scenario: CI really stopped (conductor#673)
+  #   Scenario: One check never starts after the others end (conductor#673)
+  property "a Stop says No CI started only when no required check runs, a wait after the newest end" do
+    check all(
+            state <- no_ci_state(),
+            running <- member_of([[], ["e2e"]]),
+            pushed_age <- integer(0..3600),
+            ended_age <- one_of([constant(nil), integer(0..3600)]),
+            max_runs: LawCases.max_runs(500)
+          ) do
+      state =
+        Map.merge(state, %{
+          hook: "Stop",
+          read?: true,
+          reported?: false,
+          pushed_age: pushed_age,
+          running: running,
+          ended_age: ended_age
+        })
+
+      if entry(state).walk[:check] == RequiredChecksReported do
+        view = StopView.of(@card, known(state, []))
+        starts = for {:start, fields} <- Stops.changes(nil, view, @now), do: fields
+
+        no_ci =
+          Enum.filter(starts, &String.starts_with?(&1.text || "", "No CI started on commit "))
+
+        # The newest of the push and the end, as an age: the smaller age is the later time.
+        since = min(pushed_age, ended_age || pushed_age)
+        due? = running == [] and since >= 600
+        seen = inspect({state, starts})
+
+        if due? do
+          assert [%{cause: "ci-running"} = stop] = no_ci, seen
+          assert Known.ender(stop.cause, past_wait?(stop, view)) == "tech-lead", seen
+        else
+          assert no_ci == [], seen
+        end
+      end
     end
   end
 
@@ -1445,17 +1496,24 @@ defmodule Conductor.Laws.StopsTest do
     if state.review, do: Map.put(facts, :code_review, review(state)), else: facts
   end
 
-  # The required checks of the commit `state.checks`, which reported or not; none when no read of them came.
+  # The required checks of the commit `state.checks`, which reported or not; none when no read of them came. The checks
+  # `state.running` still run, and a check `laws` ended `state.ended_age` seconds before @now (conductor#673).
   defp put_required_checks(facts, %{checks: nil}), do: facts
 
-  defp put_required_checks(facts, state),
-    do:
-      Map.put(facts, :required_checks, %RequiredChecks{
-        card: @card,
-        commit: state.checks,
-        required: ["ci"],
-        reported: if(state.reported?, do: ["ci"], else: [])
-      })
+  defp put_required_checks(facts, state) do
+    running = Map.get(state, :running, [])
+    ended_age = Map.get(state, :ended_age)
+    ended = if ended_age, do: ["laws"], else: []
+
+    Map.put(facts, :required_checks, %RequiredChecks{
+      card: @card,
+      commit: state.checks,
+      required: ["ci"] ++ running ++ ended,
+      reported: if(state.reported?, do: ["ci"], else: []) ++ running ++ ended,
+      running: running,
+      ended_at: ended_age && DateTime.to_unix(DateTime.add(@now, -ended_age))
+    })
+  end
 
   # The pull request: the CI result of its head, and the newest master when the branch lacks it.
   defp pull_request(state),
