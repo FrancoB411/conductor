@@ -47,6 +47,9 @@ defmodule Conductor.Core.CILog do
   # The least characters that a job keeps in a bounded answer: its name and its result line.
   @least 600
 
+  # The start of the line of a failed job's log that names an Owner step (conductor#674).
+  @owner_step "OWNER STEP:"
+
   @stamp ~r/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ?/
   @colour ~r/\e\[[0-9;?]*[A-Za-z]/
   @result ~r/\b\d+ (?:tests?|doctests?|propert(?:y|ies)|features?|scenarios?)\b.*\b\d+ failures?\b/
@@ -70,6 +73,46 @@ defmodule Conductor.Core.CILog do
     jobs = if ci in ~w(failure error), do: Enum.map(logs, &excerpt/1), else: []
     fit(%{card: card, commit: commit, ci: ci, summary: summary(commit, ci, jobs), jobs: jobs})
   end
+
+  @doc """
+  The Owner step that the log `log` of a failed job names (conductor#674): its first line that starts with
+  `OWNER STEP:`, with no time stamp and no colour code, or nil when the log has none. Such a job waits on the Owner,
+  not on the Engineer. The marker is generic: any repo prints it, and Conductor holds no rule of any repo.
+
+      iex> Conductor.Core.CILog.owner_step("2026-12-21T07:01:01Z OWNER STEP: make review-writes PR=954\nexit 1")
+      "OWNER STEP: make review-writes PR=954"
+      iex> Conductor.Core.CILog.owner_step("1 test, 1 failure")
+      nil
+  """
+  @spec owner_step(String.t()) :: String.t() | nil
+  def owner_step(log) do
+    # A test log is about 4 MB: only a log with the marker is split into lines.
+    if String.contains?(log, @owner_step),
+      do:
+        log
+        |> String.split("\n")
+        |> Enum.map(&clean/1)
+        |> Enum.find(&String.starts_with?(&1, @owner_step))
+  end
+
+  @doc """
+  The Owner steps of the failed jobs `jobs` of a commit, one line each, when every failed job names one (conductor#674);
+  nil when a job names none, or when no failed job is known. Then the commit waits on the Owner only.
+
+      iex> Conductor.Core.CILog.owner_steps([%{name: "PR rules", owner_step: "OWNER STEP: make review-writes"}])
+      "OWNER STEP: make review-writes"
+      iex> Conductor.Core.CILog.owner_steps([%{name: "a", owner_step: "OWNER STEP: x"}, %{name: "b", owner_step: nil}])
+      nil
+      iex> Conductor.Core.CILog.owner_steps([])
+      nil
+  """
+  @spec owner_steps([%{name: String.t(), owner_step: String.t() | nil}] | nil) :: String.t() | nil
+  def owner_steps([_job | _] = jobs) do
+    if Enum.all?(jobs, &is_binary(&1.owner_step)),
+      do: jobs |> Enum.map(& &1.owner_step) |> Enum.uniq() |> Enum.join("\n")
+  end
+
+  def owner_steps(_jobs), do: nil
 
   # The lines of the log of `job` that explain the failure.
   defp excerpt(%{name: name, log: log}) do

@@ -7,8 +7,10 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   Card's `Epic` Fact from the Card's milestone (conductor#201, conductor#425). With the newest commit of master, it reads the checks that the repo's CI files
   require, for the Card's `RequiredChecks` Fact (conductor#122). For a merged pull request of a Card whose text names a
   smoke test (`Conductor.Core.CardSpec.smoke?/1`), it reads the statuses of the merge commit on master, for the Check
-  `Shipped` (conductor#514); it reads none for any other Card, which `Shipped` passes at once. It reads through the
-  GitHost Adapter and changes nothing.
+  `Shipped` (conductor#514); it reads none for any other Card, which `Shipped` passes at once. While CI on the newest
+  commit failed, it reads the log of each failed job once for that commit, and keeps the Owner step that each log names
+  (`failed_jobs`, conductor#674); a later read of the same red commit takes them from the StateKeeper's `PullRequest`
+  Fact. It reads through the GitHost Adapter and changes nothing.
   """
 
   alias Conductor.Adapters.GitHost
@@ -17,6 +19,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Inputs.Sensors.GitHost.EpicReader
+  alias Conductor.Runtime.StateKeeper
 
   @doc """
   The `PullRequest` Fact, the `Epic` Fact, the `Comments` Fact and the `RequiredChecks` Fact of `card`, whose text is
@@ -59,22 +62,41 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
     do: %PullRequest{card: card, unlinked: unlinked}
 
   defp fact(card, pull_request, files),
-    do: %PullRequest{
-      card: card,
-      number: pull_request.number,
-      head: pull_request.head,
-      ci: pull_request.ci,
-      merged: pull_request.merged,
-      behind: Map.get(pull_request, :behind),
-      title: Map.get(pull_request, :title),
-      mergeable: Map.get(pull_request, :mergeable),
-      ci_commit: Map.get(pull_request, :ci_commit),
-      merge_commit: Map.get(pull_request, :merge_commit),
-      pushed_at: Map.get(pull_request, :pushed_at),
-      green_at: Map.get(pull_request, :green_at),
-      failed: Map.get(pull_request, :failed),
-      files: files
-    }
+    do:
+      %PullRequest{
+        card: card,
+        number: pull_request.number,
+        head: pull_request.head,
+        ci: pull_request.ci,
+        merged: pull_request.merged,
+        behind: Map.get(pull_request, :behind),
+        title: Map.get(pull_request, :title),
+        mergeable: Map.get(pull_request, :mergeable),
+        ci_commit: Map.get(pull_request, :ci_commit),
+        merge_commit: Map.get(pull_request, :merge_commit),
+        pushed_at: Map.get(pull_request, :pushed_at),
+        green_at: Map.get(pull_request, :green_at),
+        failed: Map.get(pull_request, :failed),
+        files: files
+      }
+      |> PullRequest.with_failed_jobs(failed_jobs(card, pull_request))
+
+  # The failed jobs of the red newest commit, each with the Owner step that its log names (conductor#674). The logs of
+  # a commit are read once: a later read of the same red commit keeps the jobs of the StateKeeper's Fact. A failed read
+  # raises, as each read of the GitHost Sensor does. nil while CI passes or runs.
+  defp failed_jobs(card, %{head: head, ci: ci})
+       when is_binary(head) and ci in ~w(failure error) do
+    case StateKeeper.pull_request(card) do
+      %PullRequest{head: ^head, ci: ^ci, failed_jobs: jobs} when is_list(jobs) ->
+        jobs
+
+      _unread ->
+        {:ok, logs} = GitHost.failed_job_logs(card, head)
+        PullRequest.failed_jobs(logs)
+    end
+  end
+
+  defp failed_jobs(_card, _pull_request), do: nil
 
   # The statuses of the merge commit, for a merged Card whose text names a smoke test (conductor#514). A failed read
   # raises, as each read of the GitHost Sensor does.

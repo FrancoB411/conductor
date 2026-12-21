@@ -201,27 +201,30 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   """
   @spec of(binary(), known()) :: map()
   def of(card, known) do
-    pull_request = get_in(known.cards, [card, :facts, :pull_request])
+    facts = get_in(known.cards, [card, :facts])
+    pull_request = facts[:pull_request]
 
     %{
       stage: get_in(known.cards, [card, :walk, :stage]),
-      over: Work.over(get_in(known.cards, [card, :facts]), get_in(known.cards, [card, :walk])),
+      over: Work.over(facts, get_in(known.cards, [card, :walk])),
       ci: pull_request && pull_request.ci,
       pull: pull_request && pull_request.number,
       unlinked: unlinked(card, pull_request),
       engineer: known.engineers[card],
       green_since: known.green[card],
-      irreversible?: irreversible?(get_in(known.cards, [card, :facts])),
+      irreversible?: irreversible?(facts),
       merge_budget: known.merge_budget,
       conductor_error: failed_text(current(known.errors[card], pull_request)),
       stopped_at: stopped_at(known.cards[card]),
-      spec: spec(get_in(known.cards, [card, :facts])),
-      refused: refused(known.engineers[card], get_in(known.cards, [card, :facts, :card])),
+      spec: spec(facts),
+      refused: refused(known.engineers[card], facts[:card]),
       acting: known.acting[card],
       ended_at: known.ended[card],
-      blockers: blockers(get_in(known.cards, [card, :facts])),
+      blockers: blockers(facts),
       # The Engineer's open question on the Card (conductor#650).
-      question: question(get_in(known.cards, [card, :facts, :comments]))
+      question: question(facts[:comments]),
+      # The Owner step that each failed job of the red newest commit names (conductor#674).
+      owner_step: pull_request && pull_request.owner_step
     }
     |> Map.merge(known_facts(card, known, pull_request))
   end

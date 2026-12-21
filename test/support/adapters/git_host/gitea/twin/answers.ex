@@ -95,6 +95,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           ci_times: %{},
           posted: %{},
           posts: 0,
+          # The log of the twin's one CI job, and the count of its reads (conductor#674).
+          job_log: "1 test, 1 failure\n",
+          log_reads: 0,
           branches: %{"master" => %{}},
           trees: %{},
           commits: 0,
@@ -369,6 +372,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec merge_commit(map()) :: String.t() | nil
   def merge_commit(%{merged: true, head: head}), do: "merge-" <> head
   def merge_commit(_pull), do: nil
+
+  @doc "The state with `log` as the log of the twin's one CI job in the Card's repo (conductor#674)."
+  @spec put_job_log(map(), String.t(), String.t()) :: map()
+  def put_job_log(state, card, log) do
+    {repo, _number} = parse(card)
+    put_in(state, [:repos, repo, :job_log], log)
+  end
+
+  @doc "How many times Conductor read the log of the twin's one CI job in the Card's repo (conductor#674)."
+  @spec log_reads(map(), String.t()) :: non_neg_integer()
+  def log_reads(state, card) do
+    {repo, _number} = parse(card)
+    state.repos[repo].log_reads
+  end
 
   @doc """
   The state with the commit status `status` (`context`, `status`, `description`, `target_url`) posted on the merge
@@ -1068,9 +1085,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   defp repo_answer(state, :run_jobs, _repo, _r, _params), do: {@not_found, state}
 
-  # The log of the twin's one job, as text.
-  defp repo_answer(state, :job_logs, _repo, _r, %{"job" => "1"}),
-    do: {{200, {:text, "1 test, 1 failure\n"}}, state}
+  # The log of the twin's one job, as text, which the test can set (`put_job_log/3`); each read counts (conductor#674).
+  defp repo_answer(state, :job_logs, repo, r, %{"job" => "1"}),
+    do: {{200, {:text, r.job_log}}, put_in(state, [:repos, repo, :log_reads], r.log_reads + 1)}
 
   defp repo_answer(state, :job_logs, _repo, _r, _params), do: {@not_found, state}
 

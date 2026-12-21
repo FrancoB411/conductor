@@ -256,6 +256,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec merge_statuses(String.t()) :: %{String.t() => String.t()}
   def merge_statuses(card), do: read(&Answers.merge_statuses(&1, card))
 
+  @doc "The log of the twin's one CI job in the Card's repo is `log` from now on (conductor#674)."
+  @spec job_log(String.t(), String.t()) :: :ok
+  def job_log(card, log), do: update(&{:ok, Answers.put_job_log(&1, card, log)})
+
+  @doc "How many times Conductor read the log of the twin's one CI job in the Card's repo (conductor#674)."
+  @spec log_reads(String.t()) :: non_neg_integer()
+  def log_reads(card), do: read(&Answers.log_reads(&1, card))
+
   @doc "How many commit statuses Conductor posted on the Card's repo, on any commit (conductor#54)."
   @spec status_posts(String.t()) :: non_neg_integer()
   def status_posts(card), do: read(&Answers.status_posts(&1, card))
