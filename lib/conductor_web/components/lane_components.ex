@@ -366,6 +366,11 @@ defmodule ConductorWeb.LaneComponents do
   it, then the picked Card gets one outline (conductor#569). The tray of a Card in no open milestone is empty: no link
   and no text.
   """
+  attr :id, :string,
+    default: nil,
+    doc:
+      "the element id; LiveView keeps a tray with an id over a reconnect, so it slides with the Lane cards (conductor#661)"
+
   attr :card, :string, required: true, doc: "the element id of the Card's Lane"
 
   attr :milestone, :map,
@@ -379,6 +384,7 @@ defmodule ConductorWeb.LaneComponents do
   def dependency_tray(assigns) do
     ~H"""
     <div
+      id={@id}
       data-tray
       class="@container relative z-21 rounded-b-box border border-accent border-t-line bg-tray px-4 pt-3.5 pb-4 text-note text-muted [border-top-style:dashed] @max-lanes:p-3"
     >
@@ -738,7 +744,7 @@ defmodule ConductorWeb.LaneComponents do
               pick={@pick}
               preview={@preview}
             />
-            <.dependency_tray :if={@tray} pick={@pick} {@tray} />
+            <.dependency_tray :if={@tray} id={"#{@id}-tray"} pick={@pick} {@tray} />
           </div>
       <% end %>
     </section>

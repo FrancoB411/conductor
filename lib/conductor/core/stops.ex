@@ -59,6 +59,11 @@ defmodule Conductor.Core.Stops do
      requests, and 10 minutes until 20 merges exist (`merge_budget/1`, conductor#94). It counts from the green CI.
      Before the Measures Sensor reads the merges
      from Gitea, the budget is unknown: the Card keeps an open `merge-not-run` Stop and starts none (conductor#537).
+  9a. The Card is in Build, no Engineer runs on it, and its Engineer keeps dying: the sessions of its newest 4 starts
+     each came from Conductor, and the first 3 ended within 30 minutes of their start (`dying?`, from
+     `Conductor.Core.Events.BuildQueue.waiting/3`, conductor#654): `engineer-keeps-dying`. The Build queue holds it no
+     more, so Conductor starts it no more. The TechLead reads why and restarts the Engineer, which begins the count
+     again.
   10. The Engineer of a Card in Build starts (`started`, conductor#472, conductor#533). The Build queue does not hold
      the Card. Its newest completed Command that moves it is a `start_engineer` or a `restart_engineer`. No `Engineers`
      Fact names the session yet, or the session sent no hook yet. The start budget (`start_budget`, 5 minutes) runs
@@ -198,6 +203,8 @@ defmodule Conductor.Core.Stops do
     {"logged-out", "Logged out", :broke, "logged out"},
     {"conductor-error", "Error", :broke, "Conductor error"},
     {"engineer-not-started", "No start", :broke, "Engineer did not start"},
+    # An Engineer that keeps dying soon after its start: Conductor starts it no more (conductor#654).
+    {"engineer-keeps-dying", "Dying", :broke, "Engineer keeps dying"},
     # No Cause since conductor#492: the words and the pill of the Stops that it gave before.
     {"no-reason", "Stopped", :not_running, "stopped"},
     {"session-not-ended", "Ended", :not_running, "session not ended"},
@@ -271,6 +278,8 @@ defmodule Conductor.Core.Stops do
   - `waiting?`: whether the newest Build queue holds the Card, so it waits its turn for an Engineer. `:unknown`
     before the first Build queue.
   - `place`: the count of the Cards ahead of it in the build queue (conductor#575).
+  - `dying?`: whether the newest Build queue names its Engineer as one that keeps dying soon after its start, so
+    Conductor starts it no more (conductor#654).
   - `queued`: the count of the Cards ahead of it in the merge queue of its repo (conductor#548). 0 for the head of
     an order (conductor#600).
   - `started`: the time that Conductor queued the start of the Card's Engineer (conductor#533). It is set only when
@@ -302,6 +311,7 @@ defmodule Conductor.Core.Stops do
           optional(:merge_budget) => pos_integer() | :unknown,
           optional(:waiting?) => boolean() | :unknown,
           optional(:place) => non_neg_integer() | nil,
+          optional(:dying?) => boolean(),
           optional(:queued) => non_neg_integer() | nil,
           optional(:merged?) => boolean(),
           optional(:ending?) => boolean(),
@@ -706,6 +716,11 @@ defmodule Conductor.Core.Stops do
 
     if DateTime.compare(now, over) == :lt, do: {nil, nil}, else: {"merge-not-run", over}
   end
+
+  # The Engineer of a Card in Build keeps dying soon after its start, and none runs (Rule 9a, conductor#654): Conductor
+  # starts it no more, so the TechLead decides. It comes before Rule 10, as the newest start of such a Card ran.
+  defp rules(%{stage: :build, engineer: nil, dying?: true}, _now),
+    do: {"engineer-keeps-dying", nil}
 
   # The Engineer of a Card in Build starts (Rule 10, conductor#472, conductor#533). Its newest completed Command that
   # moves it is the start that Conductor queued at `started`. No Engineers Fact names its session yet, or the session

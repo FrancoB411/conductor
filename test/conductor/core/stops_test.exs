@@ -567,6 +567,19 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(stage: :review, waiting?: true), @now) == {"conductor-error", @past}
     end
 
+    # conductor#654: the Build queue names a Card whose Engineer keeps dying soon after its start. Conductor starts
+    # it no more, so its Stop asks the TechLead, before the start budget of its newest start.
+    test "A Card in Build whose Engineer keeps dying is engineer-keeps-dying, and the TechLead ends it" do
+      started = view(dying?: true, started: DateTime.add(@now, -60))
+      assert cause(started, @now) == {"engineer-keeps-dying", @now}
+      assert Stops.words("engineer-keeps-dying") == "Engineer keeps dying"
+      assert Stops.ender(%{cause: "engineer-keeps-dying"}) == "tech-lead"
+      assert Stops.needs_action?(%{cause: "engineer-keeps-dying"})
+
+      # A running Engineer, or a Card that the Build queue does not name, gets no such Stop.
+      refute match?({"engineer-keeps-dying", _since}, cause(view(dying?: false), @now))
+    end
+
     # conductor#548: a green branch behind master with Cards ahead of it in the merge queue of its repo waits its turn.
     # Its text names its place and changes with it, and the Cause has no budget, so it never becomes a Delay. The head
     # of an order that no Card holds has none ahead: it waits on Conductor's update.
