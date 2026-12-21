@@ -30,6 +30,8 @@ import {HeroMotion} from "./landing/hero-motion.js"
 import "./lane_stack.js"
 // The motion of the Progress page (conductor#569): the hook of the page, and the rolls of the milestone drawers.
 import {ProgressMotion} from "./progress_motion.js"
+// The info pop-up of each Performance chart (conductor#645): it places the pop-up, or draws it as a phone drawer.
+import "./measure_info.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {

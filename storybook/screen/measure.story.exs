@@ -1,6 +1,8 @@
 defmodule Storybook.Screen.Measure do
   # A Performance measure as a dashboard tile (conductor#582). Its states are: no data yet, on its goal, an hour off
-  # its goal, an hour far off its goal, and not measured. Phoenix Storybook gives each state its own `id`.
+  # its goal, an hour far off its goal, and not measured. Phoenix Storybook gives each state its own `id`. The states
+  # with a value have the info icon of conductor#645 at the right of the label; test/visual/measure_info.spec.mjs shows
+  # its open pop-up on the Progress page.
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.ScreenComponents.measure/1
@@ -26,7 +28,16 @@ defmodule Storybook.Screen.Measure do
           clock: Enum.to_list(0..7),
           states: List.duplicate(:success, 8),
           band: {0, 1},
-          state: :success
+          state: :success,
+          info:
+            info(
+              "The lines you typed to the TechLead, per merged Card.",
+              4,
+              {1, "1"},
+              {0.5, "0.5"},
+              {0, 1},
+              "0 to 1"
+            )
         }
       },
       %Variation{
@@ -50,7 +61,17 @@ defmodule Storybook.Screen.Measure do
             :warning
           ],
           band: {1.5, 3.2},
-          state: :warning
+          state: :warning,
+          info:
+            info(
+              "The median time from a Card’s first move into Build to its merge.",
+              8,
+              {3.5, "3.5 h"},
+              {3.6, "3.6 h"},
+              {1.5, 3.2},
+              "1.5 to 3.2 h",
+              far: 5
+            )
         }
       },
       %Variation{
@@ -75,7 +96,17 @@ defmodule Storybook.Screen.Measure do
             :error
           ],
           band: {5, 18},
-          state: :error
+          state: :error,
+          info:
+            info(
+              "All the minutes one Card waited on CI, over all its rounds.",
+              60,
+              {20, "20 min"},
+              {31, "31 min"},
+              {5, 18},
+              "5 to 18 min",
+              far: 30
+            )
         }
       },
       %Variation{
@@ -89,4 +120,20 @@ defmodule Storybook.Screen.Measure do
       }
     ]
   end
+
+  # The words and numbers of an info pop-up, as `ConductorWeb.ProgressMeasures` gives them, in the units of the story.
+  defp info(counts, scale, goal, now, band, band_label, opts \\ []),
+    do: %{
+      counts: counts,
+      red: ["Cards wait for a free slot.", "Cards go round CI many times."],
+      next: {"Needs you", "#owner-to-do"},
+      caveat: nil,
+      rising: false,
+      scale: {scale, to_string(scale)},
+      goal: goal,
+      far: opts[:far],
+      band: band,
+      band_label: band_label,
+      now: now
+    }
 end
