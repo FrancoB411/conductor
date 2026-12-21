@@ -1,6 +1,6 @@
 # The Developer Can Turn the Boot Start Off, and make start Names Its Root Step
 
-**Status:** accepted. The TechLead chose option A of the Engineer's question on
+**Status:** superseded: [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md) (conductor#622). Was: accepted. The TechLead chose option A of the Engineer's question on
 [card 293: The developer sees the root step of the boot start, and can turn the boot start off](https://git.dendral.net/dendral/conductor/issues/293)
 (2026-12-06). This record adds two steps to [the start at boot](20261205203757-start-at-boot-from-a-systemd-user-unit.md),
 and keeps its design.

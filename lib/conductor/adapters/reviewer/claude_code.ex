@@ -66,7 +66,9 @@ defmodule Conductor.Adapters.Reviewer.ClaudeCode do
   defp arguments(file, ask) do
     model = if model = setting(:model), do: ["--model", model], else: []
 
-    ["--kill-after=10", "#{setting(:timeout_secs)}", setting(:claude)] ++
+    program = Application.fetch_env!(:conductor, :ai_tool_program)
+
+    ["--kill-after=10", "#{setting(:timeout_secs)}", program] ++
       ~w(-p --max-turns 1 --tools) ++
       [""] ++
       ~w(--no-session-persistence --output-format json --system-prompt-file) ++

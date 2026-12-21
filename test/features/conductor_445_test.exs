@@ -28,12 +28,14 @@ defmodule Conductor.Features.Conductor445Test do
     Conductor.DataCase.setup_sandbox(tags)
     reviewer = Application.fetch_env!(:conductor, Reviewer)
     session = Application.fetch_env!(:conductor, ClaudeCode)
+    program = Application.fetch_env!(:conductor, :ai_tool_program)
     tmp = Path.join(System.tmp_dir!(), "conductor-445-#{System.unique_integer([:positive])}")
     File.mkdir_p!(tmp)
 
     on_exit(fn ->
       Application.put_env(:conductor, Reviewer, reviewer)
       Application.put_env(:conductor, ClaudeCode, session)
+      Application.put_env(:conductor, :ai_tool_program, program)
 
       for name <- ~w(FAKE_REVIEW_START_SECS FAKE_REVIEW_IGNORE_TERM FAKE_REVIEW_SLEEP),
           do: System.delete_env(name)
@@ -49,8 +51,8 @@ defmodule Conductor.Features.Conductor445Test do
   defgiven ~r/^a runner that needs 3 s to start the stand-in reviewer\z/, _, _state do
     config = Application.fetch_env!(:conductor, Reviewer)
     stand_in = Path.expand("test/fixtures/reviewer/claude")
-    settings = Keyword.put(ReviewTimeout.settings(), :claude, stand_in)
-    Application.put_env(:conductor, Reviewer, Keyword.merge(config, settings))
+    Application.put_env(:conductor, Reviewer, Keyword.merge(config, ReviewTimeout.settings()))
+    Application.put_env(:conductor, :ai_tool_program, stand_in)
     System.put_env("FAKE_REVIEW_START_SECS", "3")
     System.put_env("FAKE_REVIEW_IGNORE_TERM", "1")
     System.put_env("FAKE_REVIEW_SLEEP", "30")

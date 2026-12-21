@@ -14,10 +14,11 @@
 # images: pulls the fixed image list below once, as root, and saves each as an archive in the shared folder (#307). A card
 #   user cannot use a root-owned image store (in its user namespace the layers belong to nobody, so a build cannot write
 #   over them), so the card-docker shim (flake.nix) loads the archives into the user's own store on first use. An
-#   archive already there is skipped. Podman comes from the path workspace-sudo.sh pinned in session-tools.conf.
+#   archive already there is skipped. Podman comes from the path that Conductor's root step pinned in session-tools.conf.
 # Conductor's copy (conductor#107): dendral-platform scripts/session-user-root.sh at 8c267e5, with these comment lines
-# added, and a lock around the subuid and subgid lines (subid_lock). scripts/setup-session-helper.sh installs it with its own sudo rule, pinned by its sha256. A workstation where
-# dendral-platform's workspace-sudo.sh installed the upstream copy uses that one: the two run the same code.
+# added, a lock around the subuid and subgid lines (subid_lock), and new error lines that name Conductor's setup.
+# Conductor's root step (scripts/setup-session-helper.sh repair, conductor#622) installs it at each start of Conductor,
+# with its own sudo rule, pinned by its sha256; it shares no helper with another repo's script.
 # **Bound:** one Linux user and one home for each Card whose Engineer runs or whose clone holds work that is not
 #   pushed, a line of /etc/subuid and of /etc/subgid each, and the image archives of SHARED_IMAGES
 #   (guides/architecture/capacity.md).
@@ -79,7 +80,7 @@ create() {
   # name is in use).
   if [ -n "$TEST" ]; then mkdir -m 700 -- "$HOME_DIR" 2>/dev/null || { [ -d "$HOME_DIR" ] && die "refused: $NAME exists" 3; die "the home $HOME_DIR was not made" 1; }
   else
-    getent group "$CARDS_GROUP" >/dev/null || die "no group $CARDS_GROUP: run make workspace (workspace-sudo.sh on makes it)" 1
+    getent group "$CARDS_GROUP" >/dev/null || die "no group $CARDS_GROUP: run conductor start (its root step makes it)" 1
     local rc=0
     useradd -m -s /bin/bash -G "$CARDS_GROUP" -- "$NAME" || rc=$?
     [ "$rc" != 9 ] || die "refused: $NAME exists" 3
@@ -199,7 +200,7 @@ podman_path() {
 images() {
   local podman img home a
   podman=$(podman_path)
-  [ -n "$podman" ] && [ -x "$podman" ] || die "tool podman missing: not pinned in ${TOOLS:-session-tools.conf}. Run make workspace from the Nix devShell." 1
+  [ -n "$podman" ] && [ -x "$podman" ] || die "tool podman missing: not pinned in ${TOOLS:-session-tools.conf}. Run sudo scripts/setup-session-helper.sh on <conductor user> with PODMAN=<path>." 1
   [ ! -L "$IMAGE_STORE" ] || die "refused: $IMAGE_STORE is a symlink" 1
   install -d -m 755 "$IMAGE_STORE"
   # The folder holds archives only: anything else (an image store an earlier version kept here) goes.

@@ -1,6 +1,6 @@
 # Conductor Starts at Boot From a systemd User Unit That make start Installs
 
-**Status:** accepted. The TechLead chose the systemd user unit in
+**Status:** superseded: [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md) (conductor#622). Was: accepted. The TechLead chose the systemd user unit in
 [card 215: Conductor starts by itself when the workstation boots](https://git.dendral.net/dendral/conductor/issues/215)
 (comment of 2026-12-05). The Engineer of card 215 chose items 2 and 3. The Owner checks them at the pull request
 review. This record adds the start at boot to [0009](0009-start-command.md).
