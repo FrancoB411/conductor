@@ -25,7 +25,7 @@ Feature: The landing page is legible and themed like the other pages
   @e2e
   Scenario: The tools section shows no icons
     Given a visitor on the landing page
-    When the visitor scrolls to "Use the Tools You Already Love"
+    When the visitor scrolls to "Fit"
     Then no row of the section shows an icon
     And nothing in the section moves
 
@@ -33,5 +33,5 @@ Feature: The landing page is legible and themed like the other pages
   Scenario: A heading under the hero states the promise
     Given a visitor on the landing page
     When the visitor scrolls past the hero
-    Then a heading reads "Conductor helps your agents finish the job."
-    And it comes before the section "The Agent Stopped at 12:56 AM..."
+    Then a heading reads "Your agents do the work. Conductor ensures they..."
+    And it comes before the section "Finish the job"

@@ -26,6 +26,8 @@ import {hooks as colocatedHooks} from "phoenix-colocated/conductor"
 import topbar from "../vendor/topbar"
 // The landing page's motion (conductor#46): the hero. On a page without it, it does nothing.
 import {HeroMotion} from "./landing/hero-motion.js"
+// The Lane cards and the steps of the landing page (conductor#656). On a page without them, it does nothing.
+import "./landing/pictures.js"
 // A press on a Lane strip of the Progress page glides its card to the top (conductor#497, conductor#569).
 import "./lane_stack.js"
 // The motion of the Progress page (conductor#569): the hook of the page, and the rolls of the milestone drawers.

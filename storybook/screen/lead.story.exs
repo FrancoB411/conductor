@@ -1,5 +1,5 @@
 defmodule Storybook.Screen.Lead do
-  # A paragraph under a section heading of the landing page: short, and as long as the longest on the page.
+  # A paragraph under a section heading of the landing page: short, and one that starts with what Conductor does.
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.LandingComponents.lead/1
@@ -7,14 +7,11 @@ defmodule Storybook.Screen.Lead do
 
   def variations do
     [
-      %Variation{
-        id: :short,
-        slots: ["Using Conductor is easier than making an off-by-one error:"]
-      },
+      %Variation{id: :short, slots: ["“Sorry” doesn't cut it when an agent wipes your drive."]},
       %Variation{
         id: :long,
         slots: [
-          "Conductor keeps the music playing while you're away. When an agent stalls, Conductor wakes it up, gives it context, and puts it back to work on its next step. It even survives restarts and login expirations. So your work gets done fast, and the agents only stop for the questions only you can answer."
+          "<strong>Your decisions outlast the agent that heard them.</strong> Conductor has each pull request reviewed against your written rules before it merges. So the next agent works by them too."
         ]
       }
     ]

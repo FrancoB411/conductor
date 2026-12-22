@@ -18,7 +18,7 @@ defmodule Conductor.Features.Conductor396Test do
     {ScreenComponents, :big_card},
     {LandingComponents, :section},
     {LandingComponents, :lead},
-    {LandingComponents, :feature},
+    {LandingComponents, :block},
     {LandingComponents, :step},
     {LandingComponents, :adapter},
     {LandingComponents, :new_tab}

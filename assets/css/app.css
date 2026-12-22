@@ -41,6 +41,8 @@
      primary   the main button: light on dark, dark on light
    Every other color is a base (surface) color, the line, the muted text or the ink: the text color of the most
    contrast, for text over a picture (the landing page's hero subtitle in light mode, conductor#364).
+   The landing page draws its accent as --accent-strong, the accent that reads as text over its drifting lights: the
+   light accent is too pale for text (conductor#656).
    Dark is the landing page's graphite theme; light passes 4.5:1 on white for each status color. */
 @plugin "daisyui/packages/bundle/daisyui-theme" {
   name: "dark";
@@ -61,6 +63,7 @@
   --color-neutral-content: #edf2f5;
   --color-info: #7dd3fc;
   --color-info-content: #11151b;
+  --accent-strong: #a7e791;
   --bar-done: #a7e791;
   --bar-shipped: #507647;
   --color-success: #4ade80;
@@ -102,6 +105,7 @@
   --color-neutral-content: #182129;
   --color-info: #0369a1;
   --color-info-content: #ffffff;
+  --accent-strong: #28641d;
   --bar-done: #307723;
   --bar-shipped: #6c8d62;
   --color-success: #15803d;
@@ -144,6 +148,7 @@
      link icon, the shadows of the Lane stack, and the width below which the panel takes its phone layout. */
   --text-note: 0.8125rem;
   --text-tag: 0.6875rem;
+  --leading-title: 1.1; /* a section heading of the landing page (conductor#656) */
   --leading-label: 1.4;
   --leading-card: 1.35;
   --leading-prose: 1.55;
