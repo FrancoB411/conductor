@@ -32,7 +32,7 @@ defmodule Conductor.Features.Conductor695Test do
 
   @endpoint ConductorWeb.Endpoint
 
-  # The comment as the Engineer of Dendral-Platform#832 wrote it: its own mark, then the question.
+  # The comment as an Engineer wrote it: its own mark, then the question.
   @comment "<!-- from=engineer -->\nQuestion: must the report list each test, or only the failed ones?"
 
   # A verified Fail on the first Definition of Done line of the Card's text.

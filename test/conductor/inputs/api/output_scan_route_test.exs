@@ -75,6 +75,16 @@ defmodule Conductor.Inputs.API.OutputScanRouteTest do
            }
   end
 
+  test "a tool output past the 8 MB limit of a JSON body gets the status 413", %{
+    engineer: engineer
+  } do
+    output = %{"stdout" => String.duplicate("3 files changed\n", 510_000)}
+
+    assert_error_sent 413, fn ->
+      hook(engineer, "post_tool_use", %{"tool_response" => output})
+    end
+  end
+
   test "a tool output with no match passes, and a JSON key of its form is no secret name", %{
     engineer: engineer
   } do

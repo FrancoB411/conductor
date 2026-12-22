@@ -1748,7 +1748,7 @@ defmodule Conductor.Core.StopsTest do
         Map.put(open("blocked", @now), :text, ~s(Waits on conductor#9 "B", in Review for 1 day.))
 
       assert Stops.alert(blocked) =~
-               "The blocker's own Stop did not end it in time: the TechLead must act."
+               "The blocker did not end it in time: the TechLead must act."
 
       # A ci-running Stop past "No CI started after" waits on the TechLead itself.
       past =

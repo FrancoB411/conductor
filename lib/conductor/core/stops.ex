@@ -225,7 +225,7 @@ defmodule Conductor.Core.Stops do
     "ci" => "CI",
     "build-queue" => "the Build queue",
     "conductor" => "Conductor",
-    "blocker" => "the blocker's own Stop"
+    "blocker" => "the blocker"
   }
 
   @pill_of Map.new(@pills, fn {state, word, kind, _words} -> {state, {word, kind}} end)
@@ -548,7 +548,7 @@ defmodule Conductor.Core.Stops do
   Whether `item`, an item of the TechLead's to-do list, needs the TechLead to act (conductor#446, conductor#650): true
   when the TechLead ends its Stop (`ender/1`), also for an item that is no Stop, such as `deploy-failed`, and when a
   machine (CI, the Build queue, Conductor) did not end its Stop within the time budget (`delayed_at`, or no time left).
-  An item is quiet while a machine ends it, while the blocker's own Stop ends it, and while the Owner ends it: the
+  An item is quiet while a machine ends it, while the blocker ends it, and while the Owner ends it: the
   Owner hears of it as a Delay. A `ci-running` Stop past "No CI started after" needs action: no CI ends it
   (conductor#516). Only an item that needs action makes Conductor type the TechLead's to-do list.
   """

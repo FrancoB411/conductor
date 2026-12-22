@@ -1,5 +1,7 @@
 # The Owner Never Ends a Blocked Stop
 
+**Date:** Tue 2026-12-22
+
 **Status:** accepted. The TechLead filed
 [card 695: Conductor alerts Franco only when Franco must act, instead of also when a Card waits on another Card, on a CI runner or on the TechLead's answer](https://git.dendral.net/dendral/conductor/issues/695).
 This record replaces the last sentence of point 4 of

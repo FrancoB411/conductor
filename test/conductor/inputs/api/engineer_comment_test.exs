@@ -64,7 +64,7 @@ defmodule Conductor.Inputs.API.EngineerCommentTest do
     assert EngineerComment.marked(tool, marked) == nil
   end
 
-  # conductor#695: the comment 56512 of Dendral-Platform#832 held the plain mark before its question.
+  # conductor#695: a real comment held the plain mark before its question.
   test "a question gets the question mark once, in place of each mark that the Engineer wrote" do
     text = "Question: which report?\n\nThe Card names two."
     marked = text <> "\n\n" <> @question_mark

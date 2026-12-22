@@ -32,7 +32,7 @@ defmodule Conductor.Core.Stops.Known do
 
   - **Each Stop names the one Actor who ends it** (`ender/2`, conductor#516, conductor#650). The words of the Stop,
     the to-do lists and the Owner's email read only it. The Owner ends a Stop of the Owner's own act; CI, the Build
-    queue, Conductor and the blocker's own Stop end a wait while it can still end by itself; and the TechLead ends
+    queue, Conductor and the blocker end a wait while it can still end by itself; and the TechLead ends
     each other Stop. So a `ci-running` Stop past "No CI started after" waits on the TechLead, not on CI.
 
   - **A Stop's Cause matches the Check that stops the walk** (`waits_on/2`, conductor#531). The walk already names the
