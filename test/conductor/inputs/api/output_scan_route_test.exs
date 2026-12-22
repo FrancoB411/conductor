@@ -66,6 +66,15 @@ defmodule Conductor.Inputs.API.OutputScanRouteTest do
     assert json_response(stop(tech_lead, "TOKEN=abc123", true), 200)["checked"] == false
   end
 
+  # conductor#695: plug 1.21.0 reads 1 MB of a JSON body by default, and a refused body gets no scan.
+  test "the scan reads a tool output of more than 1 MB", %{engineer: engineer} do
+    output = %{"stdout" => String.duplicate("3 files changed\n", 200_000)}
+
+    assert json_response(hook(engineer, "post_tool_use", %{"tool_response" => output}), 200) == %{
+             "checked" => true
+           }
+  end
+
   test "a tool output with no match passes, and a JSON key of its form is no secret name", %{
     engineer: engineer
   } do
