@@ -1,8 +1,8 @@
 defmodule Conductor.Runtime.Storage.StopReads do
   @moduledoc """
-  Tells which Stops a read of the StateKeeper reads (conductor#697): `during/1` listens to the queries of the Repo while
-  a function runs, and gives the Card of each row that SQLite returned from the `stops` table. It lives in the boundary
-  of Runtime, as `Conductor.Runtime.Storage.FullRuns` does.
+  Tells which Stops a read of the StateKeeper reads (conductor#697): `during/1` listens to the Ecto queries of the Repo
+  while a function runs, and gives the Card of each row that SQLite returned from the `stops` table. It lives in the
+  boundary of Runtime, as `Conductor.Runtime.Storage.FullRuns` does.
   """
 
   @event [:conductor, :runtime, :storage, :repo, :query]
