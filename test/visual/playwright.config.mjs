@@ -19,7 +19,8 @@
 //   page that Conductor serves at 1440 px and 390 px, presses a Lane card and reconnects the page. It takes no picture.
 // - progress_motion.spec.mjs, the motion of the Progress page (conductor#569): it opens the Progress page that Conductor
 //   serves at 1440 px, changes the world of its feature test through STEP_URL, and records each animation. It runs once
-//   with motion allowed and once with reduced motion, where nothing may move. It takes no picture.
+//   with motion allowed and once with reduced motion, where nothing may move. It takes no picture. Its test of a drawer
+//   that opens with its graph runs at 390 px too (conductor#697).
 // - lane_slide.spec.mjs, the slide of the Lane cards at a new or a merged card (conductor#661): it opens the Progress page
 //   that Conductor serves at 1440 px and 390 px, changes the world through STEP_URL while the page is connected or
 //   while its socket is down, and records each animation. It runs once more with reduced motion. It takes no picture.
@@ -115,6 +116,7 @@ export default defineConfig({
     { name: "progress-top-1440", ...progressTop, use: { viewport: { width: 1440, height: 900 } } },
     { name: "progress-top-390", ...progressTop, use: { viewport: { width: 390, height: 844 } } },
     { name: "progress-motion", ...progressMotion, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "progress-motion-390", ...progressMotion, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
     // The browser asks for reduced motion: the spec proves it, and that nothing moves (conductor#569).
     { name: "progress-motion-reduced", ...progressMotion, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
     { name: "lane-slide-1440", ...laneSlide, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },

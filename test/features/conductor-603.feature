@@ -9,7 +9,7 @@ Feature: The Progress page stays live under any rate of Events
     Then the page shows a skeleton of each panel, marked "Loading", within 1 second
     And each panel replaces its skeleton with its data when the load ends
 
-  Scenario: The page draws a graph only when the Owner opens its drawer
+  Scenario: The page shows its data before it draws a graph
     Given the roadmap holds 12 open milestones and 30 shipped milestones
     When the Owner opens the Progress page
     Then the page shows every panel within 2 seconds, with no graph drawn
