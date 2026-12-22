@@ -95,7 +95,8 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Question comment" =>
       "card 650 adds it: an Engineer asks the TechLead with it, and the Card waits on the TechLead",
     "Owner step" =>
-      "card 674 adds it: a red CI job that names it waits on the Owner, and its Engineer gets no Fresh Start"
+      "card 674 adds it: a red CI job that names it waits on the Owner, and its Engineer gets no Fresh Start",
+    "Skill" => "card 624 adds it: Conductor copies each one into every session"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.
