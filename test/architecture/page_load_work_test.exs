@@ -10,12 +10,14 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
   (`Conductor.MilestoneWorld.full_size/1`), and 5 running Engineers. Then it opens each
   live route of Conductor's pages in the router, so a new page gets the check with no edit. The mount of each page
   reads no StateKeeper and draws no graph, and its background load reads each Query at most once with each Role's Scope.
+  The Progress page shows its data before its first drawing starts, and draws no Shipped graph (conductor#697): an
+  Erlang trace gives the order of what the page sends and of the tasks that it starts.
   The Storybook routes show the parts, not a page of Conductor, so the test leaves them out.
 
   It follows the pattern of `Harness.Test.LoadWork` of dendral/harness: each named read, with its limit. Mimic counts
   them, in its global mode, as the page's process and the task of its load read: `expect/4` gives the read count of
-  each Query of each page and calls the real Query, `stub/3` names the process of each StateKeeper call, and `reject/1`
-  fails each graph drawing. A new page that reads a Query names its reads in `@reads`.
+  each Query of each page and calls the real Query, `stub/3` names the process of each StateKeeper call and
+  of each graph drawing. A new page that reads a Query names its reads in `@reads`.
   """
 
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes, and Mimic's global mode
@@ -74,7 +76,7 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
     test "the mount of #{path} reads no StateKeeper and draws no graph, and its load reads each Query at most once" do
       test = self()
       note_state_keeper_calls(test)
-      reject(&LaneComponents.graph_layouts/1)
+      note_drawings(test)
       expect_reads(Map.get(@reads, @path, []), test)
 
       {:ok, view, _html} = live(build_conn(), @path)
@@ -87,6 +89,9 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
       assert for({:state_keeper, pid, f} <- calls, pid in mounts, do: f) == [],
              "the mount of #{@path} read the StateKeeper; a mount may never do it"
 
+      assert for({:drawing, pid, _graph} <- calls, pid in mounts, do: pid) == [],
+             "the page's process of #{@path} drew a graph"
+
       queries = for {:query, pid, read} <- calls, do: {pid in mounts, read}
       assert for({true, read} <- queries, do: read) == [], "the mount of #{@path} read a Query"
 
@@ -97,15 +102,50 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
     end
   end
 
-  test "the Progress page shows every panel with the data of 1,000 Card runs, with no graph drawn" do
+  test "the Progress page shows its data before its first drawing starts, and draws no Shipped graph" do
+    note_drawings(self())
+    # The load waits until the trace runs.
+    :ok = :sys.suspend(StateKeeper)
     {:ok, view, _html} = live(build_conn(), "/progress")
+    1 = :erlang.trace(view.pid, true, [:send, :procs, {:tracer, self()}])
+    :ok = :sys.resume(StateKeeper)
     _html = loaded(view)
 
     for row <- 1..12,
-        do: assert(has_element?(view, "#milestone-#{row} [data-graph-pending]"))
+        do: assert(has_element?(view, ~s(#milestone-#{row} [data-columns="1"])))
 
-    assert has_element?(view, "#shipped-30")
+    for row <- 1..30, do: assert(has_element?(view, "#shipped-#{row} [data-graph-pending]"))
     for card <- @running, do: assert(has_element?(view, "#lanes-stack-" <> dom(card)))
+
+    drawings = drain([])
+    assert length(drawings) == 12
+    {:drawing, first, _graph} = hd(drawings)
+
+    # What the page sent to the browser before it started the task of the first drawing.
+    sent = sent_before(first, view.pid, [])
+    for card <- @running, do: assert(sent =~ "lanes-stack-" <> dom(card))
+    assert sent =~ "shipped-30"
+  end
+
+  # The diffs that the page's process `page` sent before it started the process `task`, as text.
+  defp sent_before(task, page, sent) do
+    receive do
+      {:trace, ^page, :spawn, ^task, _mfa} ->
+        inspect(sent, limit: :infinity, printable_limit: :infinity)
+
+      {:trace, ^page, :send, %Phoenix.Socket.Message{event: "diff", payload: diff}, _to} ->
+        sent_before(task, page, [diff | sent])
+    after
+      0 -> flunk("the page started no drawing")
+    end
+  end
+
+  # Each drawing of a graph tells the test its process and its Cards, and draws the real graph.
+  defp note_drawings(test) do
+    stub(LaneComponents, :graph_layouts, fn graph ->
+      send(test, {:drawing, self(), graph.order})
+      call_original(LaneComponents, :graph_layouts, [graph])
+    end)
   end
 
   # Each Query of the page reads `count` times, and calls the real Query; every other Query reads no time. Each read
@@ -145,7 +185,8 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
 
   defp drain(calls) do
     receive do
-      {kind, _pid, _read} = call when kind in [:state_keeper, :query] -> drain([call | calls])
+      {kind, _pid, _read} = call when kind in [:state_keeper, :query, :drawing] ->
+        drain([call | calls])
     after
       0 -> Enum.reverse(calls)
     end

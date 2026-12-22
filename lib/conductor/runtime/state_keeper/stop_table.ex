@@ -33,14 +33,17 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
     end)
   end
 
-  @doc "Every Stop that the table keeps, open or ended, for the Punch list (conductor#94) and the lanes (conductor#182)."
+  @doc "Every Stop that the table keeps, open or ended, for the Punch list (conductor#94)."
   @spec all() :: {:ok, [Stop.t()]} | :error
   def all, do: safely("read the Stops", fn -> Repo.all(Stop) end)
 
-  @doc "Every Stop of the Cards of `cards`, in one read, for the CI rounds and the waits of the Performance measures (conductor#581)."
+  @doc """
+  Every Stop of the Cards of `cards`, in one read, for the lanes (conductor#697) and for the CI rounds and the waits of
+  the Performance measures (conductor#581). The index on `card` keeps it one short read.
+  """
   @spec of_cards([binary()]) :: {:ok, [Stop.t()]} | :error
   def of_cards(cards) do
-    safely("read the Stops of the merged Cards", fn ->
+    safely("read the Stops of the named Cards", fn ->
       Repo.all(from(stop in Stop, where: stop.card in ^cards))
     end)
   end
