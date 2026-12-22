@@ -393,11 +393,13 @@ test("a phone loads with a closed side menu", async ({ page }) => {
 
 test("the side menu loads open when the browser refuses the storage", async ({ page }) => {
   await page.addInitScript(() => {
-    Object.defineProperty(window, "localStorage", {
-      get() {
-        throw new DOMException("The browser refuses the storage", "SecurityError")
-      },
-    })
+    // A browser that blocks the data of a site refuses both storages, and LiveView reads both at its start.
+    for (const name of ["localStorage", "sessionStorage"])
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException("The browser refuses the storage", "SecurityError")
+        },
+      })
   })
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
