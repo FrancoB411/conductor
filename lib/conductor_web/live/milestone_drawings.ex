@@ -1,26 +1,35 @@
 defmodule ConductorWeb.MilestoneDrawings do
   @moduledoc """
-  The drawings of the milestone graphs of the Progress page (conductor#603): which graphs the page drew, which it draws
-  now in the background, and which drawers the Owner opened. A load draws no graph; the page draws the graph of a
-  drawer only when the Owner opens it, also when the tray's link opens it. Each drawing is
-  the four layouts of `ConductorWeb.LaneComponents.graph_layouts/1`, kept by `layout_key/1`, so a graph that stays the
-  same keeps its drawing from one load to the next.
+  The drawings of the milestone graphs of the Progress page (conductor#603, conductor#697): which graphs the page drew,
+  which one it draws now in the background, and which drawers the Owner opened. A load draws no graph. After it, the
+  page draws one graph at a time, in the order of `next/2`: the graph of each open milestone, and of each Shipped
+  milestone only when the Owner opens its drawer. Each drawing is the four layouts of
+  `ConductorWeb.LaneComponents.graph_layouts/1`, kept by its key, so a graph that stays the same keeps its drawing from
+  one load to the next.
   """
 
   alias ConductorWeb.LaneComponents
 
-  @typedoc "The drawings by `layout_key/1`, the keys that a task draws now, and the ids of the open drawers."
-  @type t :: %{drawn: %{non_neg_integer() => list()}, drawing: MapSet.t(), opened: MapSet.t()}
+  @typedoc """
+  The drawings by their keys, the key that a task draws now (nil for none), the keys whose task crashed since the last
+  load, and the ids of the open drawers.
+  """
+  @type t :: %{
+          drawn: %{non_neg_integer() => list()},
+          drawing: non_neg_integer() | nil,
+          crashed: MapSet.t(),
+          opened: MapSet.t()
+        }
 
   @doc "No drawing yet, and no open drawer."
   @spec new() :: t()
-  def new, do: %{drawn: %{}, drawing: MapSet.new(), opened: MapSet.new()}
+  def new, do: %{drawn: %{}, drawing: nil, crashed: MapSet.new(), opened: MapSet.new()}
 
   @doc "The Owner opened the drawer `id`."
   @spec open(t(), String.t()) :: t()
   def open(drawings, id), do: %{drawings | opened: MapSet.put(drawings.opened, id)}
 
-  @doc "The Owner closed the drawer `id`: its graph needs no drawing after the next load."
+  @doc "The Owner closed the drawer `id`: it no longer goes to the front, and a Shipped graph needs no drawing."
   @spec close(t(), String.t()) :: t()
   def close(drawings, id), do: %{drawings | opened: MapSet.delete(drawings.opened, id)}
 
@@ -37,56 +46,49 @@ defmodule ConductorWeb.MilestoneDrawings do
     %{data | milestones: put.(data.milestones), shipped: put.(data.shipped)}
   end
 
-  @doc "`drawings` with only the drawings of the graphs of `data`, the data of a new load."
+  @doc """
+  `drawings` with only the drawings of the graphs of `data`, the data of a new load. A graph whose task crashed gets
+  one new try.
+  """
   @spec keep(t(), map()) :: t()
-  def keep(drawings, data),
-    do: %{drawings | drawn: Map.take(drawings.drawn, Enum.map(rows(data), &layout_key(&1.graph)))}
-
-  @doc """
-  The rows of `data` of each open drawer that has no drawing yet and that no task draws now. Gives them, their keys,
-  and `drawings` with those keys as drawn now. A drawer that the Owner did not open gets no drawing.
-  """
-  @spec next(t(), map()) :: {[map()], [non_neg_integer()], t()}
-  def next(drawings, data) do
-    rows =
-      rows(data)
-      |> Enum.filter(&(&1.id in drawings.opened and &1[:layouts] == :pending))
-      |> Enum.reject(&MapSet.member?(drawings.drawing, layout_key(&1.graph)))
-      |> Enum.uniq_by(&layout_key(&1.graph))
-
-    keys = Enum.map(rows, &layout_key(&1.graph))
-    {rows, keys, %{drawings | drawing: MapSet.union(drawings.drawing, MapSet.new(keys))}}
-  end
-
-  @doc "The task that drew `keys` ended with `result`: `{:ok, drawings}`, or `{:exit, reason}` for a crashed task."
-  @spec drawn(t(), [non_neg_integer()], {:ok, map()} | {:exit, term()}) :: t()
-  def drawn(drawings, keys, result) do
-    new =
-      case result do
-        {:ok, layouts} -> layouts
-        {:exit, _reason} -> %{}
-      end
-
-    %{
-      drawings
-      | drawn: Map.merge(drawings.drawn, new),
-        drawing: MapSet.difference(drawings.drawing, MapSet.new(keys))
-    }
+  def keep(drawings, data) do
+    keys = Enum.map(data.milestones ++ data.shipped, &layout_key(&1.graph))
+    %{drawings | drawn: Map.take(drawings.drawn, keys), crashed: MapSet.new()}
   end
 
   @doc """
-  The four drawings of the graph of each of `rows`, by `layout_key/1`: all graphs at the same time, one task for each.
-  The page runs it in the background.
+  The next graph of `data` to draw, with its key, and `drawings` with that key as drawn now; nil while a task draws a
+  graph, or when no graph waits. The graph of a drawer that the Owner opened comes first, then those of the open
+  milestones of the Cards in play, the Cards of the lanes, then those of the other open milestones, each in the order
+  of its panel (conductor#697).
   """
-  @spec draw([map()]) :: %{non_neg_integer() => list()}
-  def draw(rows) do
-    rows
-    |> Task.async_stream(&{layout_key(&1.graph), LaneComponents.graph_layouts(&1.graph)},
-      timeout: :infinity,
-      ordered: false
-    )
-    |> Map.new(fn {:ok, pair} -> pair end)
+  @spec next(t(), map()) :: {map(), non_neg_integer(), t()} | nil
+  def next(%{drawing: nil} = drawings, data) do
+    Enum.find_value(in_order(data, drawings.opened), fn row ->
+      key = layout_key(row.graph)
+      if waits?(drawings, key), do: {row.graph, key, %{drawings | drawing: key}}
+    end)
   end
+
+  def next(_drawings, _data), do: nil
+
+  # The rows of the drawers `opened`, then the open milestones of the Cards in play, then every other open milestone.
+  defp in_order(%{milestones: open, shipped: shipped}, opened) do
+    {in_play, others} = Enum.split_with(open, &(&1.running > 0))
+    Enum.filter(open ++ shipped, &(&1.id in opened)) ++ in_play ++ others
+  end
+
+  # The graph `key` has no drawing yet, and its task did not crash since the last load.
+  defp waits?(%{drawn: drawn, crashed: crashed}, key),
+    do: not is_map_key(drawn, key) and key not in crashed
+
+  @doc "The task that drew the graph `key` ended with `result`: `{:ok, layouts}`, or `{:exit, reason}` for a crash."
+  @spec drawn(t(), non_neg_integer(), {:ok, list()} | {:exit, term()}) :: t()
+  def drawn(drawings, key, {:ok, layouts}),
+    do: %{drawings | drawing: nil, drawn: Map.put(drawings.drawn, key, layouts)}
+
+  def drawn(drawings, key, {:exit, _reason}),
+    do: %{drawings | drawing: nil, crashed: MapSet.put(drawings.crashed, key)}
 
   # The key of the drawings of `graph`: the same graph, with the same Cards, heights and edges, has one.
   defp layout_key(graph),
@@ -95,6 +97,4 @@ defmodule ConductorWeb.MilestoneDrawings do
         {graph.order, graph.edges,
          Enum.map(graph.order, &LaneComponents.graph_card_height(graph.nodes[&1]))}
       )
-
-  defp rows(data), do: data.milestones ++ data.shipped
 end

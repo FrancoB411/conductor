@@ -23,14 +23,16 @@ defmodule ConductorWeb.ProgressLive do
 
   The Milestones panel (`ConductorWeb.LaneComponents.milestones_panel/1`, conductor#485) shows each open milestone in
   priority order, each in a closed drawer that holds the dependency graph of all its Cards; the picked Card has the
-  brand outline in its graph. A load draws no graph (conductor#603): the page draws the graph of a drawer in the
-  background when the Owner opens it (the event `draw_graph` of the hook `ProgressMotion`, also when the tray's link
-  opens it), and the drawer shows a skeleton until it arrives. The page keeps the drawing of each graph from one read
-  to the next while the graph stays the same (`ConductorWeb.MilestoneDrawings`). Before its first load, each
-  panel shows its skeleton, marked "Loading".
+  brand outline in its graph. A load draws no graph (conductor#603). After the page shows its data, it draws the graph
+  of each open milestone in the background, one at a time (conductor#697): first those of the Cards in play. So a drawer
+  opens with its graph. The graph of a drawer that the Owner opens goes to the front (the event `draw_graph` of the hook
+  `ProgressMotion`, also when the tray's link opens it), and the drawer shows a skeleton until it arrives. The page
+  keeps the drawing of each graph from one read to the next while the graph stays the same
+  (`ConductorWeb.MilestoneDrawings`). Before its first load, each panel shows its skeleton, marked "Loading".
 
   Below it, the Shipped panel (conductor#499) shows each closed milestone, newest close first, each in a closed drawer
-  with its close date and the graph that it had while it was open.
+  with its close date and the graph that it had while it was open. The page draws that graph only when the Owner opens
+  its drawer.
 
   Each change of the page moves into place, once, from its event (conductor#569). The hook `ProgressMotion` of
   `assets/js/progress_motion.js` sits on the block of the panels. It slides the Lane cards in front of a new or a
@@ -48,9 +50,10 @@ defmodule ConductorWeb.ProgressLive do
   local only and needs no login, and it sends no Command. When a Query fails, it keeps the last state it read and says
   so.
   """
-  # Its own work budget (conductor#611): about 1.5 times the 3,034,494 reductions of a load at master, with the data
-  # of 1,000 Card runs. Its load reads the Lanes Query, which has a budget of its own.
-  @moduledoc work_budget: 4_600_000
+  # Its own work budget (conductor#611): about 1.5 times the 1,341,774 reductions of a load, with the data of 1,000 Card
+  # runs (conductor#697). About 530,000 of them show the data, and the others show the 12 graphs of the open milestones,
+  # which the page draws after it.
+  @moduledoc work_budget: 2_000_000
 
   use ConductorWeb, :live_view
 
@@ -94,16 +97,22 @@ defmodule ConductorWeb.ProgressLive do
   @impl true
   def handle_info({:event, _event}, socket), do: {:noreply, load(socket)}
 
-  @impl true
-  def handle_async(:load, result, socket),
-    do: {:noreply, socket |> loaded(result) |> load_ended(&load/1) |> draw_shown()}
+  # The page sent the data of its load to the browser before it took this message.
+  def handle_info(:draw_next, socket), do: {:noreply, draw_next(socket)}
 
-  # The drawings of the graphs `keys`, which `draw_shown/1` started. A crashed drawing, whose task logs the crash,
-  # leaves its drawer on its skeleton until the next load.
-  def handle_async({:draw, keys}, result, socket) do
-    drawings = MilestoneDrawings.drawn(socket.assigns.drawings, keys, result)
+  @impl true
+  def handle_async(:load, result, socket) do
+    # The page draws after the render of its data, never before it (conductor#697).
+    send(self(), :draw_next)
+    {:noreply, socket |> loaded(result) |> load_ended(&load/1)}
+  end
+
+  # The drawing of the graph `key`, which `draw_next/1` started; then the next one. A crashed drawing, whose task logs
+  # the crash, leaves its drawer on its skeleton until the next load.
+  def handle_async({:draw, key}, result, socket) do
+    drawings = MilestoneDrawings.drawn(socket.assigns.drawings, key, result)
     data = MilestoneDrawings.put(socket.assigns.data, drawings)
-    {:noreply, assign(socket, drawings: drawings, data: data)}
+    {:noreply, socket |> assign(drawings: drawings, data: data) |> draw_next()}
   end
 
   # A press on the strip of a Lane card: the event names the card by its element id. The page puts the Card into its
@@ -116,11 +125,11 @@ defmodule ConductorWeb.ProgressLive do
     end
   end
 
-  # The Owner opened the drawer `id` of a milestone graph (the hook `ProgressMotion`): the page draws its graph in the
-  # background (conductor#603). A closed drawer needs no drawing after the next load.
+  # The Owner opened the drawer `id` of a milestone graph (the hook `ProgressMotion`): its graph goes to the front of
+  # the background drawing (conductor#603, conductor#697).
   def handle_event("draw_graph", %{"id" => id}, socket) do
     drawings = MilestoneDrawings.open(socket.assigns.drawings, id)
-    {:noreply, socket |> assign(drawings: drawings) |> draw_shown()}
+    {:noreply, socket |> assign(drawings: drawings) |> draw_next()}
   end
 
   def handle_event("close_graph", %{"id" => id}, socket),
@@ -144,19 +153,16 @@ defmodule ConductorWeb.ProgressLive do
   # page keeps the state it read last.
   defp loaded(socket, _failed), do: assign(socket, error: true)
 
-  # Draws in the background the graph of each drawer that the Owner opened and that has no drawing: all of them at
-  # once, in one task, and none that a task draws already. A drawer that nobody opened gets no drawing.
-  defp draw_shown(socket) do
-    %{data: data, drawings: drawings} = socket.assigns
-
-    case MilestoneDrawings.next(drawings, data) do
-      {[], _keys, _drawings} ->
+  # Draws the next graph in the background, one at a time (`ConductorWeb.MilestoneDrawings.next/2`).
+  defp draw_next(socket) do
+    case MilestoneDrawings.next(socket.assigns.drawings, socket.assigns.data) do
+      nil ->
         socket
 
-      {rows, keys, drawings} ->
+      {graph, key, drawings} ->
         socket
         |> assign(drawings: drawings)
-        |> start_async({:draw, keys}, fn -> MilestoneDrawings.draw(rows) end)
+        |> start_async({:draw, key}, fn -> graph_layouts(graph) end)
     end
   end
 
