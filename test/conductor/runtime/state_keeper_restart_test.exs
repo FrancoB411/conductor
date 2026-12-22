@@ -69,14 +69,16 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
     wait_for_new(old)
     :ok = EventBus.subscribe()
 
-    # The Engineers Fact before the first Board read: no Engineer ends, and the Board Sensor gets both Cards to read.
+    # The first Board read reads the Card in Build. Only after it does the Engineers Sensor send its Fact
+    # (conductor#689): no Engineer ends, and the Board Sensor gets the Card in Done to read too.
+    :ok = Board.read_all()
     StopsPass.run(~U[2026-12-18 15:00:00Z])
     Oban.drain_queue(queue: :default)
     refute_received {:event, %WorkEnded{}}
     assert FakeAISession.stops() == []
     assert Enum.sort(StateKeeper.cards_in(["Build", "Review"])) == Enum.sort([going_on, done])
 
-    # The Board read: Gitea says that one Card is Done, so only its Engineer ends.
+    # The next Board read: Gitea says that one Card is Done, so only its Engineer ends.
     :ok = Board.read_all()
     StopsPass.run(~U[2026-12-18 15:01:00Z])
     Oban.drain_queue(queue: :default)

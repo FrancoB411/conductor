@@ -19,6 +19,7 @@ defmodule Conductor.Features.Conductor362Test do
   alias Conductor.Adapters.AISession.ClaudeCode.Place
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Test.APIRequests
@@ -72,6 +73,8 @@ defmodule Conductor.Features.Conductor362Test do
     newest =
       TechLeadSessions.handoff(handoffs, "2026-12-08-handoff.md", {{2026, 12, 8}, {9, 0, 0}})
 
+    # The Board read of an empty Board: the Engineers Sensor sends no Fact before it (conductor#689).
+    :ok = StateKeeper.update(%BuildOrder{order: []})
     :ok = Engineers.read_all()
     Oban.drain_queue(queue: :default)
     assert [_start] = TechLeadSessions.starts(log)

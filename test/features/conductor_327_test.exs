@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor327Test do
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.WriteSettings
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Core.Facts.Column
   alias Conductor.Inputs.API.Authenticator.Account
   alias Conductor.Inputs.API.SettingsJob
@@ -46,7 +47,9 @@ defmodule Conductor.Features.Conductor327Test do
   # Scenario: The Engineer of a Card of Dendral-Platform starts
 
   defgiven ~r/^the Card Dendral-Platform#716 is in Build\z/, _, _state do
+    # The Board read: the Card's column, then the Build order (conductor#689).
     :ok = StateKeeper.update(%Column{card: @card, column: "Build"})
+    :ok = StateKeeper.update(%BuildOrder{order: [@card]})
   end
 
   defwhen ~r/^Conductor starts its Engineer\z/, _, _state do

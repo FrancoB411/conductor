@@ -28,6 +28,8 @@ defmodule Conductor.Features.Conductor336Test do
     # The API reads the time from the StateKeeper (conductor#126).
     :ok = Conductor.Test.APIRequests.clock_fact()
     {:ok, _board} = BoardActions.start_board()
+    # The first Board read: the Engineers Sensor sends no Fact before it (conductor#689).
+    :ok = BoardActions.reconcile()
     {:ok, %{tech_lead: as(build_conn(), LinuxUserHeader.conductor(), Tokens.tech_lead())}}
   end
 

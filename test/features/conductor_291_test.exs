@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor291Test do
   alias Conductor.Adapters.AISession
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Runtime.StateKeeper
   alias Conductor.SecondFakeAISession
@@ -216,8 +217,10 @@ defmodule Conductor.Features.Conductor291Test do
     assert start =~ " --remote-control tech-lead "
   end
 
-  # One pass of the Engineers Sensor, then each Command that it picked.
+  # One pass of the Engineers Sensor, then each Command that it picked. The Board read of an empty Board comes first:
+  # the Engineers Sensor sends no Fact before it (conductor#689).
   defp check_sessions do
+    :ok = StateKeeper.update(%BuildOrder{order: []})
     :ok = Engineers.read_all()
     Oban.drain_queue(queue: :default)
   end

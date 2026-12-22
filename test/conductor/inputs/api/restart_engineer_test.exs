@@ -10,9 +10,11 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
   import Conductor.Test.APIRequests, only: [as: 3, save_settings: 2]
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.FakeAISession
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Inputs.StopsPass
+  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Test.APIRequests
   alias Conductor.Test.LinuxUserHeader
@@ -141,6 +143,9 @@ defmodule Conductor.Inputs.API.RestartEngineerTest do
     save_settings(owner, %{"max_running_cards" => limit})
     [running, card] = [card_in("Build"), card_in("Build")]
     FakeAISession.start(running, "The first prompt.")
+
+    # The first Board read, of no Build order, as before: the Engineers Sensor sends no Fact before it (conductor#689).
+    :ok = StateKeeper.update(%BuildOrder{order: []})
     StopsPass.run(DateTime.utc_now())
     Oban.drain_queue(queue: :default)
     {running, card}
