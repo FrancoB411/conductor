@@ -9,7 +9,7 @@ defmodule ConductorWeb.Progress do
   - The Owner's to-do list (the Delays) and the TechLead's (the Waits under budget): `Queries.ToDo`, once with each
     Role's Scope.
   - The roadmap graph, with the neighbours of each open Card for the dependency tray: `Queries.Roadmap`.
-  - Today's seven Performance measures by the hour: `Queries.Performance.today/1`, in the words of
+  - Today's nine Performance measures by the hour: `Queries.Performance.today/1`, in the words of
     `ConductorWeb.ProgressMeasures` (conductor#581).
   """
 
@@ -96,7 +96,7 @@ defmodule ConductorWeb.Progress do
     :ok
   end
 
-  # The seven measures of the last 24 hours by the hour.
+  # The nine measures of the last 24 hours by the hour.
   defp today(scope) do
     with {:ok, today} <- Performance.today(scope), do: {:ok, %{today: today}}
   end

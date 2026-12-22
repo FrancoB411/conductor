@@ -11,12 +11,26 @@ defmodule Conductor.Core.Events.MeasuresChangedTest do
     period: "2026-12-07",
     from: ~U[2026-12-07 05:00:00Z],
     to: ~U[2026-12-07 15:00:00Z],
-    merges: [%{card: "conductor#1", merged_at: ~U[2026-12-07 14:00:00Z], ci: "success"}],
+    merges: [
+      %{
+        card: "conductor#1",
+        merged_at: ~U[2026-12-07 14:00:00Z],
+        commit: "abc",
+        ci: "success",
+        jobs: %{}
+      }
+    ],
     owner_messages: []
   }
 
   test "the first today Fact, a new merge, a new Owner line and a new day each give one Event" do
-    merge = %{card: "conductor#2", merged_at: ~U[2026-12-07 15:05:00Z], ci: nil}
+    merge = %{
+      card: "conductor#2",
+      merged_at: ~U[2026-12-07 15:05:00Z],
+      commit: "def",
+      ci: nil,
+      jobs: %{}
+    }
 
     assert [%MeasuresChanged{period: "2026-12-07"}] = Measures.changed(nil, @today)
 
@@ -28,6 +42,13 @@ defmodule Conductor.Core.Events.MeasuresChangedTest do
 
     assert [%MeasuresChanged{period: "2026-12-08"}] =
              Measures.changed(@today, %{@today | period: "2026-12-08", merges: []})
+  end
+
+  # conductor#671: the change failure rate reads the result of the nightly run, so an open page shows it.
+  test "a new result of the nightly run on a merge gives one Event" do
+    [merge] = @today.merges
+    red = %{merge | ci: "failure", jobs: %{"PR QA / laws (push)" => :failed}}
+    assert [%MeasuresChanged{}] = Measures.changed(@today, %{@today | merges: [red]})
   end
 
   test "a later read of the same merges and Owner lines, and no today Fact, give no Event" do

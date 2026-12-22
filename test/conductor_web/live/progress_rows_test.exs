@@ -31,8 +31,8 @@ defmodule ConductorWeb.ProgressRowsTest do
       assert count(page, "#progress-error") == if(error, do: 1, else: 0), state
       assert page |> LazyHTML.query("section[id]") |> LazyHTML.attribute("id") == @panels, state
 
-      # Four measures in the section Speed, and three in Reliability (conductor#582, conductor#611).
-      assert count(page, "#performance-speed [data-measure]") == 4, state
+      # Six measures in the section Speed, and three in Reliability (conductor#582, conductor#611, conductor#671).
+      assert count(page, "#performance-speed [data-measure]") == 6, state
       assert count(page, "#performance-reliability [data-measure]") == 3, state
     end
   end
@@ -354,19 +354,24 @@ defmodule ConductorWeb.ProgressRowsTest do
              ProgressRows.of(%{read() | now: nil, tech_lead: [item]})
   end
 
-  # conductor#581: the six measures, from the hours of the one Query of the window.
+  # conductor#581: the measures, from the hours of the one Query of the window.
   test "a measure with no value at the newest hour is not measured, and its chart has no value at that hour" do
     today = %{
       period: "last-24-hours",
       hours: [
-        %{at: ~U[2026-12-07 14:00:00Z], hour: 9, measures: [measure("lead_time", 7200, 12_600)]},
+        %{
+          at: ~U[2026-12-07 14:00:00Z],
+          hour: 9,
+          measures: [measure("build_to_merge", 7200, 9000)]
+        },
         %{
           at: ~U[2026-12-07 15:00:00Z],
           hour: 10,
           measures: [
-            measure("lead_time", :not_measured, 12_600),
+            measure("build_to_merge", :not_measured, 9000),
             measure("cards_merged", 2.0, 2),
-            measure("ci_wait", 1500, 1200),
+            measure("ci_rounds", 5.1, 3),
+            measure("ci_round_minutes", 8.5, 7),
             measure("change_failure_rate", 0.1, 0.15),
             measure("delays", 0, 0)
           ]
@@ -383,10 +388,10 @@ defmodule ConductorWeb.ProgressRowsTest do
              states: [:success, :idle],
              state: :idle
            } =
-             measures["measure-lead_time"]
+             measures["measure-build_to_merge"]
 
-    # "2 or more" meets 2. "under 20 min" misses 25 min. "under 15%" meets 10%. "0" meets 0. Each measure shows the
-    # value, its unit, and a note of now and the goal (conductor#582).
+    # "2 or more" meets 2. "3" misses 5.1, far off goal. "under 7 min" misses 8.5 min. "under 15%" meets 10%.
+    # "0" meets 0. Each measure shows the value, its unit, and a note of now and the goal (conductor#582).
     assert %{
              value: "2",
              unit: "/h",
@@ -396,12 +401,15 @@ defmodule ConductorWeb.ProgressRowsTest do
              measures["measure-cards_merged"]
 
     assert %{
-             value: "25",
+             value: "8.5",
              unit: "min",
              state: :warning,
-             detail: "25 min p90 now · goal under 20 min"
+             detail: "8.5 min p90 now · goal under 7 min"
            } =
-             measures["measure-ci_wait"]
+             measures["measure-ci_round_minutes"]
+
+    assert %{value: "5.1", unit: "", state: :error, detail: "5.1 per Card now · goal 3"} =
+             measures["measure-ci_rounds"]
 
     assert %{
              value: "10",
@@ -420,7 +428,7 @@ defmodule ConductorWeb.ProgressRowsTest do
 
     # Before the Measures Sensor read the window since the start: no hour, and the measure loads (conductor#685).
     assert %{detail: "", loading: true} =
-             Map.new(ProgressRows.of(read()).measures, &{&1.id, &1})["measure-lead_time"]
+             Map.new(ProgressRows.of(read()).measures, &{&1.id, &1})["measure-build_to_merge"]
   end
 
   # conductor#611: the p90 of the page loads of the hour shows in seconds, in the Speed group, with the goal and a note
@@ -446,16 +454,20 @@ defmodule ConductorWeb.ProgressRowsTest do
              measures_of(%{period: "last-24-hours", hours: [hour.(5.5)]})["measure-page_load"]
   end
 
-  # conductor#582: a time of a day or more shows in days, and a lead time far over its goal is red.
-  test "a lead time of two days shows 2 d, far off goal" do
+  # conductor#582: a time of a day or more shows in days, and a time far over its goal is red.
+  test "a time from Build to merge of two days shows 2 d, far off goal" do
     today = %{
       period: "last-24-hours",
       hours: [
-        %{at: ~U[2026-12-07 14:00:00Z], hour: 9, measures: [measure("lead_time", 7200, 12_600)]},
+        %{
+          at: ~U[2026-12-07 14:00:00Z],
+          hour: 9,
+          measures: [measure("build_to_merge", 7200, 9000)]
+        },
         %{
           at: ~U[2026-12-07 15:00:00Z],
           hour: 10,
-          measures: [measure("lead_time", 2 * 86_400, 12_600)]
+          measures: [measure("build_to_merge", 2 * 86_400, 9000)]
         }
       ]
     }
@@ -463,7 +475,7 @@ defmodule ConductorWeb.ProgressRowsTest do
     measures = measures_of(today)
 
     assert %{value: "2", unit: "d", states: [:success, :error], state: :error} =
-             measures["measure-lead_time"]
+             measures["measure-build_to_merge"]
   end
 
   # What the Queries read with nothing in it, at the time of the last Clock Fact.

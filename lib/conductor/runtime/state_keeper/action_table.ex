@@ -51,32 +51,22 @@ defmodule Conductor.Runtime.StateKeeper.ActionTable do
   end
 
   @doc """
-  The start of each Card of `cards`, in one read, for the lead time of the Performance measures (conductor#581): its
-  first `move_into_build` that is done, else, for a Card that the Owner dragged into Build, its first `start_engineer`
-  that is done. A Card with neither has no start.
+  The first start of the Engineer of each Card of `cards`, in one read, for the measure `build_to_merge`
+  (conductor#671): its first `start_engineer` that is done. A Card with none has no start.
   """
   @spec starts([String.t()]) :: {:ok, %{String.t() => DateTime.t()}} | :error
   def starts(cards) do
     Safely.run("read the starts of the merged Cards", fn ->
       from(action in Action,
         where:
-          action.card in ^cards and action.result == "done" and
-            action.command in ["move_into_build", "start_engineer"],
-        order_by: action.id,
-        select: {action.card, action.command, action.at}
+          action.card in ^cards and action.result == "done" and action.command == "start_engineer",
+        # The first start wins: Map.new keeps the last value of each key.
+        order_by: [desc: action.id],
+        select: {action.card, action.at}
       )
       |> Repo.all()
-      |> Enum.group_by(&elem(&1, 0), &Tuple.delete_at(&1, 0))
-      |> Map.new(fn {card, entries} -> {card, start(entries)} end)
+      |> Map.new()
     end)
-  end
-
-  # The first move into Build of a Card's entries, else its first start of its Engineer.
-  defp start(entries) do
-    case List.keyfind(entries, "move_into_build", 0) do
-      {_command, at} -> at
-      nil -> entries |> hd() |> elem(1)
-    end
   end
 
   @doc """

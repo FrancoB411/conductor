@@ -22,8 +22,10 @@ defmodule ConductorWeb.ProgressMeasuresTest do
 
   @targets [
     {"cards_merged", "Speed", 2, 1.0},
-    {"lead_time", "Speed", 12_600, 6.3 * 3600},
-    {"ci_wait", "Speed", 1200, 2.5 * 3600},
+    {"queue_wait", "Speed", 3600, 1.5 * 3600},
+    {"build_to_merge", "Speed", 9000, 4.8 * 3600},
+    {"ci_rounds", "Speed", 3, 5.1},
+    {"ci_round_minutes", "Speed", 7, 20.0},
     {"page_load", "Speed", 2, 0.1},
     {"delays", "Reliability", 0, 1},
     {"change_failure_rate", "Reliability", 0.15, 0.0},

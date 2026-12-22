@@ -19,6 +19,8 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
     # The StateKeeper's helper for the `review_scores` and `refactor_lists` tables: only the StateKeeper's ScoreRecorder
     # calls it (conductor#210).
     "lib/conductor/runtime/state_keeper/refactor_table.ex",
+    # The Deploys that failed, for the change failure rate (conductor#671).
+    "lib/conductor/runtime/state_keeper/failed_deploy_table.ex",
     # The StateKeeper's helper for the `actions` table, the Action log: only the StateKeeper and its StopRecorder call
     # it (conductor#59).
     "lib/conductor/runtime/state_keeper/action_table.ex",

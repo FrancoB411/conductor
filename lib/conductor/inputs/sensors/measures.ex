@@ -5,7 +5,7 @@ defmodule Conductor.Inputs.Sensors.Measures do
   first is the tray's window: the last 24 hours to the last Clock Fact (conductor#619). The others are the due periods
   that are not saved yet: the Owner's day before, and the ISO week before. For each period it reads two things through
   the GitHost Adapter. They are the pull requests that Gitea merged in the period, and the statuses of master on each
-  merge commit. It also reads, through the AI Session Adapter, the prompts of the TechLead chat log in the period. It
+  merge commit, with the result of each CI job on it (conductor#671). It also reads, through the AI Session Adapter, the prompts of the TechLead chat log in the period. It
   keeps the prompts that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524). It also reads the
   page loads of the period that `Conductor.Inputs.PageLoads` keeps (conductor#611). It sends them as one
   `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
@@ -102,7 +102,7 @@ defmodule Conductor.Inputs.Sensors.Measures do
     |> Enum.take(@budget_merges)
   end
 
-  # The merges with the combined state of master's statuses on each merge commit.
+  # The merges with the combined state of master's statuses on each merge commit, and the result of each CI job on it.
   defp with_ci(merges), do: Enum.reduce_while(merges, {:ok, []}, &with_ci/2)
 
   # The merge with its time, to the second, as a list of one; none when its time is not in the period or not a time.
@@ -116,22 +116,27 @@ defmodule Conductor.Inputs.Sensors.Measures do
     end
   end
 
-  # The merges read so far, with `merge` and its `ci`; the first failed read of statuses stops the reads.
+  # The merges read so far, with `merge`, its `ci` and its `jobs`; the first failed read of statuses stops the reads.
   defp with_ci(merge, {:ok, read}) do
-    case ci(merge) do
-      {:ok, ci} ->
-        {:cont, {:ok, read ++ [%{card: merge.card, merged_at: merge.merged_at, ci: ci}]}}
+    case statuses(merge) do
+      {:ok, statuses} ->
+        merge = %{
+          card: merge.card,
+          merged_at: merge.merged_at,
+          commit: merge.merge_commit,
+          ci: statuses.ci,
+          jobs: statuses[:jobs] || %{}
+        }
+
+        {:cont, {:ok, read ++ [merge]}}
 
       {:error, reason} ->
         {:halt, {:error, {merge.card, reason}}}
     end
   end
 
-  defp ci(%{merge_commit: nil}), do: {:ok, nil}
-
-  defp ci(%{card: card, merge_commit: commit}) do
-    with {:ok, %{ci: ci}} <- GitHost.merge_statuses(card, commit), do: {:ok, ci}
-  end
+  defp statuses(%{merge_commit: nil}), do: {:ok, %{ci: nil}}
+  defp statuses(%{card: card, merge_commit: commit}), do: GitHost.merge_statuses(card, commit)
 
   # The time of each prompt of the Owner in the TechLead chat log from `from` (included) to `to` (excluded).
   defp owner_messages(from, to) do

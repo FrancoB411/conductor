@@ -133,7 +133,7 @@ read a record for the why.
 | The front door on port 4010, and the status command | [The front door follows the lock](20261207030405-the-front-door-follows-the-lock.md) | [0034](0034-tool-policy-build.md), [0028](0028-blue-green-deploy.md) |
 | A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |
-| The Performance measures and the merge history | [The tray charts the last 24 hours](20261220152655-the-tray-charts-the-last-24-hours.md) | [Today's measures on read](20261219180010-todays-measures-on-read.md), [Measures from recorded data](20261207190000-measures-from-recorded-data.md), [0026](0026-record-stops-before-checks.md) |
+| The Performance measures and the merge history | [Each chart names one cause](20261222051214-each-chart-names-one-cause.md) | [The tray charts the last 24 hours](20261220152655-the-tray-charts-the-last-24-hours.md), [Today's measures on read](20261219180010-todays-measures-on-read.md), [Measures from recorded data](20261207190000-measures-from-recorded-data.md), [0026](0026-record-stops-before-checks.md) |
 | The merge budget and the green time | [The merge budget reads Gitea](20261220044155-the-merge-budget-reads-gitea.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) |
 | The speed checks: the work budget in CI and the page load time | [Count work in CI, time real loads](20261220063609-speed-checks-count-work-and-time-real-loads.md) |  |
 | The info pop-up of a Performance chart | [A native popover by its icon](20261221033559-the-info-pop-up-is-a-native-popover.md) |  |

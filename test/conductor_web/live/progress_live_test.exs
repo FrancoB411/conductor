@@ -3,7 +3,7 @@ defmodule ConductorWeb.ProgressLiveTest do
   The Progress page (conductor#182; `ConductorWeb.ProgressLive`) reads again at each Event of the EventBus: when a
   Card's Stop changes, the open page shows the new state with no reload. A read that fails keeps the state it read last
   on the page and shows the error notice, and the next read that works clears it. A renamed `actions` table stands in
-  for a StateKeeper that cannot read the Performance measures. The page shows the seven measures of the last 24 hours
+  for a StateKeeper that cannot read the Performance measures. The page shows the nine measures of the last 24 hours
   (conductor#619). The StateKeeper computes them at each read (conductor#581). The page shows them in the sections Speed
   and Reliability (conductor#582).
 
@@ -100,7 +100,11 @@ defmodule ConductorWeb.ProgressLiveTest do
 
     # Today's Performance measures read the starts of the merged Cards from the Action log; the Engineer Card reads no
     # Action log (conductor#485).
-    :ok = StateKeeper.update(today([%{card: card, merged_at: @t0, ci: "success"}]))
+    :ok =
+      StateKeeper.update(
+        today([%{card: card, merged_at: @t0, commit: nil, ci: "success", jobs: %{}}])
+      )
+
     Repo.query!("ALTER TABLE actions RENAME TO actions_away")
     log = capture_log(fn -> read_again(view) end)
 
@@ -211,17 +215,35 @@ defmodule ConductorWeb.ProgressLiveTest do
     if pid = Process.whereis(name), do: :sys.resume(pid)
   end
 
-  # The Rule "The Progress page shows the seven measures of the last 24 hours in two sections" (conductor#581,
+  # The Rule "The Progress page shows the nine measures of the last 24 hours in two sections" (conductor#581,
   # conductor#582, conductor#619).
-  test "the page shows the seven measures of the last 24 hours in the sections Speed and Reliability, each with its value at the hour of the read and its chart" do
+  test "the page shows the nine measures of the last 24 hours in the sections Speed and Reliability, each with its value at the hour of the read and its chart" do
     # 10:05 AM: the hour of 10 AM has begun.
     StopsPass.run(DateTime.add(@t0, 5 * 60))
 
     # Two Cards merged at 9:10 AM and 9:20 AM, and one at 9:40 AM, with a red master after the last one.
     merges = [
-      %{card: "conductor#1", merged_at: DateTime.add(@t0, -50 * 60), ci: "success"},
-      %{card: "conductor#2", merged_at: DateTime.add(@t0, -40 * 60), ci: "success"},
-      %{card: "conductor#3", merged_at: DateTime.add(@t0, -20 * 60), ci: "failure"}
+      %{
+        card: "conductor#1",
+        merged_at: DateTime.add(@t0, -50 * 60),
+        commit: nil,
+        ci: "success",
+        jobs: %{}
+      },
+      %{
+        card: "conductor#2",
+        merged_at: DateTime.add(@t0, -40 * 60),
+        commit: nil,
+        ci: "success",
+        jobs: %{}
+      },
+      %{
+        card: "conductor#3",
+        merged_at: DateTime.add(@t0, -20 * 60),
+        commit: nil,
+        ci: "failure",
+        jobs: %{}
+      }
     ]
 
     :ok = StateKeeper.update(today(merges))
@@ -231,7 +253,7 @@ defmodule ConductorWeb.ProgressLiveTest do
     assert has_element?(view, "#performance", "last 24 hours")
 
     for {section, names} <- [
-          {"speed", ~w(cards_merged lead_time ci_wait)},
+          {"speed", ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes)},
           {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
         ],
         name <- names,
@@ -240,8 +262,8 @@ defmodule ConductorWeb.ProgressLiveTest do
     # At 10 AM no Card merged yet in its hour; in the last 24 hours, 1 of the 3 merges left master red.
     assert has_element?(view, "#measure-cards_merged-value", "0")
     assert has_element?(view, "#measure-change_failure_rate-value", "33")
-    # No Card has a start in the Action log: its lead time is not measured.
-    assert has_element?(view, "#measure-lead_time-value", "not measured")
+    # No Card has a start in the Action log: its time from Build to merge is not measured.
+    assert has_element?(view, "#measure-build_to_merge-value", "not measured")
 
     # Each hour of the last 24 hours is one tick of the chart, from 11 AM yesterday to 10 AM (conductor#619). The page
     # head counts the 3 merges, all after midnight.

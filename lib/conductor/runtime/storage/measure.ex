@@ -7,7 +7,7 @@ defmodule Conductor.Runtime.Storage.Measure do
   The period and the name are unique, so a second run of the same period saves no second row. Only the StateKeeper
   writes this table (guides/architecture/boundary.md, rule 11).
 
-  **Bound:** 6 rows for each day and each week of the last 400 days (9 before conductor#581): under 4,100 rows of under 200 bytes, under 1 MB,
+  **Bound:** 9 rows for each day and each week of the last 400 days: under 4,200 rows of under 200 bytes, under 1 MB,
   after any uptime (guides/architecture/capacity.md).
 
   **Remover:** each time the StateKeeper saves the measures of a period, it deletes the rows whose period started more
