@@ -1,0 +1,31 @@
+# The unit conductor-metrics (conductor#668): VictoriaMetrics, the one store of the machine metrics of this machine and
+# of each machine that sends its metrics here. The one-time setup, `sudo scripts/setup-session-helper.sh on <conductor
+# user>`, builds VictoriaMetrics from Conductor's flake, fills each @NAME@ of this file and installs it.
+# - It reads the metrics of this machine from the unit conductor-node-exporter: conductor-metrics.yml, next to this file.
+# - @LISTEN@ is localhost and the Tailscale address of this machine, port 8428. The tailnet policy decides which machine
+#   reaches that address. An address that is not up yet at boot fails the start, and systemd tries again.
+# - DynamicUser: it runs as a user of its own with no rights, never as root and never as the Conductor user.
+# - A unit that fails never stops the unit conductor: Before= sets only the order.
+# **Bound:** 30 days of samples in /var/lib/conductor-metrics: about 1 GB with two machines at one sample a minute.
+# **Remover:** VictoriaMetrics, by -retentionPeriod. journald removes the old lines of its log.
+[Unit]
+Description=VictoriaMetrics, the store of the machine metrics of Conductor (conductor#668)
+Wants=network-online.target
+After=network-online.target tailscaled.service conductor-node-exporter.service
+Before=conductor.service
+# systemd never stops trying: the store comes back by itself.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+DynamicUser=yes
+StateDirectory=conductor-metrics
+# The label `host` of the metrics of this machine: its host name.
+Environment=HOST=%H
+# -memory.allowedBytes bounds the caches, whose default is 60% of the memory of the machine.
+ExecStart=@ROOT_COPY@/victoriametrics/bin/victoria-metrics -storageDataPath=%S/conductor-metrics -retentionPeriod=30d -httpListenAddr=@LISTEN@ -promscrape.config=@ROOT_COPY@/conductor-metrics.yml -memory.allowedBytes=64MiB
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

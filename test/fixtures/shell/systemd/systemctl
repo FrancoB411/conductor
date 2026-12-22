@@ -7,11 +7,15 @@
 # (inactive, active or failed) is the file FAKE_SYSTEMD_STATE.
 #   start: ExecStartPre, then ExecStart, when the unit is not active.   stop: ExecStop.
 #   reload-or-restart: ExecReload when the unit is active, else the start.
+#   restart <unit>: another unit of Conductor, such as conductor-metrics: it only sets its state, in a file of its own,
+#     FAKE_SYSTEMD_STATE.<unit>, which is-active <unit> reads.
 #   status [--lines=N], is-active, show --property=User --value: read the unit.   daemon-reload, enable, disable: log only.
 set -uo pipefail
 
 echo "$*" >> "$FAKE_SYSTEMD_LOG"
 state() { cat "$FAKE_SYSTEMD_STATE" 2>/dev/null || echo inactive; }
+# Another unit than conductor has its own state file.
+case "${2:-}" in conductor-*) FAKE_SYSTEMD_STATE=$FAKE_SYSTEMD_STATE.$2 ;; esac
 values() { sed -n "s/^$1=//p" "$FAKE_SYSTEMD_UNIT"; }
 
 # Runs each line of the setting `$1`, in order, until one fails.
@@ -34,6 +38,7 @@ case "$1" in
   reload-or-restart)
     if [ "$(state)" = active ]; then run ExecReload || { echo "Job for conductor.service failed." >&2; exit 1; }
     else start; fi ;;
+  restart) echo active > "$FAKE_SYSTEMD_STATE" ;;
   stop) run ExecStop; echo inactive > "$FAKE_SYSTEMD_STATE" ;;
   status)
     echo "* conductor.service - $(values Description)"

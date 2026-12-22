@@ -44,6 +44,10 @@
         podman = pkgs.podman;
         # The tmux of the devShell, so `conductor attach` talks to Conductor's tmux server with its version (conductor#676).
         tmux = pkgs.tmux;
+        # The store of the machine metrics, and the program that reads those of this machine: the units conductor-metrics
+        # and conductor-node-exporter (conductor#668).
+        victoriametrics = pkgs.victoriametrics;
+        node-exporter = pkgs.prometheus-node-exporter;
       };
 
       # mkShell brings the C compiler and make that exqlite needs to build.

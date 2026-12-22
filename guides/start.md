@@ -32,9 +32,9 @@ the default tools, Gitea and Claude Code, and works with others too. The
 4. As the account with sudo, in the clone of step 1, run the one-time setup once. It installs the unit `conductor` of
    systemd, the command `conductor`, and the root-owned copy of the root step
    ([Security and Policy](architecture/security-and-policy.md)). It deletes the old user unit of the start at boot,
-   so only the unit `conductor` starts Conductor. It builds the Podman and the tmux of Conductor's `flake.nix`, and
-   pins them. When a build fails, the setup stops with an error. The Owner types no Podman path. The Conductor
-   user must be able to read the clone:
+   so only the unit `conductor` starts Conductor. It builds the tools of Conductor's `flake.nix`, and pins them: Podman,
+   tmux, VictoriaMetrics and node_exporter. When a build fails, the setup stops with an error. The Owner types no
+   Podman path. The Conductor user must be able to read the clone:
 
    ```sh
    sudo scripts/setup-session-helper.sh on <conductor user>
@@ -63,7 +63,12 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 - The start stops and gives the name of each setting that has no value. It also stops when no Nix is on `PATH`.
 - When a copy of Conductor works, `conductor start` names it and starts no second copy.
 - `conductor stop` stops the copy that works. The sessions of the TechLead and of each Engineer keep running.
-- `conductor status` names the state of the unit, the copy that works and its commit, and the pinned Podman and tmux.
+- `conductor status` names the state of the unit, the copy that works and its commit, the state of the two units of the
+  machine metrics, and the pinned tools.
+- The one-time setup also starts two units, and systemd starts them at each boot before `conductor`.
+  `conductor-node-exporter` reads the memory, swap, disk, load and processes of the machine. `conductor-metrics` runs
+  VictoriaMetrics, which keeps 30 days of them. It answers on port 8428 of localhost and of the machine's Tailscale
+  address, where another machine sends its own metrics. (checked by review: `guides/start.md` names the two units)
 - `conductor attach` lists the `tmux` sessions of the Conductor user, and `conductor attach tech-lead` opens the
   session of the TechLead. It uses the pinned tmux: a `tmux` of another version cannot reach the tmux server of
   Conductor. (checked by review: `guides/start.md` names `conductor attach`)
