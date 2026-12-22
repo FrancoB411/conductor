@@ -24,10 +24,11 @@ config :conductor,
 # The time zone database of Elixir, which knows only UTC without one (conductor#343).
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
-# Background jobs: Oban keeps them in the app's SQLite database. Lifeline puts back each job that is still
-# `executing` after 12 minutes, so a job that a hand-over of Deploy stopped runs again in the new copy (conductor#40,
-# ADR 0028). 12 minutes is the longest Command limit, the review limit of 10 minutes (`timeout_secs` of the Reviewer
-# below), plus 2 (conductor#545). No Cron.
+# Background jobs: Oban keeps them in the app's SQLite database. The new copy puts back each job that a hand-over of
+# Deploy stopped before its queue starts (`Conductor.Runtime.ObanUniqueJob.PutBack`, conductor#696). Lifeline is the
+# second guard: it puts back each job that is still `executing` after 12 minutes (conductor#40, ADR 0028). 12 minutes is
+# the longest Command limit, the review limit of 10 minutes (`timeout_secs` of the Reviewer below), plus 2
+# (conductor#545). No Cron.
 # The jobs table holds about 900 jobs after 1,000 Card runs (ObanUniqueJob states the bound): the StateKeeper deletes
 # the jobs of a Card that reaches Done after they ran, and the Pruner deletes each job that ran more than 30 days ago
 # (conductor#196, docs/decisions/20261205042153-done-card-jobs-go.md).

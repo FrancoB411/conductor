@@ -103,7 +103,7 @@ defmodule Conductor.Core.Shortcuts do
   @spec too_big(String.t(), pos_integer()) :: String.t()
   def too_big(commit, bytes),
     do: """
-    Conductor did not search commit #{commit} for the shortcut tags that this Card fixes: the files of a listed repo hold #{bytes} bytes, more than Conductor reads for one search. NoShortcuts gives Fail, so Conductor does not merge the Card. The Owner raises `archive_limit`, or removes the Card's `Fixes shortcuts:` line.
+    Conductor did not search commit #{commit} for the shortcut tags that this Card fixes: the files of a listed repo hold #{bytes} bytes, more than Conductor reads for one search. NoShortcuts gives Fail, so Conductor does not merge the Card. The Owner raises `archive_limit`, or removes the Card's `Fixes shortcuts:` line. <!-- from=conductor -->
     """
 
   @doc """

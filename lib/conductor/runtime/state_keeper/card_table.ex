@@ -7,7 +7,7 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
 
   The StateKeeper keeps no copy of a Card's Facts: it reads each Card from Gitea after a start (conductor#545). The job
   queue holds each request to run a Check again in the args of the request's fix job (`requests/1`), so the StateKeeper
-  rebuilds the request from there.
+  rebuilds the request from there. The job queue holds each notice of a Comment too (`unanswered/2`, conductor#696).
 
   When a Card steps into Done, `delete_jobs/1` deletes the Card's jobs that ran, and later the jobs of the Done Card
   that ran since, such as the Stop Command that Done picked (conductor#196). Oban owns its jobs table
@@ -16,6 +16,7 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
 
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Facts.SessionEnd
+  alias Conductor.Core.Facts.Unanswered
   alias Conductor.Runtime.ObanUniqueJob.Remover
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.SessionEnd, as: SessionEndRow
@@ -37,6 +38,32 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
         {:ok, fact} <- [RunAgain.new(card, name, at)],
         do: fact
       )
+
+  @doc """
+  The Comments of `card` that its Engineer has not answered, as an `Unanswered` Fact, from the notices in the job queue
+  and `session`, the saved state of the Engineer's session or nil (conductor#696).
+  """
+  @spec unanswered(String.t(), map() | nil) :: [Unanswered.t()]
+  def unanswered(card, session), do: Unanswered.of_jobs(card, Remover.notices(card), session)
+
+  @doc """
+  The new `Unanswered` Fact of a Card when the `Comments` Fact `comments` comes, from `entry`, the StateKeeper's entry
+  of the Card or nil (`Unanswered.arrived/4`, conductor#696).
+  """
+  @spec arrived(map() | nil, %{required(:card) => String.t()}) :: [Unanswered.t()]
+  def arrived(nil, _comments), do: []
+
+  def arrived(entry, comments),
+    do: Unanswered.arrived(entry.facts, entry.walk, comments, entry.engineer?)
+
+  @doc "The `Unanswered` Fact after one run of a Command (`Unanswered.ran/2`)."
+  defdelegate ran(fact, run), to: Unanswered
+
+  @doc "The `Unanswered` Fact after the Engineer ended a turn (`Unanswered.turn_ended/1`)."
+  defdelegate turn_ended(fact), to: Unanswered
+
+  @doc "The `Unanswered` Fact after an `Engineers` Fact (`Unanswered.engineer/2`)."
+  defdelegate engineer(fact, running?), to: Unanswered
 
   @doc """
   Deletes the jobs of `card`, a Done Card, that ran. Gives `:waiting` while a job of the Card has still to run, and

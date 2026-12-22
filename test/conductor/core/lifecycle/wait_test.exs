@@ -16,10 +16,12 @@ defmodule Conductor.Core.Lifecycle.WaitTest do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Core.Facts.Shortcuts
+  alias Conductor.Core.Facts.Unanswered
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.CommitMatches
   alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
@@ -87,6 +89,8 @@ defmodule Conductor.Core.Lifecycle.WaitTest do
     NoShortcuts => [
       %{pull_request: @open, shortcuts: %Shortcuts{card: "c#1", listed: ["SHORTCUT-1"]}}
     ],
+    # The Engineer has not ended the turn that reads a Comment (conductor#696).
+    CommentAnswered => [%{unanswered: %Unanswered{card: "c#1", told: ["comment:1"]}}],
     Reversible => [
       %{pull_request: @open},
       %{

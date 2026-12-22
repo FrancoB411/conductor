@@ -266,6 +266,14 @@ defmodule Conductor.Commands.ReviewCodeTest do
     assert length(FakeReviewer.calls(card)) == 2
   end
 
+  # conductor#696: a Deploy stopped the job after its comment, and the new copy runs it again.
+  test "a request that a review answered already writes no second review", %{card: card} do
+    job = %{card: card, card_text: @text, head: "c0ffee1", again: "2026-12-19T12:00:00Z"}
+    assert ReviewCode.run(Scope.system(), job) == :ok
+    assert ReviewCode.run(Scope.system(), job) == :ok
+    assert length(FakeReviewer.calls(card)) == 1
+  end
+
   test "a changed Card spec gets its own review", %{card: card} do
     assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok
     Fake.push(card, "c0ffee2")

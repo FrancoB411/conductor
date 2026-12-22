@@ -101,6 +101,8 @@ defmodule Conductor.MixProject do
         {Conductor.Runtime.StateKeeper, :start_link, 1},
         # The supervisor of the work calls it, through child_spec/1 (conductor#564).
         {Conductor.Runtime.LoginWatch, :start_link, 1},
+        # The supervisor of the work calls it, through child_spec/1 (conductor#696).
+        {Conductor.Runtime.ObanUniqueJob.PutBack, :start_link, 1},
         # The supervisor of the work calls it, through child_spec/1.
         {Conductor.Runtime.Deploy.Check, :start_link, 1},
         # The supervisor of the lock calls it, through child_spec/1.

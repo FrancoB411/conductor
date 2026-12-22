@@ -92,13 +92,14 @@ defmodule Conductor.Adapters.GitHost do
 
   @typedoc """
   The result of one Check that the GitHost posts (conductor#54): Pass, Fail, Wait while outside work still runs
-  (conductor#470), a Score with its maximum and its Threshold, or `:out_of_budget` for a Check whose outside work ran
+  (conductor#470), or `{:wait, words}` with the words that say what it waits for (conductor#696), a Score with its maximum and its Threshold, or `:out_of_budget` for a Check whose outside work ran
   out of its budget.
   """
   @type check_result ::
           :pass
           | :fail
           | :wait
+          | {:wait, String.t()}
           | :out_of_budget
           | %{score: non_neg_integer(), max: pos_integer(), threshold: non_neg_integer()}
 

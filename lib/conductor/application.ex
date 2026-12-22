@@ -26,6 +26,7 @@ defmodule Conductor.Application do
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.LoginWatch
+  alias Conductor.Runtime.ObanUniqueJob.PutBack
   alias Conductor.Runtime.Poller
   alias Conductor.Tokens
 
@@ -66,12 +67,18 @@ defmodule Conductor.Application do
   end
 
   # The StateKeeper first, so Oban's jobs and the Pollers of the Sensors find it; they stop in the other order. Then the
-  # first Clock Fact, so each read of the time finds one (conductor#126). After Oban, the start hands the Command that
+  # first Clock Fact, so each read of the time finds one (conductor#126). Right before Oban, the jobs that a stopped
+  # copy left executing go back to the queue (conductor#696). After Oban, the start hands the Command that
   # writes the settings of the TechLead's session (conductor#72). The watch of the Claude login comes last.
   defp work do
     pollers = Application.get_env(:conductor, Poller, [])
 
-    [Conductor.Runtime.StateKeeper, Clock, {Oban, Application.fetch_env!(:conductor, Oban)}] ++
+    [
+      Conductor.Runtime.StateKeeper,
+      Clock,
+      PutBack,
+      {Oban, Application.fetch_env!(:conductor, Oban)}
+    ] ++
       SettingsJob.children() ++
       PollerPass.children(pollers) ++
       LoginWatch.children(pollers, AISession.login_files(), &AISession.renew_logins/0)
