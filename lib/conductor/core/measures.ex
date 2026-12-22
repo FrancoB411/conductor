@@ -1,30 +1,44 @@
 defmodule Conductor.Core.Measures do
   @moduledoc """
-  The seven Performance measures of Conductor, as pure functions (conductor#94, conductor#581, conductor#611): how
+  The nine Performance measures of Conductor, as pure functions (conductor#94, conductor#581, conductor#611): how
   fast and how reliably Conductor moves Cards. The Owner decided them on 2026-12-18, with their goals, in `test/visual/designs/progress-motion.html`.
+  Since conductor#671 each measure names one cause: the Owner reads what to fix, not only that a number is high.
   Each measure names its goal of dendral/guides `goals.md`, Speed or Reliability, and the Owner's target. Conductor
   computes each value from data it reads; no person types one.
 
   | Measure | What it counts | Goal | Target |
   |---|---|---|---|
   | `cards_merged` | The Cards that Gitea merged, per hour of the period. | Speed | 2 or more |
-  | `lead_time` | The median of the seconds from the start of each merged Card to its merge. | Speed | under 3.5 h |
-  | `ci_wait` | The 90th percentile of the seconds of the `ci-running` Stops of each merged Card. | Speed | under 20 min |
+  | `queue_wait` | The median of the seconds that each merged Card waited in the Build queue for an Engineer. | Speed | under 1 h |
+  | `build_to_merge` | The median of the seconds from the first start of each merged Card's Engineer to its merge, less its later waits in the Build queue. | Speed | under 2.5 h |
+  | `ci_rounds` | The CI rounds per merged Card. | Speed | 3 or fewer |
+  | `ci_round_minutes` | The 90th percentile of the minutes of each CI round of the merged Cards. | Speed | under 7 min |
   | `page_load` | The 90th percentile of the seconds of the background load of each page. | Speed | under 2 s |
-  | `delays` | The Stops that became a Delay in the period. | Reliability | 0 |
-  | `change_failure_rate` | The share of the merges whose merge commit on master has a red status. | Reliability | under 15% |
+  | `delays` | The Stops that became a Delay in the period, and that the Owner ends. | Reliability | 0 |
+  | `change_failure_rate` | The share of the merges that failed. | Reliability | under 15% |
   | `owner_messages_per_card` | The lines that the Owner typed in the TechLead chat, per merged Card. | Reliability | under 1 |
 
-  The start of a Card is its first move into Build in the Action log, or, for a Card that the Owner dragged into Build,
-  the first start of its Engineer. Each merge deploys, so a red master after a merge is a failed change; a merge commit
-  whose CI still runs counts as not red.
+  **A wait in the Build queue** is an `engineer-waiting` Stop. A Card that Conductor started with no such Stop waited 0
+  seconds. A Card with no Stop and no start in the Action log has no data.
 
-  A measure with no data is `:not_measured`, never zero: a period with no merge has no lead time, a chat log that
+  **A CI round** is one `ci-running` Stop that CI ends (`Conductor.Core.Stops.ender/1`). A Stop past "No CI started
+  after" waits on the TechLead, as no CI ran, so it is no round.
+
+  **A failed change** is a merge with one of these results. A merge with two of them counts once:
+
+  1. Its Deploy failed, or a RollBack followed it. Conductor records the commit of each one (`failed_deploys`).
+  2. Its merge commit on master has a red status, such as the smoke test that the Check `Shipped` reads.
+  3. The next result of a CI job of master is red. A CI job of master tests all that merged since its last result. So
+     each merge takes the first result of each job at its own commit or at a later merge commit of its repo. The nightly run
+     gives such a result to the newest commit only. A merge with no result yet counts as not failed.
+
+  A measure with no data is `:not_measured`, never zero: a period with no merge has no wait, no build
+  time, no CI rounds and no change failure rate, and a period with no CI round has no minutes per round. A chat log that
   Conductor could not read has no Owner messages, and an hour with no page load has no page load time. A count stays
   a count: a period with no merge has 0 Cards merged.
 
   `hourly/2` slices the tray's window, the last 24 hours (`today/1`, conductor#619), into hours. The two counts,
-  `cards_merged` and `delays`, and `page_load` cover only their hour. The four others cover the Cards merged from the
+  `cards_merged` and `delays`, and `page_load` cover only their hour. The others cover the Cards merged from the
   start of the window to the end of that hour. So an hour with no merge breaks no line, and midnight empties no chart.
   A saved period is a day or an ISO week of the Owner's time zone. It starts at the Owner's midnight
   (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at a summer-time switch
@@ -33,16 +47,35 @@ defmodule Conductor.Core.Measures do
 
   alias Conductor.Core.Events.MeasuresChanged
   alias Conductor.Core.OwnerTime
+  alias Conductor.Core.Stops
 
-  @typedoc "One merge of the period: its Card, the time that Gitea merged it, and the combined state of master's statuses on its merge commit."
-  @type merge :: %{card: String.t(), merged_at: DateTime.t(), ci: String.t() | nil}
+  @typedoc """
+  One merge of the period: its Card, the time that Gitea merged it, its merge commit on master (nil for none), the
+  combined state of master's statuses on that commit, and the result of each CI job that ended on it, by the job's name.
+  """
+  @type merge :: %{
+          card: String.t(),
+          merged_at: DateTime.t(),
+          commit: String.t() | nil,
+          ci: String.t() | nil,
+          jobs: %{String.t() => :passed | :failed}
+        }
+
+  @typedoc "One Stop that became a Delay: its Cause, its text, which tells who ends it, and the time it became a Delay."
+  @type delay :: %{
+          required(:cause) => String.t(),
+          required(:text) => String.t() | nil,
+          required(:delayed_at) => DateTime.t(),
+          optional(atom()) => term()
+        }
 
   @typedoc "One Stop of a merged Card: its Card, its Cause and its times (an open Stop has no end)."
   @type stop :: Conductor.Core.PunchList.stop()
 
   @typedoc """
-  The data of one period: its times; the merges that Gitea made in it; the start of each merged Card; the Stops of the
-  merged Cards; the time of each Stop that became a Delay; and the time of each line that the Owner typed in the
+  The data of one period: its times; the merges that Gitea made in it; the first start of the Engineer of each merged
+  Card; the Stops of the merged Cards; each Stop that became a Delay; the commit of each Deploy that failed or that
+  a RollBack followed; and the time of each line that the Owner typed in the
   TechLead chat (`:not_measured` when the chat log was not read); and each page load, as the start of its hour and its
   seconds (conductor#611). The functions keep only what falls in the period.
   """
@@ -52,7 +85,8 @@ defmodule Conductor.Core.Measures do
           required(:merges) => [merge()],
           required(:starts) => %{String.t() => DateTime.t()},
           required(:stops) => [stop()],
-          required(:delays) => [DateTime.t()],
+          required(:delays) => [delay()],
+          required(:failed_deploys) => [String.t()],
           required(:owner_messages) => [DateTime.t()] | :not_measured,
           optional(:page_loads) => [{DateTime.t(), number()}] | :not_measured,
           optional(atom()) => term()
@@ -70,12 +104,15 @@ defmodule Conductor.Core.Measures do
   @typedoc "One period: its name, such as `2026-12-06` or `2026-W49`, its start and its end."
   @type period :: %{period: String.t(), from: DateTime.t(), to: DateTime.t()}
 
-  # The Owner's target of each measure, in the units of its value: Cards per hour, seconds, a count, a share and a
-  # count per Card.
+  # The Owner's target of each measure, in the units of its value: Cards per hour, seconds, a count, minutes, a share
+  # and a count per Card. The targets of the split measures keep the Owner's old totals (conductor#671): 3.5 h from
+  # Build to merge is 1 h of wait and 2.5 h of work, and 20 min of CI per Card is 3 rounds of under 7 min.
   @targets [
     {"cards_merged", "Speed", 2},
-    {"lead_time", "Speed", 12_600},
-    {"ci_wait", "Speed", 1200},
+    {"queue_wait", "Speed", 3600},
+    {"build_to_merge", "Speed", 9000},
+    {"ci_rounds", "Speed", 3},
+    {"ci_round_minutes", "Speed", 7},
     {"page_load", "Speed", 2},
     {"delays", "Reliability", 0},
     {"change_failure_rate", "Reliability", 0.15},
@@ -143,7 +180,7 @@ defmodule Conductor.Core.Measures do
 
   @doc """
   The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when
-  `today` holds another window, other merges or other Owner lines than `saved`. The window moves at each new hour
+  `today` holds another window, other merges, other results of master on them, or other Owner lines than `saved`. The window moves at each new hour
   (conductor#619), so an open page gains the new hour and rolls "Merged today" at midnight. It gives none for nil. The
   end of the read (`to`) changes at each read, so it gives no Event. New page loads give no Event (conductor#611).
   Each load of the Progress page records one, so an Event would make each open page load again at each read, without
@@ -158,10 +195,12 @@ defmodule Conductor.Core.Measures do
   defp key(nil), do: nil
   defp key(fact), do: {fact.period, fact.from, fact.merges, fact.owner_messages}
 
-  @doc "The seven measures of the period of `inputs`, in the order of the table above."
+  @doc "The nine measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]
   def compute(inputs) do
-    merges = for merge <- inputs.merges, within?(merge.merged_at, inputs), do: merge
+    merges =
+      for merge <- with_next_jobs(inputs.merges), within?(merge.merged_at, inputs), do: merge
+
     cards = merges |> Enum.map(& &1.card) |> Enum.uniq()
 
     for {name, goal, target} <- @targets,
@@ -169,23 +208,30 @@ defmodule Conductor.Core.Measures do
   end
 
   defp value("cards_merged", _merges, cards, inputs), do: ratio(length(cards), hours(inputs))
-  defp value("lead_time", merges, _cards, inputs), do: lead_time(merges, inputs.starts)
-  defp value("ci_wait", _merges, cards, inputs), do: ci_wait(cards, inputs)
+  defp value("queue_wait", _merges, cards, inputs), do: queue_wait(cards, inputs)
+  defp value("build_to_merge", merges, _cards, inputs), do: build_to_merge(merges, inputs)
+  defp value("ci_rounds", _merges, cards, inputs), do: per_card(rounds(cards, inputs), cards)
+  defp value("ci_round_minutes", _merges, cards, inputs), do: minutes(rounds(cards, inputs))
 
   defp value("page_load", _merges, _cards, inputs),
     do: page_load(Map.get(inputs, :page_loads, []), inputs)
 
   defp value("delays", _merges, _cards, inputs),
-    do: Enum.count(inputs.delays, &within?(&1, inputs))
+    do:
+      Enum.count(inputs.delays, &(within?(&1.delayed_at, inputs) and Stops.ender(&1) == "owner"))
 
-  defp value("change_failure_rate", merges, _cards, _inputs), do: failure_rate(merges)
+  defp value("change_failure_rate", merges, _cards, inputs),
+    do: failure_rate(merges, inputs.failed_deploys)
+
+  defp value("owner_messages_per_card", _merges, _cards, %{owner_messages: :not_measured}),
+    do: :not_measured
 
   defp value("owner_messages_per_card", _merges, cards, inputs),
-    do: per_card(inputs.owner_messages, cards, inputs)
+    do: inputs.owner_messages |> Enum.filter(&within?(&1, inputs)) |> per_card(cards)
 
   @doc """
   The measures of each hour of the period of `inputs`, from its start to `now`, the oldest hour first. Each hour has
-  its hour on the Owner's clock. The two counts and `page_load` cover only their hour. The four others are
+  its hour on the Owner's clock. The two counts and `page_load` cover only their hour. The others are
   `compute/1` of the inputs from the start of the period to the end of that hour.
   """
   @spec hourly(inputs(), DateTime.t()) :: [point()]
@@ -209,29 +255,52 @@ defmodule Conductor.Core.Measures do
   # The hours of the period, at least one: a day at a summer-time switch has 23 or 25.
   defp hours(%{from: from, to: to}), do: max(round(DateTime.diff(to, from) / 3600), 1)
 
-  # The median of the seconds from the start of each merged Card to its merge; a Card with no start does not count.
-  defp lead_time(merges, starts) do
+  # The median of the seconds that each merged Card waited in the Build queue. A Card with no wait and no start of its
+  # Engineer has no data.
+  defp queue_wait(cards, inputs) do
     times =
-      for merge <- merges, start = starts[merge.card], do: DateTime.diff(merge.merged_at, start)
+      for card <- cards,
+          waits = stops(card, "engineer-waiting", inputs),
+          waits != [] or is_map_key(inputs.starts, card),
+          do: total(waits, inputs)
 
-    if times == [], do: :not_measured, else: median(times)
+    median(times)
   end
 
-  # The 90th percentile of the CI wait of each merged Card: the sum of its `ci-running` Stops.
-  defp ci_wait([], _inputs), do: :not_measured
+  # The median of the seconds from the first start of the Engineer of each merged Card to its merge. A Card can wait in
+  # the Build queue again after that start (conductor#654): `queue_wait` counts that wait, so this measure does not. A
+  # Card with no start does not count.
+  defp build_to_merge(merges, inputs) do
+    times =
+      for merge <- merges, start = inputs.starts[merge.card] do
+        waits =
+          for stop <- stops(merge.card, "engineer-waiting", inputs),
+              DateTime.compare(stop.began_at, start) != :lt,
+              do: stop
 
-  defp ci_wait(cards, %{stops: stops, to: to}) do
-    waits =
-      for card <- cards do
-        for(
-          %{card: ^card, cause: "ci-running"} = stop <- stops,
-          do: DateTime.diff(stop.ended_at || to, stop.began_at)
-        )
-        |> Enum.sum()
+        DateTime.diff(merge.merged_at, start) - total(waits, inputs)
       end
 
-    p90(waits)
+    median(times)
   end
+
+  # The seconds of each CI round of the Cards of `cards`.
+  defp rounds(cards, inputs) do
+    for card <- cards,
+        stop <- stops(card, "ci-running", inputs),
+        Stops.ender(stop) == "ci",
+        do: seconds(stop, inputs)
+  end
+
+  defp minutes([]), do: :not_measured
+  defp minutes(rounds), do: ratio(p90(rounds), 60)
+
+  defp stops(card, cause, inputs),
+    do: for(%{card: ^card, cause: ^cause} = stop <- inputs.stops, do: stop)
+
+  defp total(stops, inputs), do: stops |> Enum.map(&seconds(&1, inputs)) |> Enum.sum()
+
+  defp seconds(stop, %{to: to}), do: DateTime.diff(stop.ended_at || to, stop.began_at)
 
   # The 90th percentile of the seconds of each page load of the period.
   defp page_load(:not_measured, _inputs), do: :not_measured
@@ -243,20 +312,40 @@ defmodule Conductor.Core.Measures do
     end
   end
 
-  defp failure_rate([]), do: :not_measured
+  defp failure_rate([], _failed_deploys), do: :not_measured
 
-  defp failure_rate(merges),
-    do: ratio(Enum.count(merges, &(&1.ci in ["failure", "error"])), length(merges))
+  defp failure_rate(merges, failed_deploys),
+    do: ratio(Enum.count(merges, &failed?(&1, failed_deploys)), length(merges))
 
-  defp per_card(:not_measured, _cards, _inputs), do: :not_measured
-  defp per_card(_messages, [], _inputs), do: :not_measured
+  # True when the change of `merge` failed: the rule of the moduledoc.
+  defp failed?(merge, failed_deploys),
+    do:
+      merge.commit in failed_deploys or merge.ci in ["failure", "error"] or
+        :failed in Map.values(merge.next_jobs)
 
-  defp per_card(messages, cards, inputs),
-    do: ratio(Enum.count(messages, &within?(&1, inputs)), length(cards))
+  # Each merge with `next_jobs`, the next result of each CI job of master: the result on its own commit, else the first
+  # one on a later merge commit of its repo. It goes from the newest merge back, and keeps the results of each repo.
+  defp with_next_jobs(merges) do
+    {merges, _by_repo} =
+      merges
+      |> Enum.sort_by(& &1.merged_at, {:desc, DateTime})
+      |> Enum.map_reduce(%{}, fn merge, by_repo ->
+        [repo | _number] = String.split(merge.card, "#")
+        next = by_repo |> Map.get(repo, %{}) |> Map.merge(merge.jobs)
+        {Map.put(merge, :next_jobs, next), Map.put(by_repo, repo, next)}
+      end)
+
+    merges
+  end
+
+  defp per_card(_items, []), do: :not_measured
+  defp per_card(items, cards), do: ratio(length(items), length(cards))
 
   defp ratio(count, of), do: Float.round(count / of, 2)
 
-  # The median of `values`: the middle one, or the mean of the two middle ones, rounded down.
+  # The median of `values`: the middle one, or the mean of the two middle ones, rounded down. No value has no median.
+  defp median([]), do: :not_measured
+
   defp median(values) do
     sorted = Enum.sort(values)
     middle = div(length(sorted), 2)

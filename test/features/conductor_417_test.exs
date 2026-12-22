@@ -61,7 +61,14 @@ defmodule Conductor.Features.Conductor417Test do
     window = Measures.today(now)
 
     inputs =
-      Map.merge(window, %{merges: [], starts: %{}, stops: [], delays: [], owner_messages: []})
+      Map.merge(window, %{
+        merges: [],
+        starts: %{},
+        stops: [],
+        delays: [],
+        failed_deploys: [],
+        owner_messages: []
+      })
 
     {:ok, %{hours: Measures.hourly(inputs, now)}}
   end

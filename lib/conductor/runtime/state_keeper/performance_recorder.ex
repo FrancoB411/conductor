@@ -2,10 +2,11 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @moduledoc """
   The helper of the StateKeeper that records and reads how well Conductor works (conductor#94). It gives the green time
   of each Card in Review and the merge budget (`Conductor.Core.Stops.merge_budget/1`), from the times that Gitea
-  stamped (conductor#537). It gives the Punch list of the Stops (`Conductor.Core.PunchList`), and the seven Performance
+  stamped (conductor#537). It gives the Punch list of the Stops (`Conductor.Core.PunchList`), and the nine Performance
   measures (`Conductor.Core.Measures`, conductor#581). It computes those of the last 24 hours by the hour at each read
   (conductor#619), from the newest today `MeasureInputs` Fact in memory. It computes those of each due day and week
-  once, and `StateKeeper.MeasureTable` saves them. Only the StateKeeper's helpers call it, so the StateKeeper stays
+  once, and `StateKeeper.MeasureTable` saves them. It records each failed Deploy for the change failure rate
+  (conductor#671). Only the StateKeeper's helpers call it, so the StateKeeper stays
   the one owner of the tables (guides/architecture/boundary.md, rule 11). Each function takes the time of the last
   Clock Fact from its caller. A failed read or write gives `:error`; its table logs it.
   """
@@ -13,7 +14,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   alias Conductor.Core.Measures
   alias Conductor.Core.PunchList
   alias Conductor.Core.Stops
-  alias Conductor.Runtime.StateKeeper.ActionTable
+  alias Conductor.Runtime.StateKeeper.MeasureReads
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.ProgressView
   alias Conductor.Runtime.StateKeeper.RoadmapRecorder
@@ -104,7 +105,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   end
 
   defp save(fact, now) do
-    with {:ok, inputs} <- inputs(fact, fact.to),
+    with {:ok, inputs} <- MeasureReads.inputs(fact, fact.to),
          do: MeasureTable.save(fact.period, fact.from, Measures.compute(inputs), now)
   end
 
@@ -125,7 +126,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
     window = Measures.today(now)
 
     if covers?(today, window) do
-      with {:ok, inputs} <- inputs(%{today | from: window.from}, now),
+      with {:ok, inputs} <- MeasureReads.inputs(%{today | from: window.from}, now),
            do: {:ok, %{period: window.period, hours: Measures.hourly(inputs, now)}}
     else
       {:ok, %{period: window.period, hours: []}}
@@ -139,27 +140,8 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
 
   defp covers?(_today, _window), do: false
 
-  # The inputs of `Conductor.Core.Measures`: the Fact, and what the StateKeeper's tables hold of its merged Cards and of
-  # the Delays from its start to `to`.
-  defp inputs(fact, to) do
-    cards = fact.merges |> Enum.map(& &1.card) |> Enum.uniq()
-
-    with {:ok, starts} <- ActionTable.starts(cards),
-         {:ok, stops} <- StopTable.of_cards(cards),
-         {:ok, delays} <- StopTable.delayed_between(fact.from, to) do
-      {:ok,
-       %{
-         from: fact.from,
-         to: to,
-         merges: fact.merges,
-         owner_messages: fact.owner_messages,
-         page_loads: fact.page_loads,
-         starts: starts,
-         stops: stops,
-         delays: delays
-       }}
-    end
-  end
+  @doc "Records the failed Deploy of a `DeployFailed` Fact (`StateKeeper.MeasureReads.record_failed_deploy/2`)."
+  defdelegate record_failed_deploy(fact, now), to: MeasureReads
 
   @doc "The saved measures of `period`, or of the newest week for nil (`StateKeeper.MeasureTable.of/1`)."
   defdelegate measures(period), to: MeasureTable, as: :of

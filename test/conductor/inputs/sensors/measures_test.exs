@@ -79,7 +79,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     Mimic.stub(Fake, :merged_since, fn ^since -> {:ok, merges} end)
 
     Mimic.stub(Fake, :merge_statuses, fn "conductor#1", "abc" ->
-      {:ok, %{ci: "failure", failed: ["smoke"]}}
+      {:ok, %{ci: "failure", failed: ["smoke"], jobs: %{"PR QA / laws (push)" => :passed}}}
     end)
 
     Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:error, :no_log} end)
@@ -99,8 +99,20 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     assert_received {:fact, %MeasureInputs{merges: read, owner_messages: :not_measured}}
 
     assert read == [
-             %{card: "conductor#1", merged_at: DateTime.add(@from, 3600), ci: "failure"},
-             %{card: "conductor#2", merged_at: DateTime.add(@from, 7200), ci: nil}
+             %{
+               card: "conductor#1",
+               merged_at: DateTime.add(@from, 3600),
+               commit: "abc",
+               ci: "failure",
+               jobs: %{"PR QA / laws (push)" => :passed}
+             },
+             %{
+               card: "conductor#2",
+               merged_at: DateTime.add(@from, 7200),
+               commit: nil,
+               ci: nil,
+               jobs: %{}
+             }
            ]
   end
 

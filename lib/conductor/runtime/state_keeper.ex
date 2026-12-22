@@ -337,7 +337,7 @@ defmodule Conductor.Runtime.StateKeeper do
   def roadmap, do: read_stops(:roadmap)
 
   @doc """
-  Today's seven Performance measures by the hour, computed at this read (conductor#581; `Conductor.Core.Measures`): the
+  Today's nine Performance measures by the hour, computed at this read (conductor#581; `Conductor.Core.Measures`): the
   Owner's day and each hour from the Owner's midnight to the last Clock Fact, from the newest today `MeasureInputs`
   Fact and the StateKeeper's tables. No hour before the Measures Sensor read today. A failed read gives
   `{:error, reason}`, as `stops_of/1` does.
@@ -557,7 +557,8 @@ defmodule Conductor.Runtime.StateKeeper do
          state.turns.seen
        )}
 
-  # The last failed Deploy of Conductor: a Fact of no one Card, for the TechLead's to-do list (conductor#213). It
+  # The last failed Deploy of Conductor: a Fact of no one Card, for the TechLead's to-do list (conductor#213) and the
+  # change failure rate (conductor#671). It
   # names the Fact by its field `log_tail`, which no other Fact has.
   def handle_call({:update, %{log_tail: _tail} = fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_deploy_failed(state.stops, fact)}}

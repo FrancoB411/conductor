@@ -4,7 +4,7 @@
 // so each test loads the placement script of the pop-up itself, assets/js/measure_info.js, as app.js does.
 //
 // Each test checks the boxes of the pop-up in the window. Three tests compare one picture with its baseline:
-// - measure-info-below-1440.png: "Lead time (Build to merge)" opens below its icon;
+// - measure-info-below-1440.png: "Build to merge" opens below its icon;
 // - measure-info-above-1440.png: "Change failure rate", in the last row, opens above its icon, with its yellow box;
 // - measure-info-drawer-390.png: "Page load (p90)" opens as a drawer from the bottom of a phone.
 //
@@ -98,29 +98,29 @@ test("a click outside closes the pop-up", async ({ page }) => {
   await open(page)
   await page.locator("#performance").scrollIntoViewIfNeeded()
 
-  await icon(page, "lead_time").click()
-  const found = await boxes(page, "lead_time")
+  await icon(page, "build_to_merge").click()
+  const found = await boxes(page, "build_to_merge")
   expect(found.open).toBe(true)
   expect(found.side).toBe("below")
   expect(found.pop.top, "the pop-up starts under the icon").toBeGreaterThanOrEqual(found.icon.bottom)
   inside(found)
   // While its pop-up is open, the icon fills.
-  expect(await ring(page, "lead_time"), "the icon fills while its pop-up is open").not.toBe("none")
+  expect(await ring(page, "build_to_merge"), "the icon fills while its pop-up is open").not.toBe("none")
   await expect(page).toHaveScreenshot("measure-info-below-1440.png")
 
   // A click on the page, outside the pop-up and its icon.
   await page.mouse.click(found.window.width - 4, 4)
-  await expect(popup(page, "lead_time")).not.toBeVisible()
-  expect(await ring(page, "lead_time"), "the icon is a ring again").toBe("none")
+  await expect(popup(page, "build_to_merge")).not.toBeVisible()
+  expect(await ring(page, "build_to_merge"), "the icon is a ring again").toBe("none")
 
   // Escape and the × close it too.
-  await icon(page, "lead_time").click()
-  await expect(popup(page, "lead_time")).toBeVisible()
+  await icon(page, "build_to_merge").click()
+  await expect(popup(page, "build_to_merge")).toBeVisible()
   await page.keyboard.press("Escape")
-  await expect(popup(page, "lead_time")).not.toBeVisible()
-  await icon(page, "lead_time").click()
-  await popup(page, "lead_time").locator("[data-info-close]").click()
-  await expect(popup(page, "lead_time")).not.toBeVisible()
+  await expect(popup(page, "build_to_merge")).not.toBeVisible()
+  await icon(page, "build_to_merge").click()
+  await popup(page, "build_to_merge").locator("[data-info-close]").click()
+  await expect(popup(page, "build_to_merge")).not.toBeVisible()
 })
 
 test("the phone shows a drawer that fits its content", async ({ page }) => {

@@ -10,16 +10,19 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Facts.DeployFailed
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.Sensors.Measures
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.ActionTable
+  alias Conductor.Runtime.StateKeeper.FailedDeployTable
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.PerformanceRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
   alias Conductor.Runtime.Storage.Action
+  alias Conductor.Runtime.Storage.FailedDeploy
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
 
@@ -33,10 +36,10 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
   defp later(seconds), do: DateTime.add(@t0, seconds)
 
   test "the Measures Sensor saves each due period once, and a failed read of the Git host saves nothing" do
-    # Gitea merged c#1 one minute after its move into Build.
+    # Gitea merged c#1 one minute after the start of its Engineer.
     Repo.insert!(%Action{
       card: "c#1",
-      command: "move_into_build",
+      command: "start_engineer",
       reason: "r",
       result: "done",
       at: @t0
@@ -57,7 +60,7 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
 
     MeasuresPass.run(~U[2026-12-03 05:01:00Z])
     assert {:ok, %{period: "2026-12-02", measures: day}} = StateKeeper.measures("2026-12-02")
-    assert %{value: 60, target: 12_600.0} = Enum.find(day, &(&1.name == "lead_time"))
+    assert %{value: 60, target: 9000.0} = Enum.find(day, &(&1.name == "build_to_merge"))
     assert %{value: +0.0} = Enum.find(day, &(&1.name == "change_failure_rate"))
     assert {:ok, %{measures: [_ | _]}} = StateKeeper.measures("2026-W48")
 
@@ -114,7 +117,13 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
 
     merges =
       for i <- 1..50,
-          do: %{card: "c##{i}", merged_at: DateTime.add(from, i * 1700), ci: "success"}
+          do: %{
+            card: "c##{i}",
+            merged_at: DateTime.add(from, i * 1700),
+            commit: "merge-#{i}",
+            ci: "success",
+            jobs: %{}
+          }
 
     today = %MeasureInputs{
       period: "last-24-hours",
@@ -145,6 +154,64 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
     assert Enum.sum(merged) == 50
 
     Mimic.verify!()
+  end
+
+  # conductor#671: the StateKeeper keeps each failed Deploy in Conductor's own record, for the change failure rate.
+  describe "the record of the failed Deploys" do
+    setup do
+      # The StateKeeper of the tests forgets the failed Deploy at the end of each test.
+      on_exit(fn -> StateKeeper.update(%DeployFailed{}) end)
+    end
+
+    test "Zero: a Fact with no commit, and a Fact before the first Clock Fact, write nothing" do
+      assert PerformanceRecorder.record_failed_deploy(%DeployFailed{}, @t0) == :ok
+
+      assert PerformanceRecorder.record_failed_deploy(%DeployFailed{commit: "a"}, nil) == :ok
+      assert FailedDeployTable.since(~U[2026-01-01 00:00:00Z]) == {:ok, []}
+    end
+
+    test "One: the same failure at each check gives one row, with the time and the step of the first" do
+      failed = %DeployFailed{commit: "a", step: "smoke test", error: "e", log_tail: ""}
+      StopsPass.run(@t0)
+      :ok = StateKeeper.update(failed)
+      StopsPass.run(later(60))
+      :ok = StateKeeper.update(%{failed | step: "build"})
+
+      assert [%{commit: "a", step: "smoke test", at: @t0}] = Repo.all(FailedDeploy)
+    end
+
+    test "Many and Boundaries: a good Deploy keeps the rows, and a row older than 30 days goes at the next write" do
+      assert FailedDeployTable.write("old", "build", DateTime.add(@t0, -31, :day)) == :ok
+      assert FailedDeployTable.write("month", "build", DateTime.add(@t0, -30, :day)) == :ok
+      StopsPass.run(@t0)
+      :ok = StateKeeper.update(%DeployFailed{commit: "a", step: "build", log_tail: ""})
+      :ok = StateKeeper.update(%DeployFailed{})
+
+      assert {:ok, commits} = FailedDeployTable.since(~U[2026-01-01 00:00:00Z])
+      assert Enum.sort(commits) == ["a", "month"]
+      # The start of the period is in it.
+      assert FailedDeployTable.since(@t0) == {:ok, ["a"]}
+      assert FailedDeployTable.since(later(1)) == {:ok, []}
+    end
+
+    test "Exceptions: a table that cannot be read or written logs one line, and the to-do list still gets the failure" do
+      StopsPass.run(@t0)
+      # The sandbox rolls the drop back at the end of the test.
+      Repo.query!("DROP TABLE failed_deploys")
+
+      log =
+        capture_log(fn ->
+          assert StateKeeper.update(%DeployFailed{commit: "a", step: "build", log_tail: ""}) ==
+                   :ok
+
+          assert FailedDeployTable.since(@t0) == :error
+        end)
+
+      assert log =~ "could not record the failed Deploy of a"
+      assert log =~ "could not read the failed Deploys"
+      assert {:ok, items} = StateKeeper.to_do(:tech_lead)
+      assert Enum.any?(items, &(&1[:commit] == "a"))
+    end
   end
 
   test "a chat log that cannot be read gives the Owner's messages as not measured" do

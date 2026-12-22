@@ -1018,7 +1018,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   The statuses on the merge commit `commit` of the Card's repo, but those that Conductor posted (conductor#514): each
   status of a CI job of master, and each status that a script posts, such as the smoke test that `dendral infra apply`
   posts. Their combined state counts them as `ci/1` counts the jobs of a pull request, and `failed` names each red one
-  by its context.
+  by its context. `jobs` gives the result of each Gitea Actions job that ended, by its context (conductor#671).
   """
   @spec merge_statuses(String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.merge_statuses()} | {:error, term()}
@@ -1031,8 +1031,26 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       {:ok,
        %{
          ci: combined(statuses),
-         failed: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name)
+         failed: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name),
+         jobs: results(statuses)
        }}
+    end
+  end
+
+  # The result of each Gitea Actions job of `statuses` that ended, by its context: none for a job that is pending or
+  # that was cancelled.
+  defp results(statuses) do
+    for %{"context" => name} = status <- jobs(statuses),
+        result = result(status),
+        into: %{},
+        do: {name, result}
+  end
+
+  defp result(status) do
+    cond do
+      passed?(status) -> :passed
+      red?(status) and not cancelled?(status) -> :failed
+      true -> nil
     end
   end
 

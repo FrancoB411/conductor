@@ -37,7 +37,7 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   @spec all() :: {:ok, [Stop.t()]} | :error
   def all, do: safely("read the Stops", fn -> Repo.all(Stop) end)
 
-  @doc "Every Stop of the Cards of `cards`, in one read, for the CI wait of the Performance measures (conductor#581)."
+  @doc "Every Stop of the Cards of `cards`, in one read, for the CI rounds and the waits of the Performance measures (conductor#581)."
   @spec of_cards([binary()]) :: {:ok, [Stop.t()]} | :error
   def of_cards(cards) do
     safely("read the Stops of the merged Cards", fn ->
@@ -46,17 +46,19 @@ defmodule Conductor.Runtime.StateKeeper.StopTable do
   end
 
   @doc """
-  The time of each Stop that became a Delay from `from` (included) to `to` (excluded), the oldest first, for the
-  Performance measures (conductor#581). The index on `delayed_at` keeps it one short read.
+  Each Stop that became a Delay from `from` (included) to `to` (excluded), the oldest first, for the Performance
+  measures (conductor#581): its Cause and its text, which name its ender (conductor#671), and the time it became a
+  Delay. The index on `delayed_at` keeps it one short read.
   """
-  @spec delayed_between(DateTime.t(), DateTime.t()) :: {:ok, [DateTime.t()]} | :error
+  @spec delayed_between(DateTime.t(), DateTime.t()) ::
+          {:ok, [%{cause: binary(), text: binary() | nil, delayed_at: DateTime.t()}]} | :error
   def delayed_between(from, to) do
     safely("read the Delays", fn ->
       Repo.all(
         from(stop in Stop,
           where: stop.delayed_at >= ^from and stop.delayed_at < ^to,
           order_by: stop.delayed_at,
-          select: stop.delayed_at
+          select: map(stop, [:cause, :text, :delayed_at])
         )
       )
     end)

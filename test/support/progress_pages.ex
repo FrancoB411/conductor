@@ -352,9 +352,9 @@ defmodule ConductorWeb.ProgressPages do
 
   defp key(card), do: card |> String.split("#") |> List.last() |> String.to_integer()
 
-  # `count` hours of the tray's window of the seven measures, from the Owner's midnight, the newest last. Each hour is
-  # a little better than the one before (conductor#581). No Card merged in the first hour, so its lead time is not
-  # measured.
+  # `count` hours of the tray's window of the nine measures, from the Owner's midnight, the newest last. Each hour is
+  # a little better than the one before (conductor#581). No Card merged in the first hour, so its "Build to merge" is
+  # not measured.
   defp today(count),
     do: %{
       period: "last-24-hours",
@@ -372,8 +372,15 @@ defmodule ConductorWeb.ProgressPages do
   defp hour(i),
     do: [
       measure("cards_merged", "Speed", 2, rem(i, 3) * 1.0),
-      measure("lead_time", "Speed", 12_600, if(i == 1, do: :not_measured, else: 3600 * (5 - i))),
-      measure("ci_wait", "Speed", 1200, 1800 - i * 200),
+      measure("queue_wait", "Speed", 3600, 5400 - i * 900),
+      measure(
+        "build_to_merge",
+        "Speed",
+        9000,
+        if(i == 1, do: :not_measured, else: 3600 * (5 - i))
+      ),
+      measure("ci_rounds", "Speed", 3, 6 - i * 1.0),
+      measure("ci_round_minutes", "Speed", 7, 12 - i * 2.0),
       measure("page_load", "Speed", 2, 0.6 + rem(i, 4) * 0.3),
       measure("delays", "Reliability", 0, rem(i + 1, 2)),
       measure("change_failure_rate", "Reliability", 0.15, 0.2 - i * 0.02),

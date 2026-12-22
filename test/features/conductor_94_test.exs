@@ -52,7 +52,7 @@ defmodule Conductor.Features.Conductor94Test do
     %{card: card, conn: build_conn()}
   end
 
-  # Scenario: Conductor computes the seven measures for a week
+  # Scenario: Conductor computes the nine measures for a week
 
   defgiven ~r/^a week with 3 merged Cards, one with a red master, and one Delay\z/, _, _context do
     [a, b, c] = cards(3)
@@ -85,17 +85,20 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  defthen ~r/^Conductor saves the Cards merged per hour, lead time, CI wait per Card, Delays, change failure rate, Owner messages per Card and page load for that week\z/,
+  defthen ~r/^Conductor saves the Cards merged per hour, wait for an Engineer, Build to merge, CI rounds per Card, minutes per CI round, Delays, change failure rate, Owner messages per Card and page load for that week\z/,
           _,
           %{conn: conn} do
     measures = measures(conn, @week)
 
     # Hand count. 3 Cards in the 168 hours of the week.
     assert measures["cards_merged"]["value"] == 0.02
-    # Lead times: A 2 h 10 min, B 4 h 5 min, C 35 min; the median is A.
-    assert measures["lead_time"]["value"] == 7800
-    # CI waits 0, 10 and 30 minutes: the 90th percentile of 3 is the 3rd.
-    assert measures["ci_wait"]["value"] == 1800
+    # Build to merge: A 2 h 10 min, B 4 h 5 min, C 35 min; the median is A.
+    assert measures["build_to_merge"]["value"] == 7800
+    # Each Engineer started with no wait in the Build queue.
+    assert measures["queue_wait"]["value"] == 0
+    # 2 CI rounds of 3 Cards, of 10 and 30 minutes: the 90th percentile of 2 is the 2nd.
+    assert measures["ci_rounds"]["value"] == 0.67
+    assert measures["ci_round_minutes"]["value"] == 30.0
     assert measures["delays"]["value"] == 1
     # Master turned red after 1 of 3 merges.
     assert measures["change_failure_rate"]["value"] == 0.33
@@ -107,13 +110,13 @@ defmodule Conductor.Features.Conductor94Test do
   end
 
   defthen ~r/^each measure names its goal, Speed or Reliability\z/, _, %{measures: measures} do
-    # The six measures of conductor#581, and the page load of conductor#611.
-    assert map_size(measures) == 7
+    # The measures of conductor#581, the page load of conductor#611, and the split measures of conductor#671.
+    assert map_size(measures) == 9
 
     for {_name, measure} <- measures,
         do: assert(measure["goal"] in ["Speed", "Reliability"])
 
-    assert measures["lead_time"]["goal"] == "Speed"
+    assert measures["build_to_merge"]["goal"] == "Speed"
     assert measures["change_failure_rate"]["goal"] == "Reliability"
     :ok
   end
@@ -147,9 +150,9 @@ defmodule Conductor.Features.Conductor94Test do
     :ok
   end
 
-  defthen ~r/^lead time shows "not measured", not zero\z/, _, %{conn: conn} do
+  defthen ~r/^Build to merge shows "not measured", not zero\z/, _, %{conn: conn} do
     measures = measures(conn, "2026-12-06")
-    assert measures["lead_time"]["value"] == "not measured"
+    assert measures["build_to_merge"]["value"] == "not measured"
     # A count of no merge is a count.
     assert measures["cards_merged"]["value"] == 0.0
     :ok
@@ -328,13 +331,13 @@ defmodule Conductor.Features.Conductor94Test do
 
   defp cards(n), do: for(_n <- 1..n, do: "conductor##{System.unique_integer([:positive])}")
 
-  # The TechLead moved the Card into Build at `build_at`, as the Action log records it, and Gitea merged its pull
+  # Conductor started the Engineer of the Card at `build_at`, as the Action log records it, and Gitea merged its pull
   # request at `merged_at`; master's statuses on its merge commit give `ci`.
   defp merged(card, build_at, merged_at, ci) do
     Repo.insert!(%Action{
       card: card,
-      command: "move_into_build",
-      reason: "the TechLead's grant",
+      command: "start_engineer",
+      reason: "the Card is in Build",
       result: "done",
       at: build_at
     })

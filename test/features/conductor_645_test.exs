@@ -29,11 +29,14 @@ defmodule Conductor.Features.Conductor645Test do
   # Mon 2026-12-07 in the Owner's time zone, America/New_York: today starts at midnight EST, 05:00 UTC.
   @midnight ~U[2026-12-07 05:00:00Z]
 
-  # The values of the Owner's tray on 2026-12-20, as the approved design shows them, in the units of each measure.
+  # The values of the Owner's tray on 2026-12-20, as the approved design shows them, in the units of each measure. Since
+  # conductor#671 the lead time of 6.3 h and the CI wait of 2.5 h are split into their parts.
   @now %{
     "cards_merged" => 1.0,
-    "lead_time" => 6.3 * 3600,
-    "ci_wait" => 2.5 * 3600,
+    "queue_wait" => 1.5 * 3600,
+    "build_to_merge" => 4.8 * 3600,
+    "ci_rounds" => 5.1,
+    "ci_round_minutes" => 20.0,
     "page_load" => 0.1,
     "delays" => 1,
     "change_failure_rate" => 0.0,
@@ -42,28 +45,28 @@ defmodule Conductor.Features.Conductor645Test do
 
   # Scenario: The Owner opens the info of a chart
 
-  defgiven ~r/^the Progress page shows "CI wait per Card \(p90\)" at 2.5 h\z/, _, _ do
+  defgiven ~r/^the Progress page shows "Minutes per CI round" at 20 min\z/, _, _ do
     doc = page()
-    assert text(doc, "#measure-ci_wait-value") =~ ~r/2\.5\s*h/
+    assert text(doc, "#measure-ci_round_minutes-value") =~ ~r/20\s*min/
     {:ok, %{doc: doc}}
   end
 
   # The icon opens the pop-up that it names: the browser shows it at a click.
   defwhen ~r/^the Owner clicks the info icon of that chart\z/, _, %{doc: doc} do
-    {:ok, %{info: opened(doc, "ci_wait")}}
+    {:ok, %{info: opened(doc, "ci_round_minutes")}}
   end
 
-  defthen ~r/^a pop-up names what the chart counts, the goal 20 min and the normal range 5 to 18 minutes\z/,
+  defthen ~r/^a pop-up names what the chart counts, the goal 7 min and the normal range 2 to 6 minutes\z/,
           _,
           %{info: info} do
-    assert text(info, "[data-info-counts]") =~ "All the minutes one Card waited on CI"
-    assert text(info, "[data-info-goal]") == "goal 20 min"
-    assert text(info, "[data-info-band]") =~ "5 to 18 min"
+    assert text(info, "[data-info-counts]") =~ "The minutes that a Card waits on one CI run"
+    assert text(info, "[data-info-goal]") == "goal 7 min"
+    assert text(info, "[data-info-band]") =~ "2 to 6 min"
     :ok
   end
 
-  defthen ~r/^it marks the current value 2.5 h as off the scale, in red\z/, _, %{info: info} do
-    assert text(info, "[data-info-now]") == "now 2.5 h (off the scale)"
+  defthen ~r/^it marks the current value 20 min as off the scale, in red\z/, _, %{info: info} do
+    assert text(info, "[data-info-now]") == "now 20 min (off the scale)"
     assert attribute(info, "[data-info-now]", "data-state") == "error"
 
     # The triangle of now is red, and the bar pins it at its end.
@@ -90,7 +93,7 @@ defmodule Conductor.Features.Conductor645Test do
 
   # Scenario: A click outside closes the pop-up
 
-  defgiven ~r/^the info pop-up of "Lead time \(Build to merge\)" is open\z/, _, _ do
+  defgiven ~r/^the info pop-up of "Build to merge" is open\z/, _, _ do
     {:ok, %{saved: save()}}
   end
 
@@ -112,14 +115,14 @@ defmodule Conductor.Features.Conductor645Test do
     {:ok, %{info: opened(doc, "change_failure_rate")}}
   end
 
-  defthen ~r/^a yellow box says that 0% means not measured, because almost no merge gets a test result\z/,
+  defthen ~r/^a yellow box says that a merge of today can still fail, because the nightly run tests master once a day\z/,
           _,
           %{info: info} do
     caveat = LazyHTML.query(info, "[data-info-caveat]")
     assert Enum.count(caveat) == 1
     assert LazyHTML.attribute(caveat, "data-state") == ["warning"]
-    assert text(info, "[data-info-caveat]") =~ "0% here means “not measured”"
-    assert text(info, "[data-info-caveat]") =~ "about 1 merge in 24 gets a result"
+    assert text(info, "[data-info-caveat]") =~ "The nightly run tests master once a day"
+    assert text(info, "[data-info-caveat]") =~ "a merge of today can still fail tonight"
     :ok
   end
 
@@ -195,8 +198,10 @@ defmodule Conductor.Features.Conductor645Test do
         measures =
           for {name, goal, target} <- [
                 {"cards_merged", "Speed", 2},
-                {"lead_time", "Speed", 12_600},
-                {"ci_wait", "Speed", 1200},
+                {"queue_wait", "Speed", 3600},
+                {"build_to_merge", "Speed", 9000},
+                {"ci_rounds", "Speed", 3},
+                {"ci_round_minutes", "Speed", 7},
                 {"page_load", "Speed", 2},
                 {"delays", "Reliability", 0},
                 {"change_failure_rate", "Reliability", 0.15},

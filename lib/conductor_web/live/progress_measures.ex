@@ -1,6 +1,6 @@
 defmodule ConductorWeb.ProgressMeasures do
   @moduledoc """
-  The seven Performance measures of the Progress page over the last 24 hours (conductor#182, conductor#581,
+  The nine Performance measures of the Progress page over the last 24 hours (conductor#182, conductor#581,
   conductor#582, conductor#611, conductor#619). It gives them in the words and numbers of the `measure` part of
   `ConductorWeb.ScreenComponents`.
 
@@ -34,18 +34,22 @@ defmodule ConductorWeb.ProgressMeasures do
   # units of its value.
   @labels [
     {"cards_merged", "Cards merged per hour", "Speed", :at_least, {1, 3.5}},
-    {"lead_time", "Lead time (Build to merge)", "Speed", :under, {5400, 11_520}},
-    {"ci_wait", "CI wait per Card (p90)", "Speed", :under, {300, 1080}},
+    {"queue_wait", "Wait for an Engineer", "Speed", :under, {0, 1800}},
+    {"build_to_merge", "Build to merge", "Speed", :under, {3600, 7200}},
+    {"ci_rounds", "CI rounds per Card", "Speed", :at_most, {1, 3}},
+    {"ci_round_minutes", "Minutes per CI round", "Speed", :under, {2, 6}},
     {"page_load", "Page load (p90)", "Speed", :under, {0.3, 1.5}},
-    {"delays", "Delays (Stops past budget)", "Reliability", :at_most, {0, 1}},
+    {"delays", "Delays that wait on you", "Reliability", :at_most, {0, 1}},
     {"change_failure_rate", "Change failure rate", "Reliability", :under, {0, 0.15}},
     {"owner_messages_per_card", "Owner messages per Card", "Reliability", :under, {0, 1}}
   ]
 
   # Far off goal: a value past this line is red.
   @far %{
-    "lead_time" => {:over, 5 * 3600},
-    "ci_wait" => {:over, 30 * 60},
+    "queue_wait" => {:over, 2 * 3600},
+    "build_to_merge" => {:over, 4 * 3600},
+    "ci_rounds" => {:over, 5},
+    "ci_round_minutes" => {:over, 10},
     "page_load" => {:over, 5},
     "delays" => {:at_least, 3},
     "change_failure_rate" => {:over, 0.25},
@@ -65,32 +69,51 @@ defmodule ConductorWeb.ProgressMeasures do
         "Cards go round CI and review many times.",
         "Cards wait for your merge or answer."
       ],
-      next: "lead_time",
+      next: "queue_wait",
       caveat: nil
     },
-    "lead_time" => %{
-      counts: "The median time from a Card’s first move into Build to its merge.",
-      scale: 8 * 3600,
+    "queue_wait" => %{
+      counts:
+        "How long a Card waits in the Build queue for a free Engineer. Half of the merged Cards waited less.",
+      scale: 3 * 3600,
       red: [
-        "Cards wait “on deck” for a free Engineer slot.",
+        "More Cards are in Build than the Engineer limit allows.",
+        "The running Cards take long, so no slot gets free."
+      ],
+      next: "build_to_merge",
+      caveat: nil
+    },
+    "build_to_merge" => %{
+      counts:
+        "The time from the first start of a Card’s Engineer to its merge, without its wait in the Build queue. " <>
+          "Half of the merged Cards took less.",
+      scale: 6 * 3600,
+      red: [
         "Cards go round CI and review many times.",
+        "Each CI round is slow.",
         "Cards wait for your merge or answer."
       ],
-      next: "ci_wait",
-      caveat:
-        "The clock starts when a Card enters Build, so the time it waits for an Engineer counts as work. " <>
-          "A split into waiting, work and waiting on you is planned."
+      next: "ci_rounds",
+      caveat: nil
     },
-    "ci_wait" => %{
-      counts:
-        "All the minutes one Card waited on CI, over all its rounds. 9 of 10 merged Cards waited less.",
-      scale: 3600,
+    "ci_rounds" => %{
+      counts: "How many times a merged Card waited on a CI run, on average.",
+      scale: 8,
       red: [
-        "Too many rounds: failed reviews, re-pushes, hand merges.",
-        "Slow CI runs: one job grew.",
-        "A full runner queue: jobs wait for a slot."
+        "The code review or CI fails, and the Engineer pushes again.",
+        "Master moves, so Conductor updates the branch and CI runs again."
       ],
-      next: "delays",
+      next: "ci_round_minutes",
+      caveat: nil
+    },
+    "ci_round_minutes" => %{
+      counts: "The minutes that a Card waits on one CI run. 9 of 10 rounds are faster.",
+      scale: 15,
+      red: [
+        "One CI job grew.",
+        "The runner queue is full, so jobs wait for a slot."
+      ],
+      next: "ci_rounds",
       caveat: nil
     },
     "page_load" => %{
@@ -101,26 +124,32 @@ defmodule ConductorWeb.ProgressMeasures do
       caveat: nil
     },
     "delays" => %{
-      counts: "The Stops that passed their time budget, each hour.",
+      counts:
+        "The Stops that passed their time budget, each hour, and that only you can end. " <>
+          "A Stop that CI, an Engineer or the TechLead ends does not count.",
       scale: 5,
       red: [
-        "A Card waits on you.",
-        "An Engineer or CI is stuck.",
-        "Conductor raised a false alarm."
+        "An Irreversible Card waits for your approval.",
+        "A permission dialog waits for your answer.",
+        "A Card waits on a blocker that you keep in Draft."
       ],
       next: :owner_to_do,
-      caveat:
-        "About 85% of Delays this week were false alarms: waits that clear by themselves, or one per Card for " <>
-          "one shared cause. The alert cleanup will fix this count."
+      caveat: nil
     },
     "change_failure_rate" => %{
-      counts: "The share of merges whose commit on master shows red CI.",
+      counts:
+        "The share of merges that failed: the Deploy failed or rolled back, a smoke test went red, " <>
+          "or the next nightly run of master went red.",
       scale: 0.4,
-      red: ["A merge broke master.", "A Deploy failed or rolled back."],
-      next: "delays",
+      red: [
+        "A merge broke master, and the nightly run found it.",
+        "A Deploy failed its build or its smoke test.",
+        "The new copy crashed, and Conductor rolled back."
+      ],
+      next: "cards_merged",
       caveat:
-        "Only the nightly run tests master, so about 1 merge in 24 gets a result. 0% here means “not measured”. " <>
-          "Planned: also count failed Deploys, RollBacks and red smoke tests."
+        "The nightly run tests master once a day, so a merge of today can still fail tonight. " <>
+          "A red nightly run counts each merge since the run before it."
     },
     "owner_messages_per_card" => %{
       counts: "The lines you typed to the TechLead, per merged Card.",
@@ -136,7 +165,7 @@ defmodule ConductorWeb.ProgressMeasures do
   @merges_from_hour 9
 
   @doc """
-  The seven measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
+  The nine measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
   value at the newest hour, and the value, the state and the Owner's clock hour of each hour. A measure with no value
   at the newest hour is "not measured". Each measure of an unread window, with no hour, is `loading`. `tile` is the
   place of the measure on the page, from 0.
@@ -306,8 +335,10 @@ defmodule ConductorWeb.ProgressMeasures do
   defp note(count, now, _unit, sum, goal) when count in ~w(cards_merged delays),
     do: "#{now} this hour · #{sum} in 24 h · #{goal}"
 
-  defp note("lead_time", now, unit, _sum, goal), do: "#{now} #{unit} median now · #{goal}"
-  defp note("ci_wait", now, unit, _sum, goal), do: "#{now} #{unit} p90 now · #{goal}"
+  defp note(name, now, unit, _sum, goal) when name in ~w(queue_wait build_to_merge),
+    do: "#{now} #{unit} median now · #{goal}"
+
+  defp note("ci_round_minutes", now, unit, _sum, goal), do: "#{now} #{unit} p90 now · #{goal}"
 
   # Conductor keeps the page loads of today only, so the note says so.
   defp note("page_load", now, unit, _sum, goal),
@@ -316,8 +347,9 @@ defmodule ConductorWeb.ProgressMeasures do
   defp note("change_failure_rate", now, _unit, _sum, goal),
     do: "#{now}% of merges in 24 h · #{goal}"
 
-  defp note("owner_messages_per_card", now, _unit, _sum, goal),
-    do: "#{now} per Card now · #{goal}"
+  defp note(per_card, now, _unit, _sum, goal)
+       when per_card in ~w(ci_rounds owner_messages_per_card),
+       do: "#{now} per Card now · #{goal}"
 
   defp sum(values), do: values |> Enum.reject(&is_nil/1) |> Enum.sum() |> decimal()
 
@@ -331,8 +363,9 @@ defmodule ConductorWeb.ProgressMeasures do
   defp number(_value), do: nil
 
   # A value as its number and its unit.
-  defp value(name, seconds) when name in ~w(lead_time ci_wait), do: span(seconds)
+  defp value(name, seconds) when name in ~w(queue_wait build_to_merge), do: span(seconds)
   defp value("cards_merged", n), do: {decimal(n), "/h"}
+  defp value("ci_round_minutes", minutes), do: {decimal(minutes), "min"}
   defp value("page_load", seconds), do: {decimal(seconds), "s"}
   defp value("change_failure_rate", n), do: {decimal(n * 100), "%"}
   defp value(_name, n), do: {decimal(n), ""}

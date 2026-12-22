@@ -64,9 +64,15 @@ defmodule Conductor.Adapters.GitHost do
 
   @typedoc """
   The statuses of a merge commit on master (conductor#514): their combined state (`success`, `failure` or `pending`;
-  nil for none), and the name of each red status, such as a smoke test.
+  nil for none), and the name of each red status, such as a smoke test. `jobs` holds the result of each CI job that
+  ended on the commit, by the name of its status (conductor#671): a job that runs, or that a newer run cancelled, has
+  none. A Git host may leave it out.
   """
-  @type merge_statuses :: %{ci: String.t() | nil, failed: [String.t()]}
+  @type merge_statuses :: %{
+          required(:ci) => String.t() | nil,
+          required(:failed) => [String.t()],
+          optional(:jobs) => %{String.t() => :passed | :failed}
+        }
 
   @typedoc "The log of one failed CI job: the name of its check and the text of its log (conductor#341)."
   @type job_log :: %{name: String.t(), log: String.t()}
