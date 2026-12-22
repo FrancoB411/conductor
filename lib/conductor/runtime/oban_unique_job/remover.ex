@@ -114,8 +114,9 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
 
   @doc """
   Each kept `notify_engineer` job of `card`, the oldest first (conductor#696): its fingerprint, `:waiting` or `:ran`,
-  and the time of its last run by the Clock (nil for none). A job that Oban discarded counts as ran. A cancelled job
-  does not count: the Owner took its Card off the Board.
+  and the time of its last run by the Clock (nil for none). A job that Oban discarded typed nothing, so it counts as
+  waiting until a later start of the Engineer ran: the new session read the Card. A cancelled job does not count: the
+  Owner took its Card off the Board.
   """
   @spec notices(String.t()) :: [
           %{fingerprint: String.t(), state: :waiting | :ran, at: integer() | nil}
@@ -124,15 +125,24 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
     from(job in of_card(card, @waiting ++ ["completed", "discarded"]),
       where: fragment("json_extract(?, '$.command')", job.args) == "notify_engineer",
       order_by: [asc: job.id],
-      select: %{
-        fingerprint: fragment("json_extract(?, '$.fingerprint')", job.args),
-        state: job.state,
-        at: fragment("json_extract(?, '$.at')", job.meta)
-      }
+      select:
+        {job.id, job.state,
+         %{
+           fingerprint: fragment("json_extract(?, '$.fingerprint')", job.args),
+           at: fragment("json_extract(?, '$.at')", job.meta)
+         }}
     )
     |> then(&Repo.all(Oban.config(), &1))
-    |> Enum.map(&%{&1 | state: kind(&1.state)})
+    |> Enum.map(fn {id, state, notice} -> Map.put(notice, :state, told(state, id, card)) end)
   end
+
+  # The state of the notice of job `id`: `:waiting` for a discarded one that no later start of the Engineer replaced.
+  defp told("discarded", id, card) do
+    started? = Enum.any?(starts()[card] || [], &(&1.state == :ran and &1.id > id))
+    if started?, do: :ran, else: :waiting
+  end
+
+  defp told(state, _id, _card), do: kind(state)
 
   # `:waiting` sorts after `:ran`, so a Card with a job that waits counts as waiting.
   defp kind(state) when state in @waiting, do: :waiting

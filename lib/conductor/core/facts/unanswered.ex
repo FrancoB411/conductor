@@ -25,6 +25,9 @@ defmodule Conductor.Core.Facts.Unanswered do
   After a restart of Conductor, `of_jobs/3` rebuilds the Fact from the job queue, which holds each notice, and from the
   saved state of the session. A Comment that came while Conductor was down has no notice, so it does not count, as
   before (`Conductor.Core.Notices`).
+
+  A notice that Oban discards after its 3 tries leaves its Comment `untold`, before and after a restart: no turn read it.
+  A new session of the Engineer, or the end of the Engineer, ends that wait.
   """
 
   alias Conductor.Core.EngineerState
@@ -39,7 +42,7 @@ defmodule Conductor.Core.Facts.Unanswered do
         }
 
   @typedoc """
-  One kept `notify_engineer` job: its fingerprint, whether it waits or ran, and the time of its last run in Unix
+  One kept `notify_engineer` job: its fingerprint, whether it has still to be typed (`:waiting`) or ran, and the time of its last run in Unix
   seconds, by the Clock (nil for a job of an older release).
   """
   @type job :: %{fingerprint: String.t(), state: :waiting | :ran, at: integer() | nil}

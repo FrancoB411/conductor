@@ -1,6 +1,10 @@
 # A Merge Waits for the Turn That Read the Comment, and a New Copy Puts Back the Stopped Jobs
 
-**Status:** accepted. The TechLead made the two picks in conductor#696, and the Owner approved the Card.
+**Date:** Tue 2026-12-22
+
+**Status:** accepted. The TechLead made the two picks in
+[card 696: Conductor merges only after the Engineer has acted on the newest comment, and a Deploy starts a stopped code review again at once](https://git.dendral.net/dendral/conductor/issues/696),
+and the Owner approved the Card.
 
 ## Context
 
@@ -29,4 +33,7 @@ Rejected alternatives:
 - A turn that ends while a background job of the Engineer still runs counts as an answer.
 - A comment that comes while Conductor restarts gets no notice, as before
   ([An Input reaches the Engineer](20261205222218-inputs-reach-the-engineer.md)), so no merge waits for it.
+- When Oban discards a notice after its 3 tries, no turn read the comment, so the merge still waits. The failed Command
+  gives a `conductor-error` Stop. The wait ends when a new session of the Engineer reads the Card, or when no Engineer
+  runs. A restart of Conductor changes none of this.
 - A job that a stop took in its last try runs once more: a stop is no failure of the Command.

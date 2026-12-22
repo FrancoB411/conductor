@@ -26,6 +26,8 @@ defmodule Conductor.Core.Lifecycle.CommentAnsweredTest do
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.CommandJobs
+  alias Conductor.Runtime.ObanUniqueJob
+  alias Conductor.Runtime.ObanUniqueJob.Remover
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
@@ -116,6 +118,52 @@ defmodule Conductor.Core.Lifecycle.CommentAnsweredTest do
     end
   end
 
+  describe "the notices of the job queue (`Remover.notices/1`)" do
+    setup do
+      {:ok, card: "conductor##{System.unique_integer([:positive])}"}
+    end
+
+    test "Zero: a Card with no notice has none, and another Command or Card does not count", %{
+      card: card
+    } do
+      :ok = CommandJobs.completed(command(:post_checks, card, "x"), @t0)
+      :ok = CommandJobs.completed(notice(card <> "0", 1), @t0)
+      assert Remover.notices(card) == []
+    end
+
+    test "Many: a waiting and a completed notice come in the order of their jobs", %{card: card} do
+      :ok = CommandJobs.completed(notice(card, 1), @t0)
+      :ok = ObanUniqueJob.enqueue(notice(card, 2), "A test.")
+
+      assert Remover.notices(card) == [
+               %{fingerprint: key(card, 1), state: :ran, at: DateTime.to_unix(@t0)},
+               %{fingerprint: key(card, 2), state: :waiting, at: nil}
+             ]
+    end
+
+    test "Exceptions: a discarded notice waits until a later start of the Engineer ran", %{
+      card: card
+    } do
+      :ok = CommandJobs.completed(command(:start_engineer, card, "first"), @t0)
+      :ok = CommandJobs.discarded(notice(card, 1), @t0, "no answer")
+      assert [%{state: :waiting}] = Remover.notices(card)
+
+      again = command(:restart_engineer, card, "again")
+      :ok = ObanUniqueJob.enqueue(again, "A test.")
+      assert [%{state: :waiting}] = Remover.notices(card)
+
+      :ok = CommandJobs.done_at(card, "restart_engineer", @t0)
+      assert [%{state: :ran}] = Remover.notices(card)
+    end
+
+    test "Exceptions: a cancelled notice does not count", %{card: card} do
+      :ok = ObanUniqueJob.enqueue(notice(card, 1), "A test.")
+      :ok = CommandJobs.cancel(card, "notify_engineer")
+      assert [%{state: "cancelled"}] = CommandJobs.of(card, "notify_engineer")
+      assert Remover.notices(card) == []
+    end
+  end
+
   describe "the merge of a green Card" do
     setup do
       start_supervised!(FakeAISession)
@@ -168,6 +216,32 @@ defmodule Conductor.Core.Lifecycle.CommentAnsweredTest do
 
       # The answered Comment holds no merge after the next restart.
       again(card, 25)
+      refute waits?(card)
+    end
+
+    test "waits for a Comment whose notice Oban discarded, before and after a restart", %{
+      card: card
+    } do
+      comment_and_green(card)
+      [job] = CommandJobs.of(card, "notify_engineer")
+
+      discarded = %{
+        command: :notify_engineer,
+        card: card,
+        fingerprint: job.args["fingerprint"]
+      }
+
+      :ok = CommandJobs.discarded(discarded, @t0, "no answer")
+      stop(card, 10)
+      assert waits?(card)
+
+      again(card, 15)
+      stop(card, 20)
+      assert waits?(card)
+
+      # The Engineer ends: nobody can answer, so the merge goes on.
+      :ok = FakeAISession.stop(card)
+      :ok = StopsPass.run(DateTime.add(@t0, 25))
       refute waits?(card)
     end
 
@@ -257,6 +331,12 @@ defmodule Conductor.Core.Lifecycle.CommentAnsweredTest do
   end
 
   defp merges(card), do: CommandJobs.of(card, "merge_pull_request")
+
+  defp command(name, card, fingerprint),
+    do: %{command: name, card: card, fingerprint: fingerprint}
+
+  defp notice(card, id), do: command(:notify_engineer, card, key(card, id))
+  defp key(card, id), do: "#{card}:input:comment:#{id}"
 
   defp run(command, fingerprint, result \\ "done"),
     do: %{card: "c#1", command: command, fingerprint: fingerprint, result: result}
