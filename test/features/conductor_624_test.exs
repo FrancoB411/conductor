@@ -53,7 +53,8 @@ defmodule Conductor.Features.Conductor624Test do
 
     # The Card's own Linux user wrote the file.
     user = "-u card-" <> String.replace(card, "#", "-") <> " "
-    writes = sudo_log |> File.read!() |> String.split("\n") |> Enum.filter(&(&1 =~ copy))
+    skill = copy |> Path.dirname() |> Path.basename()
+    writes = sudo_log |> File.read!() |> String.split("\n") |> Enum.filter(&(&1 =~ skill))
     assert writes != [] and Enum.all?(writes, &(&1 =~ user))
     {:ok, %{copy: copy}}
   end

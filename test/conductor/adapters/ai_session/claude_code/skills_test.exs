@@ -111,18 +111,37 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.SkillsTest do
     assert read(folder, "audit/SKILL.md") == "Mine.\n"
   end
 
-  test "a copy that stopped halfway stays Conductor's, and the next copy repairs it", %{
-    folder: folder
-  } do
+  test "a folder whose name starts with a dot and that holds no marker stays as it was too",
+       %{folder: folder} do
+    own(folder, ".audit")
+    commit(".audit/SKILL.md", "Audit.\n")
+    assert Skills.write(:tech_lead) == :ok
+    assert File.ls!(Path.join(folder, ".audit")) == ["SKILL.md"]
+    assert read(folder, ".audit/SKILL.md") == "Mine.\n"
+  end
+
+  test "the next copy removes the part of a write that stopped halfway, and writes the skill",
+       %{folder: folder} do
     commit("audit/SKILL.md", "Audit.\n")
-    commit("audit/sub/a.md", "A.\n")
-    File.mkdir_p!(Path.join(folder, "audit"))
-    File.write!(Path.join(folder, "audit/.conductor-skill"), "abc unfinished\n")
-    File.write!(Path.join(folder, "audit/SKILL.md"), "half")
+    half = Path.join(folder, ".conductor-new-audit")
+    File.mkdir_p!(half)
+    File.write!(Path.join(half, ".conductor-skill"), "abc def\n")
+    File.write!(Path.join(half, "left.md"), "half")
 
     assert Skills.write(:tech_lead) == :ok
+    assert File.ls!(folder) == ["audit"]
+    assert Enum.sort(File.ls!(Path.join(folder, "audit"))) == [".conductor-skill", "SKILL.md"]
     assert read(folder, "audit/SKILL.md") == "Audit.\n"
-    assert read(folder, "audit/sub/a.md") == "A.\n"
+  end
+
+  test "a failed write of a changed skill keeps the older copy", %{folder: folder} do
+    commit("audit/SKILL.md", "Audit.\n")
+    assert Skills.write(:tech_lead) == :ok
+    commit("audit/SKILL.md", "Changed.\n")
+    # A file at the path of the new folder stops the write.
+    File.write!(Path.join(folder, ".conductor-new-audit"), "")
+    assert one_warning() =~ "could not write the skills of :tech_lead"
+    assert read(folder, "audit/SKILL.md") == "Audit.\n"
   end
 
   test "a failed read keeps each skill and logs one warning: an error, no answer, and an empty archive",

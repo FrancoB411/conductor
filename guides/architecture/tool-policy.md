@@ -130,10 +130,11 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   `/clear`, has the API write the settings with the rules that the live grants of its account lift, and, for an
   Engineer, with the locked files of its Card. Until that write lands, the settings of a new session lift no rule:
   the safe side.
-- **Each session holds the skills of dendral/guides at master.** With each write of the settings, and at each start of
-  the TechLead, ClaudeCode copies each skill into the skills folder of the session's Linux user
-  ([the moduledoc of `ClaudeCode.Skills`](../../lib/conductor/adapters/ai_session/claude_code/skills.ex) says how)
-  (kept by `test/features/conductor_624_test.exs`). It removes only a skill that it wrote (kept by
+- **Each session holds the skills of dendral/guides at master.** ClaudeCode copies each skill into the skills folder
+  of the session's Linux user (kept by `test/features/conductor_624_test.exs`). It copies them with each write of the
+  settings and at each start of the TechLead.
+  [The moduledoc of `ClaudeCode.Skills`](../../lib/conductor/adapters/ai_session/claude_code/skills.ex) says how.
+  It removes only a skill that it wrote (kept by
   `test/conductor/adapters/ai_session/claude_code/skills_test.exs`).
 - **The Adapter owns the hook file.** The hook script lives in `priv/adapters/claude_code/`, as every file of an
   Adapter does ([Modules](modules.md#7-conductoradapters-libconductoradapters)).
