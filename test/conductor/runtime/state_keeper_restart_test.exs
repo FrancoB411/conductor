@@ -62,11 +62,7 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
     FakeAISession.start(going_on, "the Engineer's first prompt")
     FakeAISession.start(done, "the Engineer's first prompt")
 
-    old = Process.whereis(StateKeeper)
-    keeper = Process.monitor(old)
-    Process.exit(old, :kill)
-    assert_receive {:DOWN, ^keeper, :process, ^old, :killed}
-    wait_for_new(old)
+    restart()
     :ok = EventBus.subscribe()
 
     # The first Board read reads the Card in Build. Only after it does the Engineers Sensor send its Fact
@@ -95,11 +91,7 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
     done = "conductor##{System.unique_integer([:positive])}"
     :ok = Fake.add(done, "Done")
 
-    old = Process.whereis(StateKeeper)
-    keeper = Process.monitor(old)
-    Process.exit(old, :kill)
-    assert_receive {:DOWN, ^keeper, :process, ^old, :killed}
-    wait_for_new(old)
+    restart()
 
     # The Owner moved the Card into Done while Conductor was down; its Stop of the Owner's decision is still open.
     stop =
@@ -187,6 +179,8 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
           "A test of conductor#545 runs the Check again."
         )
 
+  # An empty StateKeeper, with no crash. A crash counts against the restart limit of the work supervisor, 3 in 5 s.
+  # Past it the supervisor stops, and Oban with it, so the test that runs then fails. Only the first test needs a crash.
   defp restart do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
@@ -196,13 +190,5 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
   defp stops(card) do
     {:ok, stops} = Stops.of_card(card)
     stops
-  end
-
-  # The supervisor starts the new StateKeeper after the DOWN message of the old one.
-  defp wait_for_new(old) do
-    case Process.whereis(StateKeeper) do
-      pid when is_pid(pid) and pid != old -> _state = :sys.get_state(pid)
-      _none -> wait_for_new(old)
-    end
   end
 end
