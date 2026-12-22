@@ -150,7 +150,8 @@ defmodule Conductor.Laws.Stops do
 
   # True when the Stop of `cause` names the one Actor who ends it, when `over` tells whether its wait passed or stalled:
   # none for no Stop, CI only while its wait runs, Conductor only before its one restart of a logged-out Engineer
-  # (conductor#564), the blocker only while it can still move on by its own Stop (conductor#650), else the Build queue,
+  # (conductor#564), the blocker only while it is on the Board and so can move, and never the Owner for a `blocked` Stop
+  # (conductor#650, conductor#695), else the Build queue,
   # the TechLead or the Owner (conductor#516, conductor#650).
   defp ends?(cause, over), do: ends_right?(cause, Known.ender(cause, over), over)
 
@@ -158,6 +159,7 @@ defmodule Conductor.Laws.Stops do
   defp ends_right?(_cause, "ci", over), do: not over
   defp ends_right?(_cause, "conductor", over), do: not over
   defp ends_right?(_cause, "blocker", over), do: not over
+  defp ends_right?("blocked", ender, _over), do: ender == "tech-lead"
 
   defp ends_right?(_cause, ender, _over),
     do: ender == "build-queue" or ender == "tech-lead" or ender == "owner"

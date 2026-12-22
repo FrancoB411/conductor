@@ -177,14 +177,14 @@ defmodule Conductor.Core.Stops.Known do
   that ends its wait can no longer end it: nil for no Stop.
 
   - The Owner ends `owner-decision` (the Owner's own approval, such as the merge of an Irreversible Card or a
-    permission dialog), `not-acknowledged` (an item that the TechLead did not see), and a `blocked` Stop whose blocker
-    waits on the Owner's move (`stalled?`: a blocker in Draft or in no column).
+    permission dialog) and `not-acknowledged` (an item that the TechLead did not see).
   - CI ends `ci-running` while CI may still start; past "No CI started after" (`stalled?`) the TechLead must act.
   - The Build queue ends `engineer-waiting`, as the Engineer limit bounds that wait, and `merge-waiting`, as each merge
     or failed turn of the repo moves the merge queue on (conductor#548).
   - Conductor ends `logged-out` by one restart of the Engineer; past that restart (`stalled?`) the TechLead must act
     (conductor#564).
-  - The blocker ends a `blocked` Stop whose blockers all move on by their own Stops: so one blocker gives one item.
+  - The blocker ends a `blocked` Stop, also a blocker in Draft that waits on the Owner's move: only the blocker moves.
+    A blocker in no column of the Board (`stalled?`) cannot move, so the TechLead must act (conductor#695).
   - The TechLead ends each other Stop, such as `tech-lead-decision`, an Engineer's question, and `guard-refused`: the
     TechLead tells the Engineer another way on the Card, or asks the Owner for the grant.
   """
@@ -192,7 +192,6 @@ defmodule Conductor.Core.Stops.Known do
   def ender(nil, _stalled?), do: nil
   def ender("owner-decision", _stalled?), do: "owner"
   def ender("not-acknowledged", _stalled?), do: "owner"
-  def ender("blocked", true), do: "owner"
   def ender("blocked", false), do: "blocker"
   def ender("ci-running", false), do: "ci"
   def ender("engineer-waiting", _stalled?), do: "build-queue"

@@ -244,9 +244,9 @@ defmodule Conductor.Core.Stops do
   # The start of the text of a `logged-out` Stop after Conductor's restart (conductor#564): the TechLead must act.
   @login_again "The Engineer's Claude login failed again after Conductor restarted the Engineer"
 
-  # The words of the text of a `blocked` Stop whose blocker waits on the Owner's move (conductor#650): a blocker in
-  # Draft, or in no column of the Board.
-  @on_owner ~r/: it waits on the Owner\.|, in no column of the Board\./
+  # The words of the text of a `blocked` Stop for a blocker in no column of the Board (conductor#695): the TechLead must
+  # act, as no move of such a blocker can end the Stop.
+  @no_column ", in no column of the Board"
 
   # The time after which a Stop shows, in seconds: a shorter Stop gives no notice.
   @shown_after 120
@@ -576,10 +576,13 @@ defmodule Conductor.Core.Stops do
 
   # True when the machine of the wait of `item` can no longer end it: its text names the checks that no CI started
   # past "No CI started after" (conductor#516), the login that failed again after Conductor's restart
-  # (conductor#564), or a blocker that waits on the Owner's move (conductor#650).
+  # (conductor#564), or a blocker in no column of the Board (conductor#695).
   defp stalled?(%{cause: "ci-running", text: @no_ci_started <> _checks}), do: true
   defp stalled?(%{cause: "logged-out", text: @login_again <> _rest}), do: true
-  defp stalled?(%{cause: "blocked", text: text}) when is_binary(text), do: text =~ @on_owner
+
+  defp stalled?(%{cause: "blocked", text: text}) when is_binary(text),
+    do: String.contains?(text, "\"" <> @no_column <> ".")
+
   defp stalled?(_item), do: false
 
   # The words that name the one Actor who ends the Stop of `item` (`ender/1`, conductor#650), such as "the TechLead".
@@ -885,7 +888,7 @@ defmodule Conductor.Core.Stops do
     "Waits on #{card} \"#{title}\"" <> place(column, since, at) <> waits_on(column) <> "."
   end
 
-  defp place(nil, _since, _at), do: ", in no column of the Board"
+  defp place(nil, _since, _at), do: @no_column
 
   defp place(column, since, at) do
     case since && DateTime.from_iso8601(since) do

@@ -264,6 +264,32 @@ defmodule Conductor.Core.StopsTest do
       assert from_push == DateTime.add(@before, 600)
     end
 
+    # conductor#695: Gitea posts `pending` for a job that no runner took yet ("Waiting to run",
+    # test/cassettes/gitea_pull_request_pending.json), so the job counts as started. A job that needs it has no status.
+    # The Gitea Adapter reads the same statuses in test/features/conductor_695_test.exs.
+    test "a required check that waits for a free runner gives no No CI started, however long it waits" do
+      waits = %RequiredChecks{
+        card: "conductor#1",
+        commit: "c0ffee1",
+        required: ["laws", "e2e"],
+        reported: ["laws"],
+        running: ["laws"]
+      }
+
+      assert Stops.unreported(waits, DateTime.to_unix(@before), 600) == nil
+
+      idle = engineer("Stop", text: "Pushed.")
+      walk = {RequiredChecksReported, :wait}
+      card = view(engineer: idle, ci: "pending", unreported: nil, stopped_at: walk)
+      day_later = DateTime.add(@before, 24 * 3600)
+
+      assert [{:start, %{cause: "ci-running", text: "Pushed."} = stop}] =
+               Stops.changes(nil, card, day_later)
+
+      assert Stops.ender(stop) == "ci"
+      assert Stops.changes(stop, card, day_later) == []
+    end
+
     # conductor#673: with no status for any required check, 15 minutes after the push, the Stop names each check, and
     # the TechLead ends it: "A to-do item needs the TechLead".
     test "With no status for any required check past the wait, the Stop says No CI started, and the TechLead ends it" do
@@ -1033,6 +1059,33 @@ defmodule Conductor.Core.StopsTest do
       assert Known.ender("engineer-waiting", true) == "build-queue"
       assert Known.ender("merge-not-run", false) == "tech-lead"
     end
+
+    # conductor#695: "Only the Actor who ends a Stop hears of it". Only the blocker moves a blocked Card on, also a
+    # blocker that waits on the Owner; the TechLead acts for a blocker in no column of the Board.
+    test "the Owner never ends a blocked Stop, whatever its text" do
+      in_draft = ~s(Waits on conductor#9 "B", in Draft for 1 day: it waits on the Owner.)
+      in_review = ~s(Waits on conductor#9 "B", in Review for 1 day.)
+      off_board = ~s(Waits on conductor#9 "B", in no column of the Board.)
+      # A title that holds the words of a blocker off the Board says nothing of its column.
+      title = ~s(Waits on conductor#9 "A Card, in no column of the Board.", in Review.)
+
+      for {text, ender} <- [
+            {nil, "blocker"},
+            {"", "blocker"},
+            {in_draft, "blocker"},
+            {in_review, "blocker"},
+            {title, "blocker"},
+            {off_board, "tech-lead"},
+            {in_draft <> " " <> off_board, "tech-lead"}
+          ] do
+        stop = Map.put(open("blocked", @now), :text, text)
+        assert Stops.ender(stop) == ender, inspect(text)
+        assert Stops.needs_action?(stop) == (ender == "tech-lead"), inspect(text)
+        refute Stops.alert(stop) =~ "The Owner must act.", inspect(text)
+      end
+
+      for stalled? <- [true, false], do: assert(Known.ender("blocked", stalled?) != "owner")
+    end
   end
 
   # conductor#564: an Engineer whose session lost its Claude login stops its Card with `logged-out`. Conductor writes
@@ -1674,16 +1727,6 @@ defmodule Conductor.Core.StopsTest do
         assert alert =~ "The Owner must act.", cause
         refute alert =~ "The TechLead must act", cause
       end
-
-      # A blocked Card whose blocker waits on the Owner's move, in Draft or in no column.
-      for text <- [
-            ~s(Waits on conductor#9 "B", in Draft for 1 day: it waits on the Owner.),
-            ~s(Waits on conductor#9 "B", in no column of the Board.)
-          ],
-          do:
-            assert(
-              Stops.alert(Map.put(open("blocked", @now), :text, text)) =~ "The Owner must act."
-            )
     end
 
     # conductor#652: an Irreversible Card with no grant of its merge waits in Build at Reversible, on the Owner.
