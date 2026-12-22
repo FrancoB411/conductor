@@ -586,10 +586,10 @@ defmodule ConductorWeb.LaneComponents do
   arrow, the milestone's place in the priority order, its full name, which wraps, and its done/total count on the
   right. Line 2 holds its bar (`milestone_bar/1`), from the start of the name to the right edge, so the bars of all
   the drawers of a panel start and end at the same x (conductor#662). A drawer of the Shipped panel (conductor#499) has
-  no place, and shows its close date beside its count. Open, it
-  shows the milestone's graph (`milestone_graph/1`), with no scroll box of its own. A row with `layouts: :pending`
-  shows the skeleton of a graph, marked "Loading", until the page draws its graph in the background (conductor#603). The drawer keeps the state that the
-  browser gives it when the page draws again. A press on its head rolls the graph down or up inside its clip, and the
+  no place, and shows its close date beside its count. Open, it shows the milestone's graph (`milestone_graph/1`), with
+  no scroll box of its own. A row with `layouts: :pending` shows the skeleton of a graph, marked "Loading", until the
+  page draws its graph in the background (conductor#603, conductor#697). The drawer keeps the state that the browser
+  gives it when the page draws again. A press on its head rolls the graph down or up inside its clip, and the
   drawers and panels below glide in step (`assets/js/progress_motion.js`, conductor#569).
   """
   attr :row, :map,

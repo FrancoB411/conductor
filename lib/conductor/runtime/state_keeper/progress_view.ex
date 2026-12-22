@@ -57,7 +57,8 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   running Engineers with the state of their sessions, `waiting`, the Cards of the build queue in its order, and
   `dependencies`, the newest `Dependencies` Fact or nil. The running Card of the lowest number comes first; the Cards
   of the build queue come after the running Cards (conductor#575); before the first Clock Fact there is no lane. It gives `now` with the lanes,
-  so a reader counts the time of each to-do item from the same Clock.
+  so a reader counts the time of each to-do item from the same Clock. It reads the Stops of only `waiting` and of the
+  Cards in Build or Review whose Engineer runs (conductor#697).
   """
   @spec lanes(map(), {list(), [String.t()]}, map() | nil, DateTime.t() | nil) ::
           {:ok, %{now: DateTime.t() | nil, lanes: [lane()]}} | :error
@@ -65,12 +66,13 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
 
   def lanes(cards, {engineers, waiting}, dependencies, now) do
     running = Map.new(engineers, &{&1.card, &1})
+    active = active(cards, running)
 
-    with {:ok, stops} <- StopTable.all(),
+    # Only the Stops of the Cards that can have a lane, never those of each ended run (conductor#697).
+    with {:ok, stops} <- StopTable.of_cards(Enum.map(active, &elem(&1, 0)) ++ waiting),
          {:ok, acting} <- StopTable.acting() do
       by_card = by_card(stops)
-
-      shown = shown(cards, running, waiting, by_card)
+      shown = active ++ on_deck(cards, waiting, by_card)
       {:ok, %{now: now, lanes: build_all(shown, {by_card, running, acting}, {dependencies, now})}}
     end
   end
@@ -109,10 +111,6 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
     )
     |> Enum.sort_by(fn {card, _facts} -> key(card) end)
   end
-
-  # The Cards of the lanes: those whose Engineer runs, then those of the build queue (conductor#575).
-  defp shown(cards, running, waiting, by_card),
-    do: active(cards, running) ++ on_deck(cards, waiting, by_card)
 
   # The Cards of `waiting`, the build queue, each with its Facts, in the order of the queue: each with an open
   # `engineer-waiting` Stop, from which its lane comes, as it needs no Engineer (conductor#575).

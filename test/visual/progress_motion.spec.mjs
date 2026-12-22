@@ -268,6 +268,47 @@ test("a milestone drawer rolls open and rolls up", async ({ page }) => {
   expect(closed).toBeGreaterThanOrEqual(up.at + 360 - 1)
 })
 
+// conductor#697: the page draws the graph of each open milestone after its load, so a drawer that the Owner opens later
+// shows its graph in its first frame. test/features/conductor_697_test.exs runs it at 1440 px and at 390 px.
+test("a drawer opens with its graph", async ({ page }) => {
+  await open(page)
+  const reduced = await reducedMotion(page)
+  const drawer = page.locator("#milestone-1")
+  await expect(drawer).not.toHaveAttribute("open")
+  await expect(page.locator("#milestones [data-milestone-graph]").first()).toBeAttached()
+  await expect(page.locator("#milestones [data-graph-pending]"), "the background drawing ended").toHaveCount(0)
+  await expect(page.locator("#shipped [data-graph-pending]").first(), "a Shipped graph waits").toBeAttached()
+  await settled(page)
+  const from = await count(page)
+
+  // Each frame from the opening on: whether the drawer shows a skeleton, and how many drawings it shows.
+  await page.evaluate(() => {
+    const drawer = document.querySelector("#milestone-1")
+    window.drawerFrames = []
+    new MutationObserver(() => {
+      const frame = () => {
+        const shown = [...drawer.querySelectorAll("[data-columns]")].filter((el) => el.getClientRects().length > 0)
+        window.drawerFrames.push({ skeleton: drawer.querySelector("[data-graph-pending]") !== null, drawings: shown.length })
+        if (window.drawerFrames.length < 10) requestAnimationFrame(frame)
+      }
+      frame()
+    }).observe(drawer, { attributeFilter: ["open"] })
+  })
+
+  await drawer.locator("summary").click()
+  await expect(drawer).toHaveAttribute("open", "")
+  await page.waitForFunction(() => window.drawerFrames.length >= 10)
+  for (const frame of await page.evaluate(() => window.drawerFrames)) expect(frame).toEqual({ skeleton: false, drawings: 1 })
+
+  if (reduced) return nothingMoves(page, from)
+
+  const animations = await since(page, from)
+  onlyTransformAndOpacity(animations)
+  const roll = animations.find((a) => a.id === "milestone-1" && a.transforms[0] === "translateY(-100%)")
+  expect(roll, "the graph rolls down").toBeTruthy()
+  expect([roll.duration, roll.easing]).toEqual([360, OUT])
+})
+
 test("the tray link arrives at an open drawer", async ({ page }) => {
   // A short window, so the Milestones panel is out of view under the stack.
   await page.setViewportSize({ width: 1440, height: 500 })

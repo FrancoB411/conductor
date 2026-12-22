@@ -34,7 +34,8 @@ defmodule ConductorWeb.WorkBudget do
   # The default budgets: about 1.5 times the highest count at master on 2026-12-20, of the targets with no budget of
   # their own. So a target that doubles its work fails. A count varies by about 1% from one run to the next.
   # The counts at master, in reductions:
-  # - Queries: 9,223 for the roadmap graph, the highest; 5,008 for the Action log of a Card; under 3,200 for the others.
+  # - Queries: 9,319 for the lanes, the highest (conductor#697); 9,223 for the roadmap graph; 5,008 for the Action log
+  #   of a Card; under 3,200 for the others.
   # - Pages: 41,161 for the start page, the highest; 37,698 for the Controls page.
   @default %{query: 14_000, page: 62_000}
 

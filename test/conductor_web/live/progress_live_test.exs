@@ -179,7 +179,7 @@ defmodule ConductorWeb.ProgressLiveTest do
     assert hd(line) =~ ~r/lanes \d{4} ms, roadmap \d+ ms, to_do \d+ ms, today \d+ ms/
   end
 
-  # conductor#603: the page draws a graph only when the Owner opens its drawer, in the background.
+  # conductor#603: the page draws each graph in the background, after the load.
   test "a load draws no milestone graph" do
     MilestoneWorld.record(MilestoneWorld.full_size(@t0))
     reject(&LaneComponents.graph_layouts/1)
@@ -189,26 +189,70 @@ defmodule ConductorWeb.ProgressLiveTest do
     assert Enum.all?(data.milestones ++ data.shipped, &(not Map.has_key?(&1, :layouts)))
   end
 
-  # conductor#603: the page draws the graph of an open drawer again when the graph changes, and of a closed one never.
-  test "after the Owner closes a drawer, a load of a changed graph draws no graph for it" do
-    MilestoneWorld.record([{1, "Franco runs", %{"conductor#9001" => {true, []}}}])
+  # conductor#697: the page draws a graph again only when the data of that graph changed.
+  test "an update that changes no milestone draws no graph again, and a changed milestone draws its own graph only" do
+    note_drawings()
+    first = {1, "Franco runs", %{"conductor#9001" => {true, []}}}
+    MilestoneWorld.record([first, {2, "Franco rests", %{"conductor#9011" => {true, []}}}])
     {:ok, view, _html} = live(build_conn(), "/progress")
     _html = loaded(view)
+    assert drawn() == [["conductor#9001"], ["conductor#9011"]]
 
-    render_hook(view, "draw_graph", %{"id" => "milestone-1"})
+    update(view)
+    assert drawn() == []
+    refute has_element?(view, "#milestones [data-graph-pending]")
+
+    more = %{"conductor#9011" => {true, []}, "conductor#9012" => {true, ["conductor#9011"]}}
+    MilestoneWorld.record([first, {2, "Franco rests", more}])
+    update(view)
+    assert drawn() == [["conductor#9011", "conductor#9012"]]
+    refute has_element?(view, "#milestones [data-graph-pending]")
+  end
+
+  # conductor#603: the page draws the graph of an open Shipped drawer again when it changes, and of a closed one never.
+  test "after the Owner closes a Shipped drawer, a load of a changed graph draws no graph for it" do
+    open = {1, "Franco runs", %{"conductor#9001" => {true, []}}}
+    closed_at = DateTime.add(@t0, -86_400)
+    MilestoneWorld.record([open, {2, "Shipped", %{"conductor#9011" => {false, []}}, closed_at}])
+    {:ok, view, _html} = live(build_conn(), "/progress")
     _html = loaded(view)
-    refute has_element?(view, "#milestone-1 [data-graph-pending]")
+    assert has_element?(view, "#shipped-1 [data-graph-pending]")
 
-    render_hook(view, "close_graph", %{"id" => "milestone-1"})
+    render_hook(view, "draw_graph", %{"id" => "shipped-1"})
+    _html = loaded(view)
+    refute has_element?(view, "#shipped-1 [data-graph-pending]")
 
-    MilestoneWorld.record([
-      {1, "Franco runs",
-       %{"conductor#9001" => {true, []}, "conductor#9002" => {true, ["conductor#9001"]}}}
-    ])
+    render_hook(view, "close_graph", %{"id" => "shipped-1"})
+    more = %{"conductor#9011" => {false, []}, "conductor#9012" => {false, ["conductor#9011"]}}
+    MilestoneWorld.record([open, {2, "Shipped", more, closed_at}])
+    update(view)
+    assert has_element?(view, "#shipped-1 [data-graph-pending]")
+  end
 
+  # An Event makes the page load again.
+  defp update(view) do
     :ok = EventBus.publish(%LimitChanged{from: 3, to: 4, period: "2026-W49", text: "Raised."})
-    _html = loaded(view)
-    assert has_element?(view, "#milestone-1 [data-graph-pending]")
+    loaded(view)
+  end
+
+  # Each drawing of a graph tells the test its Cards.
+  defp note_drawings do
+    Mimic.set_mimic_global()
+    test = self()
+
+    stub(LaneComponents, :graph_layouts, fn graph ->
+      send(test, {:drawn, Enum.sort(graph.order)})
+      call_original(LaneComponents, :graph_layouts, [graph])
+    end)
+  end
+
+  # The Cards of each graph that the page drew since the last call, in order.
+  defp drawn do
+    receive do
+      {:drawn, cards} -> [cards | drawn()]
+    after
+      0 -> []
+    end
   end
 
   defp resume(name) do
