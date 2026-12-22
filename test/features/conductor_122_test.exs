@@ -94,14 +94,11 @@ defmodule Conductor.Features.Conductor122Test do
     assert text =~ "in Draft for 4 days"
     assert text =~ "it waits on the Owner"
 
-    # Past its time budget, the Stop is a Delay, and its alert names the blocker (conductor#207; since conductor#182 a
-    # Delay writes no comment on the Card).
+    # Past its time budget, the Stop is a Delay. The Owner gets no alert of it: only the blocker can move
+    # (conductor#695).
     Flow.with_flow(fn -> pass(DateTime.add(@now, @budget + 10)) end)
     assert [%Stop{cause: "blocked", delayed_at: %DateTime{}}] = stops(card)
-    assert [delay] = Flow.alerts(card)
-    assert delay =~ "`blocked`"
-    assert delay =~ blocker
-    assert delay =~ "in Draft for 4 days"
+    assert Flow.alerts(card) == []
 
     # The blocker closes: the next read passes NoBlockers, and the Engineer starts.
     Twin.close(blocker)

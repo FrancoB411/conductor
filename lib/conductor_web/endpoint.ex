@@ -54,8 +54,10 @@ defmodule ConductorWeb.Endpoint do
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
   # The body reader keeps the raw body of a webhook, so the Authenticator checks its signature (conductor#97).
+  # A JSON body holds up to 8 MB: the hook post_tool_use sends a whole tool output, and a refused body gets no secret
+  # scan (conductor#695).
   plug Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
+    parsers: [:urlencoded, :multipart, {:json, length: 8_000_000}],
     pass: ["*/*"],
     body_reader: {Conductor.Inputs.API.RawBody, :read_body, []},
     json_decoder: Phoenix.json_library()

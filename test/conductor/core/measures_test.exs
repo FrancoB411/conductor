@@ -211,11 +211,7 @@ defmodule Conductor.Core.MeasuresTest do
   test "the Delays are those of the Owner, and of no other ender" do
     counted = fn delays -> values(inputs(%{delays: delays}))["delays"] end
 
-    for {cause, text} <- [
-          {"owner-decision", nil},
-          {"blocked", "Waits on c#2 \"B\", in Draft for 1 day: it waits on the Owner."}
-        ],
-        do: assert(counted.([delay(at(9), cause, text)]) == 1, cause)
+    assert counted.([delay(at(9), "owner-decision")]) == 1
 
     others = [
       delay(at(9), "ci-running"),
@@ -224,6 +220,8 @@ defmodule Conductor.Core.MeasuresTest do
       delay(at(9), "tech-lead-decision"),
       delay(at(9), "logged-out"),
       delay(at(9), "blocked", "Waits on c#2 \"B\", in Build for 1 day."),
+      delay(at(9), "blocked", "Waits on c#2 \"B\", in Draft for 1 day: it waits on the Owner."),
+      delay(at(9), "blocked", "Waits on c#2 \"B\", in no column of the Board."),
       delay(at(9), "conductor-error")
     ]
 
