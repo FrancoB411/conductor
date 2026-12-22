@@ -49,6 +49,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Hand-off** (Thing): The file that the TechLead keeps current at each decision: its work in progress, its decisions and its next steps. The first prompt of its next session names it, and so does the start text after each `/clear` or compaction.
 - **Engineer** (Actor): An AI session that builds one Card in its own workspace.
 - **Subagent** (Actor): An AI session that the TechLead or an Engineer starts for one part of its task. Conductor gives it the communication style guide, the ubiquitous language guide and the section "Know the Why First" at its start.
+- **Skill** (Thing): A folder of `skills/` in dendral/guides that teaches an AI session one task. Conductor copies each Skill into the session at its start ([Tool Policy](architecture/tool-policy.md#2-the-adapter)).
 - **EngineerState Sensor** (Actor): The push Sensor that turns each hook of an AI session, which reaches the API, into a Fact. The StateKeeper keeps from those Facts whether each session is working, idle or asking ([Loop and State](architecture/loop-and-state.md#3-sensors)).
 - **Working**, **Idle** and **Asking** (Thing): The state of an AI session from its hooks. Working: a prompt started a turn. Idle: the turn ended, and the session waits for a prompt, between turns. Asking: a dialog of the session waits on the Owner.
 - **Waiting** (Thing): An idle or asking Engineer whose Card has an open Stop under its Time budget, a Wait.

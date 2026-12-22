@@ -66,6 +66,14 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Place do
   def projects(card), do: Path.join(CardUser.home(card), ".claude/projects")
 
   @doc """
+  The skills folder of Claude Code of the Linux user of the session (`ClaudeCode.Skills`): beside the Claude login of
+  Conductor's user for the TechLead, who runs as that user, else in the home of `card`'s user.
+  """
+  @spec skills(session()) :: Path.t()
+  def skills(:tech_lead), do: Path.join(Path.dirname(claude_login()), "skills")
+  def skills(card), do: Path.join(CardUser.home(card), ".claude/skills")
+
+  @doc """
   The `tmux` session of `card`: `card-<repo>-<n>` in lowercase (`Scope.engineer_name/1`); `tech-lead` for the
   TechLead.
   """
