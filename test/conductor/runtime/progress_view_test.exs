@@ -18,12 +18,15 @@ defmodule Conductor.Runtime.ProgressViewTest do
   alias Conductor.Core.Events.MeasuresChanged
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Inputs.API.Queries.Performance
+  alias Conductor.Inputs.EngineerRuns
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.Stops
+  alias Conductor.Runtime.Storage.FullRuns
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
+  alias Conductor.Runtime.Storage.StopReads
   alias Conductor.Scope
   alias Conductor.StateKeeperReads
 
@@ -81,6 +84,28 @@ defmodule Conductor.Runtime.ProgressViewTest do
     assert seconds == DateTime.diff(later(@t0, 180), ended)
   end
 
+  # conductor#697: the lanes read no Stop of an ended run.
+  test "with the Stops of 1,000 finished Cards, the lanes of three running Cards stay the same and read only the Stops of those Cards" do
+    cards = for n <- 1..3, do: "conductor##{60_300 + n}"
+    Enum.each(cards, &Fake.add_card/1)
+    EngineerRuns.run(cards, @t0, &drag_into_build/1)
+
+    # The first Card has two ended Stops, and the second an open one.
+    [first, second, _third] = cards
+    for minutes <- [50, 30], do: ended_stop(first, later(@t0, -minutes * 60))
+    HookPass.send(second, "Stop", later(@t0, 60), %{"last_assistant_message" => "Done for now."})
+    reconcile()
+    StopsPass.run(later(@t0, 300))
+
+    before = StateKeeper.lanes()
+    assert {:ok, %{lanes: [%{cause: nil}, %{cause: cause}, %{cause: nil}] = lanes}} = before
+    assert Enum.map(lanes, & &1.card) == cards and is_binary(cause)
+
+    FullRuns.insert(@t0)
+    assert {^before, read} = StopReads.during(&StateKeeper.lanes/0)
+    assert Enum.sort(read) == [first, first, second]
+  end
+
   # conductor#582: the Progress page loads again at a new today Fact, so its merged-today count rolls.
   test "a Measures Sensor read with a new today Fact publishes one MeasuresChanged, and the same read again none" do
     StopsPass.run(@t0)
@@ -123,12 +148,23 @@ defmodule Conductor.Runtime.ProgressViewTest do
     log = capture_log(fn -> assert {:error, _reason} = Performance.today(owner()) end)
     Repo.query!("ALTER TABLE stops_away RENAME TO stops")
 
-    assert log =~ "The StateKeeper could not read the Stops of the merged Cards"
+    assert log =~ "The StateKeeper could not read the Stops of the named Cards"
   end
 
   test "an Engineer may not read today's measures" do
     assert {:error, _refused} = Performance.today(Scope.for_engineer("conductor#1"))
   end
+
+  defp ended_stop(card, began),
+    do:
+      Repo.insert!(%Stop{
+        card: card,
+        cause: "ci-running",
+        text: "Pushed. CI runs.",
+        began_at: began,
+        ended_at: later(began, 300),
+        ended_by: "ci-ended"
+      })
 
   defp restart do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)

@@ -102,20 +102,21 @@ defmodule Conductor.Features.Conductor603Test do
     :ok
   end
 
-  # Scenario: The page draws a graph only when the Owner opens its drawer
+  # Scenario: The page shows its data before it draws a graph
 
   defgiven ~r/^the roadmap holds 12 open milestones and 30 shipped milestones\z/, _, _ do
     # The Card on top, `@first`, is in milestone 1, so the tray under it links to the drawer of milestone 1.
     [{id, title, cards} | rest] = MilestoneWorld.full_size(@t0)
     MilestoneWorld.record([{id, title, Map.put(cards, @first, {true, []})} | rest])
-    reject(&LaneComponents.graph_layouts/1)
+    hold_drawings()
     :ok
   end
 
   defthen ~r/^the page shows every panel within 2 seconds, with no graph drawn\z/,
           _,
           %{view: view, started: started} do
-    _html = loaded(view)
+    # The background drawing starts after the page showed its data (conductor#697), and the test holds it.
+    assert_receive {:drawing, _drawing}, 5_000
     took = System.monotonic_time(:millisecond) - started
     assert took < 2_000, "the page took #{took} ms to show its panels"
 
@@ -125,7 +126,8 @@ defmodule Conductor.Features.Conductor603Test do
     for row <- 1..12, do: assert(has_element?(view, "#milestone-#{row} [data-graph-pending]"))
     for row <- 1..30, do: assert(has_element?(view, "#shipped-#{row} [data-graph-pending]"))
 
-    # No drawing, also of the drawer that the tray links to: `reject/1` fails each call of `graph_layouts/1`.
+    # No drawing, also of the drawer that the tray links to: the first one waits, and no other one started.
+    refute_received {:drawing, _drawing}
     assert has_element?(view, ~s([data-tray] a[data-milestone-link][href="#milestone-1"]))
     refute has_element?(view, "[data-columns]")
     :ok
@@ -141,7 +143,12 @@ defmodule Conductor.Features.Conductor603Test do
 
   defwhen ~r/^CI mounts each page of Conductor\z/, _, _ do
     test = self()
-    reject(&LaneComponents.graph_layouts/1)
+
+    stub(
+      LaneComponents,
+      :graph_layouts,
+      noting(test, LaneComponents, :graph_layouts, 1)
+    )
 
     for {f, a} <- StateKeeper.__info__(:functions),
         a <= 3,
@@ -185,20 +192,12 @@ defmodule Conductor.Features.Conductor603Test do
 
   defgiven ~r/^the Owner sees the Progress page\z/, _, %{conn: conn} do
     MilestoneWorld.record(MilestoneWorld.full_size(@t0))
-    test = self()
-
-    # Each drawing waits until the test lets it go, so the test sees the drawer before the graph arrives.
-    stub(LaneComponents, :graph_layouts, fn graph ->
-      send(test, {:drawing, self()})
-
-      receive do
-        :draw -> call_original(LaneComponents, :graph_layouts, [graph])
-      end
-    end)
-
+    hold_drawings()
     {:ok, view, _html} = live(conn, "/progress")
-    _html = loaded(view)
-    {:ok, %{view: view}}
+
+    # The page shows its data, and draws the graph of milestone 1 in the background (conductor#697).
+    assert_receive {:drawing, drawing}, 5_000
+    {:ok, %{view: view, drawing: drawing}}
   end
 
   defwhen ~r/^the Owner opens the drawer of one milestone\z/, _, %{view: view} do
@@ -209,15 +208,15 @@ defmodule Conductor.Features.Conductor603Test do
 
   defthen ~r/^the drawer shows a skeleton, marked "Loading", at once\z/, _, %{view: view} do
     assert has_element?(view, "#milestone-1 [data-graph-pending] [data-loading]", "Loading")
-    assert_receive {:drawing, drawing}, 1_000
-    {:ok, %{drawing: drawing}}
+    :ok
   end
 
   defthen ~r/^the drawer shows the graph when the server sends it\z/,
           _,
           %{view: view, drawing: drawing} do
     send(drawing, :draw)
-    _html = loaded(view)
+    # The page took the graph, and draws the next one.
+    assert_receive {:drawing, _next}, 5_000
     refute has_element?(view, "#milestone-1 [data-graph-pending]")
 
     assert view
@@ -226,7 +225,7 @@ defmodule Conductor.Features.Conductor603Test do
            |> LazyHTML.query("#milestone-1 [data-columns]")
            |> Enum.count() == 4
 
-    # Each other drawer waits for the Owner to open it.
+    # Each other drawer waits for its turn in the background.
     assert has_element?(view, "#milestone-2 [data-graph-pending]")
     :ok
   end
@@ -349,6 +348,20 @@ defmodule Conductor.Features.Conductor603Test do
     :ok = EventBus.publish(@event)
     assert_receive {:trace, _pid, :call, {Progress, :load, _args}}, 1_000
     view
+  end
+
+  # Each drawing of a graph tells the test its process, and waits until the test lets it go, so the test sees the page
+  # before the graph arrives.
+  defp hold_drawings do
+    test = self()
+
+    stub(LaneComponents, :graph_layouts, fn graph ->
+      send(test, {:drawing, self()})
+
+      receive do
+        :draw -> call_original(LaneComponents, :graph_layouts, [graph])
+      end
+    end)
   end
 
   # A stub of `module.function/arity` that tells the test its process and its read, then calls the real function.

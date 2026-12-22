@@ -67,7 +67,8 @@ defmodule Conductor.Runtime.CommandJobs do
   """
   @spec discarded(ObanUniqueJob.command(), DateTime.t(), String.t()) :: :ok
   def discarded(%{card: card, command: command} = picked, at, error) do
-    :ok = ObanUniqueJob.enqueue(picked, "A test of conductor#649 keeps it.")
+    # A job that the queue keeps already is the one to discard (conductor#696).
+    _kept = ObanUniqueJob.enqueue(picked, "A test of conductor#649 keeps it.")
     newest = List.last(of(card, Atom.to_string(command)))
     errors = [%{"attempt" => 3, "at" => DateTime.to_iso8601(at), "error" => error}]
 

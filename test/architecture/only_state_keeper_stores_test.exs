@@ -39,6 +39,9 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
     # The helper of ObanUniqueJob that keeps the result of each run in its job, in Oban's jobs table, which
     # ObanUniqueJob owns (guides/architecture/capacity.md, rule 3; conductor#545).
     "lib/conductor/runtime/oban_unique_job/log.ex",
+    # The start of the work puts back each job that lost its process, in Oban's jobs table, before Oban starts
+    # (conductor#696).
+    "lib/conductor/runtime/oban_unique_job/put_back.ex",
     "lib/conductor/runtime/storage/grant.ex",
     "lib/conductor/runtime/storage/grant_use.ex",
     "lib/conductor/runtime/storage/repo.ex",

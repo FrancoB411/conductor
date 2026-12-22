@@ -520,11 +520,18 @@ defmodule Conductor.Core.Stops do
     end
   end
 
-  @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`, or of the state `:background`.)
-  @spec words(String.t() | :background) :: String.t()
+  @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`, or of the state `:background` or `:comment`.)
+  @spec words(String.t() | :background | :comment) :: String.t()
   # No Cause: a Card whose idle Engineer waits on its own background job has no Stop (conductor#492).
   def words(:background), do: "waiting on its background job"
+
+  # No Cause: the Engineer acts, so a Card whose merge waits for its answer to a Comment has no Stop (conductor#696).
+  def words(:comment), do: "waiting for the Engineer to act on a comment"
   def words(cause), do: Map.fetch!(@words_of, cause)
+
+  @doc "True when a walk that stops at `check` waits for the Engineer's answer to a Comment (`words/1`, conductor#696)."
+  @spec comment?(module() | nil) :: boolean()
+  defdelegate comment?(check), to: Known
 
   @typedoc "A state of a status pill: a Cause, or a state of a Card that no Stop holds."
   @type pill_state ::

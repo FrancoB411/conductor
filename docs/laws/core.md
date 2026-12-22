@@ -197,9 +197,9 @@ has no repeat; each Check module implements `CheckTemplate`.
 **Law 1.3.2. The merge comes last, after `Reversible`; the code review comes after CI and before the branch update.**
 In `ReviewToDone.checks/0`, `Reversible` comes before `PullRequestMerged`, and `Shipped` is last. In
 `BuildToReview.checks/0`, `RequiredChecksReported` comes before `CIEnded`, `CIEnded` before `CIGreen`, then
-`NoShortcuts`, `CodeReviewPassed` and `MasterCurrent` (conductor#630), so the review sees green code and a failed review
+`NoShortcuts`, `CodeReviewPassed`, `CommentAnswered` (conductor#696), `Reversible` and `MasterCurrent` (conductor#630), so the review sees green code and a failed review
 costs no branch update. `CheckTemplate.order/1` keeps these orders, since `NoShortcuts`, `CodeReviewPassed`,
-`MasterCurrent`, `PullRequestMerged` and `Reversible` all wait on outside work.
+`CommentAnswered`, `MasterCurrent`, `PullRequestMerged` and `Reversible` all wait on outside work.
 - Where: `review_to_done.ex`, `build_to_review_modules.ex`, `check_template.ex`; `test/laws/lifecycle_laws_test.exs`.
 - Check: unit test over the whole input. Why: a fixed list; the order is the design of the two approvals
   ([card-lifecycle.md](../../guides/architecture/card-lifecycle.md), "The Owner's Two Approvals").

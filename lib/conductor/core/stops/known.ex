@@ -47,6 +47,7 @@ defmodule Conductor.Core.Stops.Known do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.NoBlockers
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
@@ -141,6 +142,14 @@ defmodule Conductor.Core.Stops.Known do
   @spec unreported?(module() | nil) :: boolean()
   def unreported?(RequiredChecksReported), do: true
   def unreported?(_check), do: false
+
+  @doc """
+  True when a walk that stops at `check` waits for the Engineer's answer to a Comment (`CommentAnswered`, conductor#696):
+  the Engineer acts, so the Card has words and no Stop.
+  """
+  @spec comment?(module() | nil) :: boolean()
+  def comment?(CommentAnswered), do: true
+  def comment?(_check), do: false
 
   @doc """
   The Cause of an idle Engineer's Card from `cause`, the Cause of the Rules, when `jobs?` tells whether a background

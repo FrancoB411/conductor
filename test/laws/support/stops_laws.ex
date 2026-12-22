@@ -28,6 +28,7 @@ defmodule Conductor.Laws.Stops do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.CommitMatches
   alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
@@ -190,6 +191,7 @@ defmodule Conductor.Laws.Stops do
         MasterCurrent,
         NoShortcuts,
         CodeReviewPassed,
+        CommentAnswered,
         Reversible,
         PullRequestMerged,
         Shipped

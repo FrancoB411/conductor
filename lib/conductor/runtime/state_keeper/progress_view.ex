@@ -10,7 +10,8 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
     since the end of its last Stop, or, with no Stop yet, since the last hook of its Engineer that changed its state
     (`Conductor.Core.EngineerState`). A working Card whose idle Engineer waits on its own background job has
     the words "waiting on its background job" and `job?` (conductor#492): it moves, so its pill stays "Working", the one
-    pill of the approved mockup for a Card that moves. Each lane holds `acting`: the Command of its Card that Conductor queued or
+    pill of the approved mockup for a Card that moves. A working Card whose merge waits for the Engineer's answer to a
+    Comment has the words "waiting for the Engineer to act on a comment" (conductor#696). Each lane holds `acting`: the Command of its Card that Conductor queued or
     runs, and its start, or nil (`StateKeeper.StopTable.acting/0`, conductor#492). The status pill reads it as data, and
     folds to a dot while it is not nil. Its title comes from the newest `Dependencies` Fact, or from its pull request.
     For the Lane card of conductor#427 it also has the parts of `StateKeeper.LaneParts`: its pill, its total time, its
@@ -57,7 +58,8 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   running Engineers with the state of their sessions, `waiting`, the Cards of the build queue in its order, and
   `dependencies`, the newest `Dependencies` Fact or nil. The running Card of the lowest number comes first; the Cards
   of the build queue come after the running Cards (conductor#575); before the first Clock Fact there is no lane. It gives `now` with the lanes,
-  so a reader counts the time of each to-do item from the same Clock.
+  so a reader counts the time of each to-do item from the same Clock. It reads the Stops of only `waiting` and of the
+  Cards in Build or Review whose Engineer runs (conductor#697).
   """
   @spec lanes(map(), {list(), [String.t()]}, map() | nil, DateTime.t() | nil) ::
           {:ok, %{now: DateTime.t() | nil, lanes: [lane()]}} | :error
@@ -65,12 +67,13 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
 
   def lanes(cards, {engineers, waiting}, dependencies, now) do
     running = Map.new(engineers, &{&1.card, &1})
+    active = active(cards, running)
 
-    with {:ok, stops} <- StopTable.all(),
+    # Only the Stops of the Cards that can have a lane, never those of each ended run (conductor#697).
+    with {:ok, stops} <- StopTable.of_cards(Enum.map(active, &elem(&1, 0)) ++ waiting),
          {:ok, acting} <- StopTable.acting() do
       by_card = by_card(stops)
-
-      shown = shown(cards, running, waiting, by_card)
+      shown = active ++ on_deck(cards, waiting, by_card)
       {:ok, %{now: now, lanes: build_all(shown, {by_card, running, acting}, {dependencies, now})}}
     end
   end
@@ -79,17 +82,18 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   defp build_all(shown, {by_card, running, acting}, page),
     do:
       for(
-        {card, facts} <- shown,
-        do: build(card, {by_card[card], running[card], acting[card]}, facts, page)
+        {card, entry} <- shown,
+        do: build(card, {by_card[card], running[card], acting[card]}, entry, page)
       )
 
   # The lane of `card` from its Stops, its Engineer and its Command in flight, with the parts of its Lane card.
-  defp build(card, {stops, engineer, acting}, facts, {_dependencies, now} = page),
+  defp build(card, {stops, engineer, acting}, entry, {_dependencies, now} = page),
     do:
       card
       |> lane(stops, engineer, now)
       |> Map.put(:acting, acting)
-      |> parts(stops, facts, page)
+      |> comment(entry)
+      |> parts(stops, entry.facts, page)
 
   # The title of a lane and the parts of its Lane card.
   defp parts(lane, stops, facts, {dependencies, now}),
@@ -99,28 +103,24 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   defp by_card(stops),
     do: stops |> Enum.sort_by(& &1.began_at, DateTime) |> Enum.group_by(& &1.card)
 
-  # The Cards in Build or Review whose Engineer runs, each with its Facts, the lowest number first.
+  # The Cards in Build or Review whose Engineer runs, each with its entry in the StateKeeper, the lowest number first.
   defp active(cards, running) do
     for(
-      {card, %{facts: %{column: column} = facts}} <- cards,
+      {card, %{facts: %{column: column}} = entry} <- cards,
       column in @lane_columns,
       Map.has_key?(running, card),
-      do: {card, facts}
+      do: {card, entry}
     )
-    |> Enum.sort_by(fn {card, _facts} -> key(card) end)
+    |> Enum.sort_by(fn {card, _entry} -> key(card) end)
   end
 
-  # The Cards of the lanes: those whose Engineer runs, then those of the build queue (conductor#575).
-  defp shown(cards, running, waiting, by_card),
-    do: active(cards, running) ++ on_deck(cards, waiting, by_card)
-
-  # The Cards of `waiting`, the build queue, each with its Facts, in the order of the queue: each with an open
+  # The Cards of `waiting`, the build queue, each with its entry, in the order of the queue: each with an open
   # `engineer-waiting` Stop, from which its lane comes, as it needs no Engineer (conductor#575).
   defp on_deck(cards, waiting, by_card) do
     for card <- waiting,
         match?(%{cause: "engineer-waiting", ended_at: nil}, List.last(by_card[card] || [])),
-        %{facts: facts} <- [cards[card]],
-        do: {card, facts}
+        %{} = entry <- [cards[card]],
+        do: {card, entry}
   end
 
   # `stops`, the Stops of `card` (nil for none), the oldest start first, end with its open Stop, if it has one. A Card
@@ -142,6 +142,12 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
     do: %{lane | words: Stops.words(:background), job?: true}
 
   defp background(lane, _engineer), do: lane
+
+  # A working Card whose merge waits for its Engineer's answer to a Comment (conductor#696).
+  defp comment(%{cause: nil, job?: false} = lane, %{walk: %{check: check}}),
+    do: if(Stops.comment?(check), do: %{lane | words: Stops.words(:comment)}, else: lane)
+
+  defp comment(lane, _entry), do: lane
 
   defp state(card, cause, delayed?, since, now),
     do: %{

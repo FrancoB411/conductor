@@ -14,6 +14,7 @@ defmodule Conductor.Core.Events.BuildQueueTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
@@ -114,6 +115,7 @@ defmodule Conductor.Core.Events.BuildQueueTest do
             {:build, MasterCurrent, pull("up-1", behind: "master-2"), %{}},
             {:done, nil, pull("up-1", merged: true), %{}},
             {:review, Reversible, pull("up-1", ci: "success"), %{}},
+            {:build, CommentAnswered, pull("up-1", ci: "success"), %{}},
             {:build, ReviewNotFailed, pull("up-1", ci: "success"), %{}},
             {:review, CodeReviewPassed, pull("up-1", ci: "success"),
              %{code_review: %{commit: "up-1", verdict: "stop"}}}
