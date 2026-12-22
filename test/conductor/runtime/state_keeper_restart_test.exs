@@ -49,6 +49,21 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
     assert is_pid(new) and new != old
     assert %{cards: cards} = :sys.get_state(new)
     assert cards == %{}
+
+    #   Scenario: The restart test runs after a crash of the StateKeeper (conductor#703)
+    #     Given the test before it killed the StateKeeper
+    #     When the restart test drains the job queue
+    #     Then Oban is running
+    # The other tests of this file restart the StateKeeper right after this crash. The work supervisor allows 3 crashes
+    # in 5 s, so a `restart/0` that crashes the StateKeeper would stop it here, and Oban with it.
+    supervisor = Process.whereis(Conductor.WorkSupervisor)
+    oban = Oban.whereis(Oban)
+    DataCase.setup_sandbox(%{async: false})
+    for _test <- 1..3, do: restart()
+
+    assert %{failure: 0} = Oban.drain_queue(queue: :default)
+    assert Process.whereis(Conductor.WorkSupervisor) == supervisor
+    assert is_pid(oban) and Oban.whereis(Oban) == oban
   end
 
   test "a StateKeeper that restarts empty ends a running Engineer only after the Board Sensor reads its Card" do

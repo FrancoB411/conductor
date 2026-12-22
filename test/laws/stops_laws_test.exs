@@ -653,6 +653,10 @@ defmodule Conductor.Laws.StopsTest do
   #       some of its Facts, and the Board Sensor did not send its column yet
   #     Then no Stop ends and none starts that the whole read would not end or start
   #   Scenario: A Deploy keeps an open Stop
+  #   Scenario: The law of a partial read runs on many cases (conductor#703)
+  #     Given the master with this change
+  #     When the developer runs the law with 50,000 cases (`LAW_CASES=50000`)
+  #     Then it passes
   property "a partial read after a start ends and starts no Stop that a whole read would not" do
     check all(
             state <- card_state(),
@@ -661,20 +665,58 @@ defmodule Conductor.Laws.StopsTest do
             open <- member_of([nil | @causes]),
             max_runs: LawCases.max_runs(2_000)
           ) do
-      known = known(state, acted_jobs(acted))
-      whole = Stops.changes(open_stop(open), StopView.of(@card, known), @now)
-
-      # The Facts that the Sensors sent so far: no column, as the Board Sensor sends it last.
-      facts = Map.drop(entry(state).facts, [:column | unread])
-      {walk, results} = Lifecycle.walk(@card, facts, %{})
-      partial_entry = %{facts: facts, walk: walk, results: results, read_at: nil}
-      partial = StopView.of(@card, %{known | cards: %{@card => partial_entry}})
-
-      changes = Stops.changes(open_stop(open), partial, @now)
-      seen = inspect({state, unread, acted, open, changes, whole})
-      for change <- changes, do: assert(change in whole, seen)
+      assert_partial_read(state, unread, acted, open)
     end
   end
+
+  # The case that failed by chance (conductor#703, seed 2, case 53,976): the Engineer moved past a refusal, and the
+  # merge budget of its green Card ended one second before the Clock Fact. The whole read ends the guard-refused Stop at
+  # the end of the budget. The partial read has no column, so it does not know that time, and ends the Stop at the
+  # Clock Fact.
+  test "a partial read ends the Stop of a refusal later than a whole read that knows when the next Stop began" do
+    state = %{
+      stage: :build,
+      head: "head-2",
+      ci: "success",
+      checks: "head-2",
+      reported?: true,
+      behind?: false,
+      review: "pass",
+      hook: nil,
+      waiting: :unknown,
+      closed?: false,
+      green?: true,
+      read?: true
+    }
+
+    {partial, whole} = assert_partial_read(state, [], nil, "guard-refused")
+    over = DateTime.add(@green, 600)
+
+    assert partial == [{:end, @now, "engineer"}]
+    assert [{:end, ^over, "engineer"}, {:start, %{cause: "merge-not-run"}}] = whole
+  end
+
+  # The changes of the open Stop `open` after a partial read, which lacks the column and the Facts `unread`, and after a
+  # whole read. Each start of the partial read is a start of the whole read. Each end has the same ender as the end of
+  # the whole read. It is never earlier: only the whole read can know that the next state began before the Clock Fact.
+  defp assert_partial_read(state, unread, acted, open) do
+    known = known(state, acted_jobs(acted))
+    whole = Stops.changes(open_stop(open), StopView.of(@card, known), @now)
+
+    # The Facts that the Sensors sent so far: no column, as the Board Sensor sends it last.
+    facts = Map.drop(entry(state).facts, [:column | unread])
+    {walk, results} = Lifecycle.walk(@card, facts, %{})
+    partial_entry = %{facts: facts, walk: walk, results: results, read_at: nil}
+    partial = StopView.of(@card, %{known | cards: %{@card => partial_entry}})
+
+    changes = Stops.changes(open_stop(open), partial, @now)
+    seen = inspect({state, unread, acted, open, changes, whole})
+    for change <- changes, do: assert(Enum.any?(whole, &same_change?(change, &1)), seen)
+    {changes, whole}
+  end
+
+  defp same_change?({:end, at, by}, {:end, whole_at, by}), do: not DateTime.before?(at, whole_at)
+  defp same_change?(change, whole), do: change == whole
 
   #   Scenario: Conductor acts after a failed code review
   #   Scenario: The Engineer waits on its own background test run
