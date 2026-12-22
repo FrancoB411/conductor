@@ -137,8 +137,8 @@ defmodule Conductor.Features.Conductor182Test do
 
   # Scenario: The Owner sees the Performance measures and their trend
 
-  # Today, Mon 2026-12-07: three Cards merged, at 8:10, 9:20 and 10:05 AM EST. Card A moved into Build at 7:10 AM, and
-  # the others have no start, so the lead time counts A only.
+  # Today, Mon 2026-12-07: three Cards merged, at 8:10, 9:20 and 10:05 AM EST. The Engineer of Card A started at
+  # 7:10 AM, and the others have no start, so "Build to merge" counts A only.
   defgiven ~r/^the merges of today, read by the Measures Sensor at 10:30 AM\z/, _, _context do
     [a, b, c] = for _n <- 1..3, do: "conductor##{System.unique_integer([:positive])}"
     Fake.put_merge(a, ~U[2026-12-07 13:10:00Z], "merge-a", "success")
@@ -147,7 +147,7 @@ defmodule Conductor.Features.Conductor182Test do
 
     Repo.insert!(%Action{
       card: a,
-      command: "move_into_build",
+      command: "start_engineer",
       reason: "r",
       result: "done",
       at: ~U[2026-12-07 12:10:00Z]
@@ -160,7 +160,7 @@ defmodule Conductor.Features.Conductor182Test do
     :ok
   end
 
-  defthen ~r/^the page shows each of the six measures, its goal and its line over the last 24 hours\z/,
+  defthen ~r/^the page shows each of the nine measures, its goal and its line over the last 24 hours\z/,
           _,
           %{view: view} do
     for {name, goal} <- measures() do
@@ -172,10 +172,10 @@ defmodule Conductor.Features.Conductor182Test do
     # Each hour of the last 24 hours, from 11 AM yesterday to 10 AM, is one point of the Cards merged (conductor#619).
     [points | _runs] = view |> element("#measure-cards_merged") |> render() |> points()
     assert length(points) == 24
-    # The lead time has a point from 8 AM on, when A merged: 3 points, all 1 h.
-    [points | _runs] = view |> element("#measure-lead_time") |> render() |> points()
+    # "Build to merge" has a point from 8 AM on, when A merged: 3 points, all 1 h.
+    [points | _runs] = view |> element("#measure-build_to_merge") |> render() |> points()
     assert length(points) == 3
-    assert has_element?(view, "#measure-lead_time-value", "1 h")
+    assert has_element?(view, "#measure-build_to_merge-value", "1 h")
     assert has_element?(view, "#performance", "last 24 hours")
     :ok
   end
@@ -300,12 +300,15 @@ defmodule Conductor.Features.Conductor182Test do
     :ok
   end
 
-  # The six measures of `Conductor.Core.Measures`, in its order, with their goals.
+  # The nine measures of `Conductor.Core.Measures`, in its order, with their goals.
   defp measures,
     do: [
       {"cards_merged", "Speed"},
-      {"lead_time", "Speed"},
-      {"ci_wait", "Speed"},
+      {"queue_wait", "Speed"},
+      {"build_to_merge", "Speed"},
+      {"ci_rounds", "Speed"},
+      {"ci_round_minutes", "Speed"},
+      {"page_load", "Speed"},
       {"delays", "Reliability"},
       {"change_failure_rate", "Reliability"},
       {"owner_messages_per_card", "Reliability"}

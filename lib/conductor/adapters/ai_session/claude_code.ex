@@ -59,7 +59,8 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   the Engineer's settings after the clone and before the session, with no rule lifted; the SessionStart hook of the
   session then has the API write them with the live grants of its Account and the locked files of its Card
   (conductor#126). `file_facts/2` gives the API the facts of a file that an Engineer's tool call names: inside its
-  clone, and ignored by git there (`ClaudeCode.FileFacts`).
+  clone, and ignored by git there (`ClaudeCode.FileFacts`). Each write of the settings, and each start of the TechLead,
+  also copies the skills of dendral/guides into the session (`ClaudeCode.Skills`, conductor#624).
 
   The hooks of each session are in its tool policy settings: each one sends its input to the API, whose EngineerState
   Sensor keeps the state of the session (conductor#121). No hook writes a state file. `engineers/0` lists the running
@@ -89,12 +90,11 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   @behaviour Conductor.Adapters.AISession
 
   alias Conductor.Adapters.AISession.ClaudeCode.CardHome
-  alias Conductor.Adapters.AISession.ClaudeCode.Clone
   alias Conductor.Adapters.AISession.ClaudeCode.Config
   alias Conductor.Adapters.AISession.ClaudeCode.Engineers
   alias Conductor.Adapters.AISession.ClaudeCode.Place
-  alias Conductor.Adapters.AISession.ClaudeCode.PolicySettings
   alias Conductor.Adapters.AISession.ClaudeCode.Programs
+  alias Conductor.Adapters.AISession.ClaudeCode.SessionFiles
   alias Conductor.Adapters.AISession.ClaudeCode.Settings
   alias Conductor.Adapters.AISession.ClaudeCode.Wrapper
 
@@ -126,8 +126,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   @spec start(Place.session(), String.t()) :: :ok | {:error, term()}
   def start(:tech_lead, prompt) do
     with {:ok, dir} <- Place.tech_lead_dir(),
-         :ok <- Settings.accept_dialogs(Place.claude_settings(), dir, :conductor, %{}),
-         {:ok, conductor} <- PolicySettings.conductor_server(config()),
+         {:ok, conductor} <- SessionFiles.before_tech_lead(dir, config()),
          do:
            Programs.run_all([
              {:tmux, new_session(:tech_lead, dir) ++ claude(:tech_lead, conductor, prompt)}
@@ -135,14 +134,9 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   end
 
   def start(card, prompt) do
-    user = Place.user(card)
     dir = Place.dir(card)
 
-    with :ok <- CardHome.write(card, dir, config()),
-         :ok <- Programs.run_all(clone(card, dir, user)),
-         # The settings lift no rule and deny no locked file yet: the SessionStart hook of the session hands the write
-         # with the live grants and the Card's locked files (conductor#126).
-         :ok <- write_settings(card, [], []),
+    with :ok <- SessionFiles.before_engineer(card, dir, config()),
          {:ok, wrapper} <- Wrapper.programs(CardHome.script(card, "session_end.exs")),
          do: Programs.run_all([session_command(card, dir, prompt, wrapper)])
   end
@@ -227,17 +221,13 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   @doc """
   Writes the settings of `session` (`:tech_lead`, or the Card of an Engineer as the Board names it): the deny
   rules of its Role but those of `lifted`, a deny of each edit of a locked file of `locked`, the hook before each tool
-  call, and for the TechLead the hook of its chat. A Card whose Linux user has no home has no session to write: the
+  call, and for the TechLead the hook of its chat. Then copies the skills of dendral/guides into the skills folder of
+  the session's Linux user (`ClaudeCode.Skills`, conductor#624). A Card whose Linux user has no home has no session to write: the
   next start writes its settings.
   """
   @spec write_settings(Place.session(), [String.t()], [String.t()]) :: :ok | {:error, term()}
-  def write_settings(session, lifted, locked) do
-    case Place.policy_session(session, config()) do
-      {:ok, place} -> PolicySettings.write(session, lifted, locked, config(), place)
-      :none -> :ok
-      error -> error
-    end
-  end
+  def write_settings(session, lifted, locked),
+    do: SessionFiles.write(session, lifted, locked, config())
 
   @impl true
   @doc """
@@ -246,7 +236,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
   sees its home (`ClaudeCode.FileFacts`, conductor#126).
   """
   @spec file_facts(String.t(), String.t()) :: Conductor.Adapters.AISession.file_facts()
-  def file_facts(card, path), do: Clone.file_facts(Place.dir(card), path, Place.user(card))
+  def file_facts(card, path), do: SessionFiles.file_facts(card, path)
 
   @impl true
   @doc "The command prefixes that the settings of `session` allow with no prompt (conductor#226)."
@@ -318,10 +308,6 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   # A `tmux` command on the server of the Engineer's user.
   defp tmux(card, args), do: Place.command(card, {:tmux, args})
-
-  # The clone of `card` in `dir`, unless the folder holds one. Only start/2 calls it. The tests read the commands from
-  # the log of the stand-in tmux and from the clone (docs/decisions/0016-no-test-helpers-in-lib.md).
-  defp clone(card, dir, user), do: Clone.commands(Place.source(card), dir, user)
 
   # The tmux session of `card`, which runs claude in its clone `dir` with `prompt`, in the session wrapper
   # (conductor#117), as the Card's Linux user. Its claude gets the `conductor` MCP server of its home, which sends the

@@ -90,7 +90,7 @@ defmodule Conductor.Runtime.ProgressViewTest do
       period: "last-24-hours",
       from: ~U[2026-12-06 16:00:00Z],
       to: @t0,
-      merges: [%{card: "conductor#1", merged_at: @t0, ci: "success"}],
+      merges: [%{card: "conductor#1", merged_at: @t0, commit: nil, ci: "success", jobs: %{}}],
       owner_messages: []
     }
 
@@ -109,7 +109,7 @@ defmodule Conductor.Runtime.ProgressViewTest do
         period: "last-24-hours",
         from: ~U[2026-12-06 16:00:00Z],
         to: @t0,
-        merges: [%{card: "conductor#1", merged_at: @t0, ci: "success"}],
+        merges: [%{card: "conductor#1", merged_at: @t0, commit: nil, ci: "success", jobs: %{}}],
         owner_messages: :not_measured
       })
 

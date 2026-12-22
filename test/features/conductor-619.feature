@@ -6,18 +6,18 @@ Feature: The Progress tray charts the last 24 hours
   Scenario: A chart stays full after midnight
     Given Gitea merged 6 Cards between 2 PM and 10 PM yesterday, and 1 Card at 12:40 AM
     When the Owner opens the Progress page at 1:15 AM
-    Then each of the six charts shows the hours from 2 AM yesterday to now
-    And the chart of "Lead time" holds a value for each hour from 2 PM yesterday
+    Then each of the eight charts shows the hours from 2 AM yesterday to now
+    And the chart of "Build to merge" holds a value for each hour from 2 PM yesterday
 
   Scenario: A rate measure counts the merges of the last 24 hours
-    Given Gitea merged 5 Cards in the last 24 hours, and their CI waits are 5, 8, 10, 12 and 44 min
+    Given Gitea merged 5 Cards in the last 24 hours, and their CI rounds took 5, 8, 10, 12 and 44 min
     When the Owner opens the Progress page
-    Then "CI wait per Card (p90)" shows the p90 of those 5 waits
+    Then "Minutes per CI round" shows the p90 of those 5 rounds
 
   Scenario: A merge older than 24 hours leaves the tray
     Given Gitea merged one Card 25 hours ago and no Card since
     When the Owner opens the Progress page
-    Then "Cards merged per hour" counts no merge, and "Lead time" shows "not measured"
+    Then "Cards merged per hour" counts no merge, and "Build to merge" shows "not measured"
 
   Scenario: The merged-today count still starts at midnight
     Given Gitea merged 6 Cards yesterday evening, and 1 Card at 12:40 AM

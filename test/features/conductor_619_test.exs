@@ -1,5 +1,5 @@
 defmodule Conductor.Features.Conductor619Test do
-  # dendral/conductor#619: the Progress tray charts each of the six Performance measures over the last 24 hours, not
+  # dendral/conductor#619: the Progress tray charts each of the Performance measures over the last 24 hours, not
   # over the hours since the Owner's midnight. "Merged today" still counts from the Owner's midnight.
   # The steps give Conductor the data it reads. That data is the merges on the test GitHost, and the rows of the
   # `actions` and `stops` tables as the StateKeeper writes them. Then the real Measures Sensor runs at a fixed time, and
@@ -25,7 +25,8 @@ defmodule Conductor.Features.Conductor619Test do
   # Today is Sun 2026-12-20 in the Owner's time zone, America/New_York: it starts at midnight EST, 05:00 UTC.
   @midnight ~U[2026-12-20 05:00:00Z]
 
-  @names ~w(cards_merged lead_time ci_wait delays change_failure_rate owner_messages_per_card)
+  @names ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes delays change_failure_rate) ++
+           ~w(owner_messages_per_card)
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -47,7 +48,7 @@ defmodule Conductor.Features.Conductor619Test do
     {:ok, open(conn, clock(time))}
   end
 
-  defthen ~r/^each of the six charts shows the hours from 2 AM yesterday to now\z/,
+  defthen ~r/^each of the eight charts shows the hours from 2 AM yesterday to now\z/,
           _,
           %{view: view, today: today} do
     assert Enum.map(today.hours, & &1.at) == for(hour <- -22..1, do: at(hour, 0))
@@ -60,11 +61,11 @@ defmodule Conductor.Features.Conductor619Test do
     :ok
   end
 
-  defthen ~r/^the chart of "Lead time" holds a value for each hour from 2 PM yesterday\z/,
+  defthen ~r/^the chart of "Build to merge" holds a value for each hour from 2 PM yesterday\z/,
           _,
           context do
     for hour <- -22..1 do
-      value = point(context, hour, "lead_time")
+      value = point(context, hour, "build_to_merge")
       if hour < -10, do: assert(value == :not_measured), else: assert(is_integer(value))
     end
 
@@ -73,7 +74,7 @@ defmodule Conductor.Features.Conductor619Test do
 
   # Scenario: A rate measure counts the merges of the last 24 hours
 
-  defgiven ~r/^Gitea merged 5 Cards in the last 24 hours, and their CI waits are 5, 8, 10, 12 and 44 min\z/,
+  defgiven ~r/^Gitea merged 5 Cards in the last 24 hours, and their CI rounds took 5, 8, 10, 12 and 44 min\z/,
            _,
            _context do
     # The Card of 44 min merged yesterday, and the Card of 12 min after midnight: the hours since midnight alone would
@@ -98,12 +99,12 @@ defmodule Conductor.Features.Conductor619Test do
     {:ok, open(conn, now)}
   end
 
-  defthen ~r/^"CI wait per Card \(p90\)" shows the p90 of those 5 waits\z/,
+  defthen ~r/^"Minutes per CI round" shows the p90 of those 5 rounds\z/,
           _,
           %{view: view} = context do
     # The nearest rank of 90% of 5 is the 5th of 5: 44 min.
-    assert point(context, 1, "ci_wait") == 44 * 60
-    assert has_element?(view, "#measure-ci_wait-value", "44 min")
+    assert point(context, 1, "ci_round_minutes") == 44
+    assert has_element?(view, "#measure-ci_round_minutes-value", "44 min")
     :ok
   end
 
@@ -113,12 +114,12 @@ defmodule Conductor.Features.Conductor619Test do
     now = at(15, 15)
     [card] = cards(1)
     merged_at = DateTime.add(now, -25 * 3600)
-    action(card, "move_into_build", "done", DateTime.add(merged_at, -3600))
+    action(card, "start_engineer", "done", DateTime.add(merged_at, -3600))
     merged(card, merged_at)
     {:ok, %{now: now}}
   end
 
-  defthen ~r/^"Cards merged per hour" counts no merge, and "Lead time" shows "not measured"\z/,
+  defthen ~r/^"Cards merged per hour" counts no merge, and "Build to merge" shows "not measured"\z/,
           _,
           %{view: view, today: today} do
     assert length(today.hours) == 24
@@ -128,7 +129,7 @@ defmodule Conductor.Features.Conductor619Test do
     end
 
     assert has_element?(view, "#measure-cards_merged-note", "0 in 24 h")
-    assert has_element?(view, "#measure-lead_time-value", "not measured")
+    assert has_element?(view, "#measure-build_to_merge-value", "not measured")
     :ok
   end
 
@@ -208,16 +209,19 @@ defmodule Conductor.Features.Conductor619Test do
     :ok
   end
 
-  # Gitea merges 6 Cards between 2 PM and 10 PM yesterday, and 1 more at 12:40 AM today. Each Card moved into Build an
-  # hour before its merge.
+  # Gitea merges 6 Cards between 2 PM and 10 PM yesterday, and 1 more at 12:40 AM today. The Engineer of each Card
+  # started an hour before its merge, and its one CI round took 10 minutes.
   defp evening_and_night do
-    for {hour, minute} <- [{-10, 10}, {-9, 30}, {-7, 0}, {-6, 45}, {-4, 20}, {-2, 50}, {0, 40}] do
-      [card] = cards(1)
-      action(card, "move_into_build", "done", at(hour - 1, minute))
-      merged(card, at(hour, minute))
-    end
+    for {hour, minute} <- [{-10, 10}, {-9, 30}, {-7, 0}, {-6, 45}, {-4, 20}, {-2, 50}, {0, 40}],
+        do: cards(1) |> hd() |> build(at(hour, minute))
 
     :ok
+  end
+
+  defp build(card, merged_at) do
+    action(card, "start_engineer", "done", DateTime.add(merged_at, -3600))
+    stop(card, "ci-running", DateTime.add(merged_at, -600), merged_at)
+    merged(card, merged_at)
   end
 
   # The time `hour`:`minute` EST from today's midnight; a negative hour is yesterday.

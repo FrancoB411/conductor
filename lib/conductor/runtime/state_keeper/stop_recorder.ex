@@ -193,11 +193,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   def now(%{now: now}), do: DateTime.to_unix(now)
 
   @doc """
-  Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213). The change
-  failure rate reads master's statuses from Gitea instead (conductor#581).
+  Keeps the last failed Deploy of a `DeployFailed` Fact, for the TechLead's to-do list (conductor#213), and records it
+  for the change failure rate (conductor#671; `StateKeeper.PerformanceRecorder.record_failed_deploy/2`).
   """
   @spec keep_deploy_failed(t(), %{required(:log_tail) => term()}) :: t()
-  def keep_deploy_failed(stops, fact), do: %{stops | deploy_failed: fact}
+  def keep_deploy_failed(stops, fact) do
+    _logged = PerformanceRecorder.record_failed_deploy(fact, stops.now)
+    %{stops | deploy_failed: fact}
+  end
 
   @doc "Counts the end of one read of a pull Sensor, a `SensorRead` Fact (conductor#205)."
   @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()

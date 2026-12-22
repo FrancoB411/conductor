@@ -98,6 +98,8 @@
 [data-measure][data-tile="4"] { --tile-delay: calc(var(--t-tile) * 4); }
 [data-measure][data-tile="5"] { --tile-delay: calc(var(--t-tile) * 5); }
 [data-measure][data-tile="6"] { --tile-delay: calc(var(--t-tile) * 6); }
+[data-measure][data-tile="7"] { --tile-delay: calc(var(--t-tile) * 7); }
+[data-measure][data-tile="8"] { --tile-delay: calc(var(--t-tile) * 8); }
 
 /* One clip edge crosses the chart from the left. The window `data-reveal` slides in from the left. Its content slides
    back the same distance. So the line and its ticks show from left to right, and no part of the right side shows

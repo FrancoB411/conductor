@@ -1,15 +1,15 @@
 Feature: Conductor measures its own performance
-  Scenario: Conductor computes the seven measures for a week
+  Scenario: Conductor computes the nine measures for a week
     Given a week with 3 merged Cards, one with a red master, and one Delay
     When the week's measures run
-    Then Conductor saves the Cards merged per hour, lead time, CI wait per Card, Delays, change failure rate, Owner messages per Card and page load for that week
+    Then Conductor saves the Cards merged per hour, wait for an Engineer, Build to merge, CI rounds per Card, minutes per CI round, Delays, change failure rate, Owner messages per Card and page load for that week
     And each measure names its goal, Speed or Reliability
     And no person typed a value
 
   Scenario: A measure with no data is not measured
     Given no Card merged on a day
     When the day's measures run
-    Then lead time shows "not measured", not zero
+    Then Build to merge shows "not measured", not zero
 
   Scenario: The TechLead reads the Punch list of Stops
     Given 3 closed Stops of the Cause ci-failed of 10, 20 and 30 minutes, and one open Stop of the Cause owner-decision that began 50 minutes ago

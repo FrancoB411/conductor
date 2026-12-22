@@ -27,7 +27,8 @@ defmodule Conductor.Features.Conductor685Test do
   # Mon 2026-12-21, 5:00 PM EST: the time of the first Clock Fact after the start.
   @now ~U[2026-12-21 22:00:00Z]
 
-  @names ~w(cards_merged lead_time ci_wait page_load delays change_failure_rate owner_messages_per_card)
+  @names ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes page_load delays) ++
+           ~w(change_failure_rate owner_messages_per_card)
 
   setup tags do
     # `setup_sandbox/1` restarts the StateKeeper, as a start does.
@@ -150,15 +151,15 @@ defmodule Conductor.Features.Conductor685Test do
   end
 
   defgiven ~r/^a measure has no value in it\z/, _, _context do
-    # No Card of the merges moved into Build: the Action log holds no start, so "Lead time" has no value.
+    # The Action log holds no start of an Engineer of the merges, so "Build to merge" has no value.
     assert {:ok, today} = today()
-    assert value_at(today, List.last(today.hours).at, "lead_time") == :not_measured
+    assert value_at(today, List.last(today.hours).at, "build_to_merge") == :not_measured
     :ok
   end
 
   defthen ~r/^that chart shows "not measured"\z/, _, %{view: view} do
-    assert has_element?(view, "#measure-lead_time-value", "not measured")
-    refute has_element?(view, "#measure-lead_time-value[data-loading]")
+    assert has_element?(view, "#measure-build_to_merge-value", "not measured")
+    refute has_element?(view, "#measure-build_to_merge-value[data-loading]")
     :ok
   end
 

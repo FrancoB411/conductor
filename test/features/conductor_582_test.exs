@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor582Test do
 
   # Scenario: The tray shows two sections
 
-  defgiven ~r/^the StateKeeper holds today's seven measures\z/, _, _ do
+  defgiven ~r/^the StateKeeper holds today's nine measures\z/, _, _ do
     for k <- 1..3, do: merged(k, at(9, 10 * k))
     MeasuresPass.run(at(10, 5))
     :ok
@@ -75,15 +75,16 @@ defmodule Conductor.Features.Conductor582Test do
     end
   end
 
-  # conductor#611 adds "Page load (p90)" to the section Speed.
-  defthen ~r/^the tray shows the section Speed with four measures and the section Reliability with three\z/,
+  # conductor#611 adds "Page load (p90)" to the section Speed, and conductor#671 splits the lead time and the CI wait.
+  defthen ~r/^the tray shows the section Speed with six measures and the section Reliability with three\z/,
           _,
           %{view: view} do
     assert has_element?(view, "#performance-speed h3", "Speed")
     assert has_element?(view, "#performance-reliability h3", "Reliability")
 
     for {section, names} <- [
-          {"speed", ~w(cards_merged lead_time ci_wait page_load)},
+          {"speed",
+           ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes page_load)},
           {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
         ] do
       doc = LazyHTML.from_fragment(render(element(view, "#performance-#{section}")))
@@ -96,22 +97,22 @@ defmodule Conductor.Features.Conductor582Test do
 
   # Scenario: Each chart shows the state of each hour
 
-  defgiven ~r/^"Lead time" is on goal from 12 AM to 1 PM, off goal from 1 PM to 3 PM, and on goal after\z/,
+  defgiven ~r/^"Build to merge" is on goal from 12 AM to 1 PM, off goal from 1 PM to 3 PM, and on goal after\z/,
            _,
            _ do
-    # The hours of 1 PM and 2 PM hold a lead time of 4 h, over the goal of 3.5 h. The others hold 2 h.
-    lead = fn hour -> if hour in [13, 14], do: 4 * 3600, else: 2 * 3600 end
-    {:ok, %{hours: hours(17, %{"lead_time" => lead})}}
+    # The hours of 1 PM and 2 PM hold 3 h, over the goal of 2.5 h. The others hold 2 h.
+    lead = fn hour -> if hour in [13, 14], do: 3 * 3600, else: 2 * 3600 end
+    {:ok, %{hours: hours(17, %{"build_to_merge" => lead})}}
   end
 
   defwhen ~r/^the Owner opens the Progress page at 4 PM\z/, _, %{hours: hours} do
     {:ok, %{doc: page(hours)}}
   end
 
-  defthen ~r/^the line of "Lead time" is green to 1 PM, amber from 1 PM to 3 PM, and green after\z/,
+  defthen ~r/^the line of "Build to merge" is green to 1 PM, amber from 1 PM to 3 PM, and green after\z/,
           _,
           %{doc: doc} do
-    assert runs(doc, "lead_time", "[data-run]") ==
+    assert runs(doc, "build_to_merge", "[data-run]") ==
              [{"success", 0, 13}, {"warning", 13, 15}, {"success", 15, 16}]
 
     :ok
@@ -120,8 +121,8 @@ defmodule Conductor.Features.Conductor582Test do
   defthen ~r/^a faint amber shade stands behind 1 PM to 3 PM, over the grey normal band\z/,
           _,
           %{doc: doc} do
-    assert runs(doc, "lead_time", "[data-shade]") == [{"warning", 13, 15}]
-    chart = LazyHTML.query(doc, "#measure-lead_time-chart")
+    assert runs(doc, "build_to_merge", "[data-shade]") == [{"warning", 13, 15}]
+    chart = LazyHTML.query(doc, "#measure-build_to_merge-chart")
     # The band comes first in the SVG, so the shade stands over it.
     assert [band, shades] = LazyHTML.query(chart, "[data-band], [data-shades]") |> Enum.to_list()
     assert LazyHTML.attribute(band, "data-band") == [""]
@@ -132,7 +133,7 @@ defmodule Conductor.Features.Conductor582Test do
   defthen ~r/^the axis shows 12 AM, 6 AM, 12 PM and "now"\z/, _, %{doc: doc} do
     labels =
       doc
-      |> LazyHTML.query("#measure-lead_time-chart [data-axis] text")
+      |> LazyHTML.query("#measure-build_to_merge-chart [data-axis] text")
       |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
 
     assert labels == ["12 AM", "6 AM", "12 PM", "now"]
@@ -140,7 +141,7 @@ defmodule Conductor.Features.Conductor582Test do
   end
 
   defthen ~r/^the end dot has the color of the state of now\z/, _, %{doc: doc} do
-    dot = LazyHTML.query(doc, "#measure-lead_time-chart [data-end]")
+    dot = LazyHTML.query(doc, "#measure-build_to_merge-chart [data-end]")
     assert LazyHTML.attribute(dot, "data-state") == ["success"]
     assert LazyHTML.attribute(dot, "cx") == ["100%"]
 
@@ -151,14 +152,14 @@ defmodule Conductor.Features.Conductor582Test do
 
   # Scenario: An hour far off goal shows red
 
-  defgiven ~r/^"CI wait per Card \(p90\)" shows 31 min at 2 PM\z/, _, _ do
-    ci = fn hour -> if hour == 14, do: 31 * 60, else: 10 * 60 end
-    {:ok, %{hours: hours(17, %{"ci_wait" => ci})}}
+  defgiven ~r/^"Minutes per CI round" shows 11 min at 2 PM\z/, _, _ do
+    ci = fn hour -> if hour == 14, do: 11.0, else: 5.0 end
+    {:ok, %{hours: hours(17, %{"ci_round_minutes" => ci})}}
   end
 
-  defthen ~r/^the line of "CI wait per Card \(p90\)" is red at 2 PM\z/, _, %{doc: doc} do
-    assert {"error", 14, 15} in runs(doc, "ci_wait", "[data-run]")
-    assert {"error", 14, 15} in runs(doc, "ci_wait", "[data-shade]")
+  defthen ~r/^the line of "Minutes per CI round" is red at 2 PM\z/, _, %{doc: doc} do
+    assert {"error", 14, 15} in runs(doc, "ci_round_minutes", "[data-run]")
+    assert {"error", 14, 15} in runs(doc, "ci_round_minutes", "[data-shade]")
     :ok
   end
 
@@ -261,8 +262,10 @@ defmodule Conductor.Features.Conductor582Test do
       measures =
         for {name, goal, target, value} <- [
               {"cards_merged", "Speed", 2, 3.0},
-              {"lead_time", "Speed", 12_600, 2 * 3600},
-              {"ci_wait", "Speed", 1200, 600},
+              {"queue_wait", "Speed", 3600, 600},
+              {"build_to_merge", "Speed", 9000, 2 * 3600},
+              {"ci_rounds", "Speed", 3, 2.0},
+              {"ci_round_minutes", "Speed", 7, 5.0},
               {"delays", "Reliability", 0, 0},
               {"change_failure_rate", "Reliability", 0.15, 0.05},
               {"owner_messages_per_card", "Reliability", 1, 0.5}

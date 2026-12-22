@@ -94,10 +94,19 @@ defmodule Conductor.Features.Conductor613Test do
       Measures.compute(%{
         from: from,
         to: DateTime.add(from, 86_400),
-        merges: [%{card: "conductor#613", merged_at: DateTime.add(from, 3600), ci: "failure"}],
+        merges: [
+          %{
+            card: "conductor#613",
+            merged_at: DateTime.add(from, 3600),
+            commit: "newest",
+            ci: "failure",
+            jobs: %{"PR QA / laws (push)" => :failed}
+          }
+        ],
         starts: %{},
         stops: [],
         delays: [],
+        failed_deploys: [],
         owner_messages: []
       })
 

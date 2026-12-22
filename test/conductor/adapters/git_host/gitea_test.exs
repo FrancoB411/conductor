@@ -191,6 +191,49 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
              end)
   end
 
+  # dendral/conductor#671: the change failure rate reads the result of each CI job of master. A stub stands in for
+  # Gitea, since no recorded merge commit holds each state.
+  test "merge_statuses gives the result of each CI job that ended, and none of a job that runs or was cancelled" do
+    status = fn context, state, description, url ->
+      %{
+        "context" => context,
+        "status" => state,
+        "description" => description,
+        "target_url" => url
+      }
+    end
+
+    job = fn name, state, description ->
+      status.(name, state, description, "/dendral/conductor/actions/runs/7/jobs/1")
+    end
+
+    statuses = [
+      job.("PR QA / laws (push)", "failure", "Failing after 9m"),
+      job.("PR QA / suite (push)", "success", "Successful in 5m"),
+      job.("PR QA / law-mutants (push)", "skipped", "Has been skipped"),
+      job.("PR QA / e2e (push)", "pending", "Has started running"),
+      job.("Publish / publish (push)", "failure", "Canceled after 3s"),
+      # A smoke test that a script posts, and Conductor's own status, are no CI job.
+      status.("smoke", "failure", "HTTP 500", ""),
+      status.("conductor/Shipped", "failure", "", "")
+    ]
+
+    Test.stub(Gitea, fn conn ->
+      assert conn.request_path == "/api/v1/repos/dendral/conductor/commits/c1/status"
+      Test.json(conn, %{"statuses" => statuses})
+    end)
+
+    assert {:ok, read} = Route.cassette(fn -> Gitea.merge_statuses("conductor#1", "c1") end)
+    assert read.ci == "failure"
+    assert "smoke" in read.failed
+
+    assert read.jobs == %{
+             "PR QA / laws (push)" => :failed,
+             "PR QA / suite (push)" => :passed,
+             "PR QA / law-mutants (push)" => :passed
+           }
+  end
+
   test "reads the column of a Card from the columns of the Conductor project" do
     with_gitea_stub("gitea_column_build", fn ->
       assert Gitea.column("conductor#17") == {:ok, "Build"}

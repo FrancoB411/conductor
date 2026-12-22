@@ -75,6 +75,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Merge budget" => "card 94 adds it: Conductor sets it from its own merge history",
     "Punch list" => "card 94 adds it: the TechLead reads it through the API",
     "Performance measure" => "card 94 adds it: the Owner approved the measures on 2026-12-04",
+    "CI round" =>
+      "card 671 adds it: the measures CI rounds per Card and Minutes per CI round count them",
+    "Failed change" => "card 671 adds it: the change failure rate counts them",
     "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them",
     "Display" => "card 182 adds it back: the Progress page is the first one",
     "Progress page" => "card 182 adds it: the Owner opens it at /progress",
@@ -92,7 +95,8 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Question comment" =>
       "card 650 adds it: an Engineer asks the TechLead with it, and the Card waits on the TechLead",
     "Owner step" =>
-      "card 674 adds it: a red CI job that names it waits on the Owner, and its Engineer gets no Fresh Start"
+      "card 674 adds it: a red CI job that names it waits on the Owner, and its Engineer gets no Fresh Start",
+    "Skill" => "card 624 adds it: Conductor copies each one into every session"
   }
 
   # Each deleted term, with the pattern that finds a guide's use of it.

@@ -4,10 +4,10 @@ Feature: Each Progress chart explains itself
   I want an info pop-up on each chart with its meaning, its goal, its normal range and its common causes
 
   Scenario: The Owner opens the info of a chart
-    Given the Progress page shows "CI wait per Card (p90)" at 2.5 h
+    Given the Progress page shows "Minutes per CI round" at 20 min
     When the Owner clicks the info icon of that chart
-    Then a pop-up names what the chart counts, the goal 20 min and the normal range 5 to 18 minutes
-    And it marks the current value 2.5 h as off the scale, in red
+    Then a pop-up names what the chart counts, the goal 7 min and the normal range 2 to 6 minutes
+    And it marks the current value 20 min as off the scale, in red
 
   @e2e
   Scenario: A chart near the bottom of the window opens upward
@@ -17,14 +17,14 @@ Feature: Each Progress chart explains itself
 
   @e2e
   Scenario: A click outside closes the pop-up
-    Given the info pop-up of "Lead time (Build to merge)" is open
+    Given the info pop-up of "Build to merge" is open
     When the Owner clicks anywhere outside it
     Then the pop-up closes
 
   Scenario: A chart with weak data warns the Owner
     Given the chart "Change failure rate" has a caveat
     When the Owner opens its info
-    Then a yellow box says that 0% means not measured, because almost no merge gets a test result
+    Then a yellow box says that a merge of today can still fail, because the nightly run tests master once a day
 
   @e2e
   Scenario: The phone shows a drawer that fits its content

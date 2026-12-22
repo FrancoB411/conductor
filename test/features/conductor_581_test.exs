@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor581Test do
   # dendral/conductor#581: the StateKeeper computes today's six Performance measures by the hour at each read of the
-  # Progress page: Cards merged per hour, lead time and CI wait per Card (p90) in Speed; Delays, change failure rate
-  # and Owner messages per Card in Reliability.
+  # Progress page, in the sections Speed and Reliability. Since conductor#671 the lead time and the CI wait are split
+  # into their parts, and the Delays are those that wait on the Owner.
   # The steps give Conductor the data it reads: the merges of today and the statuses of their merge commits on the
   # test GitHost, the rows of the `actions` and `stops` tables as the StateKeeper writes them, and the Owner's lines of
   # the TechLead chat log on the test Engineer. Then the real Measures Sensor runs at a fixed time, and the Owner opens
@@ -65,15 +65,17 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  # Scenario: The lead time starts at the move into Build
+  # Scenario: The time from Build to merge starts at the Engineer's start
 
-  defgiven ~r/^the TechLead moved Card A into Build at 8:00 today, and Gitea merged A at 9:30\z/,
+  defgiven ~r/^the TechLead moved Card A into Build at 8:00 today, A's Engineer started at 8:30, and Gitea merged A at 9:30\z/,
            _,
            _context do
     [a] = cards(1)
     action(a, "move_into_build", "done", at(8, 0))
-    # The Engineer of A started after the move: the move starts the lead time.
-    action(a, "start_engineer", "done", at(8, 20))
+    # A start that failed starts no work. A later start of A's Engineer does not move the start.
+    action(a, "start_engineer", "failed: no slot", at(8, 10))
+    action(a, "start_engineer", "done", at(8, 30))
+    action(a, "start_engineer", "done", at(9, 0))
     merged(a, at(9, 30))
     :ok
   end
@@ -82,12 +84,12 @@ defmodule Conductor.Features.Conductor581Test do
     {:ok, open(conn, at(11, 45))}
   end
 
-  defthen ~r/^"Lead time" at 9 AM shows 1\.5 h\z/, _, %{view: view} = context do
-    assert point(context, 9, "lead_time") == 5400
-    # No Card merged before 9 AM: no lead time, not 0.
-    assert point(context, 8, "lead_time") == :not_measured
-    # The later hours cover the Cards merged since midnight: the same 1.5 h.
-    assert has_element?(view, "#measure-lead_time-value", "1.5 h")
+  defthen ~r/^"Build to merge" at 9 AM shows 1 h\z/, _, %{view: view} = context do
+    assert point(context, 9, "build_to_merge") == 3600
+    # No Card merged before 9 AM: no time, not 0.
+    assert point(context, 8, "build_to_merge") == :not_measured
+    # The later hours cover the Cards merged since midnight: the same 1 h.
+    assert has_element?(view, "#measure-build_to_merge-value", "1 h")
     :ok
   end
 
@@ -106,9 +108,9 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  defthen ~r/^"Lead time" counts B from 8:10\z/, _, %{view: view} = context do
-    assert point(context, 9, "lead_time") == 3600
-    assert has_element?(view, "#measure-lead_time-value", "1 h")
+  defthen ~r/^"Build to merge" counts B from 8:10\z/, _, %{view: view} = context do
+    assert point(context, 9, "build_to_merge") == 3600
+    assert has_element?(view, "#measure-build_to_merge-value", "1 h")
     :ok
   end
 
@@ -144,14 +146,14 @@ defmodule Conductor.Features.Conductor581Test do
 
   # Scenario: The Owner sees each Delay in its hour
 
-  defgiven ~r/^a Stop of Card D passed the time budget of its Cause at 11:15 today\z/,
+  defgiven ~r/^a Stop of Card D that waits on the Owner passed the time budget of its Cause at 11:15 today\z/,
            _,
            _context do
     [d] = cards(1)
 
     Repo.insert!(%Stop{
       card: d,
-      cause: "ci-failed",
+      cause: "owner-decision",
       began_at: at(10, 45),
       delayed_at: at(11, 15)
     })
@@ -168,15 +170,15 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  # Scenario: The Owner sees the slowest CI waits
+  # Scenario: The Owner sees the slowest CI rounds
 
-  defgiven ~r/^ten Cards merged today, and their ci-running Stops sum to 5 to 50 minutes for each Card\z/,
+  defgiven ~r/^ten Cards merged today, and their 11 CI rounds took 5 to 50 minutes\z/,
            _,
            _context do
     for {card, n} <- Enum.with_index(cards(10), 1) do
       began = at(8, n)
 
-      # The Card of 20 minutes waited twice: 8 and 12 minutes. A red CI is no wait on CI.
+      # The fourth Card had two rounds: 8 and 12 minutes. A red CI is no CI round.
       if n == 4 do
         stop(card, "ci-running", began, DateTime.add(began, 8 * 60))
         stop(card, "ci-failed", DateTime.add(began, 8 * 60), DateTime.add(began, 30 * 60))
@@ -191,14 +193,14 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  defthen ~r/^"CI wait per Card \(p90\)" shows the 90th percentile of the ten sums\z/,
+  defthen ~r/^"Minutes per CI round" shows the 90th percentile of the 11 rounds\z/,
           _,
           %{view: view} = context do
-    # The sums are 5, 10, ... 50 minutes: the 9th of the ten, 45 minutes, is the 90th percentile.
-    assert point(context, 10, "ci_wait") == 45 * 60
-    assert has_element?(view, "#measure-ci_wait-value", "45 min")
-    # 45 minutes is over 30: far off goal, red (conductor#582).
-    assert has_element?(view, "#measure-ci_wait[data-state=error]")
+    # The rounds are 5, 8, 10, 12, 15, 25, 30, ... 50 minutes: the 10th of the 11, 45 minutes, is the 90th percentile.
+    assert point(context, 10, "ci_round_minutes") == 45
+    assert has_element?(view, "#measure-ci_round_minutes-value", "45 min")
+    # 45 minutes is over 10: far off goal, red (conductor#582).
+    assert has_element?(view, "#measure-ci_round_minutes[data-state=error]")
     :ok
   end
 
@@ -230,7 +232,7 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  # Scenario: The tray shows only the seven measures
+  # Scenario: The tray shows only the nine measures
 
   defgiven ~r/^Gitea merged the pull requests of Cards A and B today\z/, _, _context do
     [a, b] = cards(2)
@@ -239,12 +241,13 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  defthen ~r/^the tray shows four measures of the group Speed and three of the group Reliability\z/,
+  defthen ~r/^the tray shows six measures of the group Speed and three of the group Reliability\z/,
           _,
           %{view: view} do
     # The tray holds the sections Speed and Reliability (conductor#582), and Speed holds the page load (conductor#611).
     for {section, names} <- [
-          {"speed", ~w(cards_merged lead_time ci_wait page_load)},
+          {"speed",
+           ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes page_load)},
           {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
         ] do
       doc = LazyHTML.from_fragment(render(element(view, "#performance-#{section}")))
@@ -283,9 +286,9 @@ defmodule Conductor.Features.Conductor581Test do
     :ok
   end
 
-  defthen ~r/^"Lead time" shows "not measured", not 0\z/, _, %{view: view} = context do
-    assert point(context, 11, "lead_time") == :not_measured
-    assert has_element?(view, "#measure-lead_time-value", "not measured")
+  defthen ~r/^"Build to merge" shows "not measured", not 0\z/, _, %{view: view} = context do
+    assert point(context, 11, "build_to_merge") == :not_measured
+    assert has_element?(view, "#measure-build_to_merge-value", "not measured")
     # A count of no merge is a count: 0 Cards merged.
     assert point(context, 11, "cards_merged") == 0
     :ok

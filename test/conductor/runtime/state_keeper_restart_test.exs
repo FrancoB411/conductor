@@ -179,8 +179,8 @@ defmodule Conductor.Runtime.StateKeeperRestartTest do
           "A test of conductor#545 runs the Check again."
         )
 
-  # A stop by the supervisor, not a kill: `Conductor.WorkSupervisor` allows 3 crashes in 5 s. At the fourth it restarts
-  # all of the work, and the new StateKeeper answers before Oban runs (conductor#668). So only the first test kills.
+  # An empty StateKeeper, with no crash. A crash counts against the restart limit of the work supervisor, 3 in 5 s.
+  # Past it the supervisor stops, and Oban with it, so the test that runs then fails. Only the first test needs a crash.
   defp restart do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
