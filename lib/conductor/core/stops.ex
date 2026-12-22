@@ -225,7 +225,7 @@ defmodule Conductor.Core.Stops do
     "ci" => "CI",
     "build-queue" => "the Build queue",
     "conductor" => "Conductor",
-    "blocker" => "the blocker's own Stop"
+    "blocker" => "the blocker"
   }
 
   @pill_of Map.new(@pills, fn {state, word, kind, _words} -> {state, {word, kind}} end)
@@ -244,9 +244,9 @@ defmodule Conductor.Core.Stops do
   # The start of the text of a `logged-out` Stop after Conductor's restart (conductor#564): the TechLead must act.
   @login_again "The Engineer's Claude login failed again after Conductor restarted the Engineer"
 
-  # The words of the text of a `blocked` Stop whose blocker waits on the Owner's move (conductor#650): a blocker in
-  # Draft, or in no column of the Board.
-  @on_owner ~r/: it waits on the Owner\.|, in no column of the Board\./
+  # The words of the text of a `blocked` Stop for a blocker in no column of the Board (conductor#695): the TechLead must
+  # act, as no move of such a blocker can end the Stop.
+  @no_column ", in no column of the Board"
 
   # The time after which a Stop shows, in seconds: a shorter Stop gives no notice.
   @shown_after 120
@@ -520,11 +520,18 @@ defmodule Conductor.Core.Stops do
     end
   end
 
-  @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`, or of the state `:background`.)
-  @spec words(String.t() | :background) :: String.t()
+  @doc ~s(The words of `cause` on the Card, such as "waiting on CI" for `ci-running`, or of the state `:background` or `:comment`.)
+  @spec words(String.t() | :background | :comment) :: String.t()
   # No Cause: a Card whose idle Engineer waits on its own background job has no Stop (conductor#492).
   def words(:background), do: "waiting on its background job"
+
+  # No Cause: the Engineer acts, so a Card whose merge waits for its answer to a Comment has no Stop (conductor#696).
+  def words(:comment), do: "waiting for the Engineer to act on a comment"
   def words(cause), do: Map.fetch!(@words_of, cause)
+
+  @doc "True when a walk that stops at `check` waits for the Engineer's answer to a Comment (`words/1`, conductor#696)."
+  @spec comment?(module() | nil) :: boolean()
+  defdelegate comment?(check), to: Known
 
   @typedoc "A state of a status pill: a Cause, or a state of a Card that no Stop holds."
   @type pill_state ::
@@ -548,7 +555,7 @@ defmodule Conductor.Core.Stops do
   Whether `item`, an item of the TechLead's to-do list, needs the TechLead to act (conductor#446, conductor#650): true
   when the TechLead ends its Stop (`ender/1`), also for an item that is no Stop, such as `deploy-failed`, and when a
   machine (CI, the Build queue, Conductor) did not end its Stop within the time budget (`delayed_at`, or no time left).
-  An item is quiet while a machine ends it, while the blocker's own Stop ends it, and while the Owner ends it: the
+  An item is quiet while a machine ends it, while the blocker ends it, and while the Owner ends it: the
   Owner hears of it as a Delay. A `ci-running` Stop past "No CI started after" needs action: no CI ends it
   (conductor#516). Only an item that needs action makes Conductor type the TechLead's to-do list.
   """
@@ -576,10 +583,13 @@ defmodule Conductor.Core.Stops do
 
   # True when the machine of the wait of `item` can no longer end it: its text names the checks that no CI started
   # past "No CI started after" (conductor#516), the login that failed again after Conductor's restart
-  # (conductor#564), or a blocker that waits on the Owner's move (conductor#650).
+  # (conductor#564), or a blocker in no column of the Board (conductor#695).
   defp stalled?(%{cause: "ci-running", text: @no_ci_started <> _checks}), do: true
   defp stalled?(%{cause: "logged-out", text: @login_again <> _rest}), do: true
-  defp stalled?(%{cause: "blocked", text: text}) when is_binary(text), do: text =~ @on_owner
+
+  defp stalled?(%{cause: "blocked", text: text}) when is_binary(text),
+    do: String.contains?(text, "\"" <> @no_column <> ".")
+
   defp stalled?(_item), do: false
 
   # The words that name the one Actor who ends the Stop of `item` (`ender/1`, conductor#650), such as "the TechLead".
@@ -885,7 +895,7 @@ defmodule Conductor.Core.Stops do
     "Waits on #{card} \"#{title}\"" <> place(column, since, at) <> waits_on(column) <> "."
   end
 
-  defp place(nil, _since, _at), do: ", in no column of the Board"
+  defp place(nil, _since, _at), do: @no_column
 
   defp place(column, since, at) do
     case since && DateTime.from_iso8601(since) do

@@ -26,12 +26,13 @@ defmodule Conductor.Core.Events.BuildQueue do
   The repo of a Card is the part of its name before `#` (`merging/3`). A Card holds its repo's turn when ObanUniqueJob
   keeps an `update_branch` of it, its pull request is open and not behind master, its CI is not red, and its walk does
   not stop where the Card waits on a person or its Engineer: an irreversible Card that waits on the Owner
-  (`Reversible`), a failed code review (`ReviewNotFailed`), or a review that spent its fix tries. So the Card in its
+  (`Reversible`), a Comment that its Engineer has not answered (`CommentAnswered`, conductor#696), a failed code review (`ReviewNotFailed`), or a review that spent its fix tries. So the Card in its
   turn keeps it while CI runs on its new commit and until its merge, and gives it up when CI fails, when master moves
   again, or when it merges.
   """
 
   alias Conductor.Core.Facts
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
@@ -126,7 +127,7 @@ defmodule Conductor.Core.Events.BuildQueue do
           id <- [ended(starts[card] || [])],
           id,
           into: %{},
-          do: {card, Integer.to_string(id)}
+          do: {card, "#{id}"}
 
     %{waiting: waiting, ends: ends, dying: dying}
   end
@@ -251,9 +252,13 @@ defmodule Conductor.Core.Events.BuildQueue do
          facts: %{pull_request: %{number: number, merged: false, behind: nil, ci: ci}} = facts
        })
        when stage in [:build, :review] and is_integer(number) and ci not in ["failure", "error"],
-       do: walk[:check] not in [Reversible, ReviewNotFailed] and not review_spent?(facts)
+       do: not waits?(walk[:check]) and not review_spent?(facts)
 
   defp holds?(_entry), do: false
+
+  # True when a walk that stops at the Check waits on a person or on the Engineer.
+  defp waits?(check) when check in [CommentAnswered, Reversible, ReviewNotFailed], do: true
+  defp waits?(_check), do: false
 
   # The code review of the newest commit spent its fix tries: the Card waits on the Owner (conductor#165).
   defp review_spent?(%{

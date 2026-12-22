@@ -203,6 +203,9 @@ defmodule Conductor.Laws.StopsTest do
       assert ender in ["owner", "tech-lead", "ci", "build-queue", "conductor", "blocker"], seen
       assert ender == Known.ender(cause, ender != Known.ender(cause, false)), seen
 
+      # The Owner never ends a blocked Stop: the blocker does, or the TechLead (conductor#695).
+      if cause == "blocked", do: assert(ender in ["blocker", "tech-lead"], seen)
+
       # The words of the Cause say that the Card waits on a person only when that person ends its Stop.
       words = Stops.words(cause)
       if words =~ "waiting on the Owner", do: assert(ender == "owner", seen)

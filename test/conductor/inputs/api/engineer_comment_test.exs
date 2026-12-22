@@ -5,6 +5,8 @@ defmodule Conductor.Inputs.API.EngineerCommentTest do
   alias Conductor.Inputs.API.EngineerComment
 
   @mark "<!-- from=engineer -->"
+  @question_mark "<!-- from=engineer question -->"
+  @write "mcp__gitea__issue_write"
 
   defp input(method, body),
     do: %{"method" => method, "owner" => "dendral", "repo" => "conductor", "body" => body}
@@ -60,6 +62,46 @@ defmodule Conductor.Inputs.API.EngineerCommentTest do
     assert second == Enum.at(input["comments"], 1)
     refute Map.has_key?(marked, "body")
     assert EngineerComment.marked(tool, marked) == nil
+  end
+
+  # conductor#695: a real comment held the plain mark before its question.
+  test "a question gets the question mark once, in place of each mark that the Engineer wrote" do
+    text = "Question: which report?\n\nThe Card names two."
+    marked = text <> "\n\n" <> @question_mark
+
+    for body <- [
+          text,
+          @mark <> "\n" <> text,
+          @mark <> text,
+          "<!-- from=engineer conductor#212 -->\n" <> text,
+          @question_mark <> "\n" <> @mark <> "\n" <> text,
+          text <> "\n\n" <> @mark
+        ] do
+      assert %{"body" => ^marked} = EngineerComment.marked(@write, input("add_comment", body))
+    end
+
+    # A second pass adds nothing, and an HTML comment of another kind stays.
+    assert EngineerComment.marked(@write, input("edit_comment", marked)) == nil
+
+    assert %{"body" => "<!-- a\nnote -->\nquestion: why?\n\n" <> @question_mark} =
+             EngineerComment.marked(
+               @write,
+               input("add_comment", "<!-- a\nnote -->\nquestion: why?")
+             )
+  end
+
+  test "a comment that only quotes the word Question: later in its text gets the plain mark" do
+    for text <- [
+          "Done. I read \"Question: which report?\" again.",
+          "Done.\nQuestion: is the old word.",
+          "<!-- note --> Done. --> Question: is the old word."
+        ] do
+      assert %{"body" => body} = EngineerComment.marked(@write, input("add_comment", text))
+      assert body == text <> "\n\n" <> @mark
+
+      own = @mark <> "\n" <> text
+      assert EngineerComment.marked(@write, input("add_comment", own)) == nil
+    end
   end
 
   test "a comment that holds a mark of the Engineer already keeps its text" do

@@ -382,8 +382,9 @@ async function load(context, delays) {
           background: getComputedStyle(root).backgroundColor,
           body: getComputedStyle(document.body).backgroundColor,
           font: getComputedStyle(document.body).fontFamily,
-          page: page ? Number(getComputedStyle(page).opacity) : 0,
-          splash: splash ? Number(getComputedStyle(splash).opacity) : 0,
+          // null: the parser has not made the element yet.
+          page: page ? Number(getComputedStyle(page).opacity) : null,
+          splash: splash ? Number(getComputedStyle(splash).opacity) : null,
           inter: document.fonts.check("1em Inter") && document.fonts.check("italic 1em Inter"),
           // The hero is ready: the first frame of the motion is drawn, or the still picture is decoded (conductor#387).
           hero: Boolean(
@@ -401,10 +402,14 @@ async function load(context, delays) {
   return page
 }
 
+// A busy browser can draw a frame after it parses <body> and before it parses the splash. The frame shows only the
+// background of the page.
+const emptyBody = (frame) => frame.page === null && frame.splash === null
+
 const recorded = (page) => page.evaluate(() => ({ frames: window.frames_, shift: window.shift_ }))
 
 // No frame is unstyled, light or in another font, and a frame shows the page only when Inter and the hero (the first
-// frame of the motion, or the still picture) are ready; until then it shows only the splash.
+// frame of the motion, or the still picture) are ready; until then it shows only the splash, or an empty body.
 //
 // One expect names the first frame that breaks the rule. Playwright records each expect as a step with its stack, and
 // under reduced motion each tab records hundreds of frames: an expect for each field of each frame took most of the
@@ -416,9 +421,9 @@ function expectNoFlash(frames) {
     frame.background !== dark ||
     frame.body !== dark ||
     !/^Inter,/.test(frame.font) ||
-    (frame.page > 0 ? !(frame.inter && frame.hero) : frame.splash !== 1)
+    (frame.page > 0 ? !(frame.inter && frame.hero) : frame.splash !== 1 && !emptyBody(frame))
   expect(frames.find(flashes), "the first frame that flashes").toBeUndefined()
-  expect(frames[0].page).toBe(0)
+  expect(frames[0].page ?? 0).toBe(0)
 }
 
 const showsPage = (page) =>
@@ -468,7 +473,9 @@ test("nothing flashes while the page loads", async ({ page }) => {
     await tab.waitForFunction(() => window.frames_?.at(-1)?.time > 4000, null, { timeout: 15000 })
     const { frames } = await recorded(tab)
     expectNoFlash(frames)
-    expect(frames.every((frame) => frame.page === 0 && frame.splash === 1)).toBe(true)
+    const parsed = frames.filter((frame) => !emptyBody(frame))
+    expect(parsed.length).toBeGreaterThan(0)
+    expect(parsed.every((frame) => frame.page === 0 && frame.splash === 1)).toBe(true)
   }
   await Promise.all([late, lateNoMotion, never, failed].map((tab) => tab.close()))
 })

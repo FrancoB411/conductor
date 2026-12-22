@@ -19,6 +19,7 @@ defmodule Conductor.Core.LifecycleChecksTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.CommitMatches
   alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
@@ -53,9 +54,10 @@ defmodule Conductor.Core.LifecycleChecksTest do
 
   defp results(facts), do: "c#1" |> ValidSpec.walk(facts, %{}) |> elem(1)
 
-  test "the Checks that wait on outside work are the code review and the two that wait on a merge" do
+  test "the Checks that wait on outside work are the code review, a Comment and the two of a merge" do
     outside =
-      for check <- [CodeReviewPassed, PullRequestMerged, Reversible], do: check.outside_work?()
+      for check <- [CodeReviewPassed, CommentAnswered, PullRequestMerged, Reversible],
+          do: check.outside_work?()
 
     reads =
       for check <- [

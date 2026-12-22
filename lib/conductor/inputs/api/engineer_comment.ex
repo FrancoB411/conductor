@@ -15,16 +15,21 @@ defmodule Conductor.Inputs.API.EngineerComment do
   Each text that holds the mark already keeps it once, as it is. An empty or missing text stays empty: a review with
   no text gets none.
 
-  A comment whose text starts with `Question:` is the Engineer's question to the TechLead (conductor#650): it gets the
-  mark `<!-- from=engineer question -->`. The tool policy refuses an Engineer's question dialog (`ask_with_comment`),
+  A comment whose text starts with `Question:`, after any HTML comments, is the Engineer's question to the TechLead
+  (conductor#650): it gets the mark `<!-- from=engineer question -->` once. The mark takes the place of each mark that
+  the Engineer wrote itself, as `Conductor.Core.Facts.Comments` drops a comment with a plain mark (conductor#695). The
+  tool policy refuses an Engineer's question dialog (`ask_with_comment`),
   so the Engineer asks on the Card, and the Card then waits on the TechLead (`Conductor.Core.Facts.Comments`).
   """
 
   @mark "<!-- from=engineer -->"
   @question_mark "<!-- from=engineer question -->"
 
-  # The start of the text of an Engineer's question, with no case and white space before it.
-  @question ~r/\A\s*question:/i
+  # The start of the text of an Engineer's question, in any case, after any white space and any HTML comments.
+  @question ~r/\A(?:\s|<!--(?:(?!-->).)*-->)*question:/is
+
+  # Each mark of an Engineer, with the white space around it.
+  @engineer_mark ~r/\s*<!-- from=engineer\b(?:(?!-->).)*-->\s*/s
 
   @comment_writes %{
     "mcp__gitea__issue_write" => ["add_comment", "edit_comment"],
@@ -51,12 +56,22 @@ defmodule Conductor.Inputs.API.EngineerComment do
   defp mark_inline(input), do: input
 
   defp mark(body) when is_binary(body) and body != "" do
-    if body =~ "<!-- from=engineer",
-      do: body,
-      else: String.trim_trailing(body) <> "\n\n" <> mark_of(body)
+    cond do
+      body =~ @question ->
+        body
+        |> String.replace(@engineer_mark, "\n\n")
+        |> String.trim_leading()
+        |> put_mark(@question_mark)
+
+      body =~ "<!-- from=engineer" ->
+        body
+
+      true ->
+        put_mark(body, @mark)
+    end
   end
 
   defp mark(body), do: body
 
-  defp mark_of(body), do: if(body =~ @question, do: @question_mark, else: @mark)
+  defp put_mark(body, mark), do: String.trim_trailing(body) <> "\n\n" <> mark
 end
