@@ -1,6 +1,8 @@
 # One VictoriaMetrics on the Workstation Keeps the Metrics of Each Machine
 
-**Status:** accepted. On 2026-12-20 the Owner chose to extend Conductor, with VictoriaMetrics as the store of the
+**Date:** Sun 2026-12-20
+
+**Status:** accepted. The Owner chose to extend Conductor, with VictoriaMetrics as the store of the
 machine metrics, and with no Grafana, vmalert or Alertmanager. The TechLead wrote the design in
 [card 668: Conductor's root setup runs VictoriaMetrics and node_exporter on Workstation-1](https://git.dendral.net/dendral/conductor/issues/668).
 

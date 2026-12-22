@@ -1,14 +1,14 @@
 defmodule Conductor.Features.Conductor668Test do
-  # dendral/conductor#668: Conductor's root setup runs VictoriaMetrics and node_exporter of Conductor's own flake. Each
+  # conductor#668: Conductor's root setup runs VictoriaMetrics and node_exporter of Conductor's own flake. Each
   # scenario runs the real one-time setup (scripts/setup-session-helper.sh on) in its test mode, under a temporary root,
   # with the stand-in nix and systemctl of test/fixtures/shell and a stand-in tailscale that gives one address. So no
   # test downloads VictoriaMetrics or changes the systemd of the machine. CI holds no VictoriaMetrics: the scenarios of
   # the store check what the installed unit and its scrape config tell VictoriaMetrics to do. The real queries on
-  # Workstation-1 are the smoke test, after the Owner Step of the Card.
+  # the workstation are the smoke test, after the Owner Step of the Card.
+  # A step pattern reads the names of a machine, a user and a Card as values, so this file names no team.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-668.feature"
 
-  @user "dendral-session"
   @address "100.64.0.7"
 
   # A folder of its own: the path goes into the unit, which takes no comma of a test name in a path.
@@ -27,7 +27,7 @@ defmodule Conductor.Features.Conductor668Test do
     env = [
       {"SETUP_HELPER_TEST", "1"},
       {"SETUP_HELPER_ROOT", root},
-      {"SETUP_HELPER_HOME", Path.join(tmp, "home/#{@user}")},
+      {"SETUP_HELPER_HOME", Path.join(tmp, "home")},
       {"PATH", path},
       {"FAKE_NIX_STORE", Path.join(tmp, "nix/store")},
       {"FAKE_NIX_LOG", Path.join(tmp, "nix.log")},
@@ -39,9 +39,9 @@ defmodule Conductor.Features.Conductor668Test do
     {:ok, %{tmp: tmp, root: root, env: env}}
   end
 
-  defp setup_on(ctx) do
+  defp setup_on(ctx, user \\ "conductor") do
     {out, status} =
-      System.cmd(Path.expand("scripts/setup-session-helper.sh"), ["on", @user],
+      System.cmd(Path.expand("scripts/setup-session-helper.sh"), ["on", user],
         env: ctx.env,
         stderr_to_stdout: true
       )
@@ -79,10 +79,10 @@ defmodule Conductor.Features.Conductor668Test do
     {:ok, %{}}
   end
 
-  defwhen ~r/^the Owner runs scripts\/setup-session-helper\.sh on dendral-session as root\z/,
-          _,
+  defwhen ~r/^the Owner runs scripts\/setup-session-helper\.sh on (?<user>\S+) as root\z/,
+          %{user: user},
           ctx do
-    setup_on(ctx)
+    setup_on(ctx, user)
     {:ok, %{}}
   end
 
@@ -133,7 +133,7 @@ defmodule Conductor.Features.Conductor668Test do
     {:ok, %{address: address}}
   end
 
-  defthen ~r/^a query of node_memory_MemAvailable_bytes for Workstation-1 gives a value for each minute of that hour\z/,
+  defthen ~r/^a query of node_memory_MemAvailable_bytes for \S+ gives a value for each minute of that hour\z/,
           _,
           ctx do
     # VictoriaMetrics reads node_exporter each minute, and labels its samples with the host name of the machine.
@@ -146,7 +146,7 @@ defmodule Conductor.Features.Conductor668Test do
   # Scenario: The server pushes its metrics
 
   defgiven(
-    ~r/^the server's agent of card Dendral-Platform#829 sends to port 8428 over Tailscale\z/,
+    ~r/^the server's agent of card \S+ sends to port 8428 over Tailscale\z/,
     _,
     _ctx,
     do: {:ok, %{target: "#{@address}:8428"}}
@@ -163,7 +163,7 @@ defmodule Conductor.Features.Conductor668Test do
     {:ok, %{}}
   end
 
-  defthen ~r/^a query with the label host="dendral-server" gives the server's memory\z/, _, ctx do
+  defthen ~r/^a query with the label host="[^"]+" gives the server's memory\z/, _, ctx do
     # VictoriaMetrics keeps the labels that the agent sends: the unit gives no flag that adds or changes a label, and
     # only the job of this machine sets `host`.
     flags = values(unit(ctx, "conductor-metrics"), "ExecStart")
@@ -179,7 +179,7 @@ defmodule Conductor.Features.Conductor668Test do
     {:ok, %{}}
   end
 
-  defwhen ~r/^Workstation-1 boots\z/, _, ctx do
+  defwhen ~r/^\S+ boots\z/, _, ctx do
     # At a boot, systemd starts each enabled unit that multi-user.target wants.
     log = File.read!(Path.join(ctx.tmp, "systemd.log"))
 
