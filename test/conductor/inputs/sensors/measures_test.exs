@@ -12,6 +12,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Inputs.PageLoads
   alias Conductor.Inputs.Sensors.Measures
+  alias Conductor.Inputs.Sensors.Measures.FirstClock
   alias Conductor.Runtime.StateKeeper
 
   @from ~U[2026-12-17 05:00:00Z]
@@ -250,5 +251,77 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
              "could not read the page loads"
 
     assert_received {:fact, %MeasureInputs{page_loads: :not_measured}}
+  end
+
+  # conductor#685: the loop of the Sensor reads through `Measures.FirstClock`: it waits for the StateKeeper's first
+  # Clock Fact, then reads. So the read at a start is not lost before that Fact.
+  describe "the wait for the first Clock Fact" do
+    setup do
+      Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:ok, []} end)
+      Mimic.stub(PageLoads, :between, fn _from, _to -> {:ok, []} end)
+      Mimic.stub(Fake, :merged_since, fn _since -> {:ok, []} end)
+      test = self()
+
+      Mimic.stub(StateKeeper, :update, fn fact ->
+        send(test, {:fact, fact})
+        :ok
+      end)
+
+      :ok
+    end
+
+    test "Zero: with the Clock Fact there, the Sensor reads at once, with one ask" do
+      asks = answers([{:ok, [today()]}])
+
+      assert FirstClock.read(30_000) == :ok
+      assert_received {:fact, %MeasureInputs{period: "2026-12-17"}}
+      # One ask to wait, one to read.
+      assert :counters.get(asks, 1) == 2
+    end
+
+    test "One: the Clock Fact comes after two asks, and the Sensor reads right after it" do
+      asks = answers([{:ok, []}, {:error, :read_failed}, {:ok, [today()]}])
+
+      log = capture_log(fn -> assert FirstClock.read(30_000) == :ok end)
+
+      refute log =~ "waited"
+      assert_received {:fact, %MeasureInputs{period: "2026-12-17"}}
+      assert :counters.get(asks, 1) == 4
+    end
+
+    test "Boundaries: at the limit with no Clock Fact, the Sensor logs the wait, reads, and sends nothing" do
+      _asks = answers([{:ok, []}])
+
+      log = capture_log(fn -> assert FirstClock.read(0) == :ok end)
+
+      assert log =~ "waited 0 ms for the first Clock Fact"
+      refute_received {:fact, _fact}
+    end
+
+    test "Exceptions: a StateKeeper that does not answer is no Clock Fact: the Sensor waits, then logs and sends nothing" do
+      _asks = answers([{:error, {:exit, :noproc}}])
+
+      log = capture_log(fn -> assert FirstClock.read(150) == :ok end)
+
+      assert log =~
+               "waited 150 ms for the first Clock Fact, and reads with none: {:error, {:exit, :noproc}}"
+
+      assert log =~ "could not read the due periods: {:exit, :noproc}"
+      refute_received {:fact, _fact}
+    end
+  end
+
+  defp today, do: %{period: "2026-12-17", from: @from, to: @to}
+
+  # The StateKeeper gives each answer of `answers` in turn, then the last one again. The counter counts the asks.
+  defp answers(answers) do
+    asks = :counters.new(1, [])
+
+    Mimic.stub(StateKeeper, :measures_due, fn ->
+      :counters.add(asks, 1, 1)
+      Enum.at(answers, min(:counters.get(asks, 1), length(answers)) - 1)
+    end)
+
+    asks
   end
 end

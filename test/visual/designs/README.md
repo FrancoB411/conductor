@@ -195,7 +195,7 @@ these parts have no screen to look like. The Owner compares each story page with
 
 | Part | Module | Story | States |
 |---|---|---|---|
-| Measure (`measure/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure.story.exs` | empty, on_goal, off_goal, far_off_goal, not_measured |
+| Measure (`measure/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure.story.exs` | loading, on_goal, off_goal, far_off_goal, not_measured |
 | Info icon and pop-up of a measure (`measure_info/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure_info.story.exs` | off_scale, caveat, rising |
 | Chart of today's hours (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, on_goal, off_goal, far_off_goal, no_value_first, no_band |
 

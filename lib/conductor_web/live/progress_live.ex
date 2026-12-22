@@ -276,8 +276,9 @@ defmodule ConductorWeb.ProgressLive do
 
   # The count of the Cards merged today, at the right of the page title (conductor#582, mockup item 2). The hook
   # `ProgressMotion` rolls it, as it rolls each `data-roll` text. The dot, the label and the count share one centerline
-  # (conductor#667).
-  attr :count, :integer, required: true
+  # (conductor#667). Until the Measures Sensor's first read since the start, the count is unknown (`:loading`), and the
+  # loading mark stands in for it, not 0 (conductor#685). It has no `data-roll`, so the first count shows with no roll.
+  attr :count, :any, required: true, doc: "the count, or `:loading`"
 
   defp merged_today(assigns) do
     ~H"""
@@ -287,7 +288,15 @@ defmodule ConductorWeb.ProgressLive do
     >
       <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>
       <span class="text-tag font-medium uppercase tracking-wide text-muted">{gettext("Merged today")}</span>
-      <span id="merged-today" class="text-2xl font-bold tabular-nums" data-roll={@count}>{@count}</span>
+      <.loading_mark :if={@count == :loading} id="merged-today" class="h-8 text-note" />
+      <span
+        :if={@count != :loading}
+        id="merged-today"
+        class="text-2xl font-bold tabular-nums"
+        data-roll={@count}
+      >
+        {@count}
+      </span>
     </div>
     """
   end
