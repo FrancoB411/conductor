@@ -1,0 +1,288 @@
+<title>Conductor Landing v0.2.1</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400..700;1,400..700&display=swap">
+<style>
+/* Layout: the live site's single column of ruled sections; each section pairs its words with one working picture. Dark only, as the live site opens. */
+:root {
+  --bg: #000000; --panel: #11151b; --raised: #1d232c; --fg: #edf2f5; --muted: #a3b1bd; --line: #56616f; --hair: #2c343e;
+  --accent: #a7e791; --on-accent: #182129;
+  --ok: #4ade80; --info: #7dd3fc; --warn: #fbbf24; --err: #f87171;
+  --sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark; scroll-behavior: smooth;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.625 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: clip; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; } ul, ol { padding: 0; list-style: none; }
+h1, h2, h3 { letter-spacing: -.025em; font-weight: 700; text-wrap: balance; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wrap { max-width: 1184px; margin-inline: auto; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); }
+.wing { fill: var(--accent); display: block; }
+
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: rgb(0 0 0 / .55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.top .wrap { height: 72px; display: flex; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: flex-end; gap: 10px; color: var(--accent); font: italic 600 24px/1 var(--sans); letter-spacing: -.025em; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border-radius: 32px; border: 1px solid var(--line); color: var(--fg); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.top .btn { padding: 0 16px; }
+.btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
+
+.hero { position: relative; isolation: isolate; overflow: hidden; margin-top: -72px; padding-top: 72px; -webkit-mask-image: linear-gradient(#000 calc(100% - 72px), transparent); mask-image: linear-gradient(#000 calc(100% - 72px), transparent); }
+.scene { position: absolute; inset: 0; z-index: -1; }
+.scene img, .scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scene canvas { visibility: hidden; } .scene[data-live] canvas { visibility: visible; } .scene[data-live] img { visibility: hidden; }
+.shade { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgb(0 0 0 / .8), rgb(0 0 0 / .53) 40%, transparent 78%); }
+.hero .wrap { min-height: min(72svh, 720px); display: grid; place-items: center; text-align: center; padding-block: 72px 88px; }
+h1 { font-size: clamp(46px, 11vw, 96px); line-height: 1; max-width: 12em; }
+h1 em { display: block; color: var(--accent); }
+.hero p { margin-top: 26px; color: var(--muted); font-size: 18px; }
+
+section.part { border-top: 1px solid var(--line); padding-block: 64px; display: grid; gap: 36px; scroll-margin-top: 72px; }
+section.part > *, .intro > *, .block > * { min-width: 0; }
+h2 { font-size: clamp(36px, 6vw, 60px); line-height: 1.1; }
+.quote { color: var(--muted); font-size: 19px; font-style: italic; margin-top: 14px; }
+.copy { display: grid; gap: 16px; margin-top: 22px; max-width: 62ch; color: var(--muted); }
+.copy strong { color: var(--fg); font-weight: 600; }
+
+.intro { padding-block: 56px 72px; display: grid; gap: 40px; }
+.intro h2 span { display: block; }
+.ensures { margin-top: 20px; font-size: clamp(22px, 5.4vw, 30px); font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
+.ensures li { border-top: 1px solid var(--hair); }
+.ensures a { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; color: var(--accent); text-decoration: none; }
+.ensures a::after { content: "↓"; color: var(--muted); font-weight: 400; }
+
+/* Lane cards */
+.lanes { position: relative; height: 230px; overflow: hidden; }
+.lane { position: absolute; inset: 0 0 auto; height: 120px; padding: 0 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; transform: translateY(calc(var(--slot) * 36px)); transition: transform 700ms cubic-bezier(.22,.8,.3,1), opacity 420ms ease, border-color 400ms ease; }
+.lane.front { border-color: var(--accent); }
+.lane.gone { transform: translateY(270px); opacity: 0; }
+.strip { display: flex; align-items: center; gap: 8px; height: 38px; }
+.strip .no { font: 13px var(--mono); color: var(--muted); margin-right: auto; }
+.strip b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lane h3 { font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; margin-top: 8px; }
+.lane small { display: block; margin-top: 7px; color: var(--accent); font-size: 14px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; height: 21px; padding: 0 9px 0 6px; border: 1px solid; border-radius: 32px; font-size: 12px; font-weight: 500; white-space: nowrap; transition: color 300ms, border-color 300ms; }
+.pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.ok { color: var(--ok); } .info { color: var(--info); } .warn { color: var(--warn); } .err { color: var(--err); } .idle { color: var(--muted); } .act { color: var(--accent); }
+
+/* Pictures of the sections */
+.pic { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+.pic > h3 { font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--muted); margin-bottom: 12px; }
+.night li { display: grid; grid-template-columns: 66px 10px minmax(0,1fr); gap: 12px; padding-bottom: 16px; position: relative; font-size: 15px; line-height: 1.45; }
+.night li:last-child { padding-bottom: 0; }
+.night time { font: 12px/22px var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
+.night i { width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: currentColor; position: relative; z-index: 1; }
+.night li:not(:last-child)::after { content: ""; position: absolute; left: 82.5px; top: 12px; bottom: -8px; width: 1px; background: var(--line); }
+.night b { font-weight: 600; }
+.cmds li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 11px 0; border-top: 1px solid var(--hair); }
+.cmds li:first-child { border-top: 0; padding-top: 0; } .cmds li:last-child { padding-bottom: 0; }
+.cmds code { font: 13px/1.5 var(--mono); overflow-wrap: anywhere; min-width: 0; flex: 1 1 180px; }
+.cmds p { flex-basis: 100%; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.homes { display: grid; gap: 10px; }
+.home { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; font: 13px/1.6 var(--mono); overflow-wrap: anywhere; }
+.home b { font: 600 14px var(--sans); display: block; margin-bottom: 4px; }
+.home.you { border: 1.5px solid var(--accent); font-family: var(--sans); color: var(--muted); }
+.home.you b { color: var(--fg); }
+
+.steps { display: grid; gap: 26px; }
+.steps li { border-left: 1px solid var(--line); padding-left: 18px; }
+.old { color: var(--muted); font-size: 18px; background: linear-gradient(var(--accent), var(--accent)) 0 55% / 0 2px no-repeat; transition: background-size 500ms ease var(--d); text-decoration: none; }
+.new { font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; margin-top: 4px; }
+.fine { color: var(--muted); margin-top: 4px; max-width: 62ch; }
+.steps .new, .steps .fine { opacity: .35; transition: opacity 500ms ease calc(var(--d) + 350ms); }
+.play .old { background-size: 100% 2px; } .steps.play .new, .steps.play .fine { opacity: 1; }
+.steps li.profit { border-color: var(--accent); } .steps li.profit .new { opacity: 1; color: var(--accent); margin: 0; }
+.sub { font-size: 28px; line-height: 1.2; } .sub + p { margin-top: 10px; color: var(--muted); max-width: 62ch; }
+.block { display: grid; gap: 22px; padding-top: 20px; }
+.graph { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 12px; position: relative; }
+.graph svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.node { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 11px; font-size: 13px; line-height: 1.35; min-width: 0; }
+.node.wide { grid-column: 1 / -1; justify-self: center; width: 62%; }
+.node.live { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, var(--panel)); }
+.node div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 5px; font: 12px var(--mono); color: var(--muted); }
+.node .pill { font-family: var(--sans); font-size: 11px; height: 19px; }
+.fit div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 13px 0; border-top: 1px solid var(--hair); }
+.fit div:first-child { border-top: 0; }
+.fit dt { color: var(--accent); font-size: 14px; } .fit dd { font-size: 19px; font-weight: 600; }
+
+.close { border-top: 1px solid var(--line); padding-block: 72px; text-align: center; }
+.close > p { margin: 18px auto 0; max-width: 56ch; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding-block: 24px; }
+footer .wrap { display: grid; gap: 10px; justify-items: center; color: var(--muted); font-size: 13px; text-align: center; }
+@media (min-width: 860px) {
+  section.part, .intro { grid-template-columns: 1fr 1fr; gap: 64px; align-items: center; padding-block: 88px; }
+  section.part.easy { grid-template-columns: minmax(0, 1fr); }
+  .block { grid-template-columns: 1fr 1fr; gap: 64px; align-items: start; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } :root { scroll-behavior: auto; } }
+</style>
+
+<div class="graphite">
+<header class="top"><div class="wrap">
+  <span class="brand">WING Conductor</span>
+  <a class="btn" href="GITHUB">View source</a>
+</div></header>
+
+<main>
+<div class="hero">
+  <div class="scene study-scene" aria-hidden="true"><img src="HEROIMG" alt=""><canvas data-motion="threshold"></canvas><canvas class="lens-pass"></canvas><div class="shade"></div></div>
+  <div class="wrap"><div>
+    <h1>That thing you wanted built? <em>It's done now.</em></h1>
+    <p>Leave your agents working.<br>Come back to merged code.</p>
+    <div class="btns"><a class="btn main" href="#finish">Learn more ↓</a><a class="btn" href="https://conductor.dendral.net/docs/">Read the docs</a></div>
+  </div></div>
+</div>
+
+<div class="wrap">
+  <div class="intro">
+    <div>
+      <h2><span>Your agents do the work.</span> Conductor ensures they...</h2>
+      <ul class="ensures">
+        <li><a href="#finish">Finish the job</a></li>
+        <li><a href="#way">Your way</a></li>
+        <li><a href="#safe">Without breaking everything</a></li>
+      </ul>
+    </div>
+    <div class="lanes" id="lanes" role="img" aria-label="A stack of Cards. The front Card goes from Working to CI, Queued, Merging and Merged, then the next one takes its place."></div>
+  </div>
+
+  <section class="part" id="finish">
+    <div>
+      <h2>Finish the job</h2>
+      <p class="quote">“The Agent Stopped at 12:56 AM...”</p>
+      <div class="copy">
+        <p>You leave your agents working. You come back to find they stopped five minutes after you left. A dialog nobody answered. A CI failure nobody read. A merge nobody clicked.</p>
+        <p><strong>Conductor notices when an agent stops, and starts it again.</strong> It watches from outside, wakes the agent up, and puts it back on its next step.</p>
+        <p><strong>It takes each task all the way to a merged pull request.</strong> Through CI, through review, through the merge.</p>
+      </div>
+    </div>
+    <div class="pic"><h3>While you slept</h3>
+      <ol class="night">
+        <li><time>12:56 AM</time><i class="err"></i><span><b>The agent stops.</b> Its login expired.</span></li>
+        <li><time>12:58 AM</time><i class="act"></i><span><b>Conductor starts it again</b> and gives it its next step.</span></li>
+        <li><time>2:10 AM</time><i class="err"></i><span><b>CI fails.</b> One test is red.</span></li>
+        <li><time>2:11 AM</time><i class="act"></i><span><b>Conductor sends the failure</b> to the agent. It fixes the test.</span></li>
+        <li><time>2:47 AM</time><i class="ok"></i><span><b>Merged.</b></span></li>
+        <li><time>7:30 AM</time><i class="idle"></i><span>You wake up.</span></li>
+      </ol></div>
+  </section>
+
+  <section class="part" id="way">
+    <div>
+      <h2>Your way</h2>
+      <p class="quote">“You're right. You did tell me that...”</p>
+      <div class="copy">
+        <p>You told it twice. It's in the instructions. It did the other thing anyway.</p>
+        <p><strong>Conductor enforces your rules from outside the agent.</strong> It checks each command before it runs, and refuses the ones that break your rules. The agent can't talk its way past.</p>
+        <p><strong>Your decisions outlast the agent that heard them.</strong> Conductor has each pull request reviewed against your written rules before it merges. So the next agent works by them too.</p>
+      </div>
+    </div>
+    <div class="pic"><h3>What the agent tried</h3>
+      <ul class="cmds">
+        <li><code>mix test</code><span class="pill ok">Allowed</span></li>
+        <li><code>git push --force origin master</code><span class="pill err">Refused</span><p>Your rule: open a pull request.</p></li>
+        <li><code>Pull request: add a second database</code><span class="pill err">Sent back</span><p>Your rule: one database, Postgres.</p></li>
+        <li><code>Pull request: use Postgres</code><span class="pill ok">Merged</span></li>
+      </ul></div>
+  </section>
+
+  <section class="part" id="safe">
+    <div>
+      <h2>Without breaking everything</h2>
+      <p class="quote">“That one's on me...”</p>
+      <div class="copy">
+        <p>“Sorry” doesn't cut it when an agent wipes your drive.</p>
+        <p><strong>Every agent gets its own Linux user and its own copy of your repo.</strong> Your operating system keeps it out of your files.</p>
+        <p><strong>Run many agents at once.</strong> Each one works on its own Card, and Conductor keeps them apart.</p>
+      </div>
+    </div>
+    <div class="pic"><h3>One machine, separate users</h3>
+      <div class="homes">
+        <div class="home you"><b>You</b>Your files, your keys, your photos</div>
+        <div class="home"><b>Agent 1</b>$ rm -rf /home/you<br><span class="err">Permission denied</span></div>
+        <div class="home"><b>Agent 2</b>$ cat /home/agent-1/app.ex<br><span class="err">Permission denied</span></div>
+        <div class="home"><b>Agent 3</b>$ mix test<br><span class="ok">412 tests, 0 failures</span></div>
+      </div></div>
+  </section>
+
+  <section class="part easy" id="easy">
+    <h2>It's easy to use</h2>
+    <div class="block">
+      <div><h3 class="sub">Start</h3></div>
+      <ol class="steps" id="steps">
+        <li style="--d:0ms"><s class="old">Write your cards.</s><p class="new">Just describe what you want.</p><p class="fine">Your TechLead writes the spec, the constraints, the success criteria and the implementation plan.</p></li>
+        <li style="--d:900ms"><s class="old">Drag them to Build.</s><p class="new">Say “go.”</p></li>
+        <li style="--d:1800ms"><s class="old">Review the pull request.</s><p class="new">Your Reviewer does it.</p><p class="fine">It checks the pull request against the Card and your rules. Then Conductor merges it.</p></li>
+        <li class="profit"><p class="new">Profit.</p></li>
+      </ol>
+    </div>
+    <div class="block">
+      <div><h3 class="sub">See</h3><p>Every agent, CI run and review in one view. The graph shows which Card holds up the others.</p></div>
+      <div class="graph" role="img" aria-label="A graph: two Cards wait on the Card Sign in with email, and Launch waits on both.">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" stroke="#56616f" stroke-width="1.5"><path vector-effect="non-scaling-stroke" d="M50 15 L25 50 L50 85 M50 15 L75 50 L50 85"/></svg>
+        <div class="node wide live"><div>#12<span class="pill ok">Working</span></div>Sign in with email</div>
+        <div class="node"><div>#14<span class="pill warn">Blocked</span></div>Save a draft order</div>
+        <div class="node"><div>#15<span class="pill warn">Blocked</span></div>Invite a teammate</div>
+        <div class="node wide"><div>#18<span class="pill idle">Draft</span></div>Launch to the first ten users</div>
+      </div>
+    </div>
+    <div class="block">
+      <div><h3 class="sub">Fit</h3><p>Keep the tools you already use. Don't see your stack? Ask your agent to write an adapter.</p></div>
+      <dl class="fit">
+        <div><dt>Git host, CI and Board</dt><dd>Gitea</dd></div>
+        <div><dt>AI coding tool</dt><dd>Claude Code</dd></div>
+        <div><dt>App templates</dt><dd>Phoenix</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <div class="close">
+    <h2>So... What Are You Waiting For?</h2>
+    <p>Do what you're best at: bringing something new and interesting into the world. Let Conductor handle the rest.</p>
+    <div class="btns"><a class="btn main" href="GITHUB">View source</a><a class="btn" href="https://conductor.dendral.net/docs/">Read the docs</a></div>
+  </div>
+</div>
+</main>
+<footer><div class="wrap">WING</div></footer>
+</div>
+
+<script>
+(() => {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const states = [["Working", "ok"], ["CI", "info"], ["Queued", "warn"], ["Merging", "act"], ["Merged", "ok"]];
+  const cards = [["#21", "A customer pays with Apple Pay", "38m"], ["#22", "The search finds a typo", "31m"], ["#23", "Each invoice arrives as a PDF", "26m"],
+    ["#24", "Dark mode follows the phone", "19m"], ["#25", "A new user signs in with one tap", "12m"], ["#26", "The home page loads in one second", "9m"]];
+  const box = document.getElementById("lanes");
+  let next = 0, s = 1;
+  const stack = [];
+  const paint = (el, k) => { const p = el.querySelector(".pill"); p.className = "pill " + states[k][1]; p.textContent = states[k][0]; };
+  // The front Card sits lowest and covers the ones behind it, as on the Progress page.
+  function add(slot, k) {
+    const i = next % cards.length, [no, title, time] = cards[i], el = document.createElement("article");
+    el.className = "lane"; el.style.setProperty("--slot", slot); el.style.zIndex = 100000 - next++;
+    el.innerHTML = `<div class="strip"><span class="no">${no}</span><b>${time}</b><span class="pill"></span></div><h3>${title}</h3><small>PR ${40 + i} ↗</small>`;
+    paint(el, k); box.append(el); return el;
+  }
+  for (let slot = 3; slot >= 0; slot--) stack.push(add(slot, slot === 3 ? 1 : 0));
+  stack[0].classList.add("front");
+  if (!calm) setInterval(() => {
+    if (document.hidden) return;
+    if (s < 4) return paint(stack[0], ++s);
+    const old = stack.shift(); old.classList.add("gone"); setTimeout(() => old.remove(), 800);
+    stack.push(add(0, 0));
+    stack.forEach((el, k) => el.style.setProperty("--slot", 3 - k));
+    stack[0].classList.add("front"); s = 0;
+  }, 1300);
+
+  const steps = document.getElementById("steps");
+  if (calm || !("IntersectionObserver" in window)) { steps.classList.add("play"); return; }
+  const seen = (el, at, run) => new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); run(); } }, { threshold: at }).observe(el);
+  seen(steps, .3, () => steps.classList.add("play"));
+})();
+</script>
+<script>(() => {
+/* The still picture shows until the motion draws its first frame, so the site's own choice step is not needed. */
+const chooseHero = () => {};
+HEROJS
+})();</script>
