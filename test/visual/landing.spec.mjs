@@ -704,6 +704,15 @@ test("the promise links to its three parts", async ({ page }) => {
     // The top bar (80 px) covers no part of the section.
     await expect.poll(() => section.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(80)
   }
+  // A press glides to its section only in a browser that allows motion. Under reduced motion the page is there in the
+  // same frame as the press: the rule "The motion of a page stops when the browser asks for reduced motion".
+  const jump = await links.last().evaluate((link) => {
+    const top = () => Math.round(document.querySelector(link.getAttribute("href")).getBoundingClientRect().top)
+    link.click()
+    return top()
+  })
+  if (reduced() === "reduce") expect(jump, "the jump is instant").toBe(80)
+  else expect(jump, "the page glides").toBeGreaterThan(80)
   const tops = []
   for (const [i, name] of parts.entries()) {
     await follow(links.nth(i), name)
