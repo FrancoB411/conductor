@@ -153,6 +153,8 @@ defmodule Conductor.Features.Conductor203Test do
 
   defwhen ~r/^the Poller runs two passes\z/, _, _context do
     Phoenix.PubSub.subscribe(Conductor.PubSub, "events")
+    # The Board read comes first: the Engineers Sensor sends no Fact before it (conductor#689).
+    reconcile()
     pass(10)
     pass(20)
     :ok

@@ -65,11 +65,13 @@ defmodule Conductor.Features.Conductor541Test do
   # The When and the Thens of the scenarios of Done and off the Board.
 
   defwhen ~r/^the Board Sensor reads the Card from Gitea\z/, _, %{card: card} do
-    # The Engineers Fact comes first, as after a restart: it alone ends no Engineer.
+    # The first Board read reads the Build and Review columns only. Then the Engineers Sensor sends its first Fact
+    # (conductor#689), which names the Card: it alone ends no Engineer.
     StopsPass.run(@now)
-    Oban.drain_queue(queue: :default)
+    read_board()
     assert FakeAISession.stops() == []
 
+    # The next Board read reads the Card of the running Engineer from Gitea.
     read_board()
     assert StateKeeper.cards() |> Enum.member?(card)
     :ok

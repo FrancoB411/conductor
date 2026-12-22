@@ -268,7 +268,9 @@ defmodule Conductor.Features.Conductor534Test do
   defp restart do
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    :ok
+
+    # The first Board read after the start: the Engineers Sensor sends no Fact before it (conductor#689).
+    reconcile()
   end
 
   defp tech_lead_line("UserPromptSubmit", at, prompt),

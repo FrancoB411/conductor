@@ -411,6 +411,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def cards, do: GenServer.call(__MODULE__, :cards)
 
   @doc """
+  True once the Board Sensor read the Board since the start: a `BuildOrder` Fact came (conductor#545). Before it,
+  `cards/0` lacks the Cards of the Board, so the Engineers Sensor sends no `Engineers` Fact (conductor#689).
+  """
+  @spec board_read?() :: boolean()
+  def board_read?, do: GenServer.call(__MODULE__, :board_read?)
+
+  @doc """
   The Cards whose last `Column` Fact names one of `columns`, and each Card of the newest `Engineers` Fact or of an open
   Stop that the StateKeeper does not hold. The Board Sensor reads them to see a Card that left those columns
   (conductor#98), the Card of each running Engineer that a start with no Facts of it does not know (conductor#541):
@@ -496,6 +503,8 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call(:cards, _from, state),
     do: {:reply, for({card, _entry} <- state.cards, do: card), state}
+
+  def handle_call(:board_read?, _from, state), do: {:reply, state.stops.ordered?, state}
 
   def handle_call({:cards_in, columns}, _from, state),
     do:
