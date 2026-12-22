@@ -1,0 +1,9 @@
+# What VictoriaMetrics reads on this machine (conductor#668): node_exporter, once a minute. The unit conductor-metrics
+# gives HOST, the host name of this machine. Another machine sends its own metrics, with its own label `host`.
+scrape_configs:
+  - job_name: node
+    scrape_interval: 60s
+    static_configs:
+      - targets: ["127.0.0.1:9100"]
+        labels:
+          host: "%{HOST}"

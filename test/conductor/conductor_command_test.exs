@@ -14,7 +14,12 @@ defmodule Conductor.ConductorCommandTest do
     File.ln_s!(Path.expand("test/fixtures/shell/sudo"), Path.join(bin, "sudo"))
     File.write!(Path.join(bin, "journalctl"), "#!/bin/sh\ncat '#{tmp}/journal' 2>/dev/null\n")
     File.chmod!(Path.join(bin, "journalctl"), 0o755)
-    File.write!(Path.join(tmp, "tools.conf"), "TOOL=tmux:/nix/store/x-tmux/bin/tmux\n")
+
+    File.write!(Path.join(tmp, "tools.conf"), """
+    TOOL=tmux:/nix/store/x-tmux/bin/tmux
+    TOOL=node-exporter:/nix/store/x-ne/bin/node_exporter
+    """)
+
     {user, 0} = System.cmd("id", ["-un"])
 
     env = %{
@@ -68,6 +73,17 @@ defmodule Conductor.ConductorCommandTest do
     File.write!(ctx.env["FAKE_SYSTEMD_STATE"], "active\n")
     {out, 0} = conductor(ctx, "status")
     assert out =~ "conductor: the pinned tmux: /nix/store/x-tmux/bin/tmux"
+    assert out =~ "conductor: the pinned node-exporter: /nix/store/x-ne/bin/node_exporter"
     assert last_line(out) == @attach
+  end
+
+  test "the status names the state of the two units of the machine metrics (conductor#668)",
+       ctx do
+    unit(ctx, "true")
+    File.write!(ctx.env["FAKE_SYSTEMD_STATE"], "active\n")
+    File.write!(ctx.env["FAKE_SYSTEMD_STATE"] <> ".conductor-metrics", "active\n")
+    {out, 0} = conductor(ctx, "status")
+    assert out =~ "conductor: the unit conductor-metrics is active.\n"
+    assert out =~ "conductor: the unit conductor-node-exporter is inactive.\n"
   end
 end

@@ -4,7 +4,8 @@ defmodule Conductor.SetupSessionHelperTest do
   (`on`) installs the root copy, the unit conductor, and runs the root step (`repair`). The root step installs the
   helper, the tool pins, a sudo rule that pins the helper by its sha256, and the command `conductor`. The tool pins
   name the Podman and the tmux that the root step builds from the root-owned copy of Conductor's flake (conductor#653,
-  conductor#676). `conductor attach` runs that tmux.
+  conductor#676). `conductor attach` runs that tmux. `on` also installs and starts the two units of the machine metrics,
+  which run the VictoriaMetrics and the node_exporter of the same flake (conductor#668).
 
   It keeps the rule "The root step runs only a root-owned file" (conductor#622): the unit runs the root step only from
   the root copy, and the root step refuses to run, or to build a flake, from a file that root does not own or that
@@ -13,7 +14,8 @@ defmodule Conductor.SetupSessionHelperTest do
 
   The test runs the script in its test mode, which needs no root and writes under a temporary folder, with the stand-in
   systemctl (test/fixtures/shell/systemd/systemctl) and the stand-in nix (test/fixtures/shell/nix/nix) first on PATH. The
-  stand-in nix builds a stand-in Podman and tmux in the folder FAKE_NIX_STORE, and fails its build with FAKE_NIX_FAIL.
+  stand-in nix builds a stand-in of each tool in the folder FAKE_NIX_STORE, and fails its build with FAKE_NIX_FAIL. The
+  stand-in tailscale of the test gives no address, unless the test sets one.
   """
 
   use ExUnit.Case, async: true
@@ -27,6 +29,18 @@ defmodule Conductor.SetupSessionHelperTest do
 
     File.mkdir_p!(tmp)
     on_exit(fn -> File.rm_rf!(tmp) end)
+
+    # Outside `tmp`, so a test can see that the setup writes nothing there.
+    stand_ins = tmp <> "-bin"
+    File.mkdir_p!(stand_ins)
+    on_exit(fn -> File.rm_rf!(stand_ins) end)
+
+    File.write!(
+      Path.join(stand_ins, "tailscale"),
+      "#!/bin/sh\n[ -n \"$FAKE_TAILSCALE_IP\" ] && echo \"$FAKE_TAILSCALE_IP\"\n"
+    )
+
+    File.chmod!(Path.join(stand_ins, "tailscale"), 0o755)
     %{tmp_dir: tmp}
   end
 
@@ -41,6 +55,7 @@ defmodule Conductor.SetupSessionHelperTest do
       {"PATH",
        Enum.join(
          [
+           tmp <> "-bin",
            Path.expand("test/fixtures/shell/systemd"),
            Path.expand("test/fixtures/shell/nix"),
            System.get_env("PATH")
@@ -69,14 +84,34 @@ defmodule Conductor.SetupSessionHelperTest do
   defp rule(tmp), do: Path.join(tmp, "etc/sudoers.d/conductor-card-users")
   defp tools(tmp), do: Path.join(tmp, "opt/dendral-session-helper/session-tools.conf")
   defp command(tmp), do: Path.join(tmp, "usr/local/bin/conductor")
-  defp unit(tmp), do: Path.join(tmp, "etc/systemd/system/conductor.service")
+
+  defp unit(tmp, name \\ "conductor"),
+    do: Path.join(tmp, "etc/systemd/system/#{name}.service")
+
   defp store(tmp), do: Path.join(tmp, "nix/store")
 
   defp podman(tmp),
     do: Path.join(store(tmp), "00000000000000000000000000000000-podman/bin/podman")
 
   defp tmux(tmp), do: Path.join(store(tmp), "00000000000000000000000000000000-tmux/bin/tmux")
-  defp pins(tmp), do: "TOOL=podman:#{podman(tmp)}\nTOOL=tmux:#{tmux(tmp)}\n"
+
+  defp victoriametrics(tmp),
+    do:
+      Path.join(
+        store(tmp),
+        "00000000000000000000000000000000-victoriametrics/bin/victoria-metrics"
+      )
+
+  defp node_exporter(tmp),
+    do: Path.join(store(tmp), "00000000000000000000000000000000-node-exporter/bin/node_exporter")
+
+  defp pins(tmp),
+    do: """
+    TOOL=podman:#{podman(tmp)}
+    TOOL=tmux:#{tmux(tmp)}
+    TOOL=victoriametrics:#{victoriametrics(tmp)}
+    TOOL=node-exporter:#{node_exporter(tmp)}
+    """
 
   # visudo of the machine. A missing visudo gives no verdict, so the test fails: the stage ci of the Dockerfile installs
   # the package sudo, which holds it.
@@ -148,6 +183,73 @@ defmodule Conductor.SetupSessionHelperTest do
     # The one-time setup installs the root copy with mode 755: only its owner, root, writes it.
     assert File.stat!(root_copy(tmp, "setup-session-helper.sh")).mode |> Bitwise.band(0o777) ==
              0o755
+  end
+
+  test "on builds VictoriaMetrics and node_exporter with an out-link each, and installs both units",
+       %{tmp_dir: tmp} do
+    assert {out, 0} = setup_helper(tmp, ["on", "conductor"])
+    assert out =~ "started the units of the machine metrics"
+
+    for {name, program} <- [
+          {"victoriametrics", victoriametrics(tmp)},
+          {"node-exporter", node_exporter(tmp)}
+        ],
+        do:
+          assert(
+            File.read_link(root_copy(tmp, name)) == {:ok, Path.dirname(Path.dirname(program))}
+          )
+
+    for name <- ["conductor-metrics", "conductor-node-exporter"] do
+      unit = File.read!(unit(tmp, name))
+      refute unit =~ ~r/^[^#].*@[A-Z_]+@/m
+      assert File.stat!(unit(tmp, name)).mode |> Bitwise.band(0o777) == 0o644
+    end
+  end
+
+  test "the units of the machine metrics run only programs and a config of the root copy, and not as root",
+       %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    copy = root_copy(tmp, "")
+
+    for {name, program} <- [
+          {"conductor-metrics", victoriametrics(tmp)},
+          {"conductor-node-exporter", node_exporter(tmp)}
+        ] do
+      unit = File.read!(unit(tmp, name))
+      assert [[_, command]] = Regex.scan(~r/^Exec\w+=(\S+)/m, unit)
+      # The out-link of the root copy leads to the program that the root step built.
+      assert String.starts_with?(command, copy)
+      assert File.read!(command) == File.read!(program)
+      assert unit =~ "\nDynamicUser=yes\n"
+      refute unit =~ ~r/^User=/m
+    end
+
+    assert File.read!(unit(tmp, "conductor-metrics")) =~
+             " -promscrape.config=#{root_copy(tmp, "conductor-metrics.yml")} "
+  end
+
+  test "on stops when the build of VictoriaMetrics fails, and installs no unit", %{tmp_dir: tmp} do
+    assert {out, 1} =
+             setup_helper(tmp, ["on", "conductor"], [{"FAKE_NIX_FAIL", "victoriametrics"}])
+
+    assert out =~ "the build of the VictoriaMetrics of Conductor's flake failed"
+    assert File.ls!(Path.join(tmp, "etc/systemd/system")) == []
+    refute File.exists?(tools(tmp))
+  end
+
+  test "VictoriaMetrics listens on the Tailscale address too, and on localhost only without one",
+       %{tmp_dir: tmp} do
+    assert {out, 0} =
+             setup_helper(tmp, ["on", "conductor"], [{"FAKE_TAILSCALE_IP", "100.64.0.7"}])
+
+    refute out =~ "no Tailscale address"
+
+    assert File.read!(unit(tmp, "conductor-metrics")) =~
+             " -httpListenAddr=127.0.0.1:8428,100.64.0.7:8428 "
+
+    assert {out, 0} = setup_helper(tmp, ["on", "conductor"])
+    assert out =~ "warning: this machine has no Tailscale address"
+    assert File.read!(unit(tmp, "conductor-metrics")) =~ " -httpListenAddr=127.0.0.1:8428 "
   end
 
   test "the root step refuses a file that root does not own, and changes nothing", %{tmp_dir: tmp} do
@@ -319,12 +421,14 @@ defmodule Conductor.SetupSessionHelperTest do
     refute File.exists?(rule(tmp))
   end
 
-  test "flake.nix gives the Podman and the tmux that the root step builds" do
+  test "flake.nix gives each tool that the root step builds" do
     [_, packages] =
       Regex.run(~r/^\s*packages\.\x24\{system\} = \{(.*?)^\s*\};/ms, File.read!("flake.nix"))
 
     assert packages =~ ~r/^\s*podman = pkgs\.podman;/m
     assert packages =~ ~r/^\s*tmux = pkgs\.tmux;/m
+    assert packages =~ ~r/^\s*victoriametrics = pkgs\.victoriametrics;/m
+    assert packages =~ ~r/^\s*node-exporter = pkgs\.prometheus-node-exporter;/m
   end
 
   test "a root step with a missing sudo rule writes it, and the rule passes visudo -c", %{
@@ -379,14 +483,19 @@ defmodule Conductor.SetupSessionHelperTest do
     assert out =~ "warning: the root copy of scripts/conductor differs from the copy Blue"
   end
 
-  test "off removes the unit, the command, the rule, the helper and the root copy", %{
+  test "off removes the units, the command, the rule, the helper and the root copy", %{
     tmp_dir: tmp
   } do
     assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
     assert {_out, 0} = setup_helper(tmp, ["off"])
 
-    for file <- [unit(tmp), command(tmp), rule(tmp), helper(tmp), tools(tmp), root_copy(tmp, "")],
+    for file <- [command(tmp), rule(tmp), helper(tmp), tools(tmp), root_copy(tmp, "")],
         do: refute(File.exists?(file))
+
+    assert File.ls!(Path.join(tmp, "etc/systemd/system")) == []
+
+    assert File.read!(Path.join(tmp, "systemd.log")) =~
+             "disable --now conductor-node-exporter\ndisable --now conductor-metrics\n"
   end
 
   test "on refuses a name that is not a Linux user name, and changes nothing", %{tmp_dir: tmp} do

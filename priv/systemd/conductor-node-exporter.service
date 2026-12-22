@@ -1,0 +1,19 @@
+# The unit conductor-node-exporter (conductor#668): node_exporter gives the memory, swap, disk, load and processes of
+# this machine to the unit conductor-metrics. It keeps nothing, and answers on localhost only. The one-time setup,
+# `sudo scripts/setup-session-helper.sh on <conductor user>`, builds it from Conductor's flake, fills each @NAME@ of this
+# file and installs it. DynamicUser: it runs as a user of its own with no rights.
+[Unit]
+Description=node_exporter, the machine metrics of this machine for Conductor (conductor#668)
+Before=conductor.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+DynamicUser=yes
+# The collector of the processes is off by default.
+ExecStart=@ROOT_COPY@/node-exporter/bin/node_exporter --web.listen-address=127.0.0.1:9100 --collector.processes
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

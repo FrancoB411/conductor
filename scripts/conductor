@@ -5,7 +5,8 @@
 #
 #   conductor start    starts Conductor, or, when the unit runs, runs its root step and its start again
 #   conductor stop     stops the copy that holds the Lock; the sessions of the TechLead and the Engineers keep running
-#   conductor status   names the state of the unit, the copy that holds the Lock and its commit, and the pinned tools;
+#   conductor status   names the state of the unit, the copy that holds the Lock and its commit, the state of the two
+#                      units of the machine metrics (conductor#668), and the pinned tools;
 #                      when the unit is not active, the last lines of its journal, which name the error of a failed start
 #                      start and status end with the line that opens the TechLead (conductor#686)
 #   conductor attach [name]  lists the tmux sessions of the Conductor user, or opens the session `name`, such as
@@ -121,7 +122,11 @@ case "${1:-}" in
     systemctl is-active conductor >/dev/null 2>&1 || lines=20
     systemctl status conductor --no-pager --lines="$lines" || true
     as_conductor "$0" lock-line
-    sed -n 's/^TOOL=\([a-z]*\):/conductor: the pinned \1: /p' "$tools_conf" 2>/dev/null || true
+    for name in conductor-metrics conductor-node-exporter; do
+      # is-active prints the state, and fails for each state but active.
+      say "the unit $name is $(systemctl is-active "$name" 2>/dev/null || true)."
+    done
+    sed -n 's/^TOOL=\([a-z-]*\):/conductor: the pinned \1: /p' "$tools_conf" 2>/dev/null || true
     attach_line
     ;;
   attach) attach "${2:-}" ;;

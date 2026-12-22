@@ -1,17 +1,13 @@
 #!/bin/sh
 # A stand-in for nix in the tests of scripts/start.sh and scripts/setup-session-helper.sh: a real devShell downloads
 # Elixir and Erlang, and a real build downloads Podman. It writes the arguments of each call to the file FAKE_NIX_LOG.
-# With FAKE_NIX_FAIL set, each call fails as a build that fails.
+# With FAKE_NIX_FAIL=1, each call fails as a build that fails. With FAKE_NIX_FAIL=<tool>, only the build of <tool> fails.
 #   `nix ... develop <flake> --command <command>` runs the command with the folders of FAKE_NIX_SHELL_PATH first on PATH:
 #     the tools of the devShell.
-#   `nix ... build <flake>#<tool> --out-link <link>` makes a stand-in program, <store>/<hash>-<tool>/bin/<tool>, and
-#     points <link> at its folder, as a real build does. <store> is FAKE_NIX_STORE, else the folder nix-store next to
+#   `nix ... build <flake>#<tool> --out-link <link>` makes a stand-in program, <store>/<hash>-<tool>/bin/<program>, and
+#     points <link> at its folder, as a real build does. <program> is <tool>, or the name that the real package gives. <store> is FAKE_NIX_STORE, else the folder nix-store next to
 #     <link>. The stand-in tmux runs the stand-in tmux of test/fixtures/shell; each other tool prints its version.
 echo "$*" >> "${FAKE_NIX_LOG:-/dev/null}"
-if [ -n "$FAKE_NIX_FAIL" ]; then
-  echo "error: builder for '/nix/store/00000000000000000000000000000000-nix-shell-env.drv' failed with exit code 1" >&2
-  exit 1
-fi
 build=
 link=
 tool=
@@ -23,17 +19,26 @@ while [ $# -gt 0 ] && [ "$1" != --command ]; do
   esac
   shift
 done
+if [ "$FAKE_NIX_FAIL" = 1 ] || { [ -n "$tool" ] && [ "$FAKE_NIX_FAIL" = "$tool" ]; }; then
+  echo "error: builder for '/nix/store/00000000000000000000000000000000-${tool:-nix-shell-env}.drv' failed with exit code 1" >&2
+  exit 1
+fi
 if [ -n "$build" ]; then
   [ -n "$link" ] || { echo "nix stand-in: build with no --out-link" >&2; exit 1; }
   [ -n "$tool" ] || { echo "nix stand-in: build with no <flake>#<tool>" >&2; exit 1; }
   out=${FAKE_NIX_STORE:-$(dirname "$link")/nix-store}/00000000000000000000000000000000-$tool
   mkdir -p "$out/bin"
+  case "$tool" in
+    victoriametrics) program=victoria-metrics ;;
+    node-exporter) program=node_exporter ;;
+    *) program=$tool ;;
+  esac
   if [ "$tool" = tmux ]; then
     printf '#!/bin/sh\nexec %s "$@"\n' "'$(dirname "$(dirname "$(readlink -f "$0")")")/tmux'" > "$out/bin/tmux"
   else
-    printf '#!/bin/sh\necho "%s version 0.0.0"\n' "$tool" > "$out/bin/$tool"
+    printf '#!/bin/sh\necho "%s version 0.0.0"\n' "$tool" > "$out/bin/$program"
   fi
-  chmod 755 "$out/bin/$tool"
+  chmod 755 "$out/bin/$program"
   ln -sfn "$out" "$link"
   exit 0
 fi
