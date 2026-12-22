@@ -252,6 +252,15 @@ defmodule Conductor.SetupSessionHelperTest do
     assert File.read!(unit(tmp, "conductor-metrics")) =~ " -httpListenAddr=127.0.0.1:8428 "
   end
 
+  test "VictoriaMetrics listens on localhost only when tailscale prints a text that is no IPv4 address",
+       %{tmp_dir: tmp} do
+    assert {out, 0} =
+             setup_helper(tmp, ["on", "conductor"], [{"FAKE_TAILSCALE_IP", "Logged out."}])
+
+    assert out =~ "warning: this machine has no Tailscale address"
+    assert File.read!(unit(tmp, "conductor-metrics")) =~ " -httpListenAddr=127.0.0.1:8428 "
+  end
+
   test "the root step refuses a file that root does not own, and changes nothing", %{tmp_dir: tmp} do
     assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
     File.rm!(rule(tmp))
