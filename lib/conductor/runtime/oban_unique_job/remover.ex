@@ -6,7 +6,8 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
 
   It also reads which Cards have a kept job of one Command (`kept/1`) and the kept starts of each Card's Engineer
   (`starts/0`, conductor#654), for the StateKeeper's helper `StateKeeper.EngineerQueue` (conductor#203), and the requests to run a Check again that the stored jobs of one Card
-  name (`requests/1`, conductor#545), for the StateKeeper's helper `StateKeeper.CardTable`.
+  name (`requests/1`, conductor#545) and the notices of one Card (`notices/1`, conductor#696), for the StateKeeper's
+  helper `StateKeeper.CardTable`.
 
   It deletes through Oban (`Oban.delete_all_jobs/2`), and reads the jobs through `Oban.Repo`.
   """
@@ -109,6 +110,28 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
     )
     |> then(&Repo.all(Oban.config(), &1))
     |> Map.new()
+  end
+
+  @doc """
+  Each kept `notify_engineer` job of `card`, the oldest first (conductor#696): its fingerprint, `:waiting` or `:ran`,
+  and the time of its last run by the Clock (nil for none). A job that Oban discarded counts as ran. A cancelled job
+  does not count: the Owner took its Card off the Board.
+  """
+  @spec notices(String.t()) :: [
+          %{fingerprint: String.t(), state: :waiting | :ran, at: integer() | nil}
+        ]
+  def notices(card) do
+    from(job in of_card(card, @waiting ++ ["completed", "discarded"]),
+      where: fragment("json_extract(?, '$.command')", job.args) == "notify_engineer",
+      order_by: [asc: job.id],
+      select: %{
+        fingerprint: fragment("json_extract(?, '$.fingerprint')", job.args),
+        state: job.state,
+        at: fragment("json_extract(?, '$.at')", job.meta)
+      }
+    )
+    |> then(&Repo.all(Oban.config(), &1))
+    |> Enum.map(&%{&1 | state: kind(&1.state)})
   end
 
   # `:waiting` sorts after `:ran`, so a Card with a job that waits counts as waiting.

@@ -10,8 +10,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   it sends as a `Shortcuts` Fact (conductor#198), and the approval of its move into Build with its reported changes,
   which it sends as an approval marker Fact (conductor#543), then its pull request, its CI result
   and the files it changes, which it sends as a `PullRequest` Fact, after the checks that master requires of it and
-  those that reported on its newest commit, as a `RequiredChecks` Fact (conductor#122), then the Comments of the Owner and the TechLead on the Card and its pull
-  request, which it sends as a `Comments` Fact (conductor#57). The text and the review come first, so the StateKeeper knows the Card's label
+  those that reported on its newest commit, as a `RequiredChecks` Fact (conductor#122). The Comments of the Owner and the TechLead on the Card and its pull
+  request, which it sends as a `Comments` Fact (conductor#57), come before the text, the review and the pull request: so
+  no walk merges a green pull request ahead of a Comment of the same read (conductor#696). The text and the review come first, so the StateKeeper knows the Card's label
   and its review before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
 
   `read_dependencies/0` reads the dependencies of the open Cards of the roadmap milestone and of the open Cards on the
@@ -44,6 +45,7 @@ defmodule Conductor.Inputs.Sensors.GitHost do
     # The Epic Fact comes before the text, so the start of an Engineer that the text moves into Build holds the Epic
     # (conductor#526), and before the pull request, so the merge of a Card of an Epic finds it (conductor#201).
     :ok = StateKeeper.update(epic)
+    :ok = StateKeeper.update(comments)
 
     :ok =
       StateKeeper.update(%Card{
@@ -57,8 +59,7 @@ defmodule Conductor.Inputs.Sensors.GitHost do
 
     :ok = read_markers(card, text.body)
     if required, do: :ok = StateKeeper.update(required)
-    :ok = StateKeeper.update(pull_request)
-    StateKeeper.update(comments)
+    StateKeeper.update(pull_request)
   end
 
   # The open Cards that `card` waits on, each with its column and the time it entered it (conductor#122).

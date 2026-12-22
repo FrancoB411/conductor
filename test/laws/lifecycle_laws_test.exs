@@ -25,6 +25,10 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     of its merge never stops at `MasterCurrent`, and no Command updates the branch of a Card whose walk stops at
     `Reversible`: neither the Card's own Event nor the merge queue. After the grant, the walk goes on as the walk of the
     same Card with no Irreversible label.
+  - `NoMergeAheadOfAComment` (conductor#696; card-lifecycle.md, `CommentAnswered`): while a running Engineer has not
+    answered a Comment of a person, no walk of the open pull request reaches `Reversible`, `MasterCurrent` or the merge,
+    and the merge queue neither holds the Card nor updates its branch. A Card whose Engineer does not run walks as the
+    same Card with no Comment.
   - `ApprovalDecidesMovedIntoBuild` (conductor#560; docs/laws/core.md, Law 1.4.5): `Conductor.Core.Approval` alone
     decides that the Owner moved a Card out of Draft, by one rule, and `MovedIntoBuild` passes exactly on that approval.
   """
@@ -42,11 +46,13 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.RunAgain
+  alias Conductor.Core.Facts.Unanswered
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.MovedIntoBuild
   alias Conductor.Core.Lifecycle.Checks.NoShortcuts
@@ -233,15 +239,17 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     end
   end
 
-  # The walk runs CIGreen, then NoShortcuts and CodeReviewPassed, then Reversible, then MasterCurrent (conductor#630,
-  # conductor#652), and ReviewToDone holds neither Check of the review, nor Reversible.
+  # The walk runs CIGreen, then NoShortcuts and CodeReviewPassed, then CommentAnswered (conductor#696), then
+  # Reversible, then MasterCurrent (conductor#630, conductor#652), and ReviewToDone holds neither Check of the review,
+  # nor Reversible.
   test "BuildToReview runs the code review between CIGreen and MasterCurrent" do
     order = CheckTemplate.order(BuildToReview.checks())
     at = fn check -> Enum.find_index(order, &(&1 == check)) end
 
     assert at.(CIGreen) < at.(NoShortcuts)
     assert at.(NoShortcuts) < at.(CodeReviewPassed)
-    assert at.(CodeReviewPassed) < at.(Reversible)
+    assert at.(CodeReviewPassed) < at.(CommentAnswered)
+    assert at.(CommentAnswered) + 1 == at.(Reversible)
     assert at.(Reversible) + 1 == at.(MasterCurrent)
     assert List.last(order) == MasterCurrent
     refute Reversible in ReviewToDone.checks()
@@ -300,6 +308,35 @@ defmodule Conductor.Laws.LifecycleLawsTest do
         {walk_granted, _results} = Lifecycle.walk(card, granted, saved)
         assert walk_granted == walk_unlabeled
       end
+    end
+  end
+
+  #   Rule: No merge ahead of a Comment
+  #     Given any Card state with an open pull request, and a Comment that its running Engineer has not answered
+  #     When the walk runs
+  #     Then it stops before Reversible, and picks no merge and no update of the branch
+  property "NoMergeAheadOfAComment: no Card merges while its running Engineer has not answered a Comment" do
+    check all(
+            {card, facts, saved} <- CoreGenerators.history(),
+            step <- StreamData.member_of([:untold, :told]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      fact = struct!(%Unanswered{card: card}, [{step, ["comment:1"]}])
+      {walk, _results} = Lifecycle.walk(card, Facts.put(facts, fact), saved)
+
+      if not match?(%{pull_request: %{merged: true}}, facts) do
+        assert walk.stage in [:draft, :build]
+        refute walk.check in [Reversible, MasterCurrent]
+        refute walk.fix == :merge_pull_request
+        cards = %{card => %{walk: walk, facts: Map.put(facts, :column, "Review")}}
+        assert BuildQueue.merging(cards, [card], %{card => :ran}) == []
+      end
+
+      # With no running Engineer, the Comment changes no walk.
+      {walk_plain, _results} = Lifecycle.walk(card, facts, saved)
+      stopped = Facts.put(facts, Unanswered.engineer(fact, false))
+      {walk_stopped, _results} = Lifecycle.walk(card, stopped, saved)
+      assert walk_stopped == walk_plain
     end
   end
 

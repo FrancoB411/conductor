@@ -86,6 +86,7 @@ read a record for the why.
 | A Card whose Engineer ended while its work goes on | [Conductor starts a dead Engineer again](20261221151449-conductor-starts-a-dead-engineer-again.md) | [Engineers start from the Build queue](20261207234749-engineers-start-from-the-build-queue.md), item 3 |
 | Red CI | [Tell the Engineer once](20261202000610-tell-engineer-on-red-ci.md) |  |
 | A red CI that waits on the Owner | [An Owner step is a generic log line](20261221214225-an-owner-step-is-a-generic-log-line.md) |  |
+| A merge waits for the Engineer's answer, and a Deploy puts its stopped jobs back | [The turn that read the comment](20261222165842-a-merge-waits-for-the-turn-that-read-the-comment.md) |  |
 | An Input reaches the Engineer | [Once, between turns, by `tell`](20261205222218-inputs-reach-the-engineer.md) |  |
 | A cancelled CI run | [0032](0032-cancelled-ci-run-is-no-result.md) |  |
 | Claude Code's settings file and its dialogs | [0010](0010-engineer-folder-trust.md) |  |

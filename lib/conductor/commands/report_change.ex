@@ -5,6 +5,9 @@ defmodule Conductor.Commands.ReportChange do
   tells the Owner what changed; the Card goes on. The CommandPicker picks it once for each change, and ObanUniqueJob
   drops a repeat.
 
+  A text with no marker, such as the Reason of a move back, gets the marker `from=conductor`: else Conductor would take
+  its own comment for one of a person, tell the Engineer of it, and hold the merge for an answer (conductor#696).
+
   It asks the Authorizer first; only the system Scope and the Owner may report a change.
   """
 
@@ -18,6 +21,9 @@ defmodule Conductor.Commands.ReportChange do
   @spec run(Scope.t(), %{card: String.t(), text: String.t()}) :: :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card, text: text}) do
     with :ok <- Authorizer.authorize(scope, :report_change, card),
-         do: GitHost.add_comment(card, text)
+         do: GitHost.add_comment(card, marked(text))
   end
+
+  defp marked("<!-- " <> _rest = text), do: text
+  defp marked(text), do: "<!-- from=conductor -->\nConductor: #{text}"
 end

@@ -27,6 +27,10 @@ defmodule Conductor.Runtime.StateKeeper do
   request of the Card's stored jobs first (`StateKeeper.CardTable.requests/1`, conductor#545). So a restart keeps each
   request.
 
+  It keeps the Comments that each Card's Engineer has not answered as the Card's `:unanswered` Fact
+  (`Conductor.Core.Facts.Unanswered`, conductor#696): from a new Comment, the run of its notice, the end of the Engineer's
+  turn and each `Engineers` Fact. After a restart it rebuilds the Fact from the job queue and the saved session state.
+
   It starts with no Card, and keeps no copy of a Card's Facts (conductor#545): after a start the Sensors read each Card
   from Gitea, and the first walk of each Card publishes its `CardChanged`. ObanUniqueJob drops each Command that ran
   already, so a restart repeats no Command. The order of sources is the Owner's: the Card on Gitea, then the job queue,
@@ -524,7 +528,7 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:record_hook, hook}, _from, state) do
     case StopRecorder.record_hook(state.stops, hook) do
       {stops, :no_time} -> {:reply, :no_time, %{state | stops: stops}}
-      {stops, hook} -> {:reply, {:ok, hook}, %{state | stops: stops}}
+      {stops, hook} -> {:reply, {:ok, hook}, turn_ended(%{state | stops: stops}, hook)}
     end
   end
 
@@ -540,6 +544,15 @@ defmodule Conductor.Runtime.StateKeeper do
     {result, stops, events} = StopRecorder.record_measures(state.stops, fact)
     publish_all(events)
     {:reply, result, %{state | stops: stops}}
+  end
+
+  # A new Comment is unanswered before the Card's Facts hold it, so no walk merges ahead of it (conductor#696). It names
+  # the Fact by its field `comments`, which no other Fact has.
+  def handle_call({:update, %{card: card, comments: _comments} = fact}, _from, state) do
+    arrived = CardTable.arrived(state.cards[card], fact)
+
+    {:reply, :ok,
+     for(new <- arrived ++ [fact], reduce: state, do: (state -> card_fact(state, new)))}
   end
 
   # A Column Fact also keeps the Board order of the Build column between two reconciles (conductor#203).
@@ -595,7 +608,7 @@ defmodule Conductor.Runtime.StateKeeper do
         tech_lead: tech_lead
     }
 
-    {:reply, :ok, turns(state, CardMarks.seen(engineers))}
+    {:reply, :ok, state |> answers_of_running() |> turns(CardMarks.seen(engineers))}
   end
 
   def handle_call({:restart_room, card}, _from, state),
@@ -626,7 +639,7 @@ defmodule Conductor.Runtime.StateKeeper do
           reduce: %{state | stops: stops},
           do: (state -> card_fact(state, column))
 
-    {:reply, result, state}
+    {:reply, result, unanswered(state, entry.card, &CardTable.ran(&1, entry))}
   end
 
   # The Action log of one Card, for actions_of/1.
@@ -681,7 +694,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # Puts `fact` in the Facts of its Card, and publishes the Event when the walk changes, and the Event when the Card's
   # work ends. A Card that steps into Done ends its grants and loses its jobs that ran.
   defp put_fact(cards, fact) do
-    entry = cards[fact.card] || new_entry(fact.card)
+    entry = cards[fact.card]
     facts = Facts.put(entry.facts, fact)
     {walk, results} = Lifecycle.walk(fact.card, facts, entry.results)
 
@@ -700,18 +713,20 @@ defmodule Conductor.Runtime.StateKeeper do
   end
 
   # The entry of a Card that the StateKeeper does not hold: its Facts hold the request of each Check that the Card's
-  # stored jobs name, which the job queue keeps (conductor#545). It has no walk yet, so the first Fact publishes it.
-  defp new_entry(card),
+  # stored jobs name, which the job queue keeps (conductor#545), and the Comments that its Engineer has not answered,
+  # from the notices of the job queue and `session`, the saved state of its session (conductor#696). It has no walk yet,
+  # so the first Fact publishes it. Whether its Engineer runs is unknown until the next Engineers Fact.
+  defp new_entry(card, session),
     do: %{
       facts:
         for(
-          request <- CardTable.requests(card),
+          fact <- CardTable.requests(card) ++ CardTable.unanswered(card, session),
           reduce: %{},
-          do: (facts -> Facts.put(facts, request))
+          do: (facts -> Facts.put(facts, fact))
         ),
       walk: nil,
       results: %{},
-      engineer?: false,
+      engineer?: nil,
       jobs?: false,
       read_at: nil,
       known_at: nil
@@ -736,11 +751,34 @@ defmodule Conductor.Runtime.StateKeeper do
   # A Card new to the Build column waits for the next board reconcile (conductor#525).
   defp card_fact(state, %{card: card} = fact) do
     was = get_in(state.cards, [card, :walk])
+    entry = state.cards[card] || new_entry(card, StopRecorder.session(state.stops, card))
+    state = put_in(state.cards[card], entry)
     state = %{state | cards: state.cards |> put_fact(fact) |> read_at(fact, state.stops.now)}
 
     if match?(%{stage: :build}, state.cards[card].walk) and not match?(%{stage: :build}, was),
       do: turns(state, state.turns.seen),
       else: state
+  end
+
+  # The end of a turn of the main agent answers each Comment that the turn read (conductor#696).
+  defp turn_ended(state, %{session: card, hook: "Stop", agent_id: nil}) when is_binary(card),
+    do: unanswered(state, card, &CardTable.turn_ended/1)
+
+  defp turn_ended(state, _hook), do: state
+
+  # Each Card with an unanswered Comment learns whether its Engineer runs, from the marks of the newest Engineers Fact.
+  defp answers_of_running(state) do
+    for {card, %{engineer?: engineer?}} <- state.cards, reduce: state do
+      state -> unanswered(state, card, &CardTable.engineer(&1, engineer?))
+    end
+  end
+
+  # Puts the new `Unanswered` Fact that `step` gives of `card`; nothing for a Card with no unanswered Comment.
+  defp unanswered(state, card, step) do
+    case state.cards do
+      %{^card => %{facts: %{unanswered: fact}}} -> card_fact(state, step.(fact))
+      _none -> state
+    end
   end
 
   # A `Card` Fact and a `PullRequest` Fact are reads of the Card by the GitHost Sensor: the Card's entry keeps the time
@@ -814,7 +852,7 @@ defmodule Conductor.Runtime.StateKeeper do
   defp publish(card, entry, facts, walk) do
     events =
       Events.of_update(card, entry.facts, facts, entry.walk, walk) ++
-        Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer?)
+        Events.of_ending(card, {entry.facts, entry.walk}, {facts, walk}, entry.engineer? == true)
 
     publish_all(events)
     events

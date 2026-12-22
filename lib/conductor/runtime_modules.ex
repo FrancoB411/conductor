@@ -22,5 +22,13 @@ defmodule Conductor.Runtime do
       Conductor.Scope,
       Conductor.Turns
     ],
-    exports: [StateKeeper, StateKeeper.Stops, EventBus, Poller, LoginWatch]
+    exports: [
+      StateKeeper,
+      StateKeeper.Stops,
+      EventBus,
+      Poller,
+      LoginWatch,
+      # The application starts it before Oban (conductor#696).
+      ObanUniqueJob.PutBack
+    ]
 end

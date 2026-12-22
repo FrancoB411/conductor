@@ -24,6 +24,9 @@ defmodule Conductor.Core.Facts do
   A `Comments` Fact is the Comments of the Owner and the TechLead on the Card and its pull request (conductor#57); a
   Card that the GitHost Sensor has not read yet has no `:comments` key.
 
+  An `Unanswered` Fact is the Comments that the Card's Engineer has not answered (conductor#696). A Card with none has no
+  `:unanswered` key, so its Facts stay as before.
+
   A `Blockers` Fact puts the open Cards that the Card waits on as its `:blockers` Fact, [] for none (conductor#122). A
   `RequiredChecks` Fact puts the checks that master requires and those that reported on the newest commit as its
   `:required_checks` Fact (conductor#122). A Card that the GitHost Sensor has not read since conductor#122 has neither
@@ -66,6 +69,7 @@ defmodule Conductor.Core.Facts do
           optional(:shortcuts) => Shortcuts.t(),
           optional(:epic) => epic(),
           optional(:comments) => comments(),
+          optional(:unanswered) => unanswered(),
           optional(:run_again) => %{module() => String.t()},
           optional(:blockers) => [blocker()],
           optional(:required_checks) => required_checks()
@@ -80,6 +84,7 @@ defmodule Conductor.Core.Facts do
           | Shortcuts.t()
           | epic()
           | comments()
+          | unanswered()
           | run_again()
           | blockers()
           | required_checks()
@@ -134,6 +139,17 @@ defmodule Conductor.Core.Facts do
   """
   @type comments :: %{card: String.t(), comments: [map()]}
 
+  @typedoc """
+  A `Conductor.Core.Facts.Unanswered` Fact (conductor#696). This module names it by its fields `untold` and `told`, which
+  no other Fact has, so it stays within the limit of module dependencies.
+  """
+  @type unanswered :: %{
+          required(:card) => String.t(),
+          required(:untold) => [String.t()],
+          required(:told) => [String.t()],
+          optional(atom()) => term()
+        }
+
   @doc """
   `facts` with `fact` put in by its kind, for a pull request its failed commits updated, and the Owner's approval
   recorded when the move into Build comes.
@@ -156,6 +172,11 @@ defmodule Conductor.Core.Facts do
     do: facts |> Map.put(:code_review, review) |> answered(review)
 
   defp put_fact(facts, %{comments: _comments} = comments), do: Map.put(facts, :comments, comments)
+
+  defp put_fact(facts, %{untold: [], told: []}), do: Map.delete(facts, :unanswered)
+
+  defp put_fact(facts, %{untold: _untold, told: _told} = unanswered),
+    do: Map.put(facts, :unanswered, unanswered)
 
   defp put_fact(facts, %Shortcuts{listed: [], search: nil}), do: Map.delete(facts, :shortcuts)
 

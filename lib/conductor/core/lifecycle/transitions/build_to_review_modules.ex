@@ -3,8 +3,8 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
   Moves a Card from Build to Review (guides/architecture/card-lifecycle.md, section 3).
 
   Its only job is to hold the list of its Checks, so its file name ends in `_modules.ex`, and Credo's limit of module
-  dependencies leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md): the table holds 14 Checks
-  since conductor#652.
+  dependencies leaves it out (docs/decisions/20261205042011-list-modules-by-one-pattern.md): the table holds 15 Checks
+  since conductor#696.
   """
 
   @behaviour Conductor.Core.Lifecycle.Transition
@@ -12,6 +12,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.CommitMatches
   alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
@@ -41,6 +42,8 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
   # Reversible comes right before MasterCurrent (conductor#652): an Irreversible Card waits on the Owner's grant
   # "merge <repo>#<n>" with no turn of the merge queue, so no update and no CI run is spent while it waits. After the
   # grant it gets one update in its turn, as a reversible Card does.
+  # CommentAnswered comes right before Reversible (conductor#696): a Card whose Engineer has not answered a Comment of a
+  # person waits with no turn of the merge queue, and Conductor never merges ahead of the Comment.
   @impl true
   def checks,
     do: [
@@ -56,6 +59,7 @@ defmodule Conductor.Core.Lifecycle.Transitions.BuildToReview do
       CIGreen,
       NoShortcuts,
       CodeReviewPassed,
+      CommentAnswered,
       Reversible,
       MasterCurrent
     ]

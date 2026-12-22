@@ -1203,6 +1203,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp status(:pass), do: {"success", "pass"}
   defp status(:fail), do: {"failure", "fail"}
   defp status(:wait), do: {"pending", "waits"}
+  defp status({:wait, words}), do: {"pending", words}
   defp status(:out_of_budget), do: {"error", "out of budget"}
 
   defp status(%{score: score, max: max, threshold: threshold}) do

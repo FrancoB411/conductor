@@ -262,6 +262,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   def forget_session(stops, card),
     do: %{stops | sessions: SessionStates.forget(stops.sessions, card)}
 
+  @doc "The state of the session of `card` from its hooks (`StateKeeper.SessionStates`), or nil."
+  @spec session(t(), binary()) :: map() | nil
+  def session(stops, card), do: stops.sessions[card]
+
   @doc "The TechLead's last reply while it is between turns (`StateKeeper.SessionStates.last_reply/1`), or nil."
   @spec last_reply(t()) :: binary() | nil
   def last_reply(stops), do: SessionStates.last_reply(stops.sessions)

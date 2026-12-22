@@ -66,8 +66,12 @@ defmodule Conductor.Commands.ReviewCode do
     end
   end
 
-  # Whether a review of the commit exists and no request asks to review it again (conductor#322).
-  defp reviewed?(_history, %{again: _at}), do: false
+  # Whether a review of the commit exists and no request asks to review it again (conductor#322). A review that answered
+  # the request of this job counts too: a job that a Deploy stopped after its comment writes no second one
+  # (conductor#696).
+  defp reviewed?(history, %{head: head, again: at}) when is_binary(at),
+    do: Enum.any?(history, &(&1.commit == head and &1.again == at))
+
   defp reviewed?(history, %{head: head}), do: Enum.any?(history, &(&1.commit == head))
 
   defp review(params, number, history) do
