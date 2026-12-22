@@ -5,6 +5,20 @@ defmodule Conductor.Architecture.LawCaseCountTest do
   """
   use ExUnit.Case, async: true
 
+  alias Conductor.LawCases
+
+  doctest LawCases, only: [max_runs: 2]
+
+  test "a number in LAW_CASES is the case count, and any other text is not (conductor#703)" do
+    assert LawCases.max_runs(100, "50000") == 50_000
+    assert LawCases.summary("50000") == "LAW_CASES=50000: each law runs 50000 cases."
+
+    for text <- ["", "0", "-5", "50k", "pr"] do
+      assert LawCases.max_runs(2_000, text) == 200
+      assert LawCases.summary(text) == "LAW_CASES=#{text}: each law runs at most 200 cases."
+    end
+  end
+
   test "each check all of test/laws/ reads its case count from LawCases.max_runs/1" do
     files = Path.wildcard("test/laws/**/*.{ex,exs}")
     assert files != []
