@@ -11,7 +11,19 @@
 //   "the slide has no long task and no layout"                                     both  scenario 4
 // Each test of a scenario runs on Progress and on Controls.
 //
-// Run from the repo root: `mix test --only e2e test/features/conductor_383_test.exs`.
+// The menu at load (conductor#698): the browser keeps the menu as the Owner left it on a wide screen.
+// test/features/conductor_698_test.exs runs these tests at 1440 px in the same way:
+//   "a closed side menu stays closed after a reload"            scenario 1, Then
+//   "a closed side menu loads with no slide and no flash"       scenario 1, And
+//   "a closed side menu stays closed on another page"           scenario 2
+//   "a side menu opened again stays open after a reload"        scenario 3
+//   "a phone loads with a closed side menu"                     scenario 4
+//   "the side menu loads open when the browser refuses the storage"  scenario 5
+//   "an update of the page keeps the side menu as the Owner left it"  Success Criteria
+//   "a big card opens its page with the side menu open"         Success Criteria
+//   "a press on a phone or on the start page saves no choice"   the Enforced Rule: only a wide app page saves
+//
+// Run from the repo root: `mix test --only e2e test/features/conductor_383_test.exs test/features/conductor_698_test.exs`.
 import { test, expect } from "@playwright/test"
 import { slideWork } from "./slide_trace.mjs"
 
@@ -39,6 +51,13 @@ async function open(page, path) {
   await page.goto(new URL(path, base).href)
   await page.locator("[data-phx-main].phx-connected").waitFor()
   return { menu: page.locator("#side-menu"), icon: page.locator("#nav-toggle") }
+}
+
+// Opens a page as a browser with no saved choice does (conductor#698): a wide app page then loads with its menu open.
+async function openFresh(page, path) {
+  await page.goto(base)
+  await page.evaluate(() => localStorage.removeItem("phx:side-menu"))
+  return open(page, path)
 }
 
 // Presses the icon and records, in each frame from the press until 600 ms later, the left edge of the side menu and of
@@ -90,7 +109,7 @@ async function expectClosed(menu, icon) {
 
 test("the side menu slides out on a wide screen and the page uses the full width", async ({ page }) => {
   for (const path of appPages) {
-    const { menu } = await open(page, path)
+    const { menu } = await openFresh(page, path)
     expect(await page.locator("#main").evaluate((el) => el.getBoundingClientRect().left), path).toBe(menuWidth)
 
     const frames = await press(page)
@@ -108,7 +127,7 @@ test("the side menu slides out on a wide screen and the page uses the full width
 
 test("the icon shows the menu as closed", async ({ page }) => {
   for (const path of appPages) {
-    const { menu, icon } = await open(page, path)
+    const { menu, icon } = await openFresh(page, path)
     await expectOpen(menu, icon)
     await icon.click()
     await expectClosed(menu, icon)
@@ -117,7 +136,7 @@ test("the icon shows the menu as closed", async ({ page }) => {
 
 test("the side menu slides in again on a wide screen", async ({ page }) => {
   for (const path of appPages) {
-    const { menu, icon } = await open(page, path)
+    const { menu, icon } = await openFresh(page, path)
     await icon.click()
     await expect(menu).toBeHidden()
 
@@ -128,7 +147,7 @@ test("the side menu slides in again on a wide screen", async ({ page }) => {
 
 test("the side menu slides in and out on a phone", async ({ page }) => {
   for (const path of appPages) {
-    const { menu, icon } = await open(page, path)
+    const { menu, icon } = await openFresh(page, path)
     await expectClosed(menu, icon)
 
     expectSlide(await press(page), -menuWidth, 0)
@@ -141,7 +160,7 @@ test("the side menu slides in and out on a phone", async ({ page }) => {
 
 test("each page shows the side-panel icon", async ({ page }) => {
   for (const path of ["/", ...appPages]) {
-    const { icon } = await open(page, path)
+    const { icon } = await openFresh(page, path)
     await expect(icon, path).toBeVisible()
     await expect(icon, path).toHaveAttribute("aria-controls", "side-menu")
     // At load nothing of the menu moves: from the first script of the page to one second after LiveView connected.
@@ -179,7 +198,7 @@ test("the side menu moves only transform and opacity within 250 ms", async ({ pa
     page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(document.getElementById("side-menu")).willChange))))
 
   for (const path of ["/", ...appPages]) {
-    const { menu, icon } = await open(page, path)
+    const { menu, icon } = await openFresh(page, path)
     // Out of the page flow at each width, so the slide moves nothing beside it.
     const atLoad = await style(menu)
     expect(atLoad.position, path).toBe("fixed")
@@ -211,7 +230,7 @@ test("the slide has no long task and no layout", async ({ page, browser }) => {
   // A Chromium trace of each slide. slide_trace.mjs counts its work: no task over 50 ms, and no layout after the first
   // frame. The test never limits the length of the slide: a busy CI runner makes a slide slow (conductor#629).
   for (const path of appPages) {
-    const { icon } = await open(page, path)
+    const { icon } = await openFresh(page, path)
     await page.evaluate(() => {
       const menu = document.getElementById("side-menu")
       menu.addEventListener("transitionrun", (e) => {
@@ -243,7 +262,7 @@ test("the side menu stays still under reduced motion", async ({ page }) => {
   const wide = page.viewportSize().width >= 1024
 
   for (const path of appPages) {
-    const { menu } = await open(page, path)
+    const { menu } = await openFresh(page, path)
     const [from, to] = wide ? [0, -menuWidth] : [-menuWidth, 0]
     const frames = await press(page)
     // In each frame the menu is at its place before the press or at its end place, never between, and no
@@ -254,4 +273,205 @@ test("the side menu stays still under reduced motion", async ({ page }) => {
     expect(await page.evaluate(() => window.menuRuns), path).toEqual([])
     await (wide ? expect(menu).toBeHidden() : expect(menu).toBeVisible())
   }
+})
+
+// Presses the icon and waits until the slide ended, so the menu is at rest.
+async function pressAndSettle(page, menu, state) {
+  await page.locator("#nav-toggle").click()
+  await (state === "closed" ? expect(menu).toBeHidden() : expect(menu).toBeVisible())
+  await expect(menu).not.toHaveClass(/will-change-transform/)
+}
+
+const mainLeft = (page) => page.locator("#main").evaluate((el) => el.getBoundingClientRect().left)
+
+// The page is closed, or open, in each part: the menu, the icon and the place of the main column on a wide screen.
+async function expectClosedPage(page, { menu, icon }) {
+  await expectClosed(menu, icon)
+  expect(await mainLeft(page)).toBe(0)
+}
+
+async function expectOpenPage(page, { menu, icon }) {
+  await expectOpen(menu, icon)
+  expect(await mainLeft(page)).toBe(menuWidth)
+}
+
+test("a closed side menu stays closed after a reload", async ({ page }) => {
+  for (const path of appPages) {
+    const parts = await openFresh(page, path)
+    await expectOpenPage(page, parts)
+    await pressAndSettle(page, parts.menu, "closed")
+
+    await open(page, path)
+    await expectClosedPage(page, parts)
+
+    // No link of the closed menu takes the focus: the browser refuses it.
+    const focused = await parts.menu.locator("a").evaluateAll((links) =>
+      links.filter((link) => (link.focus(), document.activeElement === link)).map((link) => link.textContent.trim()),
+    )
+    expect(focused, path).toEqual([])
+
+    // The first press does what the icon says: it opens the menu, with its slide.
+    expectSlide(await press(page), -menuWidth, 0)
+    await expectOpenPage(page, parts)
+  }
+})
+
+test("a closed side menu loads with no slide and no flash", async ({ page }) => {
+  // From the first script of the page, each frame that holds the menu records its place, its visibility and the place
+  // of the main column, and the browser records each layout shift that moves the main column or the menu.
+  await page.addInitScript(() => {
+    window.frames698 = []
+    window.shifts698 = []
+    const tick = () => {
+      const [menu, main] = ["side-menu", "main"].map((id) => document.getElementById(id))
+      if (menu && main) {
+        const [menuBox, mainBox] = [menu, main].map((el) => Math.round(el.getBoundingClientRect().left))
+        const iconOpen = getComputedStyle(document.getElementById("nav-icon-open")).display !== "none"
+        window.frames698.push([menuBox, getComputedStyle(menu).visibility, mainBox, iconOpen].join(" "))
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    new PerformanceObserver((list) => {
+      for (const { sources } of list.getEntries())
+        for (const { node, previousRect, currentRect } of sources)
+          if (["main", "side-menu"].includes(node?.id) && previousRect.left !== currentRect.left) window.shifts698.push(node.id)
+    }).observe({ type: "layout-shift", buffered: true })
+  })
+
+  for (const path of appPages) {
+    const { menu } = await openFresh(page, path)
+    await pressAndSettle(page, menu, "closed")
+
+    await open(page, path)
+    await page.waitForTimeout(1000)
+    expect(await page.evaluate(() => [...new Set(window.frames698)]), path).toEqual([`${-menuWidth} hidden 0 false`])
+    expect(await page.evaluate(() => window.menuRuns), path).toEqual([])
+    expect(await page.evaluate(() => window.shifts698), path).toEqual([])
+  }
+})
+
+test("a closed side menu stays closed on another page", async ({ page }) => {
+  const parts = await open(page, "/progress")
+  await pressAndSettle(page, parts.menu, "closed")
+  await open(page, "/controls")
+  await expectClosedPage(page, parts)
+
+  // A link of the menu changes the page with no load: the new page follows the newest press too.
+  await pressAndSettle(page, parts.menu, "open")
+  await parts.menu.getByText("Progress").click()
+  await page.waitForURL(/\/progress/)
+  await expect(parts.menu.locator("a[aria-current=page]")).toHaveText("Progress")
+  await expectOpenPage(page, parts)
+  await pressAndSettle(page, parts.menu, "closed")
+  await page.goBack()
+  await page.waitForURL(/\/controls/)
+  await expect(parts.menu.locator("a[aria-current=page]")).toHaveText("Controls")
+  await expectClosedPage(page, parts)
+})
+
+test("a side menu opened again stays open after a reload", async ({ page }) => {
+  const parts = await open(page, "/progress")
+  await pressAndSettle(page, parts.menu, "closed")
+  await open(page, "/progress")
+  await expectClosedPage(page, parts)
+
+  await pressAndSettle(page, parts.menu, "open")
+  await open(page, "/progress")
+  await expectOpenPage(page, parts)
+})
+
+test("a phone loads with a closed side menu", async ({ page }) => {
+  const parts = await open(page, "/progress")
+  await pressAndSettle(page, parts.menu, "closed")
+  await pressAndSettle(page, parts.menu, "open")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, "/progress")
+  await expectClosedPage(page, parts)
+})
+
+test("the side menu loads open when the browser refuses the storage", async ({ page }) => {
+  await page.addInitScript(() => {
+    // A browser that blocks the data of a site refuses both storages, and LiveView reads both at its start.
+    for (const name of ["localStorage", "sessionStorage"])
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException("The browser refuses the storage", "SecurityError")
+        },
+      })
+  })
+  const errors = []
+  page.on("pageerror", (error) => errors.push(error.message))
+
+  const parts = await open(page, "/progress")
+  await expectOpenPage(page, parts)
+
+  // The icon still works, and the next load opens the menu, as nothing saved the choice.
+  await pressAndSettle(page, parts.menu, "closed")
+  await expectClosedPage(page, parts)
+  await open(page, "/progress")
+  await expectOpenPage(page, parts)
+  expect(errors).toEqual([])
+})
+
+// Closes the page's socket and connects it again, so the server renders the whole page again, as after a deploy.
+async function reconnect(page) {
+  const main = page.locator("[data-phx-main]")
+  await page.evaluate(() => window.liveSocket.disconnect())
+  await expect(main).not.toHaveClass(/phx-connected/)
+  await page.evaluate(() => window.liveSocket.connect())
+  await expect(main).toHaveClass(/phx-connected/)
+}
+
+test("an update of the page keeps the side menu as the Owner left it", async ({ page }) => {
+  for (const path of appPages) {
+    const parts = await openFresh(page, path)
+    await pressAndSettle(page, parts.menu, "closed")
+    await reconnect(page)
+    await expectClosedPage(page, parts)
+
+    // The same for a menu that loaded closed, before and after a press.
+    await open(page, path)
+    await reconnect(page)
+    await expectClosedPage(page, parts)
+    await pressAndSettle(page, parts.menu, "open")
+    await reconnect(page)
+    await expectOpenPage(page, parts)
+  }
+})
+
+test("a big card opens its page with the side menu open", async ({ page }) => {
+  const parts = await open(page, "/progress")
+  await pressAndSettle(page, parts.menu, "closed")
+
+  for (const [card, path] of [["#start-progress", "/progress"], ["#start-controls", "/controls"]]) {
+    await open(page, "/")
+    await page.locator(card).click()
+    await page.waitForURL(new RegExp(`${path}\\?menu=open`))
+    await page.locator("[data-phx-main].phx-connected").waitFor()
+    await expectOpenPage(page, parts)
+
+    // The Owner closes the menu there: a reload keeps it closed, though the big card asked for an open menu.
+    await pressAndSettle(page, parts.menu, "closed")
+    await page.reload()
+    await page.locator("[data-phx-main].phx-connected").waitFor()
+    await expectClosedPage(page, parts)
+  }
+})
+
+test("a press on a phone or on the start page saves no choice", async ({ page }) => {
+  const parts = await open(page, "/progress")
+  await pressAndSettle(page, parts.menu, "closed")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, "/progress")
+  await pressAndSettle(page, parts.menu, "open")
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, "/")
+  await pressAndSettle(page, parts.menu, "open")
+
+  await open(page, "/progress")
+  await expectClosedPage(page, parts)
 })

@@ -34,8 +34,21 @@ import {ProgressMotion} from "./progress_motion.js"
 import "./measure_info.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
+
+// A browser that refuses the storage throws at the read of window.localStorage, and LiveView reads it at its start: the
+// page would never connect. So LiveView then gets a storage that keeps nothing (conductor#698).
+const storage = (name) => {
+  try {
+    return window[name]
+  } catch {
+    return {getItem: () => null, setItem() {}, removeItem() {}}
+  }
+}
+
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
+  localStorage: storage("localStorage"),
+  sessionStorage: storage("sessionStorage"),
   params: {_csrf_token: csrfToken},
   hooks: {...colocatedHooks, HeroMotion, ProgressMotion},
 })
