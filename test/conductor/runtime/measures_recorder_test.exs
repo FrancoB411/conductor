@@ -47,8 +47,9 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
 
     Mimic.stub(Fake, :merged_since, fn _since -> {:error, :down} end)
 
-    log = capture_log(fn -> MeasuresPass.run(~U[2026-12-03 05:00:30Z]) end)
-    assert log =~ "The Measures Sensor could not read the merges of 2026-12-02"
+    :ok = StopsPass.run(~U[2026-12-03 05:00:30Z])
+    log = capture_log(fn -> assert Measures.read() == {:error, :down} end)
+    assert log =~ "The Measures Sensor could not read the merges since 2026-11-23"
 
     # The day and the week wait for the next read.
     assert {:ok, %{measures: []}} = StateKeeper.measures("2026-12-02")
@@ -229,7 +230,7 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
     # The sandbox rolls the drop back at the end of the test.
     Repo.query!("DROP TABLE measures")
 
-    log = capture_log(fn -> :ok = Measures.read() end)
+    log = capture_log(fn -> assert Measures.read() == {:error, :read_failed} end)
     assert log =~ "The Measures Sensor could not read the due periods"
     assert PerformanceRecorder.measures_due(~U[2026-12-03 05:00:30Z]) == :error
     assert MeasureTable.save("2026-12-02", @t0, [], @t0) == :error

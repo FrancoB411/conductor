@@ -57,6 +57,7 @@ read a record for the why.
 | Which Cards the GitHost Adapter reads | [0004](0004-gitea-adapter.md) |  |
 | A Card's pull request | [The link from Gitea](20261204203810-pull-request-link-from-gitea.md) | [0004](0004-gitea-adapter.md) |
 | The branch of a merged pull request | [Gitea deletes it by a repo setting](20261209174936-gitea-deletes-the-branch-at-merge.md) |  |
+| The read of the Measures Sensor | [The merges are read in parallel, and a failed read runs again soon](20261223155245-the-measures-read-is-parallel-and-tries-again-soon.md) |  |
 | The Board Sensor | [0031](0031-board-sensor-reads-cards-that-left.md) | [0024](0024-two-owner-approvals.md) |
 | A bare number in the Owner's grant line | [It reads the Draft column](20261223143759-a-bare-number-reads-the-draft-column.md) |  |
 | The roadmap graph | [On its own branch](20261204200926-roadmap-graph-on-its-own-branch.md) | [Through the Git host](20261204154954-roadmap-graph-through-the-git-host.md) |
@@ -72,6 +73,7 @@ read a record for the why.
 | A Command result | [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md) |  |
 | An unread Fact | [A Card that no Sensor read since the start is unknown](20261221072057-a-card-unread-since-its-start-is-unknown.md) | [A Fact read before the newest write is unknown](20261219180806-a-fact-read-before-the-newest-write-is-unknown.md), [A Command result is a Fact](20261216190838-a-command-result-is-a-fact.md), item 5 |
 | A Command tries to pass its failed Check | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md) |  |
+| A repeat of `put_in_draft` | [Each request runs](20261223144249-each-put-in-draft-runs.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
 | A branch update that Gitea refuses with a 5xx | [Oban tries the update again](20261220203754-oban-tries-a-failed-branch-update.md) |  |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
@@ -141,8 +143,10 @@ read a record for the why.
 | The merge budget and the green time | [The merge budget reads Gitea](20261220044155-the-merge-budget-reads-gitea.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) |
 | The speed checks: the work budget in CI and the page load time | [Count work in CI, time real loads](20261220063609-speed-checks-count-work-and-time-real-loads.md) |  |
 | The info pop-up of a Performance chart | [A native popover by its icon](20261221033559-the-info-pop-up-is-a-native-popover.md) |  |
+| A finished milestone that is still open | [The page names each repo that holds it open](20261223144011-the-page-names-each-repo-that-holds-a-finished-milestone-open.md) |  |
 | The milestone bar of the Progress page | [A calm bar, and a muted shipped bar](20261221192047-a-milestone-bar-is-calm-and-a-shipped-bar-is-muted.md) |  |
 | The side menu at a page load | [The browser keeps it as the Owner left it](20261222180207-the-browser-keeps-the-side-menu.md) |  |
 | The load of the Progress page, and when it draws a graph | [Read less, then draw the open graphs](20261222175240-the-page-draws-the-open-graphs-after-its-data.md) |  |
+| The cache of the public site's assets | [An address for each content](20261223134356-the-public-site-links-its-assets-by-digest.md) |  |
 | The landing page and the public site | [One shared template, changed before the launch](20261222234656-the-public-site-shows-the-landing-page-of-the-app.md) |  |
 | The intro of the landing page | [The title takes two lines at full size](20261223162155-the-intro-title-takes-two-lines.md) |  |

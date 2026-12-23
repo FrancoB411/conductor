@@ -9,6 +9,8 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
 
   Card 499 keeps the rule "The Sensor reads the Cards of a closed milestone once, not on each read": given a closed
   milestone whose graph the kept roadmap holds with the same close date, the reader reads no Cards of it.
+
+  conductor#715: the Fact names each repo whose milestone of a title is still open, with the address of its page.
   """
 
   # Not async: the test GitHost is a named process, and the test names the roadmap milestone in the app's config.
@@ -144,6 +146,23 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
       assert Fake.reads(:milestone_cards) - cards == 1, "only the open milestone's Cards"
       assert second.members == first.members
     end
+  end
+
+  # conductor#715: two open repo milestones of one title and one closed, then each of them closed.
+  test "the Fact names each repo whose milestone of a title is still open, with its link, and none once all are closed" do
+    Fake.close_milestone_at("Dendral-Platform", 9, ~U[2026-12-22 13:00:00Z])
+    {:ok, listed} = Fake.milestones()
+    urls = for %{title: @title} = m <- listed, into: %{}, do: {m.repo, m.url}
+
+    assert DependencyReader.read(%{}).milestones[@title].open_in == [
+             %{repo: "conductor", url: urls["conductor"]},
+             %{repo: "dendral-dashboard", url: urls["dendral-dashboard"]}
+           ]
+
+    for {repo, id} <- [{"conductor", 40}, {"dendral-dashboard", 3}],
+        do: Fake.close_milestone_at(repo, id, ~U[2026-12-22 14:00:00Z])
+
+    assert %{state: "closed", open_in: []} = DependencyReader.read(%{}).milestones[@title]
   end
 
   # The roadmap that the StateKeeper keeps of `fact` (`StateKeeper.roadmap/0`), as the GitHost Sensor passes it.
