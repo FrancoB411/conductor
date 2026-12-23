@@ -2,9 +2,8 @@ defmodule Conductor.BuiltSite do
   @moduledoc """
   The public site of conductor.dendral.net in a test (conductor#375): `build/0` runs `mix site.build` once in a test
   run, `build_into/1` builds one more release of it into a folder of its own (conductor#712), and `serve/1` serves a
-  built folder on a free port of 127.0.0.1 as `site/nginx.conf` tells nginx to. The
-  server is a plain static server: it sets each `add_header` of `site/nginx.conf`, answers a file of the folder, answers
-  a folder that ends in `/` with its `index.html`, sends a folder with no `/` on to the same path with `/`, and answers
+  built folder on a free port of 127.0.0.1 as `site/nginx.conf` tells nginx to. The server is a plain static server: it
+  sets each `add_header` of `site/nginx.conf`, answers a file of the folder, answers a folder that ends in `/` with its `index.html`, sends a folder with no `/` on to the same path with `/`, and answers
   404 to each other path. So a test sees the headers and the paths of the real site, with no nginx on the host.
   """
 
