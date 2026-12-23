@@ -240,7 +240,7 @@ defmodule Conductor.Features.Conductor545Test do
     FakeReviewer.answer(card, @fail_dod_2)
     Oban.drain_queue(queue: :default)
     assert [_first, review] = reviews(card)
-    assert review =~ "round=2 blocking=DOD 2 verdict=fail"
+    assert review =~ "round=1 blocking=DOD 2 verdict=fail"
     assert review =~ "again=#{again}"
     ticks(card, 2)
     :ok

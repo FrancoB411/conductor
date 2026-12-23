@@ -6,9 +6,9 @@ defmodule Conductor.Runtime.Storage.ReviewScore do
   the same review on each Poller pass records it once. Only the StateKeeper writes this table
   (guides/architecture/boundary.md, rule 11).
 
-  **Bound:** the rows recorded in the last 56 days. A Card run gets at most 3 reviews, a reason of at most about 1,000
-  characters and a few dozen file paths, so a row holds at most about 3 KB. After 1,000 Card runs, even if all of them
-  fall in the last 56 days, the table holds at most 3,000 rows, about 9 MB (guides/architecture/capacity.md).
+  **Bound:** the rows recorded in the last 56 days. A Card run gets at most 3 reviewed commits, with one row
+  each. A row holds a reason of at most about 1,000 characters and a few dozen file paths, so at most about 3 KB. After
+  1,000 Card runs, even if all of them fall in the last 56 days, the table holds at most 3,000 rows, about 9 MB (guides/architecture/capacity.md).
 
   **Remover:** at each weekly pass, the StateKeeper deletes the rows recorded more than 56 days ago
   (`StateKeeper.RefactorTable`). A Card that stays in Build or Review for more than 56 days records its review again,

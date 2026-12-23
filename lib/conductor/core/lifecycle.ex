@@ -206,7 +206,7 @@ defmodule Conductor.Core.Lifecycle do
       else: fingerprint(fix, facts, fingerprint)
   end
 
-  # The time of the newest request to run `check` again that no review answered, or nil.
+  # The key of the newest request to run `check` again that no review answered, or nil (`ReviewAgain.again/2`).
   defp again(check, facts), do: ReviewAgain.again(check, facts)
 
   defp saved_as(fingerprint, nil), do: fingerprint

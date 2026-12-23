@@ -105,7 +105,7 @@ defmodule Conductor.Features.Conductor473Test do
     assert length(FakeReviewer.calls(card)) == 2
     assert [_failed, again] = reviews(card)
     assert again =~ "commit=c0ffee1 "
-    assert again =~ "round=2 blocking= verdict=pass"
+    assert again =~ "round=1 blocking= verdict=pass"
 
     {:ok, actions} = StateKeeper.actions_of(card)
     reviews = for %{command: "review_code"} = action <- actions, do: action
@@ -166,7 +166,7 @@ defmodule Conductor.Features.Conductor473Test do
 
     assert [_failed, again] = reviews(card)
     assert again =~ "commit=c0ffee1 "
-    assert again =~ "round=2 blocking=DOD 2 verdict=fail"
+    assert again =~ "round=1 blocking=DOD 2 verdict=fail"
     assert length(FakeReviewer.calls(card)) == 2
 
     assert StateKeeperReads.stage(card) == :build

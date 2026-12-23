@@ -2,8 +2,9 @@ defmodule Conductor.Core.Facts.CodeReview do
   @moduledoc """
   A Fact the GitHost Sensor reads: the newest code review of a Card, from the marker of its review comment
   (conductor#165; guides/architecture/validation-and-review.md, section 5). It names the commit that the review read,
-  its round (1 for the first review of the Card), its blocking rows, and its verdict: `pass`, `fail` while fix tries
-  are left, or `stop` when the third review still blocks. The StateKeeper keeps it as the Card's `:code_review` Fact.
+  its round (the count of the Card's reviewed commits, conductor#707), its blocking rows, and its verdict: `pass`,
+  `fail` while fix tries are left, or `stop` when the review of the third commit still blocks. The StateKeeper keeps it
+  as the Card's `:code_review` Fact.
 
   `inputs` is the fingerprint of what the review read (`Conductor.Core.CodeReview.inputs/1`): the Card spec and the
   pull request's own change (conductor#590, conductor#651). ReviewCode carries a pass to a newer commit with the same
@@ -12,10 +13,12 @@ defmodule Conductor.Core.Facts.CodeReview do
 
   `spec` is the digest of the Card text that the review read (`spec_digest/1`, conductor#651), or nil for a marker
   written before. A change of the Card's text after a failed review runs the review again
-  (`Conductor.Core.Lifecycle.ReviewAgain`).
+  (`Conductor.Core.Lifecycle.ReviewAgain`). `specs` holds the digest of each Card text that a review of the same
+  commit read, so no text gets a second review of that commit (conductor#707).
 
-  A review that ran for a request to run `CodeReviewPassed` again names the time of that request (`again`, conductor#473):
-  it answers the request. Any other review has none.
+  A review that ran for a request to run `CodeReviewPassed` again names the key of that request (`again`, conductor#473):
+  it answers the request. The key is the time of a person's request, or the digest of the changed Card text
+  (conductor#707). Any other review has none.
 
   `rated` names the RULE rows of rated guide sections that missed (conductor#643). They never block, so a reader can
   count the misses of each rule over time.
@@ -29,6 +32,7 @@ defmodule Conductor.Core.Facts.CodeReview do
           verdict: String.t(),
           inputs: String.t() | nil,
           spec: String.t() | nil,
+          specs: [String.t()],
           again: String.t() | nil,
           rated: [String.t()]
         }
@@ -45,6 +49,7 @@ defmodule Conductor.Core.Facts.CodeReview do
     blocking: [],
     inputs: nil,
     spec: nil,
+    specs: [],
     again: nil,
     rated: []
   ]

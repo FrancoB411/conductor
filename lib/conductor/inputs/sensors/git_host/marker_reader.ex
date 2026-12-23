@@ -36,7 +36,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReader do
          do:
            {:ok,
             %{
-              review: card |> Comment.reviews(comments) |> Enum.at(-1),
+              review: Comment.newest(card, comments),
               scores: %ReviewScores{card: card, scores: Comment.scores(comments)},
               shortcuts: Shortcuts.fact(card, body, comments),
               approval: Approval.marker(card, comments)

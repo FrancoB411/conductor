@@ -27,7 +27,8 @@ defmodule Conductor.Runtime.StateKeeper.CardTable do
   @doc """
   The requests to run a Check again of `card`, as `RunAgain` Facts, from the args of the Card's stored fix jobs
   (`ObanUniqueJob.Remover.requests/1`, conductor#545): the newest request of each Check. A job names its Check by the
-  name that a request names, so a name of no Check gives no Fact.
+  name that a request names, so a name of no Check gives no Fact. A job that a change of the Card's text asked for names
+  a digest, not a time, and gives no Fact: the walk finds that change in the Card's Facts (conductor#707).
   """
   @spec requests(String.t()) :: [RunAgain.t()]
   def requests(card),

@@ -227,11 +227,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   def put_comment(state, card, body, author) do
     {repo, number} = parse(card)
 
-    update_in(
-      state,
+    state
+    |> update_in(
       [:repos, repo, :issues, number, :comments],
       &(&1 ++ [%{body: body, author: author}])
     )
+    |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
   end
 
   defp update_newest_pull(state, card, fun) do
@@ -1410,7 +1411,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
       # The projects of the organization that hold the issue, or null for none, as Gitea gives it (conductor#49).
       "projects" => projects_json(state, issue),
-      # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels.
+      # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels,
+      # and for each new comment (conductor#707).
       "updated_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], issue.edits)),
       # The milestone that holds the issue, or null for none, as Gitea gives it (conductor#425).
       "milestone" => issue.milestone && milestone_json(state.repos[repo], issue.milestone),

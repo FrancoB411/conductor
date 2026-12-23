@@ -85,7 +85,7 @@ defmodule Conductor.Features.Conductor322Test do
     assert length(FakeReviewer.calls(card)) == 1
     assert [_stop, again] = reviews(card)
     assert again =~ "commit=c0ffee1 "
-    assert again =~ "round=2 blocking= verdict=pass"
+    assert again =~ "round=1 blocking= verdict=pass"
   end
 
   # Scenario: A review is not repeated without a request

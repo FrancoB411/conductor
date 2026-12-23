@@ -6,8 +6,9 @@ defmodule Conductor.Core.CodeReview.Comment do
   `spec` is the digest of the Card text that the review read (conductor#651); a marker written before has none.
   A review with a Fail of a rated RULE row adds ` rated=<keys>` after the verdict (conductor#643). Each such row shows
   as `Rated` and never blocks. A reader counts it from the marker.
-  A review that ran for a request to run `CodeReviewPassed` again ends its marker with ` again=<time>`, the time of that
-  request, so the review answers the request (conductor#473). A carried pass (`carried/3`, conductor#590) has the
+  A review that ran for a request to run `CodeReviewPassed` again ends its marker with ` again=<key>`: the time of a
+  person's request, or the digest of the changed Card text (conductor#707). So the review answers the request
+  (conductor#473). A carried pass (`carried/3`, conductor#590) has the
   marker and no rows, and keeps the `spec` of the pass. Conductor writes each comment once and never edits it
   (guides/architecture/card-lifecycle.md, section 5).
   """
@@ -21,7 +22,7 @@ defmodule Conductor.Core.CodeReview.Comment do
   @score_row ~r/^\| SCORE \| (\d+) \|[^|]*\|[^|]*\|[^|]*\| (.*) \|$/m
 
   @doc """
-  The comment of `result`, the review of `commit` with the inputs `inputs`; `again` is the time of the request to run
+  The comment of `result`, the review of `commit` with the inputs `inputs`; `again` is the key of the request to run
   `CodeReviewPassed` again that the review answers, or nil. A `result` with a `spec`, the digest of the Card text that
   the review read, records it in the marker.
   """
@@ -42,7 +43,7 @@ defmodule Conductor.Core.CodeReview.Comment do
     | --- | --- | --- | --- | --- | --- |
     #{Enum.join(rows ++ [cells(["SCORE", score, "", "", "", reason])], "\n")}
 
-    A Fail row blocks only when its row is on the checklist and its quote is in that row's text word for word. It must also name a line of the diff. In a later round, a row blocks only when it blocked in the round before. Every other Fail row is advice. A Rated row missed a guide rule marked rated by review: the review records it and never blocks for it.#{rated_line(rated)}
+    A Fail row blocks only when its row is on the checklist and its quote is in that row's text word for word. It must also name a line of the diff. After the first review, a row blocks only when it blocked in the review before. Every other Fail row is advice. A Rated row missed a guide rule marked rated by review: the review records it and never blocks for it.#{rated_line(rated)}
 
     <!-- code-review commit=#{commit} inputs=#{inputs}#{spec(result[:spec])} round=#{result.round} blocking=#{Enum.join(result.blocking, ",")} verdict=#{result.verdict}#{marker_rated(rated)}#{again(again)} -->
     """
@@ -110,6 +111,20 @@ defmodule Conductor.Core.CodeReview.Comment do
     for comment <- comments,
         [_marker | fields] <- Regex.scan(@marker, comment),
         do: review(card, fields)
+  end
+
+  @doc """
+  The newest review that the markers of `comments` record, or nil, with `specs`: the digest of each Card text that a
+  review of its commit read (conductor#707).
+  """
+  @spec newest(String.t(), [String.t()]) :: Review.t() | nil
+  def newest(card, comments) do
+    reviews = reviews(card, comments)
+
+    with %Review{commit: commit} = newest <- List.last(reviews) do
+      specs = for %{commit: ^commit, spec: spec} when is_binary(spec) <- reviews, do: spec
+      %{newest | specs: Enum.uniq(specs)}
+    end
   end
 
   # The review of the fields of one marker. Regex.scan leaves out the optional fields at its end that it lacks.
