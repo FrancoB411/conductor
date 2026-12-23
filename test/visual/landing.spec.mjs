@@ -737,9 +737,11 @@ const pictures = (page) =>
   }))
 const lines = { drawn: Array(3).fill("100% 2px"), waiting: Array(3).fill("0px 2px") }
 
-// conductor#656, scenario 2: each frame records the front Lane card and its pill, and the card that leaves. The second
-// front card walks from Working to Merged. Nothing beside the pictures moves: the layout shift stays 0. The deck stops
-// while it is off the screen, and while the tab is hidden.
+// conductor#656, scenario 2: each change of the deck records the front Lane card and its pill, and the slide of the card
+// that leaves. A busy CI runner draws too few frames to show a slide, so the test does not sample the frames: it moves
+// each slide to its start and its end, and reads the place there. The second front card walks from Working to Merged.
+// Nothing beside the pictures moves: the layout shift stays 0. The deck stops while it is off the screen, and while the
+// tab is hidden.
 test("the pictures move", async ({ page }) => {
   test.skip(reduced() !== "no-preference", "a browser that runs the motion")
   test.setTimeout(60000)
@@ -756,15 +758,31 @@ test("the pictures move", async ({ page }) => {
     window.walk_ = []
     window.leaving_ = []
     const top = (lane) => lane.getBoundingClientRect().top - el.getBoundingClientRect().top
-    const sample = () => {
+    // The place of a Lane card at the start and at the end of its slide, which then plays on from its start.
+    const slide = (lane) => {
+      const moves = lane.getAnimations().filter((move) => move.transitionProperty === "transform")
+      const at = (part) => {
+        for (const move of moves) move.currentTime = part * move.effect.getComputedTiming().duration
+        return Math.round(top(lane))
+      }
+      const places = { from: at(0), to: at(0.999) }
+      at(0)
+      return places
+    }
+    const record = () => {
       const front = el.querySelector("[data-slot='3']")
       const now = `${front.querySelector("span").textContent.trim()} ${front.querySelector(".status-pill").textContent.trim()}`
-      if (window.walk_.at(-1) !== now) window.walk_.push(now)
-      const gone = el.querySelector("[data-gone]")
-      if (gone) window.leaving_.push({ gone: top(gone), front: top(front) })
-      requestAnimationFrame(sample)
+      if (window.walk_.at(-1) === now) return
+      window.walk_.push(now)
+      // A new front card starts at Working. A slow browser can show its next state while the old card still leaves.
+      const gone = now.endsWith(" Working") && el.querySelector("[data-gone]")
+      if (gone) window.leaving_.push({ gone: slide(gone), front: slide(front) })
+      // The deck goes on while a slow browser answers the test, so the record ends by itself.
+      if (now === "#23 Working") changes.disconnect()
     }
-    sample()
+    const changes = new MutationObserver(record)
+    record()
+    changes.observe(el, { subtree: true, childList: true, attributes: true, characterData: true })
     el.scrollIntoView({ block: "center", behavior: "instant" })
   })
   await page.waitForFunction(() => window.walk_.includes("#23 Working"), null, { timeout: 30000 })
@@ -774,9 +792,8 @@ test("the pictures move", async ({ page }) => {
     ...["Working", "CI", "Queued", "Merging", "Merged"].map((word) => `#22 ${word}`),
     "#23 Working",
   ])
-  // The front card slides down from its place, 108 px, while the next one slides into that place.
-  expect(Math.max(...leaving.map((frame) => frame.gone))).toBeGreaterThan(150)
-  expect(Math.min(...leaving.map((frame) => frame.front))).toBeLessThan(108)
+  // The front card slides down from its place, 108 px, while the next one slides from 72 px into that place.
+  expect(leaving).toEqual(Array(2).fill({ gone: { from: 108, to: 270 }, front: { from: 72, to: 108 } }))
   await expect.poll(async () => (await pictures(page)).deck.find((lane) => lane.slot === "3").top).toBe(108)
 
   // The steps: each line draws itself once the steps show, in the accent.
