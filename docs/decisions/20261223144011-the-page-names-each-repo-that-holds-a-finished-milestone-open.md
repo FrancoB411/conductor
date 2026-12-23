@@ -1,5 +1,7 @@
 # The Progress Page Names Each Repo That Holds a Finished Milestone Open
 
+**Date:** Wed 2026-12-23
+
 **Status:** accepted. The TechLead picked this option in
 [card 715: The Progress page names the repo where a finished milestone is still open, instead of showing the milestone as active with no reason](https://git.dendral.net/dendral/conductor/issues/715).
 The Owner approved the Card with the move into Build.

@@ -15,6 +15,10 @@ defmodule Conductor.Features.Conductor712Test do
   @nginx Path.expand("../../site/nginx.conf", __DIR__)
   @new_rule ".conductor-712-new-release"
 
+  # The plain assets that a test of another partition builds in the same work tree at any time, such as the one of
+  # conductor#46. A digested name holds "-<digest>", so it never matches.
+  @plain_assets ~r{\Apriv/static/assets(?:/(?:css|js)(?:/[a-z_]+\.(?:css|js))?)?\z}
+
   defgiven ~r/^a browser holds the page and the (?:style sheet|assets) of the last release\z/,
            _,
            _ do
@@ -84,7 +88,12 @@ defmodule Conductor.Features.Conductor712Test do
   test "the build leaves no digested address in the endpoint and no digested file in the work tree" do
     before = MapSet.new(Path.wildcard("priv/static/**"))
     release("clean")
-    added = "priv/static/**" |> Path.wildcard() |> Enum.reject(&(&1 in before))
+
+    added =
+      for path <- Path.wildcard("priv/static/**"),
+          path not in before,
+          not (path =~ @plain_assets),
+          do: path
 
     assert added == []
     assert ConductorWeb.Endpoint.static_path("/assets/css/app.css") == "/assets/css/app.css"
