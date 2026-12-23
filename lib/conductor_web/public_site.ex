@@ -18,7 +18,8 @@ defmodule ConductorWeb.PublicSite do
   alias ConductorWeb.PublicSite.Digests
 
   @doc """
-  Writes the landing page to `index.html` of `output`.
+  Writes the landing page to `index.html` of `output`. The template and its assigns read the static paths of the
+  endpoint, so the endpoint runs before the call.
 
   `mix phx.digest` ran on `output` before, so the page links each style sheet and script by its digest
   (`ConductorWeb.PublicSite.Digests`). The assigns keep the plain address of the hero picture.

@@ -28,7 +28,7 @@ defmodule Mix.Tasks.Site.Build do
   use Mix.Task
   use Conductor.Boundaries.Declare, classify_to: ConductorWeb
 
-  alias ConductorWeb.PublicSite
+  alias ConductorWeb.{Endpoint, PublicSite}
 
   # The task reads the config of the env and no runtime config: so `MIX_ENV=prod mix site.build`, as `site/Dockerfile`
   # runs it, needs no secret of a production start.
@@ -48,11 +48,19 @@ defmodule Mix.Tasks.Site.Build do
     Mix.Task.rerun("esbuild", ["conductor", "--minify"])
     PublicSite.copy_statics(output)
     Mix.Task.rerun("phx.digest", [output, "--no-compile"])
+    start_endpoint()
     PublicSite.write_landing(output)
 
     Mix.Task.rerun("docs", ["--output", docs, "--formatter", "html"])
     PublicSite.Docs.fit(docs)
 
     Mix.shell().info("The site is in #{output}")
+  end
+
+  # The landing page reads the static paths of the endpoint, so the endpoint runs, with no server.
+  defp start_endpoint do
+    {:ok, _apps} = Application.ensure_all_started(:phoenix)
+
+    unless Process.whereis(Endpoint), do: {:ok, _pid} = Endpoint.start_link()
   end
 end
