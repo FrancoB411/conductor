@@ -1,17 +1,20 @@
 # A Review Runs Once for Each Commit and Card Text, and Only a Push Spends a Fix Try
 
+**Date:** Tue 2026-12-22
+
 ## Context
 
 [A verdict stands for the Card text and the own change](20261221071638-a-verdict-stands-for-the-card-text-and-the-own-change.md)
 made a change of the Card's text a request to run the code review again, keyed with the Card's `updated_at`. Gitea
-moves `updated_at` at each new comment too. On 2026-12-22 the TechLead changed the text of conductor#656 once.
+moves `updated_at` at each new comment too. On 2026-12-22 the TechLead changed the text of this Card once:
+[card 656: The landing page at conductor.dendral.net says what Conductor does that an agent alone cannot, for the v0.2.1 launch, instead of only listing its four features](https://git.dendral.net/dendral/conductor/issues/656).
 Three comments followed, so Conductor reviewed one commit three times in two minutes. Each review counted as a round,
-so the last one gave `stop`, and the Engineer had pushed nothing
-([conductor#707](https://git.dendral.net/dendral/conductor/issues/707)).
+so the last one gave `stop`, and the Engineer had pushed nothing.
 
 ## Decision
 
-The TechLead chose option A of card 707:
+The TechLead chose option A of
+[card 707: Conductor reviews a commit once for each change of the Card's text, and the review spends no fix try, instead of once for each new comment until the tries are gone](https://git.dendral.net/dendral/conductor/issues/707):
 
 - **The digest of the new text keys the request.** A comment does not change the digest, so it asks for no review.
 - **A text that a review of the same commit read before asks for nothing.** The `CodeReview` Fact holds the digest of

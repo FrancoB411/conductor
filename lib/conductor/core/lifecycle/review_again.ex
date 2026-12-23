@@ -5,7 +5,7 @@ defmodule Conductor.Core.Lifecycle.ReviewAgain do
 
   A failed review with fix tries left stops the Card at `ReviewNotFailed`, in Build: it is the result of
   `CodeReviewPassed`. A request to run `CodeReviewPassed` again that no review answered yet sets that review aside: the
-  walk stops at `CodeReviewPassed`'s fix, the review of the newest commit, keyed with the time of the request. A review
+  walk stops at `CodeReviewPassed`'s fix, the review of the newest commit, keyed by that request. A review
   that ran for the request names its key (`Conductor.Core.Facts.CodeReview`), and ends it, whichever Fact came first.
   A failed answer stops the Card at `ReviewNotFailed` again, keyed with that key, so its Engineer gets one more Fresh
   Start.
