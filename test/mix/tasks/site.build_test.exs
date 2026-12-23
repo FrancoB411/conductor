@@ -20,6 +20,23 @@ defmodule Mix.Tasks.Site.BuildTest do
     refute page =~ "<!-- @caller"
   end
 
+  # conductor#712: in a test run the endpoint always runs. The image builds the site in a VM of its own, where the task
+  # must start the endpoint before the landing page reads it.
+  test "mix site.build writes the site in a VM where no endpoint runs" do
+    name = "site_vm#{System.get_env("MIX_TEST_PARTITION")}"
+    folder = Path.join(Mix.Project.build_path(), name)
+    on_exit(fn -> File.rm_rf!(folder) end)
+
+    {output, status} =
+      System.cmd("mix", ["site.build", "--output", folder],
+        env: [{"MIX_ENV", "test"}],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+    assert File.read!(Path.join(folder, "index.html")) =~ ~r|/assets/css/app-[0-9a-f]{32}\.css|
+  end
+
   test "site/Dockerfile builds the site in an env that renders no debug markup" do
     [env] = Regex.run(~r/^ENV MIX_ENV="(\w+)"/m, File.read!(@dockerfile), capture: :all_but_first)
 
