@@ -30,9 +30,9 @@ defmodule Conductor.Inputs.API.CommandRoute do
   model or a tool that the config does not list (422), as for `restart_engineer`. The fingerprint holds the time of
   the Clock, so each request restarts once, and a second request in the same second gets 409.
 
-  The Command `put_in_draft` (`{"card": ...}`, conductor#311) adds a Card that is on no column of the Board to Draft,
-  as `start_engineer` does its start: the fingerprint is the Card and the name, so a second request while one is kept
-  gets 409.
+  The Command `put_in_draft` (`{"card": ...}`, conductor#311) adds a Card that is on no column of the Board to Draft.
+  The fingerprint holds the time of the Clock (conductor#714), so each request runs, however often Conductor put the
+  Card in Draft before, and a second request in the same second gets 409.
 
   The Commands `link_blocker` and `unlink_blocker` (`{"card": ..., "blocker": ...}`, conductor#338) make a Card wait
   on another Card, and end that wait. The fingerprint holds the blocker and the time of the Clock, so a link after an
@@ -222,22 +222,34 @@ defmodule Conductor.Inputs.API.CommandRoute do
     end
   end
 
-  defp with_card_text(%{command: :start_engineer} = command),
-    do: StateKeeper.with_card_text(command)
-
-  defp with_card_text(command), do: command
-
   defp has_engineer(card),
     do: if(StateKeeper.column(card) in @live, do: :ok, else: {:error, :no_engineer})
 
-  # The fingerprint is the one of ADR 0005, item 2: a second start of the same Card is dropped.
-  # A start of an Engineer holds the Card text and the Epic of its Card (conductor#526).
-  defp command(scope, name, %{"card" => card}) when is_binary(card),
+  # The fingerprint holds the time of the Clock (conductor#714): a Card that left the Board goes back to Draft.
+  defp command(scope, :put_in_draft, %{"card" => card}) when is_binary(card),
     do:
       keep(
         scope,
-        with_card_text(%{command: name, card: card, fingerprint: "#{card}:#{name}"}),
-        "a #{name} of #{card} is kept already, so ObanUniqueJob dropped this one"
+        %{
+          command: :put_in_draft,
+          card: card,
+          fingerprint: "#{card}:put_in_draft:#{StateKeeper.now()}"
+        },
+        "a put_in_draft of #{card} is kept already in this second"
+      )
+
+  # The fingerprint is the one of ADR 0005, item 2: a second start of the same Card is dropped.
+  # A start of an Engineer holds the Card text and the Epic of its Card (conductor#526).
+  defp command(scope, :start_engineer, %{"card" => card}) when is_binary(card),
+    do:
+      keep(
+        scope,
+        StateKeeper.with_card_text(%{
+          command: :start_engineer,
+          card: card,
+          fingerprint: "#{card}:start_engineer"
+        }),
+        "a start_engineer of #{card} is kept already, so ObanUniqueJob dropped this one"
       )
 
   defp command(_scope, name, _params),

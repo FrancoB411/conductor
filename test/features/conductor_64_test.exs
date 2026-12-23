@@ -254,8 +254,8 @@ defmodule Conductor.Features.Conductor64Test do
             model: nil,
             tool: nil
           },
-          # The API keeps the add of a filed Card to Draft (conductor#311).
-          %{command: :put_in_draft, card: card, fingerprint: "#{card}:put_in_draft"},
+          # The API keeps the add of a filed Card to Draft, with the time of the request (conductor#311, conductor#714).
+          %{command: :put_in_draft, card: card, fingerprint: "#{card}:put_in_draft:1"},
           # The API keeps the link and the unlink of a blocker, with the blocker and the time of the request
           # (conductor#338).
           %{
