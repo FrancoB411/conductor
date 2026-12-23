@@ -10,7 +10,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReaderTest do
   Card 499 keeps the rule "The Sensor reads the Cards of a closed milestone once, not on each read": given a closed
   milestone whose graph the kept roadmap holds with the same close date, the reader reads no Cards of it.
 
-  Card 715: the Fact names each repo whose milestone of a title is still open, with the address of its page.
+  conductor#715: the Fact names each repo whose milestone of a title is still open, with the address of its page.
   """
 
   # Not async: the test GitHost is a named process, and the test names the roadmap milestone in the app's config.
