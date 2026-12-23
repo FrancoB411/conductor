@@ -206,6 +206,21 @@ defmodule Conductor.Authorizer.GrantLineTest do
       assert GrantLine.read("build harness#5", context) == {:grants, [move("harness#5")]}
     end
 
+    test "the bare numbers of a line are those of the short form alone (conductor#713)" do
+      assert GrantLine.bare_numbers("build 446, conductor#447 and 759.") == ["446", "759"]
+      assert GrantLine.bare_numbers("Start 446, then stop at 5") == ["446"]
+
+      for line <- [
+            "build conductor#446",
+            "build 446 failed again",
+            "move conductor#446 into Build",
+            "set max_running_cards to 3",
+            "yes"
+          ] do
+        assert GrantLine.bare_numbers(line) == [], line
+      end
+    end
+
     test "a bare number of no held Card, or of Cards in two repos, grants nothing and says why" do
       context = %{reply: nil, cards: @held}
 

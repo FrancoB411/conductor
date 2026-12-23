@@ -66,4 +66,11 @@ defmodule Conductor.Authorizer do
   """
   @spec read_grant(String.t(), GrantLine.context()) :: GrantLine.result()
   defdelegate read_grant(line, context \\ %{reply: nil, cards: []}), to: GrantLine, as: :read
+
+  @doc """
+  Each bare number that the Owner's grant line `line` names as a Card, such as `["446"]` for "build 446"
+  (conductor#713).
+  """
+  @spec bare_numbers(String.t()) :: [String.t()]
+  defdelegate bare_numbers(line), to: GrantLine
 end

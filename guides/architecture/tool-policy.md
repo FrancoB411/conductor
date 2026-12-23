@@ -212,11 +212,15 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
     "Start card `<repo>#<n>`: `<title>`?", such as "Start card conductor#460: The milestone is the Epic?". So "yes"
     grants only the move that the Owner saw asked. A "yes" to any other question grants nothing;
   - `build <card>[, <card>][ and <card>]`, or `start` in place of `build`, which grants as the `move` form does. A
-    `<card>` is `<repo>#<n>`, or a bare `<n>`, as in "build 446", when exactly one Card that Conductor holds has that
-    number. When Cards of two repos have it, the line grants nothing, and the reply names the repos.
+    `<card>` is `<repo>#<n>`, or a bare `<n>`, as in "build 446", when exactly one Card has that
+    number, among the Cards that Conductor holds and the Cards in Draft on the Board. When Cards of two repos have it, the line grants nothing, and the reply names the repos.
 
   Any other line of the chat grants nothing. (kept by `test/architecture/no_ai_reads_a_grant_test.exs`,
   `test/features/conductor_447_test.exs` and `test/features/conductor_461_test.exs`)
+- **A bare number names the same Card before and after a restart.** Conductor holds no Draft Card after a start. So for
+  a line with a bare number, and for no other line, the DraftCards Sensor reads the Draft column from Gitea. When that read
+  fails, a number that no held Card has grants nothing, and the reply says that Conductor could not read the Board.
+  (kept by `test/features/conductor_713_test.exs` and `test/conductor/inputs/api/bare_number_test.exs`)
 - **Only an Owner line reaches the grant reader.** (kept by `test/conductor/inputs/api/hook_route_test.exs`)
   The hook route hands a line of the TechLead's chat to the grant reader only when the sender rule of section 3 of
   [Loop and State](loop-and-state.md#3-sensors) names the Owner as its sender. The to-do list that Conductor types, a

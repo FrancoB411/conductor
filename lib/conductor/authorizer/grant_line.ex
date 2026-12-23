@@ -93,7 +93,7 @@ defmodule Conductor.Authorizer.GrantLine do
   """
   @spec read(String.t(), context()) :: result()
   def read(line, context \\ %{reply: nil, cards: []}) do
-    words = line |> String.trim() |> String.trim_trailing(".")
+    words = words(line)
 
     case Enum.find_value(@forms, fn {form, regex} -> parts(form, Regex.run(regex, words)) end) do
       {:yes, _parts} -> yes(context.reply)
@@ -102,6 +102,21 @@ defmodule Conductor.Authorizer.GrantLine do
       nil -> {:error, @no_grant}
     end
   end
+
+  @doc """
+  Each bare number that `line` names as a Card, such as `["446"]` for "build 446 and conductor#447"; none for a line of
+  another form. The caller reads the Cards for these numbers only when there are some (conductor#713).
+  """
+  @spec bare_numbers(String.t()) :: [String.t()]
+  def bare_numbers(line) do
+    case Regex.run(@forms[:short], words(line)) do
+      [_words, cards] -> cards |> names() |> Enum.reject(&String.contains?(&1, "#"))
+      nil -> []
+    end
+  end
+
+  # The words of the line that the forms read: no space around them, and no full stop at the end.
+  defp words(line), do: line |> String.trim() |> String.trim_trailing(".")
 
   # The offer of the last line of the TechLead's reply: fixed words, one Card, its title, a question mark.
   @offer ~r/\AStart card ([\w.-]+#\d+): .+\?\z/
@@ -167,13 +182,15 @@ defmodule Conductor.Authorizer.GrantLine do
 
   # "build 446 and conductor#447": each bare number names the one Card of `held` with that number.
   defp short(words, held) do
-    names = Regex.scan(~r/[\w.-]+#\d+|\d+/, words) |> List.flatten() |> Enum.uniq()
-
-    case Enum.reduce_while(names, [], &resolve(&1, held, &2)) do
+    case Enum.reduce_while(names(words), [], &resolve(&1, held, &2)) do
       {:error, _why} = error -> error
       cards -> {:grants, cards |> Enum.reverse() |> Enum.uniq() |> Enum.map(&move/1)}
     end
   end
+
+  # Each Card that the short form names, once: `<repo>#<n>` or a bare `<n>`.
+  defp names(words),
+    do: Regex.scan(~r/[\w.-]+#\d+|\d+/, words) |> List.flatten() |> Enum.uniq()
 
   defp resolve(name, held, cards) do
     if String.contains?(name, "#") do
