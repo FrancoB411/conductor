@@ -62,11 +62,13 @@ defmodule Conductor.ConductorCommandTest do
     # The lines hold each secret form that the redaction of Conductor hides.
     refute lines |> Enum.map_join("\n", &Redact.redact/1) =~ "hidden-"
 
-    # The filter of the command also hides these: a header of two words, a map of Elixir, and a value with a space.
+    # The filter of the command also hides these: a header of two words, a map of Elixir, and a value with a space
+    # in double or single quotes.
     more = [
       "Authorization: token hidden-2",
       ~s(%{"password" => "hidden-8"}),
-      ~s(password: "hidden 9 hidden-9")
+      ~s(password: "hidden 9 hidden-9"),
+      "password: 'hidden 10 hidden-10'"
     ]
 
     unit(ctx, StartCopy.crashes(ctx.home, ctx.sessions, lines ++ more))

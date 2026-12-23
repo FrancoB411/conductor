@@ -66,9 +66,9 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 - The start stops and gives the name of each setting that has no value. It also stops when no Nix is on `PATH`.
 - When a copy of Conductor works, `conductor start` names it and starts no second copy.
 - After the start, `conductor start` waits until the new copy holds the Lock, for at most 2 minutes, and names the copy.
-  When the copy ends, or the time is over, it prints the last 20 lines of the server log, with each secret hidden, and
-  exits with 1. The start command ends with 0 only when a copy works. (kept by
-  `test/conductor/conductor_command_test.exs`)
+  When the copy ends, or the time is over, it prints the last 20 lines of the server log and exits with 1. It hides each
+  secret in these lines.
+- The start command ends with 0 only when a copy works. (kept by `test/conductor/conductor_command_test.exs`)
 - `conductor stop` stops the copy that works. The sessions of the TechLead and of each Engineer keep running.
 - `conductor status` names the state of the unit, the copy that works and its commit, the state of the two units of the
   machine metrics, and the pinned tools.

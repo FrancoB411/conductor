@@ -82,7 +82,7 @@ hide_secrets() {
   LC_ALL=C sed -E \
     -e 's/\b(Authorization[[:space:]]*:[[:space:]]*).*/\1[REDACTED]/I' \
     -e 's/\b(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+\/=-]*[0-9._~+\/=-][A-Za-z0-9._~+\/=-]*[A-Za-z0-9=]/\1 [REDACTED]/g' \
-    -e 's/((token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*"?[[:space:]]*(=>|[=:])[[:space:]]*)("[^"]*"|["'\'']?[^[:space:]"'\'',;&]+)/\1[REDACTED]/Ig' \
+    -e 's/((token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*"?[[:space:]]*(=>|[=:])[[:space:]]*)("[^"]*"|'\''[^'\'']*'\''|["'\'']?[^[:space:]"'\'',;&]+)/\1[REDACTED]/Ig' \
     -e 's/(\b[a-z][a-z0-9+.-]*:\/\/[^[:space:]:\/@]+:)[^[:space:]@\/]+@/\1[REDACTED]@/Ig' |
     while IFS= read -r line; do printf '%s\n' "${line//"$HOME"/\~}"; done
 }
