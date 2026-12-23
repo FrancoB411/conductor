@@ -123,11 +123,12 @@ test("the page matches its design", async ({ page, browser }, testInfo) => {
 // what the scene shows: the motion (data-live), the still picture (data-still), a canvas, the picture. `fail` makes
 // the motion fail in a browser that runs it: "error" answers app.js with a script that throws, so no motion starts and
 // the 3-second limit picks the still picture; "context" gives the canvases no 2D context, so the motion fails at once.
+// The built site links app.js by its digest (conductor#712), so the route takes that address too.
 async function openHero(page, { url = landing, fail } = {}) {
   const requests = []
   page.on("request", (request) => requests.push(new URL(request.url()).pathname))
   if (fail === "error")
-    await page.route(/\/assets\/js\/app\.js/, (route) =>
+    await page.route(/\/assets\/js\/app(-[0-9a-f]{32})?\.js/, (route) =>
       route.fulfill({ contentType: "text/javascript", body: 'throw new Error("the motion fails")' }),
     )
   if (fail === "context") await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null })

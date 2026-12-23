@@ -18,7 +18,8 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
     Build, Review, or nil (conductor#569).
   - **The Milestones panel (conductor#485):** every open milestone of the organization, with its id, its page and its
     count, and the graph of each, as for a milestone of the Board. One title in two repos is one milestone, with the
-    id and the page of its oldest open repo milestone.
+    id and the page of its oldest open repo milestone. It names each repo whose milestone is still open, with its page
+    (conductor#715).
   - **The Shipped panel (conductor#499):** every closed milestone of the organization, with its close and its graph. A
     title is closed when each of its repo milestones is closed, and its close is the newest of theirs. The reader
     reads the Cards of a closed milestone once: when the roadmap that the StateKeeper keeps holds its graph with the
@@ -263,12 +264,16 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
         closed_at =
           found |> Enum.flat_map(&time(&1.closed_at)) |> Enum.max(DateTime, fn -> nil end)
 
-        found |> Enum.min_by(& &1.id) |> as_milestone("closed", closed_at)
+        found |> Enum.min_by(& &1.id) |> as_milestone("closed", closed_at, [])
 
       open ->
-        open |> Enum.min_by(& &1.id) |> as_milestone("open", nil)
+        open |> Enum.min_by(& &1.id) |> as_milestone("open", nil, open_in(open))
     end
   end
+
+  # The repo and the page of each open repo milestone of `open`, by the name of the repo (conductor#715).
+  defp open_in(open),
+    do: open |> Enum.map(&Map.take(&1, [:repo, :url])) |> Enum.sort_by(& &1.repo)
 
   # The time of the close of a milestone, from the ISO 8601 text that the GitHost gives: a list of one time, or an empty
   # list when the GitHost gives no time or a text that is no time. An unknown close does not stop the read
@@ -282,7 +287,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
 
   defp time(_none), do: []
 
-  defp as_milestone(found, state, closed_at),
+  defp as_milestone(found, state, closed_at, open_in),
     do: %{
       id: found.id,
       title: found.title,
@@ -291,7 +296,8 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
       url: found.url,
       open: found.open,
       closed: found.closed,
-      closed_at: closed_at
+      closed_at: closed_at,
+      open_in: open_in
     }
 
   # The repos of the Cards of `read` of each milestone, by its title, but for the milestone titled `skip`.

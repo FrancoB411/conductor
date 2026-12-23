@@ -51,7 +51,9 @@ defmodule Conductor.Core.Facts.Dependencies do
 
   @typedoc """
   A milestone of the Fact: a milestone of the GitHost, joined over the repos of its title, and the time of its close,
-  nil while it is open (conductor#499). A milestone that the reader reads by its name alone has no close.
+  nil while it is open (conductor#499). `open_in` names each repo whose milestone of the title is still open, with the
+  address of its page (conductor#715). A milestone that the reader reads by its name alone has no close and no
+  `open_in`.
   """
   @type milestone :: %{
           required(:id) => pos_integer(),
@@ -61,7 +63,8 @@ defmodule Conductor.Core.Facts.Dependencies do
           required(:url) => String.t(),
           required(:open) => non_neg_integer(),
           required(:closed) => non_neg_integer(),
-          optional(:closed_at) => DateTime.t() | nil
+          optional(:closed_at) => DateTime.t() | nil,
+          optional(:open_in) => [%{repo: String.t(), url: String.t()}]
         }
 
   @type t :: %__MODULE__{
