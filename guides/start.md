@@ -62,7 +62,9 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
   `AI_TOOL_PROGRAM` and the program. The old Conductor keeps running.
 - The start stops and gives the name of each setting that has no value. It also stops when no Nix is on `PATH`.
 - When a copy of Conductor works, `conductor start` names it and starts no second copy.
-- `conductor stop` stops the copy that works. The sessions of the TechLead and of each Engineer keep running.
+- `conductor stop` stops each copy of Conductor that runs, also right after a Deploy. When a copy still runs after
+  60 seconds, the command fails and names the copy. The sessions of the TechLead and of each Engineer keep running.
+  (kept by `test/conductor/conductor_command_test.exs` and `test/features/conductor_739_test.exs`)
 - `conductor status` names the state of the unit, the copy that works and its commit, the state of the two units of the
   machine metrics, and the pinned tools.
 - The one-time setup also starts two units, and systemd starts them at each boot before `conductor`.

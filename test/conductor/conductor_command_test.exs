@@ -3,7 +3,11 @@ defmodule Conductor.ConductorCommandTest do
   # the TechLead, and a start that fails ends with its error. The stand-in systemctl (test/fixtures/shell/systemd) runs
   # a unit of this test, whose start succeeds or fails; the stand-in sudo runs its command as the test's user, who is
   # the unit's user.
+  # dendral/conductor#739: "The stop command leaves no copy running". `conductor stop` runs on stand-in copies
+  # (test/support/copies.ex).
   use ExUnit.Case, async: true
+
+  alias Conductor.Test.Copies
 
   @moduletag :tmp_dir
   @attach "Open the TechLead: conductor attach tech-lead"
@@ -85,5 +89,63 @@ defmodule Conductor.ConductorCommandTest do
     {out, 0} = conductor(ctx, "status")
     assert out =~ "conductor: the unit conductor-metrics is active.\n"
     assert out =~ "conductor: the unit conductor-node-exporter is inactive.\n"
+  end
+
+  describe "conductor stop" do
+    setup %{tmp_dir: tmp} do
+      dir = Path.join(tmp, "copies")
+      {:ok, %{copies: Copies.home(dir)}}
+    end
+
+    test "ends the copy that watches, waits until it is gone, then ends the holder", %{copies: c} do
+      Copies.start(c, "green", "old-commit", "watch")
+      Copies.start(c, "blue", "new-commit", "hold")
+
+      assert {_out, 0} = Copies.stop(c)
+      assert Copies.ended(c.home) == ["green", "blue"]
+      assert Copies.running(c.home) == []
+      refute File.exists?(Copies.failed(c.home))
+    end
+
+    test "exits with an error that names a watcher that does not end, and leaves the holder", %{
+      copies: c
+    } do
+      Copies.start(c, "green", "old-commit", "deaf")
+      Copies.start(c, "blue", "new-commit", "hold")
+
+      {out, code} = Copies.stop(c, [{"CONDUCTOR_STOP_SECS", "1"}])
+      assert code == 1
+      assert out =~ "conductor: green still runs"
+      refute out =~ "Conductor stopped"
+      # The end of the holder would hand its Lock to the watcher.
+      assert Copies.ended(c.home) == []
+      refute File.exists?(Copies.failed(c.home))
+    end
+
+    test "ends a standby that a Deploy starts at that moment", %{copies: c} do
+      Copies.start(c, "blue", "old-commit", "deploy")
+
+      assert {_out, 0} = Copies.stop(c)
+      # The Deploy started the standby after the stop began.
+      assert length(Copies.started(c.home)) == 2
+      assert Copies.running(c.home) == []
+      assert Copies.lock_free?(c.home)
+    end
+
+    test "ends each copy also when the unit is not active, as after a stop that failed", %{
+      copies: c
+    } do
+      Copies.start(c, "blue", "new-commit", "hold")
+      File.write!(Map.new(c.env)["FAKE_SYSTEMD_STATE"], "failed\n")
+
+      assert {_out, 0} = Copies.stop(c)
+      assert Copies.running(c.home) == []
+    end
+
+    test "says that nothing runs when no copy runs", %{copies: c} do
+      File.write!(Map.new(c.env)["FAKE_SYSTEMD_STATE"], "inactive\n")
+      {out, 0} = Copies.stop(c)
+      assert out =~ "conductor: no copy runs: nothing to stop."
+    end
   end
 end

@@ -42,7 +42,7 @@ test/fixtures/shell/nix/nix  # stand-in for nix in the tests of scripts/start.sh
 test/fixtures/shell/tmux  # stand-in for tmux, which CI does not have
 test/fixtures/shell/sudo  # stand-in for sudo, so a test makes no Linux user (conductor#107)
 test/fixtures/shell/systemd/systemctl  # stand-in for systemctl, so a test changes no systemd of the machine (conductor#622)
-test/fixtures/shell/release  # stand-in for the release of a copy that holds the Lock, in the tests of conductor stop (conductor#622)
+test/fixtures/shell/release  # stand-in for the release of a copy, in the tests of conductor stop (conductor#622, conductor#739)
 test/fixtures/shell/deploy/build  # stand-in for the build of a copy in the Deploy tests
 test/fixtures/shell/deploy/copy  # stand-in for the server of a copy in the Deploy tests
 test/fixtures/shell/deploy/migrate  # stand-in for the migration of a copy in the Deploy tests
