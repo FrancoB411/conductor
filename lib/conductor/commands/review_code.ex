@@ -5,10 +5,11 @@ defmodule Conductor.Commands.ReviewCode do
   `CodeReviewPassed`. The CommandPicker picks it once for each commit, and ObanUniqueJob drops a repeat.
 
   It reads the Card's comments first, and runs no review when one of that commit exists already: without a request, a
-  saved result is never sampled again. A request to run `CodeReviewPassed` again names its time in the job (`again`,
-  conductor#322), as for TellEngineer; with it, ReviewCode reviews the commit once more, the judge reads the history
-  as it is, and the marker names that time, so the review answers the request (conductor#473). It runs none either when the pull request has a newer commit; the review of that commit comes
-  with its own Event. When the newest review passed and its fingerprint equals that of the commit (the Card spec and
+  saved result is never sampled again. A request to run `CodeReviewPassed` again names its key in the job (`again`,
+  conductor#322): the time of a person's request, or the digest of a changed Card text (conductor#707). With it,
+  ReviewCode reviews the commit once more, the judge reads the history as it is, and the marker names that key, so the
+  review answers the request (conductor#473). A changed text that a review of the commit read already gets no other. It
+  runs none either when the pull request has a newer commit; the review of that commit comes with its own Event. When the newest review passed and its fingerprint equals that of the commit (the Card spec and
   the pull request's own change, `CodeReview.inputs/1` and `CodeReview.own_change/1`), it writes that pass again for
   the commit and calls no Reviewer (`Comment.carried/3`, conductor#590, conductor#651): an update of the branch from
   master keeps its pass, even when master changed the RULE rows or the line numbers of the pull request's files. A
@@ -68,9 +69,9 @@ defmodule Conductor.Commands.ReviewCode do
 
   # Whether a review of the commit exists and no request asks to review it again (conductor#322). A review that answered
   # the request of this job counts too: a job that a Deploy stopped after its comment writes no second one
-  # (conductor#696).
+  # (conductor#696). So does a review that read the changed Card text whose digest the job names (conductor#707).
   defp reviewed?(history, %{head: head, again: at}) when is_binary(at),
-    do: Enum.any?(history, &(&1.commit == head and &1.again == at))
+    do: Enum.any?(history, &(&1.commit == head and at in [&1.again, &1.spec]))
 
   defp reviewed?(history, %{head: head}), do: Enum.any?(history, &(&1.commit == head))
 
@@ -106,7 +107,7 @@ defmodule Conductor.Commands.ReviewCode do
 
     result =
       answer.text
-      |> CodeReview.judge(items, inputs.diff, history, rule_guides)
+      |> CodeReview.judge(items, inputs, history, rule_guides)
       |> CodeReview.with_spec(inputs.spec)
 
     GitHost.add_comment(card, Comment.text(result, head, fingerprint, params[:again]))

@@ -1,8 +1,9 @@
 defmodule Conductor.Core.Events.CheckRanAgain do
   @moduledoc """
   The Event the StateKeeper publishes after a `CardChanged` whose walk stops at a Check that the Owner or the TechLead
-  asked to run again (conductor#204). `again` is the time of the newest request, in Unix seconds as text. `commands`
-  holds the fix that the CommandPicker picks from that `CardChanged`, with the time added to its fingerprint
+  asked to run again (conductor#204). `again` is the time of the newest request, in Unix seconds as text, or
+  the digest of the changed Card text that asks for the code review (conductor#707). `commands`
+  holds the fix that the CommandPicker picks from that `CardChanged`, with `again` added to its fingerprint
   (`Conductor.Core.Fingerprinter.again/2`) and named in it (`:again`), with the name of the Check (`:check`,
   conductor#545). The name is context, not an input of the fix, so the fix key stays the same. The job queue keeps both
   in the fix job's args, so a restart rebuilds the request from there. When CI failed on two or more commits, the Fresh

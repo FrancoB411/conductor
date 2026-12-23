@@ -70,6 +70,9 @@ defmodule Conductor.Core.CodeReviewTest do
   -defmodule Old, do: nil
   """
 
+  # The commit that each review of this test judges, with its diff.
+  @change %{commit: "c0ffee1", diff: @diff}
+
   @rule "RULE testing.md#the-scenarios-are-the-acceptance-tests"
 
   defp items,
@@ -216,7 +219,7 @@ defmodule Conductor.Core.CodeReviewTest do
           "| DOD 9 | Fail | The report lists each test of the Card. | lib/report.ex:2 | No such line. |",
           "| SCORE | 7 | | | Fine. |"
         ])
-        |> CodeReview.judge(items(), @diff, [])
+        |> CodeReview.judge(items(), @change, [])
 
       assert Enum.map(result.rows, & &1.key) == ["DOD 1"]
       assert result.score == {"7", "Fine."}
@@ -238,7 +241,7 @@ defmodule Conductor.Core.CodeReviewTest do
         answer([
           "| DOD 2 | Fail | \"The report lists each test of the Card.\" | lib/report.ex:2 | Missing. |"
         ])
-        |> CodeReview.judge(items(), @diff, [])
+        |> CodeReview.judge(items(), @change, [])
 
       assert result.blocking == ["DOD 2"]
       assert [%{key: "DOD 2", blocks?: true}] = result.rows
@@ -258,7 +261,7 @@ defmodule Conductor.Core.CodeReviewTest do
         "| SCENARIO 1 | Fail | | lib/report.ex:2 | No citation. |"
       ]
 
-      result = rows |> answer() |> CodeReview.judge(items(), @diff, [])
+      result = rows |> answer() |> CodeReview.judge(items(), @change, [])
       assert result.blocking == []
       assert Enum.all?(result.rows, &(not &1.blocks?))
       assert result.verdict == "pass"
@@ -269,7 +272,7 @@ defmodule Conductor.Core.CodeReviewTest do
         answer([
           "| #{@rule} | Fail | A test must fail when the change is removed. | lib/report.ex:2 | No test. |"
         ])
-        |> CodeReview.judge(items(), @diff, [])
+        |> CodeReview.judge(items(), @change, [])
 
       assert result.blocking == [@rule]
     end
@@ -301,7 +304,7 @@ defmodule Conductor.Core.CodeReviewTest do
     test "a Fail blocks when it quotes the line and names a check file of the line that the diff lacks" do
       result =
         answer(["| ENFORCED 1 | Fail | #{@enforced} | test/report_test.exs | Add the test. |"])
-        |> CodeReview.judge(enforced_items([@enforced]), @diff, [])
+        |> CodeReview.judge(enforced_items([@enforced]), @change, [])
 
       assert result.blocking == ["ENFORCED 1"]
     end
@@ -319,7 +322,7 @@ defmodule Conductor.Core.CodeReviewTest do
           ] do
         result =
           answer(["| ENFORCED 1 | Fail | #{line} | #{where} | Missing. |"])
-          |> CodeReview.judge(enforced_items([line]), diff, [])
+          |> CodeReview.judge(enforced_items([line]), %{@change | diff: diff}, [])
 
         assert result.blocking == [], "#{line} / #{where} blocked"
       end
@@ -354,7 +357,7 @@ defmodule Conductor.Core.CodeReviewTest do
     test "a Guide line with no kept by fails the row, and names the line and the text to add" do
       result =
         answer(["| ENFORCED 1 | Pass | | | Fine. |"])
-        |> CodeReview.judge(enforced_items([@quoted]), @diff, [], guides("#{@rule}."))
+        |> CodeReview.judge(enforced_items([@quoted]), @change, [], guides("#{@rule}."))
 
       assert result.blocking == ["ENFORCED 1"]
 
@@ -375,7 +378,7 @@ defmodule Conductor.Core.CodeReviewTest do
     test "a checked by review line asks for its reason in the Guide" do
       result =
         answer([])
-        |> CodeReview.judge(enforced_items([@by_review]), @diff, [], guides("#{@rule}."))
+        |> CodeReview.judge(enforced_items([@by_review]), @change, [], guides("#{@rule}."))
 
       assert [%{reason: reason}] = Enum.filter(result.rows, &(&1.key == "ENFORCED 1"))
       assert reason =~ "`(checked by review: no code reads a screen)`"
@@ -391,7 +394,7 @@ defmodule Conductor.Core.CodeReviewTest do
           ] do
         result =
           answer(["| ENFORCED 1 | Pass | | | Fine. |"])
-          |> CodeReview.judge(enforced_items([line]), @diff, [], guides(guide_line))
+          |> CodeReview.judge(enforced_items([line]), @change, [], guides(guide_line))
 
         assert result.blocking == [], "#{line} / #{guide_line} blocked"
       end
@@ -402,7 +405,7 @@ defmodule Conductor.Core.CodeReviewTest do
         answer([])
         |> CodeReview.judge(
           enforced_items([@quoted]),
-          @diff,
+          @change,
           [],
           guides("#{@rule} (kept by `test/x_test.exs`).")
         )
@@ -419,7 +422,7 @@ defmodule Conductor.Core.CodeReviewTest do
       round_1 = %Review{card: "c#1", commit: "a", round: 1, blocking: ["DOD 2"], verdict: "fail"}
 
       result =
-        answer([@fail_dod_2, @fail_scenario_2]) |> CodeReview.judge(items(), @diff, [round_1])
+        answer([@fail_dod_2, @fail_scenario_2]) |> CodeReview.judge(items(), @change, [round_1])
 
       assert result.round == 2
       assert result.blocking == ["DOD 2"]
@@ -437,15 +440,50 @@ defmodule Conductor.Core.CodeReviewTest do
               verdict: "fail"
             }
 
-      result = answer([@fail_dod_2]) |> CodeReview.judge(items(), @diff, history)
+      result = answer([@fail_dod_2]) |> CodeReview.judge(items(), @change, history)
       assert {result.round, result.verdict} == {3, "stop"}
 
-      passed = answer(["| DOD 2 | Pass | | | |"]) |> CodeReview.judge(items(), @diff, history)
+      passed = answer(["| DOD 2 | Pass | | | |"]) |> CodeReview.judge(items(), @change, history)
       assert {passed.round, passed.verdict} == {3, "pass"}
     end
 
+    test "only a push spends a fix try: each more review of one commit keeps its round (conductor#707)" do
+      reviewed = fn commits ->
+        for commit <- commits,
+            do: %Review{
+              card: "c#1",
+              commit: commit,
+              round: 1,
+              blocking: ["DOD 2"],
+              verdict: "fail"
+            }
+      end
+
+      # The commits that Conductor reviewed before, and the round and the verdict of the review of c0ffee1 now.
+      for {before, round, verdict} <- [
+            {[], 1, "fail"},
+            {["c0ffee1"], 1, "fail"},
+            {["c0ffee1", "c0ffee1", "c0ffee1"], 1, "fail"},
+            {["a"], 2, "fail"},
+            {["a", "a", "c0ffee1", "c0ffee1"], 2, "fail"},
+            {["a", "b"], 3, "stop"},
+            {["a", "b", "c0ffee1"], 3, "stop"},
+            {["a", "b", "c"], 4, "stop"}
+          ] do
+        result = answer([@fail_dod_2]) |> CodeReview.judge(items(), @change, reviewed.(before))
+
+        assert {before, result.round, result.verdict} == {before, round, verdict}
+      end
+    end
+
+    test "a second review of one commit cannot add a blocking row (conductor#707)" do
+      before = %Review{card: "c#1", commit: "c0ffee1", round: 1, blocking: [], verdict: "pass"}
+      result = answer([@fail_dod_2]) |> CodeReview.judge(items(), @change, [before])
+      assert {result.round, result.blocking, result.verdict} == {1, [], "pass"}
+    end
+
     test "no Score row is recorded as none" do
-      assert CodeReview.judge("No table at all.", items(), @diff, []).score ==
+      assert CodeReview.judge("No table at all.", items(), @change, []).score ==
                {"none", "The Reviewer gave no Score row."}
     end
   end
@@ -477,8 +515,10 @@ defmodule Conductor.Core.CodeReviewTest do
                 )
             ) do
         Enum.reduce(rounds, [], fn rows, history ->
+          change = %{@change | commit: "commit-#{length(history)}"}
+
           result =
-            rows |> Enum.map(&line/1) |> answer() |> CodeReview.judge(items(), @diff, history)
+            rows |> Enum.map(&line/1) |> answer() |> CodeReview.judge(items(), change, history)
 
           case List.last(history) do
             nil -> :first
@@ -584,7 +624,7 @@ defmodule Conductor.Core.CodeReviewTest do
     test "the marker gives back the commit, the round, the blocking rows and the verdict" do
       result =
         answer([@fail_dod_2, "| SCORE | 6 | | | Add the list. |"])
-        |> CodeReview.judge(items(), @diff, [])
+        |> CodeReview.judge(items(), @change, [])
 
       text = Comment.text(result, "c0ffee1", "v1:abc")
 
@@ -637,8 +677,8 @@ defmodule Conductor.Core.CodeReviewTest do
 
       texts = [
         "A comment with no marker.\n| SCORE | 2 |  |  |  | No review. |",
-        Comment.text(CodeReview.judge(six, items(), @diff, []), "c0ffee1", "v1:abc"),
-        Comment.text(CodeReview.judge(none, items(), @diff, []), "c0ffee2", "v1:abd")
+        Comment.text(CodeReview.judge(six, items(), @change, []), "c0ffee1", "v1:abc"),
+        Comment.text(CodeReview.judge(none, items(), @change, []), "c0ffee2", "v1:abd")
       ]
 
       assert Comment.scores(texts) == [
@@ -713,7 +753,7 @@ defmodule Conductor.Core.CodeReviewTest do
         rated_answer([
           "| #{@short} | Fail | Write a sentence of at most 25 words. | lib/report.ex:2 | A sentence of 30 words. |"
         ])
-        |> CodeReview.judge(rated_items(), @diff, [])
+        |> CodeReview.judge(rated_items(), @change, [])
 
       assert [%{key: @short, result: "Rated", reason: "A sentence of 30 words.", blocks?: false}] =
                result.rows
@@ -737,7 +777,7 @@ defmodule Conductor.Core.CodeReviewTest do
         rated_answer([
           "| #{@short} | Fail | Write a sentence of at most 25 words. | lib/report.ex:2 | Long. |"
         ])
-        |> CodeReview.judge(rated_items(), @diff, history)
+        |> CodeReview.judge(rated_items(), @change, history)
 
       assert result.blocking == []
       assert result.verdict == "pass"
@@ -749,7 +789,7 @@ defmodule Conductor.Core.CodeReviewTest do
           "| #{@short} | Fail | Write a sentence of at most 25 words. | lib/report.ex:2 | Long. |",
           "| #{@links} | Fail | Link each Card that you name. | lib/report.ex:2 | No link. |"
         ])
-        |> CodeReview.judge(rated_items(), @diff, [])
+        |> CodeReview.judge(rated_items(), @change, [])
 
       text = Comment.text(result, "c0ffee1", "v1:abc", "2026-12-20T10:00:00Z")
 
@@ -763,7 +803,7 @@ defmodule Conductor.Core.CodeReviewTest do
     end
 
     test "a review with no rated miss writes no rated field" do
-      result = rated_answer([]) |> CodeReview.judge(rated_items(), @diff, [])
+      result = rated_answer([]) |> CodeReview.judge(rated_items(), @change, [])
       text = Comment.text(result, "c0ffee1", "v1:abc")
 
       refute text =~ "rated="
@@ -785,7 +825,7 @@ defmodule Conductor.Core.CodeReviewTest do
         rated_answer([
           "| #{@checked} | Fail | Name each Card with its title. | lib/report.ex:2 | No title. |"
         ])
-        |> CodeReview.judge(rated_items(), @diff, [])
+        |> CodeReview.judge(rated_items(), @change, [])
 
       assert [%{key: @checked, result: "Fail", blocks?: true}] = result.rows
       assert result.blocking == [@checked]

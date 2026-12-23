@@ -12,7 +12,7 @@ Feature: A review verdict stands for the Card's text and the pull request's own 
   Scenario: A change of the Card reruns a failed review
     Given a failed review of the newest commit of a Card
     When the TechLead changes the Card's Definition of Done
-    Then the code review runs again on that commit, keyed with the time of the change, with no push
+    Then the code review runs again on that commit, keyed with the digest of the new text, with no push
 
   Scenario: A change of the Card does not rerun a passed review
     Given a passed review of the newest commit of a Card

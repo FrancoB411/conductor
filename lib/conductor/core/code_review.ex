@@ -17,10 +17,11 @@ defmodule Conductor.Core.CodeReview do
      names the Guide line and the text to add, and it needs no citation of the Reviewer. A RULE row of a guide section
      marked `(rated by review: ...)` never blocks (conductor#643). Its Fail shows as `Rated`. The comment records it
      in `rated`.
-  3. **The blocking set can only shrink.** In each round after the first, a row blocks only when it blocked in the
-     round before. So a later round never adds a blocking row.
+  3. **The blocking set can only shrink.** In each review after the first, a row blocks only when it blocked in the
+     review before. So a later review never adds a blocking row.
   4. **A budget of fix tries.** The Engineer gets `@fix_tries` tries; when the review after the last try still blocks,
-     the verdict is `stop`, and the Card waits for the Owner.
+     the verdict is `stop`, and the Card waits for the Owner. Only a push spends a try (conductor#707): the round counts
+     the reviewed commits, so one more review of the same commit keeps its round.
 
   The Score row is recorded with its reason; it does not gate the merge.
   """
@@ -31,7 +32,7 @@ defmodule Conductor.Core.CodeReview do
   alias Conductor.Core.Facts.CodeReview, as: Review
   alias Conductor.Core.Fingerprinter
 
-  # The fix tries of the Engineer: at most three reviews of a Card.
+  # The fix tries of the Engineer: at most three reviewed commits of a Card.
   @fix_tries 2
 
   @typedoc "One row of the review: the Reviewer's row, and whether it blocks the merge."
@@ -136,10 +137,10 @@ defmodule Conductor.Core.CodeReview do
   defdelegate guides(files), to: EnforcedRules
 
   @doc """
-  Judges the Reviewer's `answer` for `items`, the checklist, and `diff`, the diff of the pull request, after the
-  earlier reviews `history` of the Card, oldest first: the rows of the checklist, the Score, the round, the blocking
-  rows and the verdict. In the first round every verified Fail row blocks; in each later round, only those that blocked
-  in the round before.
+  Judges the Reviewer's `answer` for `items`, the checklist, and `change`, the commit of the pull request and its diff,
+  after the earlier reviews `history` of the Card, oldest first: the rows of the checklist, the Score, the round, the
+  blocking rows and the verdict. In the first review every verified Fail row blocks; in each later review, only those
+  that blocked in the review before. The round is the count of the commits of `history` and `change`.
 
   `guides` are the Guides of the Card's repo at the commit of the pull request, each `{path, text}` (conductor#287).
   The code check `EnforcedRules` fails an `ENFORCED` row whose quoted Rule is in a Guide line that does not name its Check:
@@ -148,18 +149,22 @@ defmodule Conductor.Core.CodeReview do
   @spec judge(
           String.t(),
           [%{key: String.t(), text: String.t()}],
-          String.t(),
+          %{
+            required(:commit) => String.t(),
+            required(:diff) => String.t(),
+            optional(atom()) => term()
+          },
           [Review.t()],
           [EnforcedRules.guide()]
         ) :: result()
-  def judge(answer, items, diff, history, guides \\ []) do
+  def judge(answer, items, %{commit: commit, diff: diff}, history, guides \\ []) do
     {score, rows, texts} = rows(answer, items)
     {rows, checked} = EnforcedRules.check(rows, items, guides)
 
     blocking =
       (verified(rows, texts, diff) ++ checked) |> blocking(Enum.at(history, -1))
 
-    round = length(history) + 1
+    round = round(history, commit)
 
     %{
       rows: Enum.map(rows, &Map.put(&1, :blocks?, &1.key in blocking)),
@@ -170,6 +175,10 @@ defmodule Conductor.Core.CodeReview do
       verdict: verdict(blocking, round)
     }
   end
+
+  # The count of the reviewed commits, with `commit`: only a push spends a fix try (conductor#707).
+  defp round(history, commit),
+    do: [commit | Enum.map(history, & &1.commit)] |> Enum.uniq() |> length()
 
   defp rated(rows), do: for(%{result: "Rated", key: key} <- rows, do: key)
 

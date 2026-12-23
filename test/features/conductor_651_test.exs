@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor651Test do
   # dendral/conductor#651: a code review verdict stands for the Card's text and the pull request's own change. A pass
   # carries over an update of the branch from master, even when master changed RULE text and the line numbers of the
   # pull request's files. A change of the Card after a failed review runs the review again on the same commit, keyed
-  # with the time of the change, with no push. A change of the Card after a pass runs no review. It drives the real
+  # with the change of the text, with no push. A change of the Card after a pass runs no review. It drives the real
   # Gitea Adapter through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex), as the tests of conductor#473
   # and conductor#590 do.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor651Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
@@ -167,18 +168,17 @@ defmodule Conductor.Features.Conductor651Test do
     :ok
   end
 
-  defthen ~r/^the code review runs again on that commit, keyed with the time of the change, with no push\z/,
+  defthen ~r/^the code review runs again on that commit, keyed with the digest of the new text, with no push\z/,
           _,
           %{card: card} do
     assert %{head: "c0ffee1"} = Twin.pull_request(card)
     assert length(FakeReviewer.calls(card)) == 2
 
-    # The rerun names the time of the change: the newest edit of the Card, in Unix seconds.
-    {:ok, edited, 0} = DateTime.from_iso8601(StateKeeper.card(card).updated_at)
-    at = Integer.to_string(DateTime.to_unix(edited))
+    # The rerun names the change by the digest of the new text (conductor#707).
+    digest = CodeReview.spec_digest(@amended)
     assert [_failed, again] = reviews(card)
     assert again =~ "commit=c0ffee1 "
-    assert again =~ "verdict=pass again=#{at} -->"
+    assert again =~ "verdict=pass again=#{digest} -->"
 
     # The rerun answered the change: a later tick reviews nothing again.
     ticks(card, 2)

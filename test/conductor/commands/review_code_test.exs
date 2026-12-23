@@ -11,6 +11,7 @@ defmodule Conductor.Commands.ReviewCodeTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.ReviewCode
+  alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
   alias Conductor.FakeReviewer
   alias Conductor.Inputs.Sensors.GitHost, as: GitHostSensor
@@ -95,6 +96,33 @@ defmodule Conductor.Commands.ReviewCodeTest do
     assert {:ok, [_first, second]} = Fake.comments(card)
     assert second =~ "commit=c0ffee2 "
     assert second =~ "round=2 "
+  end
+
+  test "a changed Card text gets one more review of the commit, and a person's request always gets one (conductor#707)",
+       %{card: card} do
+    changed = @text <> "\nThe TechLead answered.\n"
+    digest = CodeReview.spec_digest(changed)
+    job = %{card: card, card_text: @text, head: "c0ffee1"}
+    amended = %{job | card_text: changed} |> Map.put(:again, digest)
+
+    assert ReviewCode.run(Scope.system(), job) == :ok
+    assert ReviewCode.run(Scope.system(), amended) == :ok
+    assert ReviewCode.run(Scope.system(), amended) == :ok
+    assert length(FakeReviewer.calls(card)) == 2
+
+    # The job names a text that the first review read: no other review.
+    first = Map.put(job, :again, CodeReview.spec_digest(@text))
+    assert ReviewCode.run(Scope.system(), first) == :ok
+    assert length(FakeReviewer.calls(card)) == 2
+
+    # A person's request names its time, and gives one new review of the same text and the same round.
+    asked = Map.put(amended, :again, "1797832800")
+    assert ReviewCode.run(Scope.system(), asked) == :ok
+    assert ReviewCode.run(Scope.system(), asked) == :ok
+    assert length(FakeReviewer.calls(card)) == 3
+    assert {:ok, [_first, _amended, last]} = Fake.comments(card)
+    assert last =~ "round=1 "
+    assert last =~ "again=1797832800"
   end
 
   test "a pull request with a newer commit is not reviewed at the older one", %{card: card} do

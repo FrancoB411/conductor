@@ -40,6 +40,22 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
     )
   end
 
+  # The process id of the standby, once the check knows it. The standby writes its pid file before the check gets the
+  # result of the start, and a stop of the work in between finds no standby to stop.
+  defp standby(world) do
+    DeployWorld.eventually(
+      fn -> match?(%{job: %{pid: pid}} when is_integer(pid), :sys.get_state(Check)) end,
+      "no standby started"
+    )
+
+    DeployWorld.eventually(
+      fn -> DeployWorld.copy_pid(world.home, "green") end,
+      "the standby wrote no pid"
+    )
+
+    DeployWorld.copy_pid(world.home, "green")
+  end
+
   # The two parts of a Deploy job, as the check runs them; a standby that did not pass is stopped. A failed build gives
   # `{:error, step, why}`, a failed smoke test `{:error, why}`.
   defp deploy(copy, commit) do
@@ -149,12 +165,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       start_copy()
       DeployWorld.commit(world, "b.txt")
 
-      DeployWorld.eventually(
-        fn -> DeployWorld.copy_pid(world.home, "green") end,
-        "no standby started"
-      )
-
-      pid = DeployWorld.copy_pid(world.home, "green")
+      pid = standby(world)
       assert Shell.alive?(pid)
 
       stop_supervised!(Deploy.Supervisor)
@@ -168,12 +179,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       start_copy()
       DeployWorld.commit(world, "b.txt")
 
-      DeployWorld.eventually(
-        fn -> DeployWorld.copy_pid(world.home, "green") end,
-        "no standby started"
-      )
-
-      pid = DeployWorld.copy_pid(world.home, "green")
+      pid = standby(world)
 
       # The stop sends KILL and returns. Under CI load, the kernel can end the standby a moment later. A process cannot
       # ignore KILL, so the test waits for its end.
