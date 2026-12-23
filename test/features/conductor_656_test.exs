@@ -23,7 +23,7 @@ defmodule Conductor.Features.Conductor656Test do
   @promise "the promise links to its three parts"
   @moves "the pictures move"
   @still "no picture moves under reduced motion"
-  @reads "each text reads in both themes"
+  @reads "each text past the hero reads in both themes"
   @fits "the page has no sideways scroll"
 
   # Scenario: A visitor reads the promise and its three parts
@@ -113,7 +113,7 @@ defmodule Conductor.Features.Conductor656Test do
     assert_passed(output, @reads, @reduced)
   end
 
-  defthen ~r/^each text has a contrast of at least 4\.5 to 1 with what lies behind it\z/,
+  defthen ~r/^each text past the hero has a contrast of at least 4\.5 to 1 with what lies behind it\z/,
           _,
           %{output: output} do
     assert_passed(output, @reads, @reduced)

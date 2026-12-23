@@ -18,14 +18,20 @@ deployed site before the launch".
 2. **The deployed site changes before the v0.2.1 launch.** The Owner said: "Okay, this looks terrific. Let's ship and
    deploy it. Just make sure that you don't get rid of the existing functionality of the themes and everything." This
    ends the earlier rule.
+3. **Only the landing page takes the stronger accent.** The accent of the light theme is too pale for text over the
+   drifting lights of that page. So the landing page draws its accent as `--accent-strong`, a darker green in light. In
+   dark it is the same green as before. The read-back of the Card names this change.
 
 ## Alternatives
 
 - **A separate static page for the public site.** Rejected: the two pages would drift apart, and the theme switch would
   need a second copy.
+- **A darker accent for the whole light theme.** Rejected: it changes each other page of the app, and the Card leaves
+  those pages out.
 
 ## Consequences
 
 - One change of the template changes both pages, and one set of baselines holds both.
 - The mockup's colors become the tokens of the theme, so the page keeps its light theme.
+- In light, the green of the landing page is darker than the green of the app's other pages.
 - The merge of the Card shows the new page to the public at once, before the launch.

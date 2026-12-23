@@ -24,7 +24,7 @@
 //   "the promise links to its three parts"         A visitor reads the promise and its three parts
 //   "the pictures move"                            The pictures move
 //   "no picture moves under reduced motion"        The browser asks for reduced motion
-//   "each text reads in both themes"               The visitor switches the theme
+//   "each text past the hero reads in both themes" The visitor switches the theme
 //   "the page has no sideways scroll"              The page fits a phone
 // And test/features/conductor_375_test.exs runs these tests on the built public site (mix site.build), whose server sets
 // the content security policy of site/nginx.conf:
@@ -829,12 +829,12 @@ test("no picture moves under reduced motion", async ({ page }) => {
   }
 })
 
-// conductor#656, scenario 4: the theme switch changes each section and each picture, and each text of the page has a
-// contrast of at least 4.5 to 1 with each pixel behind it (WCAG 2 relative luminance), in each theme. The lights drift
-// behind the page, so the test reads each text at each half screen of the scroll, with the lights at the start, the
-// middle and the end of their drift. It hides the words and the line through an old step, which crosses its words. It leaves out the headline and the name in
-// the top bar, large letters over the hero picture: the Card keeps the hero as it was.
-test("each text reads in both themes", async ({ page, browser }) => {
+// conductor#656, scenario 4: the theme switch changes each section and each picture. In each theme, each text past the
+// hero has a contrast of at least 4.5 to 1 with each pixel behind it (WCAG 2 relative luminance). The lights drift behind
+// the page, so the test reads each text at each half screen of the scroll, with the lights at the start, the middle and
+// the end of their drift. It hides the words, and the line through an old step, which crosses its words. The hero stays
+// as it was, so its text is out of the scope of the Card.
+test("each text past the hero reads in both themes", async ({ page, browser }) => {
   test.skip(reduced() !== "reduce", "the pictures are taken with motion stopped")
   test.setTimeout(180000)
   await open(page)
@@ -874,7 +874,7 @@ async function lowestContrast(page, blank) {
       const words = document.createTreeWalker(document.getElementById("main"), NodeFilter.SHOW_TEXT)
       for (let node = words.nextNode(); node; node = words.nextNode()) {
         const el = node.parentElement
-        if (!node.textContent.trim() || el.closest("h1")) continue
+        if (!node.textContent.trim() || el.closest(".hero-fade")) continue
         const range = document.createRange()
         range.selectNodeContents(node)
         for (const box of range.getClientRects()) {

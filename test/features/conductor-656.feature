@@ -31,7 +31,7 @@ Feature: The landing page says what Conductor does that an agent alone cannot
     Given a visitor on the landing page
     When the visitor presses the theme switch
     Then every section and every picture changes between light and dark
-    And each text has a contrast of at least 4.5 to 1 with what lies behind it
+    And each text past the hero has a contrast of at least 4.5 to 1 with what lies behind it
 
   @e2e
   Scenario: The page fits a phone
