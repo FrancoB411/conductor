@@ -19,11 +19,12 @@ Take the time with `date -u +%Y%m%d%H%M%S`. Do not give a new record a number. T
 of the decision-log guide ([the decision](20261204143036-timestamp-decision-names.md)). The old numbered records keep
 their names.
 
-A new record has no "Date:" line. The timestamp in its name is its one date. Write the other three parts: Context,
-Decision and Consequences. The old records keep their "Date:" lines.
+Write the four parts of the shared guide: Date, Context, Decision and Consequences. The Date line holds the day of the
+decision, in the form `**Date:** Wed 2026-12-23`. The UTC time stays in the file name.
 
-An old record stays as written. A new record that changes a rule becomes the current record of its topic below, and
-the old record moves to the earlier records of that row. Add each new record to one row.
+An old record stays as written. A record that replaces another record, or a part of it, names that record. A new
+record that changes a rule becomes the current record of its topic below, and the old record moves to the earlier
+records of that row. Add each new record to one row.
 
 ## The Current Record of Each Topic
 
@@ -34,6 +35,7 @@ read a record for the why.
 | Topic | Current record | Earlier records |
 |---|---|---|
 | How the log keeps records | [A guide links the log once](20261205142109-guides-state-the-rule-and-link-the-log-once.md) | [Timestamp names](20261204143036-timestamp-decision-names.md), [0001](0001-record-decisions.md) |
+| The date of a record | [A Date line, as the shared guide asks](20261223165312-a-new-record-has-a-date-line.md) | [Timestamp names](20261204143036-timestamp-decision-names.md), its "Date:" rule |
 | The universal guides | [0030](0030-shared-guides-repo.md) |  |
 | AGENTS.md | [The locked-files rule is the one rule](20261204200451-agents-md-locked-files-only.md) |  |
 | Scopes and the Authorizer policy | [0002](0002-scopes-and-authorizer.md) |  |
