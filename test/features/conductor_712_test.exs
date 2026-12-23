@@ -9,8 +9,6 @@ defmodule Conductor.Features.Conductor712Test do
   # Each build runs `mix docs`.
   @moduletag {:timeout, :timer.minutes(10)}
 
-  import ExUnit.CaptureIO, only: [capture_io: 1]
-
   alias Conductor.BuiltSite
 
   @app_css Path.expand("../../assets/css/app.css", __DIR__)
@@ -125,7 +123,12 @@ defmodule Conductor.Features.Conductor712Test do
   end
 
   defp changed_release do
-    input = Path.join(Mix.Project.build_path(), "conductor_712.css")
+    input =
+      Path.join(
+        Mix.Project.build_path(),
+        "conductor_712#{System.get_env("MIX_TEST_PARTITION")}.css"
+      )
+
     File.write!(input, ~s(@import "#{@app_css}";\n#{@new_rule} { color: red; }\n))
     before = Application.fetch_env!(:tailwind, :conductor)
 
@@ -140,9 +143,6 @@ defmodule Conductor.Features.Conductor712Test do
     after
       Application.put_env(:tailwind, :conductor, before)
       File.rm!(input)
-
-      # The build wrote the changed style sheet to priv/static/assets, so the next test gets the real one again.
-      capture_io(fn -> Mix.Task.rerun("tailwind", ["conductor", "--minify"]) end)
     end
   end
 end

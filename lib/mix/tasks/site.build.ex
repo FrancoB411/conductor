@@ -13,8 +13,8 @@ defmodule Mix.Tasks.Site.Build do
 
   The landing page links each style sheet and script by an address that holds the digest of its content
   (conductor#712). So a changed file has a new address, and the browser of a returning visitor loads it at once. An
-  unchanged file keeps its address, and the browser uses its copy. The task digests the files in the folder of the
-  site, so the work tree gets no digested file.
+  unchanged file keeps its address, and the browser uses its copy. The task builds and digests the files in the folder
+  of the site, so it changes no file of `priv/static`, and no other build of the app changes a file of the site.
 
   **Known limit:** `mix phx.digest` takes the digest of a style sheet before it writes the font addresses into it. So a
   release that changes a font file and no style keeps the address of the style sheet. Give a changed font a new name.
@@ -43,10 +43,13 @@ defmodule Mix.Tasks.Site.Build do
     File.rm_rf!(output)
     File.mkdir_p!(output)
 
-    # `rerun`, so each build in one test run makes its own assets.
-    Mix.Task.rerun("tailwind", ["conductor", "--minify"])
-    Mix.Task.rerun("esbuild", ["conductor", "--minify"])
     PublicSite.copy_statics(output)
+
+    # The last output flag wins over the one of the config.
+    css = Path.join(output, "assets/css/app.css")
+    js = Path.join(output, "assets/js")
+    Mix.Task.run("tailwind", ["conductor", "--minify", "--output=" <> css])
+    Mix.Task.run("esbuild", ["conductor", "--minify", "--outdir=" <> js])
     Mix.Task.rerun("phx.digest", [output, "--no-compile"])
     PublicSite.write_landing(output)
 

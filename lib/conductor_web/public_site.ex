@@ -41,8 +41,8 @@ defmodule ConductorWeb.PublicSite do
   end
 
   @doc """
-  Copies the static files of the app (`ConductorWeb.static_paths/0`) into `output`: the stylesheet and the scripts, the
-  fonts, the pictures and the icons.
+  Copies the static files of the app (`ConductorWeb.static_paths/0`) into `output`: the fonts, the pictures and the
+  icons. It leaves out `assets`, the built style sheet and scripts, as `mix site.build` builds them in `output`.
   """
   # `output` is the folder of the site that `mix site.build` writes in the work tree, never a path from a Card or a user,
   # so Sobelow's traversal finding does not apply.
@@ -51,7 +51,8 @@ defmodule ConductorWeb.PublicSite do
   def copy_statics(output) do
     statics = Application.app_dir(:conductor, "priv/static")
 
-    for path <- ConductorWeb.static_paths(), File.exists?(Path.join(statics, path)) do
+    for path <- ConductorWeb.static_paths() -- ["assets"],
+        File.exists?(Path.join(statics, path)) do
       File.cp_r!(Path.join(statics, path), Path.join(output, path))
     end
 
