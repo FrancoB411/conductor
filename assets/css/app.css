@@ -43,7 +43,9 @@
    contrast, for text over a picture (the landing page's hero subtitle in light mode, conductor#364).
    The landing page draws its accent as --accent-strong, the accent that reads as text over its drifting lights: the
    light accent is too pale for text (conductor#656).
-   Dark is the landing page's graphite theme; light passes 4.5:1 on white for each status color. */
+   Dark is the landing page's graphite theme; light passes 4.5:1 on white for each status color. The line has a contrast
+   of at least 3:1 against the page in both themes, and in light also against a card (conductor#721, kept by
+   `test/conductor_web/components/line_contrast_test.exs`). */
 @plugin "daisyui/packages/bundle/daisyui-theme" {
   name: "dark";
   default: true;
@@ -115,7 +117,7 @@
   --color-error: #b91c1c;
   --color-error-content: #ffffff;
   --idle: #475569;
-  --line: #c4cdd5;
+  --line: #7d8995;
   --muted: #4b5866;
   --ink: #000000;
   --radius-selector: 1rem;

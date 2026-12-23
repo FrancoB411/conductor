@@ -31,6 +31,10 @@
 //   "the steps come first and each block names what the visitor gets"  A visitor reads how easy it is
 //   "Learn more leads to the promise"              A visitor wants to learn more
 //   "the hero has the same space above and below its words"  The Success Criterion of the hero's two spaces
+// And test/features/conductor_721_test.exs runs the tests of conductor#721:
+//   "the lines of the light theme are visible"     The lines of the light theme are visible
+//   "an outline button has the border of its text" An outline button has a border in the color of its text
+//   "the hero reads while its picture moves"       The hero reads well while its picture moves, in light and dark
 // And test/features/conductor_375_test.exs runs these tests on the built public site (mix site.build), whose server sets
 // the content security policy of site/nginx.conf:
 //   "the Docs links open the README page"          A visitor goes from the landing page to the Docs
@@ -949,6 +953,22 @@ test("each text past the hero reads in both themes", async ({ page, browser }) =
 // The drift of the lights at the start, the middle and the end: the keyframes `lights` of assets/css/landing.css.
 const drifts = ["none", "translate3d(4%, -3%, 0) rotate(8deg) scale(1.06)", "translate3d(-3%, 4%, 0) rotate(-6deg) scale(1)"]
 
+// Puts `css` on top of the page: a stylesheet object, as the content security policy of the page blocks a style element.
+const addCss = (page, css) =>
+  page.evaluate((css) => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(css)
+    document.adoptedStyleSheets.push(sheet)
+  }, css)
+
+// A picture of the screen with `css` on top of the page.
+async function pictureWith(page, css) {
+  await addCss(page, css)
+  const picture = (await page.screenshot()).toString("base64")
+  await page.evaluate(() => { document.adoptedStyleSheets.pop() })
+  return picture
+}
+
 async function lowestContrast(page, blank) {
   const seen = new Set()
   let worst = { ratio: Infinity }
@@ -975,14 +995,10 @@ async function lowestContrast(page, blank) {
       return boxes
     }, y)
     for (const drift of drifts) {
-      // A stylesheet object, as the content security policy of the page blocks a style element.
-      await page.evaluate((css) => {
-        const hide = new CSSStyleSheet()
-        hide.replaceSync(css)
-        document.adoptedStyleSheets = [hide]
-      }, `#main * { color: transparent !important } .old-step { background: none !important } .lights::before { transform: ${drift} }`)
-      const picture = (await page.screenshot()).toString("base64")
-      await page.evaluate(() => { document.adoptedStyleSheets = [] })
+      const picture = await pictureWith(
+        page,
+        `#main * { color: transparent !important } .old-step { background: none !important } .lights::before { transform: ${drift} }`,
+      )
       const lowest = await blank.evaluate(readContrast, { boxes, picture })
       if (lowest.ratio < worst.ratio) worst = { ...lowest, text: `${lowest.text}, at ${y} px, drift "${drift}"` }
     }
@@ -1047,3 +1063,191 @@ test("the page has no sideways scroll", async ({ page }) => {
   expect(wide, "the parts past the right edge").toEqual([])
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width)
 })
+
+// The page in the theme `theme`, as a visitor with that system theme sees it.
+async function openIn(page, theme, url = landing) {
+  await page.emulateMedia({ colorScheme: theme })
+  await open(page, url)
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme)
+}
+
+// conductor#721, scenario 1: in the light theme, each line that the browser draws on the landing page and on the Controls
+// page has a contrast of at least 3 to 1 against the page and against a card. The dividers at half opacity separate the
+// rows of one card and are no edge of a card or a control, so they do not count.
+test("the lines of the light theme are visible", async ({ page, browser }) => {
+  test.skip(reduced() !== "reduce", "the colors are the same with motion")
+  const blank = await browser.newPage()
+  for (const path of ["/landing", "/controls"]) {
+    await openIn(page, "light", new URL(path, landing).href)
+    const { lines, behind } = await page.evaluate(() => {
+      const visible = (el) => el.getClientRects().length > 0
+      const edges = [...document.querySelectorAll(".border-line")].filter(visible).map((el) => {
+        const style = getComputedStyle(el)
+        const side = ["Top", "Right", "Bottom", "Left"].find((side) => parseFloat(style[`border${side}Width`]) > 0)
+        return side && style[`border${side}Color`]
+      })
+      const card = [...document.querySelectorAll(".border-line.bg-base-100")].find(visible)
+      return {
+        lines: edges.filter(Boolean),
+        behind: { page: getComputedStyle(document.documentElement).backgroundColor, card: getComputedStyle(card).backgroundColor },
+      }
+    })
+    expect(lines.length, `the lines of ${path}`).toBeGreaterThan(0)
+    for (const [name, color] of Object.entries(behind)) {
+      for (const line of new Set(lines)) {
+        const ratio = await blank.evaluate(contrastOf, [line, color])
+        expect(ratio, `${line} against the ${name} of ${path}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+  }
+  await blank.close()
+})
+
+// Runs in a blank tab: the contrast of two colors, each in the notation of the browser.
+function contrastOf(colors) {
+  const context = new OffscreenCanvas(1, 1).getContext("2d")
+  const [a, b] = colors.map((color) => {
+    context.fillStyle = color
+    context.fillRect(0, 0, 1, 1)
+    const [red, green, blue] = [...context.getImageData(0, 0, 1, 1).data].map((value) => {
+      const c = value / 255
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+  })
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+// The motion of the hero repeats after its three shots, 36 s (assets/js/landing/hero-motion.js). The test takes over its
+// clock, so each run reads the same moments of the whole loop, however slow the browser is.
+const loop = 36
+const step = 1.5
+
+// The words of the hero cover the most of its picture on a phone, so these tests run at 390 px only.
+const movesOnPhone = (page) => reduced() === "no-preference" && page.viewportSize().width === 390
+
+// Before the page loads: once `window.hold_` is set, each animation frame that a script asks for waits in
+// `window.held_`.
+const holdFrames = (page) =>
+  page.addInitScript(() => {
+    const ask = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (callback) => {
+      if (!window.hold_) return ask(callback)
+      window.held_ = callback
+      return 0
+    }
+  })
+
+// Moves the held motion on by `seconds`, in its steps of at most 0.065 s. Only the last step draws: a canvas with no
+// width draws nothing.
+const moveHero = (page, seconds) =>
+  page.evaluate((seconds) => {
+    const canvas = document.querySelector("canvas[data-motion]")
+    const steps = Math.ceil(seconds / 0.065)
+    Object.defineProperty(canvas, "clientWidth", { configurable: true, get: () => 0 })
+    for (let i = 1; i <= steps; i += 1) {
+      if (i === steps) delete canvas.clientWidth
+      window.clock_ = (window.clock_ ?? performance.now()) + 65
+      window.held_(window.clock_)
+    }
+  }, seconds)
+
+// Opens the landing page in `theme` with the motion held, and calls `read` at each moment of the loop.
+async function throughTheLoop(page, theme, read) {
+  await openIn(page, theme)
+  await page.waitForFunction(() => document.querySelector(".study-scene[data-live]"))
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("landing-page")).opacity === "1")
+  // A button fades to a new color, so without this rule a picture shows a color between the two.
+  await addCss(page, "* { transition: none !important }")
+  await page.evaluate(() => { window.hold_ = true })
+  // Playwright polls with an animation frame of the page by default, which the hold would take.
+  await page.waitForFunction(() => window.held_, null, { polling: 50 })
+  const pictures = new Set()
+  for (let at = 0; at < loop; at += step) {
+    pictures.add(await read(at))
+    await moveHero(page, step)
+  }
+  expect(pictures.size, "the picture moves between the moments").toBeGreaterThan(loop / step / 2)
+}
+
+// conductor#721, scenario 2: in the light theme, "Read the docs" has the border of its text, and each pixel under that
+// border has a contrast of at least 3 to 1 with it while the picture moves.
+test("an outline button has the border of its text", async ({ page, browser }) => {
+  test.skip(!movesOnPhone(page), "a phone that runs the motion")
+  test.setTimeout(120000)
+  await holdFrames(page)
+  const blank = await browser.newPage()
+  let worst = { ratio: Infinity }
+  await throughTheLoop(page, "light", async (at) => {
+    const { boxes, border, text } = await page.locator("#hero-docs").evaluate((el) => {
+      const { borderTopColor: border, color: text, borderTopWidth } = getComputedStyle(el)
+      const { x, y, width, height } = el.getBoundingClientRect()
+      const line = parseFloat(borderTopWidth)
+      const sides = [
+        { x, y, width, height: line },
+        { x, y: y + height - line, width, height: line },
+        { x, y, width: line, height },
+        { x: x + width - line, y, width: line, height },
+      ]
+      return { border, text, boxes: line > 0 ? sides.map((side) => ({ ...side, text: "the border", color: border })) : [] }
+    })
+    expect(border, "the border has the color of the text").toBe(text)
+    expect(boxes).toHaveLength(4)
+    const picture = await pictureWith(page, "#hero-docs { border-color: transparent !important; color: transparent !important }")
+    const lowest = await blank.evaluate(readContrast, { boxes, picture })
+    if (lowest.ratio < worst.ratio) worst = { ...lowest, at }
+    return picture
+  })
+  await blank.close()
+  expect(worst.ratio, `the lowest contrast of the border, at ${worst.at} s`).toBeGreaterThanOrEqual(3)
+})
+
+// conductor#721, scenario 3: while the picture moves, each pixel behind the headline has a contrast of at least 3 to 1
+// with it (large text), and each pixel behind the subtitle 4.5 to 1. No letter has a glow. The dark theme keeps the same
+// contrast.
+test("the hero reads while its picture moves", async ({ page, browser }) => {
+  test.skip(!movesOnPhone(page), "a phone that runs the motion")
+  test.setTimeout(180000)
+  await holdFrames(page)
+  const blank = await browser.newPage()
+  const floors = { "#main h1": 3, "#hero-subtitle": 4.5 }
+  for (const theme of ["light", "dark"]) {
+    const worst = {}
+    await throughTheLoop(page, theme, async (at) => {
+      const parts = {}
+      for (const part of Object.keys(floors)) parts[part] = await page.locator(part).evaluate(heroWords)
+      const picture = await pictureWith(page, ".hero-fade * { color: transparent !important }")
+      for (const [part, { boxes, glows }] of Object.entries(parts)) {
+        expect(glows, `the glows of ${part}`).toEqual([])
+        expect(boxes.length).toBeGreaterThan(0)
+        const lowest = await blank.evaluate(readContrast, { boxes, picture })
+        if (lowest.ratio < (worst[part]?.ratio ?? Infinity)) worst[part] = { ...lowest, at }
+      }
+      return picture
+    })
+    for (const [part, floor] of Object.entries(floors)) {
+      const { ratio, text, at } = worst[part]
+      expect(ratio, `the lowest contrast of "${text}" in the ${theme} theme, at ${at} s`).toBeGreaterThanOrEqual(floor)
+    }
+  }
+  await blank.close()
+})
+
+// Runs in the page: the line boxes of the words of a part, each with its color, and each glow around its letters.
+function heroWords(part) {
+  const boxes = []
+  const words = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
+  for (let node = words.nextNode(); node; node = words.nextNode()) {
+    if (!node.textContent.trim()) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const { color } = getComputedStyle(node.parentElement)
+    for (const { x, y, width, height } of range.getClientRects())
+      if (width > 0) boxes.push({ text: node.textContent.trim(), color, x, y, width, height })
+  }
+  const glows = [part, ...part.querySelectorAll("*")]
+    .map((el) => getComputedStyle(el))
+    .flatMap((style) => [style.textShadow, style.filter])
+    .filter((value) => value !== "none")
+  return { boxes, glows }
+}

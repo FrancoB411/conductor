@@ -145,3 +145,4 @@ read a record for the why.
 | The side menu at a page load | [The browser keeps it as the Owner left it](20261222180207-the-browser-keeps-the-side-menu.md) |  |
 | The load of the Progress page, and when it draws a graph | [Read less, then draw the open graphs](20261222175240-the-page-draws-the-open-graphs-after-its-data.md) |  |
 | The landing page and the public site | [One shared template, changed before the launch](20261222234656-the-public-site-shows-the-landing-page-of-the-app.md) |  |
+| The line color, the outline button and the hero shade | [A darker light line, and the border of the text](20261223155410-the-light-theme-draws-a-darker-line.md) |  |
