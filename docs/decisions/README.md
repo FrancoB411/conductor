@@ -156,3 +156,4 @@ read a record for the why.
 | The landing page and the public site | [One shared template, changed before the launch](20261222234656-the-public-site-shows-the-landing-page-of-the-app.md) |  |
 | The line color, the outline button and the hero shade | [A darker light line, and the border of the text](20261223155410-the-light-theme-draws-a-darker-line.md) |  |
 | The intro of the landing page | [The title takes two lines at full size](20261223162155-the-intro-title-takes-two-lines.md) |  |
+| The version of Conductor | [One number in mix.exs, and a test](20261223184757-the-version-stands-in-mix-exs.md) |  |
