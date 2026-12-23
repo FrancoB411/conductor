@@ -19,7 +19,7 @@ defmodule ConductorWeb.PublicSite do
 
   @doc """
   Writes the landing page to `index.html` of `output`. The template and its assigns read the static paths of the
-  endpoint, so the endpoint runs before the call.
+  endpoint, so the endpoint runs, with no server.
 
   `mix phx.digest` ran on `output` before, so the page links each style sheet and script by its digest
   (`ConductorWeb.PublicSite.Digests`). The assigns keep the plain address of the hero picture.
@@ -29,6 +29,7 @@ defmodule ConductorWeb.PublicSite do
   # sobelow_skip ["Traversal.FileModule"]
   @spec write_landing(Path.t()) :: :ok
   def write_landing(output) do
+    Digests.start_endpoint()
     assigns = [{:layout, {Layouts, "root"}} | LandingPage.public_assigns()]
 
     page =

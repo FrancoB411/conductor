@@ -10,9 +10,18 @@ defmodule ConductorWeb.PublicSite.Digests do
 
   alias ConductorWeb.Endpoint
 
+  @doc "Starts the endpoint, with no server, when it does not run: `~p` reads its static paths."
+  @spec start_endpoint() :: :ok
+  def start_endpoint do
+    {:ok, _apps} = Application.ensure_all_started(:phoenix)
+
+    unless Process.whereis(Endpoint), do: {:ok, _pid} = Endpoint.start_link()
+    :ok
+  end
+
   @doc """
-  Runs `render` with the manifest of the folder `output`, and returns its result. The endpoint runs before the
-  call. Then the function gives the endpoint its own config back, and deletes the manifest and the `.gz` copies.
+  Runs `render` with the manifest of the folder `output`, and returns its result. The endpoint runs already
+  (`start_endpoint/0`). Then the function gives the endpoint its own config back, and deletes the manifest and the `.gz` copies.
   """
   # `output` is the folder of the site that `mix site.build` writes in the work tree, never a path from a Card or a user,
   # so Sobelow's traversal finding does not apply.
