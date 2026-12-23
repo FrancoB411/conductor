@@ -294,7 +294,8 @@ if (!window.conductorProgressMotion) {
   window.conductorProgressMotion = true
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null
-    const head = target?.closest("details > summary")
+    // A link in the head opens its own page, and the drawer stays as it is (conductor#715).
+    const head = target?.closest("summary a") ? null : target?.closest("details > summary")
     const drawer = head?.parentElement
 
     if (drawer?.querySelector(":scope > [data-drawer-clip]")) {

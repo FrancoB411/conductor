@@ -211,10 +211,10 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     Mimic.stub(Fake, :merged_since, fn _since -> flunk("read the merges") end)
     Mimic.stub(StateKeeper, :update, fn fact -> flunk("sent #{inspect(fact)}") end)
 
-    assert Measures.read() == :ok
+    assert Measures.read() == {:error, :no_clock}
   end
 
-  test "a failed read of the merges, or of master's statuses on a merge commit, sends no Fact" do
+  test "a failed read of the merges, or of master's statuses on a merge commit, sends no Fact and gives the error" do
     Mimic.stub(Fake, :merged_since, fn _since -> {:error, :down} end)
 
     Mimic.stub(StateKeeper, :measures_due, fn ->
@@ -223,8 +223,8 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
 
     Mimic.stub(StateKeeper, :update, fn fact -> flunk("sent #{inspect(fact)}") end)
 
-    assert capture_log(fn -> assert Measures.read() == :ok end) =~
-             "could not read the merges of 2026-12-17: :down"
+    assert capture_log(fn -> assert Measures.read() == {:error, :down} end) =~
+             "could not read the merges since 2026-12-11 05:00:00Z: :down"
 
     merge = %{card: "conductor#1", merged_at: "2026-12-17T05:01:00Z", merge_commit: "abc"}
     Mimic.stub(Fake, :merged_since, fn _since -> {:ok, [merge]} end)
@@ -233,8 +233,51 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
       {:error, :down}
     end)
 
-    assert capture_log(fn -> assert Measures.read() == :ok end) =~
+    assert capture_log(fn -> assert Measures.read() == {:error, {"conductor#1", :down}} end) =~
              ~s[could not read the merges of 2026-12-17: {"conductor#1", :down}]
+  end
+
+  # conductor#722: one read of the merges serves today and each due period, so the first read after a start is short.
+  test "one read of the merges serves each period, and a failed period stops no other" do
+    test = self()
+    yesterday = %{period: "2026-12-16", from: DateTime.add(@from, -86_400), to: @from}
+    week = %{period: "2026-W50", from: ~U[2026-12-07 05:00:00Z], to: ~U[2026-12-14 05:00:00Z]}
+    merge = &%{card: &1, merged_at: &2, merge_commit: &1, green_at: 1, labels: []}
+
+    merges = [
+      merge.("conductor#1", "2026-12-17T06:00:00Z"),
+      merge.("conductor#2", "2026-12-16T06:00:00Z"),
+      # Before the 7 days of the merge budget.
+      merge.("conductor#3", "2026-12-08T06:00:00Z")
+    ]
+
+    Mimic.expect(Fake, :merged_since, 1, fn "2026-12-07T05:00:00Z" -> {:ok, merges} end)
+    Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:ok, []} end)
+
+    Mimic.stub(Fake, :merge_statuses, fn
+      "conductor#2", _commit -> {:error, :down}
+      _card, _commit -> {:ok, %{ci: "success"}}
+    end)
+
+    Mimic.stub(StateKeeper, :measures_due, fn -> {:ok, [today(), yesterday, week]} end)
+
+    Mimic.stub(StateKeeper, :update, fn fact ->
+      send(test, {:fact, fact})
+      :ok
+    end)
+
+    log =
+      capture_log(fn -> assert Measures.read() == {:error, {"conductor#2", :down}} end)
+
+    assert log =~ "could not read the merges of 2026-12-16"
+
+    assert_received {:fact,
+                     %MeasureInputs{period: "2026-12-17", merges: [today], budget_merges: budget}}
+
+    assert today.card == "conductor#1"
+    assert Enum.map(budget, & &1.card) == ["conductor#1", "conductor#2"]
+    assert_received {:fact, %MeasureInputs{period: "2026-W50", merges: [%{card: "conductor#3"}]}}
+    refute_received {:fact, _fact}
   end
 
   test "the Measures Sensor reads the page loads of the period; a store that does not answer gives not measured" do
@@ -304,7 +347,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     test "Boundaries: at the limit with no Clock Fact, the Sensor logs the wait, reads, and sends nothing" do
       _asks = answers([{:ok, []}])
 
-      log = capture_log(fn -> assert FirstClock.read(0) == :ok end)
+      log = capture_log(fn -> assert FirstClock.read(0) == {:error, :no_clock} end)
 
       assert log =~ "waited 0 ms for the first Clock Fact"
       refute_received {:fact, _fact}
@@ -313,7 +356,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     test "Exceptions: a StateKeeper that does not answer is no Clock Fact: the Sensor waits, then logs and sends nothing" do
       _asks = answers([{:error, {:exit, :noproc}}])
 
-      log = capture_log(fn -> assert FirstClock.read(150) == :ok end)
+      log = capture_log(fn -> assert FirstClock.read(150) == {:error, {:exit, :noproc}} end)
 
       assert log =~
                "waited 150 ms for the first Clock Fact, and reads with none: {:error, {:exit, :noproc}}"

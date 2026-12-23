@@ -196,6 +196,29 @@ defmodule ConductorWeb.ProgressRowsTest do
            ]
   end
 
+  # conductor#715: a milestone with no Card yet is new, not finished.
+  test "an open milestone with no Card does not say that all its Cards are done" do
+    held = [%{repo: "guides", url: "https://git.example.org/dendral/guides/milestone/21"}]
+
+    roadmap =
+      roadmap([{1, "Finished", %{"conductor#1" => []}}, {2, "New", %{}}])
+      |> update_in([:milestones, "Finished"], &%{&1 | open: 0, closed: 1})
+      |> update_in([:milestones], fn milestones ->
+        Map.new(milestones, fn {title, m} -> {title, Map.put(m, :open_in, held)} end)
+      end)
+
+    data = ProgressRows.of(%{read() | roadmap: roadmap})
+
+    assert Enum.map(data.milestones, &{&1.name, &1.still_open}) == [
+             {"Finished", held},
+             {"New", []}
+           ]
+
+    page = draw(data, false)
+    assert count(page, "#milestone-1 [data-still-open]") == 1
+    assert count(page, "#milestone-2 [data-still-open]") == 0
+  end
+
   # Rule: the Shipped panel lists closed milestones newest close first, and the Milestones panel lists open ones only
   # (conductor#499).
   test "the Shipped panel lists the closed milestones newest close first, each with its close date, and the Milestones panel holds none of them" do

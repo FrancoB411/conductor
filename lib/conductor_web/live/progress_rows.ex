@@ -4,7 +4,8 @@ defmodule ConductorWeb.ProgressRows do
   (`ConductorWeb.ScreenComponents`, conductor#182; `ConductorWeb.LaneComponents`, conductor#427). It gives these items:
 
     * each Lane card of the stack, and the dependency tray of the Card on top (`tray/2`);
-    * each open milestone of the Milestones panel in priority order, with its graph (conductor#485);
+    * each open milestone of the Milestones panel in priority order, with its graph (conductor#485), and each repo that
+      holds it open when all its Cards are done (conductor#715);
     * each closed milestone of the Shipped panel, newest close first, with its close date and its graph (conductor#499);
     * each row of the two to-do lists;
     * the measures and the count of the Cards merged today (`ConductorWeb.ProgressMeasures`, conductor#582).
@@ -175,9 +176,15 @@ defmodule ConductorWeb.ProgressRows do
       closed_on: nil,
       place: place,
       running: Enum.count(lanes, &Map.has_key?(held, &1.card)),
+      still_open: still_open(m),
       graph: MilestoneGraph.of(held, Map.put(context, :milestone, milestone))
     })
   end
+
+  # Each repo that holds the finished milestone `m` open, with the address of its milestone there (conductor#715). None
+  # while one of its Cards is open, and none for a milestone with no Card yet.
+  defp still_open(%{open: 0, closed: closed} = m) when closed > 0, do: m[:open_in] || []
+  defp still_open(_unfinished), do: []
 
   # The open milestones `open`, each `{title, milestone}`, in priority order: a milestone comes before each milestone
   # whose Cards wait on its Cards; ties, and the milestones of a cycle, go by the oldest milestone first, the lowest

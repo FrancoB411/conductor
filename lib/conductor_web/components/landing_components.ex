@@ -54,14 +54,17 @@ defmodule ConductorWeb.LandingComponents do
     """
   end
 
-  @doc "A part of the promise, an item of a `<ul>`: a link to the section of the same name."
+  @doc """
+  A part of the promise, an item of a `<ul>`: a link to the section of the same name. On a desktop the link stands in
+  the middle of its row, as the list shares the height of the Lane cards beside it (conductor#716).
+  """
   attr :href, :string, required: true
   slot :inner_block, required: true
 
   @spec promise(map()) :: Phoenix.LiveView.Rendered.t()
   def promise(assigns) do
     ~H"""
-    <li class="border-t border-line/50">
+    <li class="border-t border-line/50 lg:grid lg:items-center">
       <a
         href={@href}
         class="flex justify-between gap-3 py-3 text-accent decoration-from-font underline-offset-4 hover:underline"

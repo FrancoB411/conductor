@@ -8,7 +8,7 @@ defmodule Storybook.Screen.Promise do
 
   def template do
     """
-    <ul class="mt-5 text-xl font-semibold leading-tight tracking-tight sm:text-2xl lg:text-3xl">
+    <ul class="mb-5 text-xl font-semibold leading-tight tracking-tight sm:text-2xl lg:mb-0 lg:grid lg:auto-rows-fr lg:text-3xl">
       <.psb-variation/>
     </ul>
     """
