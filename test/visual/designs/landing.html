@@ -1,5 +1,7 @@
 <!doctype html>
 <!-- The landing page, / (conductor#46): the approved design of Dendral-Platform PR 725 on the shared theme; its look stays.
+     Past the hero, it is the mockup that the Owner approved on 2026-12-22 (conductor#656), on the theme's tokens: the
+     branch design/656-landing holds that mockup, test/visual/designs/landing-0.2.1-mockup.html.
      A screen design of conductor#248 (README.md): fake data. ?state=<state> shows one data state, ?theme=light the light
      theme. Each color, radius and type value comes from the theme of assets/css/app.css. -->
 <html lang="en" data-theme="dark" data-splash>
@@ -30,6 +32,7 @@
   <script defer src="mockup.js"></script>
   <script type="module" src="/js/landing/hero-motion.js"></script>
   <script type="module" src="/js/landing/ready.js"></script>
+  <script type="module" src="/js/landing/pictures.js"></script>
 </head>
 <body class="graphite lights relative isolate min-h-dvh overflow-x-hidden bg-base-200 font-sans text-base-content antialiased">
   <div id="landing-splash" aria-hidden="true"><svg class="block flex-none h-8 w-9 scale-150 text-accent" viewBox="0 0 36 32" fill="currentColor" aria-hidden="true"><path d="M2 27C11 25 17 5 35 4C30 7 24 10 19 15C12 22 7 27 2 27Z" /><path d="M5 27C13 24 21 10 34 9C30 12 25 14 19 19C13 24 8 27 5 27Z" /><path d="M8 27C16 24 22 14 32 14C28 16 23 19 19 22C14 25 10 27 8 27Z" /><path d="M11 27C18 24 22 19 29 19C25 21 21 23 18 25C15 26 13 27 11 27Z" /><path d="M15 27C19 26 22 24 26 23C23 26 19 27 15 27Z" /></svg></div>
@@ -61,7 +64,7 @@
           <h1 class="text-5xl font-bold leading-none tracking-tight text-balance sm:text-7xl lg:text-8xl">That thing you wanted built? <em class="block italic text-accent">It's done now.</em></h1>
           <p id="hero-subtitle" class="mx-auto mt-7 max-w-prose text-lg text-muted"><span class="block sm:inline">Leave your agents working.</span> <span class="block sm:inline">Come back to merged code.</span></p>
           <div class="mx-auto mt-7 flex max-w-60 flex-col justify-center gap-3 sm:max-w-none sm:flex-row">
-            <a class="btn btn-accent px-5" href="#stopped">Learn more<span class="hero-arrow-down size-4"></span></a>
+            <a class="btn btn-accent px-5" href="#finish">Learn more<span class="hero-arrow-down size-4"></span></a>
             <span class="tooltip" data-tip="Coming soon"><button type="button" class="btn btn-outline border-line px-5" aria-disabled="true">Read the docs</button></span>
           </div>
         </div>
@@ -69,96 +72,386 @@
     </section>
 
     <div class="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
-      <section class="py-16 text-center lg:py-20">
-        <h2 id="landing-intro" class="mx-auto max-w-4xl text-4xl font-bold leading-tight tracking-tight text-balance sm:text-5xl lg:text-6xl">Conductor helps your agents finish the job.</h2>
+      <section class="grid gap-10 py-14 lg:grid-cols-2 lg:items-center lg:gap-16 lg:py-22">
+        <div class="min-w-0">
+          <h2 id="landing-intro" class="text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            <span class="block">Your agents do the work.</span> Conductor ensures they...
+          </h2>
+          <ul id="landing-promise" class="mt-5 text-xl font-semibold leading-tight tracking-tight sm:text-2xl lg:text-3xl">
+            <li class="border-t border-line/50">
+              <a href="#finish" class="flex justify-between gap-3 py-3 text-accent decoration-from-font underline-offset-4 hover:underline">
+                Finish the job<span class="font-normal text-muted" aria-hidden="true">↓</span>
+              </a>
+            </li>
+            <li class="border-t border-line/50">
+              <a href="#way" class="flex justify-between gap-3 py-3 text-accent decoration-from-font underline-offset-4 hover:underline">
+                Your way<span class="font-normal text-muted" aria-hidden="true">↓</span>
+              </a>
+            </li>
+            <li class="border-t border-line/50">
+              <a href="#safe" class="flex justify-between gap-3 py-3 text-accent decoration-from-font underline-offset-4 hover:underline">
+                Without breaking everything<span class="font-normal text-muted" aria-hidden="true">↓</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+        <div data-lane-deck class="relative h-57.5 min-w-0 overflow-hidden" role="img" aria-label="A stack of Cards. The front Card goes from Working to CI, Queued, Merging and Merged, then the next one takes its place.">
+          <article data-slot="3" class="deck-card absolute inset-x-0 top-0 h-30 rounded-box border border-line bg-base-100 px-3.5 data-[slot=3]:border-accent">
+            <div class="flex h-9.5 items-center gap-2">
+              <span class="mr-auto font-mono text-note text-muted">#21</span>
+              <b class="text-note font-semibold tabular-nums">38m</b>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label w-25 text-info">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">CI</span>
+              </span>
+            </div>
+            <h3 class="mt-2 truncate text-lg font-semibold leading-card tracking-tight">A customer pays with Apple Pay</h3>
+            <p class="mt-1.5 text-sm text-accent">PR 40 ↗</p>
+          </article><article data-slot="2" class="deck-card absolute inset-x-0 top-0 h-30 rounded-box border border-line bg-base-100 px-3.5 data-[slot=3]:border-accent">
+            <div class="flex h-9.5 items-center gap-2">
+              <span class="mr-auto font-mono text-note text-muted">#22</span>
+              <b class="text-note font-semibold tabular-nums">31m</b>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label w-25 text-success">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Working</span>
+              </span>
+            </div>
+            <h3 class="mt-2 truncate text-lg font-semibold leading-card tracking-tight">The search finds a typo</h3>
+            <p class="mt-1.5 text-sm text-accent">PR 41 ↗</p>
+          </article><article data-slot="1" class="deck-card absolute inset-x-0 top-0 h-30 rounded-box border border-line bg-base-100 px-3.5 data-[slot=3]:border-accent">
+            <div class="flex h-9.5 items-center gap-2">
+              <span class="mr-auto font-mono text-note text-muted">#23</span>
+              <b class="text-note font-semibold tabular-nums">26m</b>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label w-25 text-success">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Working</span>
+              </span>
+            </div>
+            <h3 class="mt-2 truncate text-lg font-semibold leading-card tracking-tight">Each invoice arrives as a PDF</h3>
+            <p class="mt-1.5 text-sm text-accent">PR 42 ↗</p>
+          </article><article data-slot="0" class="deck-card absolute inset-x-0 top-0 h-30 rounded-box border border-line bg-base-100 px-3.5 data-[slot=3]:border-accent">
+            <div class="flex h-9.5 items-center gap-2">
+              <span class="mr-auto font-mono text-note text-muted">#24</span>
+              <b class="text-note font-semibold tabular-nums">19m</b>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label w-25 text-success">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Working</span>
+              </span>
+            </div>
+            <h3 class="mt-2 truncate text-lg font-semibold leading-card tracking-tight">Dark mode follows the phone</h3>
+            <p class="mt-1.5 text-sm text-accent">PR 43 ↗</p>
+          </article><article class="deck-card absolute inset-x-0 top-0 h-30 rounded-box border border-line bg-base-100 px-3.5 data-[slot=3]:border-accent">
+            <div class="flex h-9.5 items-center gap-2">
+              <span class="mr-auto font-mono text-note text-muted">#25</span>
+              <b class="text-note font-semibold tabular-nums">12m</b>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label w-25 text-success">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Working</span>
+              </span>
+            </div>
+            <h3 class="mt-2 truncate text-lg font-semibold leading-card tracking-tight">A new user signs in with one tap</h3>
+            <p class="mt-1.5 text-sm text-accent">PR 44 ↗</p>
+          </article><article class="deck-card absolute inset-x-0 top-0 h-30 rounded-box border border-line bg-base-100 px-3.5 data-[slot=3]:border-accent">
+            <div class="flex h-9.5 items-center gap-2">
+              <span class="mr-auto font-mono text-note text-muted">#26</span>
+              <b class="text-note font-semibold tabular-nums">9m</b>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label w-25 text-success">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Working</span>
+              </span>
+            </div>
+            <h3 class="mt-2 truncate text-lg font-semibold leading-card tracking-tight">The home page loads in one second</h3>
+            <p class="mt-1.5 text-sm text-accent">PR 45 ↗</p>
+          </article>
+        </div>
       </section>
-      <section class="border-t border-line py-16 lg:py-20">
-          <div>
-            <h2 id="stopped" class="max-w-4xl scroll-mt-28 text-4xl font-bold leading-tight tracking-tight text-pretty sm:text-5xl lg:text-6xl">“The Agent Stopped at 12:56 AM...”</h2>
-            <p class="mt-5 max-w-prose leading-relaxed text-muted">You know the problem. Agents are lazy. You leave'em working and come back later to find they stopped five minutes after you left. A dialog nobody answered. A CI failure nobody read. A merge nobody clicked.</p>
-            <p class="mt-5 max-w-prose leading-relaxed text-muted">Conductor keeps the music playing while you're away. When an agent stalls, Conductor wakes it up, gives it context, and puts it back to work on its next step. It even survives restarts and login expirations. So your work gets done fast, and the agents only stop for the questions only you can answer.</p>
-          </div>
-        </section>
-      <section class="border-t border-line py-16 lg:py-20">
-          <div>
-            <h2 class="max-w-4xl scroll-mt-28 text-4xl font-bold leading-tight tracking-tight text-pretty sm:text-5xl lg:text-6xl">“You're right. I made a mistake...”</h2>
-            <p class="mt-5 max-w-prose leading-relaxed text-muted">“Sorry” doesn't cut it when an agent wipes your drive. Conductor contains and controls every run.</p>
-          </div>
-          <div class="mt-10 grid gap-4 md:grid-cols-2">
-            <div class="rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 p-6 shadow-2xl">
-              <h3 class="mb-2.5 text-xl font-bold tracking-tight sm:text-2xl">Contain</h3>
-              <p class="leading-relaxed text-muted">Each agent runs as its own Linux user with an isolated copy of your repo. It cannot touch your personal files or another agent's work. When the card is done, the environment gets wiped clean.</p>
-            </div>
-            <div class="rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 p-6 shadow-2xl">
-              <h3 class="mb-2.5 text-xl font-bold tracking-tight sm:text-2xl">Control</h3>
-              <p class="leading-relaxed text-muted">Conductor wraps every command an agent runs. You see everything it executes and decide which commands to allow using a custom allow list.</p>
-            </div>
-          </div>
-        </section>
-      <section class="border-t border-line py-16 lg:py-20">
-          <div>
-            <h2 class="max-w-4xl scroll-mt-28 text-4xl font-bold leading-tight tracking-tight text-pretty sm:text-5xl lg:text-6xl">“You're right. You did tell me that...”</h2>
-            <p class="mt-5 max-w-prose leading-relaxed text-lg font-semibold text-base-content">Remember how agents forget?</p>
-            <p class="mt-5 max-w-prose leading-relaxed text-muted">Conductor maintains an Architecture Decision Record that logs every major choice made while designing your app. Your agent never forgets <em>why</em> you chose what you chose—and won't quietly undo it next week.</p>
-          </div>
-        </section>
-      <section class="border-t border-line py-16 lg:py-20">
-          <div>
-            <h2 class="max-w-4xl scroll-mt-28 text-4xl font-bold leading-tight tracking-tight text-pretty sm:text-5xl lg:text-6xl">So, What Are We Working On Again, Exactly?</h2>
-            <p class="mt-5 max-w-prose leading-relaxed text-muted">Tired of open-loop fatigue? Is context-switching between tasks making you AI-psychotic?</p>
-          </div>
-          <div class="mt-10 grid gap-4 md:grid-cols-2">
-            <div class="rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 p-6 shadow-2xl">
-              <h3 class="mb-2.5 text-xl font-bold tracking-tight sm:text-2xl">Spot bottlenecks early</h3>
-              <p class="leading-relaxed text-muted">Conductor's dependency graph shows which cards rely on which, so you catch hot spots before they get warm.</p>
-            </div>
-            <div class="rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 p-6 shadow-2xl">
-              <h3 class="mb-2.5 text-xl font-bold tracking-tight sm:text-2xl">Know everything at a glance</h3>
-              <p class="leading-relaxed text-muted">See what each agent is doing right now. CI running? Code review passing? Track it all in one view, no matter which AI coding tool you use.</p>
-            </div>
-          </div>
-        </section>
-      <section class="border-t border-line py-16 lg:py-20">
-          <div>
-            <h2 class="max-w-4xl scroll-mt-28 text-4xl font-bold leading-tight tracking-tight text-pretty sm:text-5xl lg:text-6xl">As Easy as 1, 2, 3</h2>
-            <p class="mt-5 max-w-prose leading-relaxed text-muted">Using Conductor is easier than making an off-by-one error:</p>
-          </div>
-          <ol class="ml-1.5 mt-8 grid border-l border-line sm:ml-0 sm:mt-12 sm:grid-cols-4 sm:border-l-0">
-          <li class="relative border-line pb-6 pl-6 last:pb-0 sm:border-t sm:pb-0 sm:pl-0 sm:pr-4 sm:pt-6">
-            <span class="absolute -left-1.5 top-1 size-3 rounded-full border-2 border-primary bg-base-200 sm:-top-1.5 sm:left-0" aria-hidden="true"></span>
-            <h3 class="text-xl font-bold tracking-tight sm:text-2xl">Write</h3><p class="mt-2 text-muted">your cards.</p>
-          </li>
-          <li class="relative border-line pb-6 pl-6 last:pb-0 sm:border-t sm:pb-0 sm:pl-0 sm:pr-4 sm:pt-6">
-            <span class="absolute -left-1.5 top-1 size-3 rounded-full border-2 border-primary bg-base-200 sm:-top-1.5 sm:left-0" aria-hidden="true"></span>
-            <h3 class="text-xl font-bold tracking-tight sm:text-2xl">Drag</h3><p class="mt-2 text-muted">them to Build.</p>
-          </li>
-          <li class="relative border-line pb-6 pl-6 last:pb-0 sm:border-t sm:pb-0 sm:pl-0 sm:pr-4 sm:pt-6">
-            <span class="absolute -left-1.5 top-1 size-3 rounded-full border-2 border-primary bg-base-200 sm:-top-1.5 sm:left-0" aria-hidden="true"></span>
-            <h3 class="text-xl font-bold tracking-tight sm:text-2xl">Review</h3><p class="mt-2 text-muted">the pull request.</p>
-          </li>
-          <li class="relative border-line pb-6 pl-6 last:pb-0 sm:border-t sm:pb-0 sm:pl-0 sm:pr-4 sm:pt-6">
-            <span class="absolute -left-1.5 top-1 size-3 rounded-full border-2 border-accent bg-accent sm:-top-1.5 sm:left-0" aria-hidden="true"></span>
-            <h3 class="text-xl font-bold tracking-tight sm:text-2xl">Profit.</h3>
-          </li>
+      <section id="finish" class="grid scroll-mt-20 gap-9 border-t border-line py-16 lg:gap-16 lg:py-22 lg:grid-cols-2 lg:items-center">
+        <div class="min-w-0">
+          <h2 class="text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            Finish the job
+          </h2>
+          <p class="mt-3.5 text-lg italic text-muted">“The Agent Stopped at 12:56 AM...”</p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            You leave your agents working. You come back to find they stopped five minutes after you left. A dialog nobody answered. A CI failure nobody read. A merge nobody clicked.
+          </p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            <strong>Conductor notices when an agent stops, and starts it again.</strong>
+            It watches from outside, wakes the agent up, and puts it back on its next step.
+          </p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            <strong>It takes each task all the way to a merged pull request.</strong>
+            Through CI, through review, through the merge.
+          </p>
+        </div>
+        <div data-picture class="min-w-0 rounded-box border border-line bg-base-100 p-4.5">
+          <h3 class="mb-3 text-sm font-semibold text-muted">While you slept</h3>
+          <ol class="min-w-0">
+            <li class="group grid grid-cols-[calc(var(--spacing)*16.5)_auto_minmax(0,1fr)] gap-3 pb-4 last:pb-0">
+              <time class="whitespace-nowrap text-right font-mono text-xs leading-5.5 text-muted">12:56 AM</time>
+              <span class="relative" aria-hidden="true">
+                <span class="absolute -bottom-6.5 left-1/2 top-3 w-px -translate-x-1/2 bg-line group-last:hidden"></span>
+                <span class="relative mt-1.5 block size-2.5 rounded-full bg-error"></span>
+              </span>
+              <span class="text-sm leading-5.5 [&_b]:font-semibold">
+                <b>The agent stops.</b> Its login expired.
+              </span>
+            </li>
+            <li class="group grid grid-cols-[calc(var(--spacing)*16.5)_auto_minmax(0,1fr)] gap-3 pb-4 last:pb-0">
+              <time class="whitespace-nowrap text-right font-mono text-xs leading-5.5 text-muted">12:58 AM</time>
+              <span class="relative" aria-hidden="true">
+                <span class="absolute -bottom-6.5 left-1/2 top-3 w-px -translate-x-1/2 bg-line group-last:hidden"></span>
+                <span class="relative mt-1.5 block size-2.5 rounded-full bg-accent"></span>
+              </span>
+              <span class="text-sm leading-5.5 [&_b]:font-semibold">
+                <b>Conductor starts it again</b> and gives it its next step.
+              </span>
+            </li>
+            <li class="group grid grid-cols-[calc(var(--spacing)*16.5)_auto_minmax(0,1fr)] gap-3 pb-4 last:pb-0">
+              <time class="whitespace-nowrap text-right font-mono text-xs leading-5.5 text-muted">2:10 AM</time>
+              <span class="relative" aria-hidden="true">
+                <span class="absolute -bottom-6.5 left-1/2 top-3 w-px -translate-x-1/2 bg-line group-last:hidden"></span>
+                <span class="relative mt-1.5 block size-2.5 rounded-full bg-error"></span>
+              </span>
+              <span class="text-sm leading-5.5 [&_b]:font-semibold"><b>CI fails.</b> One test is red.</span>
+            </li>
+            <li class="group grid grid-cols-[calc(var(--spacing)*16.5)_auto_minmax(0,1fr)] gap-3 pb-4 last:pb-0">
+              <time class="whitespace-nowrap text-right font-mono text-xs leading-5.5 text-muted">2:11 AM</time>
+              <span class="relative" aria-hidden="true">
+                <span class="absolute -bottom-6.5 left-1/2 top-3 w-px -translate-x-1/2 bg-line group-last:hidden"></span>
+                <span class="relative mt-1.5 block size-2.5 rounded-full bg-accent"></span>
+              </span>
+              <span class="text-sm leading-5.5 [&_b]:font-semibold">
+                <b>Conductor sends the failure</b> to the agent. It fixes the test.
+              </span>
+            </li>
+            <li class="group grid grid-cols-[calc(var(--spacing)*16.5)_auto_minmax(0,1fr)] gap-3 pb-4 last:pb-0">
+              <time class="whitespace-nowrap text-right font-mono text-xs leading-5.5 text-muted">2:47 AM</time>
+              <span class="relative" aria-hidden="true">
+                <span class="absolute -bottom-6.5 left-1/2 top-3 w-px -translate-x-1/2 bg-line group-last:hidden"></span>
+                <span class="relative mt-1.5 block size-2.5 rounded-full bg-success"></span>
+              </span>
+              <span class="text-sm leading-5.5 [&_b]:font-semibold"><b>Merged.</b></span>
+            </li>
+            <li class="group grid grid-cols-[calc(var(--spacing)*16.5)_auto_minmax(0,1fr)] gap-3 pb-4 last:pb-0">
+              <time class="whitespace-nowrap text-right font-mono text-xs leading-5.5 text-muted">7:30 AM</time>
+              <span class="relative" aria-hidden="true">
+                <span class="absolute -bottom-6.5 left-1/2 top-3 w-px -translate-x-1/2 bg-line group-last:hidden"></span>
+                <span class="relative mt-1.5 block size-2.5 rounded-full bg-idle"></span>
+              </span>
+              <span class="text-sm leading-5.5 [&_b]:font-semibold">You wake up.</span>
+            </li>
           </ol>
-        </section>
-      <section class="border-t border-line py-16 lg:py-20">
-          <div>
-            <h2 id="tools" class="max-w-4xl scroll-mt-28 text-4xl font-bold leading-tight tracking-tight text-pretty sm:text-5xl lg:text-6xl">Use the Tools You Already Love</h2>
-            <p class="mt-5 max-w-prose leading-relaxed text-muted">Conductor is built to be extended. Out of the box, it ships with default adapters for:</p>
+        </div>
+      </section>
+      <section id="way" class="grid scroll-mt-20 gap-9 border-t border-line py-16 lg:gap-16 lg:py-22 lg:grid-cols-2 lg:items-center">
+        <div class="min-w-0">
+          <h2 class="text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            Your way
+          </h2>
+          <p class="mt-3.5 text-lg italic text-muted">“You&#39;re right. You did tell me that...”</p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            You told it twice. It's in the instructions. It did the other thing anyway.
+          </p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            <strong>Conductor enforces your rules from outside the agent.</strong>
+            It checks each command before it runs, and refuses the ones that break your rules. The agent can't talk its way past.
+          </p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            <strong>Your decisions outlast the agent that heard them.</strong>
+            Conductor has each pull request reviewed against your written rules before it merges. So the next agent works by them too.
+          </p>
+        </div>
+        <div data-picture class="min-w-0 rounded-box border border-line bg-base-100 p-4.5">
+          <h3 class="mb-3 text-sm font-semibold text-muted">What the agent tried</h3>
+          <ul class="min-w-0">
+            <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-line/50 py-3 first:border-t-0 first:pt-0 last:pb-0">
+              <code class="min-w-0 flex-1 basis-45 font-mono text-note leading-normal wrap-anywhere">mix test</code>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label text-success">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Allowed</span>
+              </span>
+            </li>
+            <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-line/50 py-3 first:border-t-0 first:pt-0 last:pb-0">
+              <code class="min-w-0 flex-1 basis-45 font-mono text-note leading-normal wrap-anywhere">git push --force origin master</code>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label text-error">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Refused</span>
+              </span>
+              <p class="basis-full text-sm text-muted">
+                Your rule: open a pull request.
+              </p>
+            </li>
+            <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-line/50 py-3 first:border-t-0 first:pt-0 last:pb-0">
+              <code class="min-w-0 flex-1 basis-45 font-mono text-note leading-normal wrap-anywhere">Pull request: add a second database</code>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label text-error">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Sent back</span>
+              </span>
+              <p class="basis-full text-sm text-muted">
+                Your rule: one database, Postgres.
+              </p>
+            </li>
+            <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-line/50 py-3 first:border-t-0 first:pt-0 last:pb-0">
+              <code class="min-w-0 flex-1 basis-45 font-mono text-note leading-normal wrap-anywhere">Pull request: use Postgres</code>
+              <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label text-success">
+                <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Merged</span>
+              </span>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section id="safe" class="grid scroll-mt-20 gap-9 border-t border-line py-16 lg:gap-16 lg:py-22 lg:grid-cols-2 lg:items-center">
+        <div class="min-w-0">
+          <h2 class="text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            Without breaking everything
+          </h2>
+          <p class="mt-3.5 text-lg italic text-muted">“That one&#39;s on me...”</p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            “Sorry” doesn't cut it when an agent wipes your drive.
+          </p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            <strong>Every agent gets its own Linux user and its own copy of your repo.</strong>
+            Your operating system keeps it out of your files.
+          </p>
+          <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
+            <strong>Run many agents at once.</strong>
+            Each one works on its own Card, and Conductor keeps them apart.
+          </p>
+        </div>
+        <div data-picture class="min-w-0 rounded-box border border-line bg-base-100 p-4.5">
+          <h3 class="mb-3 text-sm font-semibold text-muted">One machine, separate users</h3>
+          <div class="grid gap-2.5">
+            <div class="rounded-card px-3.5 py-3 text-note leading-relaxed wrap-anywhere border-(length:--border-graph) border-accent text-muted">
+              <b class="mb-1 block font-sans text-sm font-semibold text-base-content">You</b>
+              Your files, your keys, your photos
+            </div>
+            <div class="rounded-card px-3.5 py-3 text-note leading-relaxed wrap-anywhere border border-dashed border-line font-mono">
+              <b class="mb-1 block font-sans text-sm font-semibold text-base-content">Agent 1</b>
+              $ rm -rf /home/you<br><span class="text-error">Permission denied</span>
+            </div>
+            <div class="rounded-card px-3.5 py-3 text-note leading-relaxed wrap-anywhere border border-dashed border-line font-mono">
+              <b class="mb-1 block font-sans text-sm font-semibold text-base-content">Agent 2</b>
+              $ cat /home/agent-1/app.ex<br><span class="text-error">Permission denied</span>
+            </div>
+            <div class="rounded-card px-3.5 py-3 text-note leading-relaxed wrap-anywhere border border-dashed border-line font-mono">
+              <b class="mb-1 block font-sans text-sm font-semibold text-base-content">Agent 3</b>
+              $ mix test<br><span class="text-success">412 tests, 0 failures</span>
+            </div>
           </div>
-          <dl class="mt-10 grid gap-3 md:grid-cols-2">
-            <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">Git host</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
-            <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">AI coding tool</dt><dd class="text-right text-xl font-semibold tracking-tight">Claude Code</dd></div>
-            <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">CI runner</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
-            <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">Kanban board</dt><dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd></div>
-            <div class="flex items-baseline justify-between gap-4 rounded-box border border-line bg-linear-to-b from-base-300 to-base-100 px-5 py-4"><dt class="text-sm font-medium text-accent">App templates</dt><dd class="text-right text-xl font-semibold tracking-tight">Phoenix</dd></div>
+        </div>
+      </section>
+      <section id="easy" class="grid scroll-mt-20 gap-9 border-t border-line py-16 lg:gap-16 lg:py-22 grid-cols-1">
+        <div class="min-w-0">
+          <h2 class="text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            It&#39;s easy to use
+          </h2>
+        </div>
+        <div class="grid gap-5.5 pt-5 lg:grid-cols-2 lg:items-start lg:gap-16">
+          <div class="min-w-0">
+            <h3 class="text-3xl font-bold leading-tight tracking-tight">Start</h3>
+          </div>
+          <ol id="steps" data-steps class="old-new-steps grid gap-6.5">
+            <li class="border-l pl-4.5 border-line">
+              <s class="old-step text-lg text-muted no-underline">Write your cards.</s>
+              <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
+                Just describe what you want.
+              </p>
+              <p class="new-step mt-1 max-w-prose leading-relaxed text-muted">
+                Your TechLead writes the spec, the constraints, the success criteria and the implementation plan.
+              </p>
+            </li>
+            <li class="border-l pl-4.5 border-line">
+              <s class="old-step text-lg text-muted no-underline">Drag them to Build.</s>
+              <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
+                Say “go.”
+              </p>
+            </li>
+            <li class="border-l pl-4.5 border-line">
+              <s class="old-step text-lg text-muted no-underline">Review the pull request.</s>
+              <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
+                Your Reviewer does it.
+              </p>
+              <p class="new-step mt-1 max-w-prose leading-relaxed text-muted">
+                It checks the pull request against the Card and your rules. Then Conductor merges it.
+              </p>
+            </li>
+            <li class="border-l pl-4.5 border-accent">
+              <p class="text-2xl font-bold leading-tight tracking-tight text-accent">
+                Profit.
+              </p>
+            </li>
+          </ol>
+        </div>
+        <div class="grid gap-5.5 pt-5 lg:grid-cols-2 lg:items-start lg:gap-16">
+          <div class="min-w-0">
+            <h3 class="text-3xl font-bold leading-tight tracking-tight">See</h3>
+            <p class="mt-2.5 max-w-prose leading-relaxed text-muted">
+              Every agent, CI run and review in one view. The graph shows which Card holds up the others.
+            </p>
+          </div>
+          <div class="relative grid min-w-0 grid-cols-2 gap-x-3 gap-y-7" role="img" aria-label="A graph: two Cards wait on the Card Sign in with email, and Launch waits on both.">
+            <svg class="absolute inset-0 size-full fill-none stroke-line stroke-thin" viewBox="0 0 100 100" preserveAspectRatio="none">
+              <path vector-effect="non-scaling-stroke" d="M50 15 L25 50 L50 85 M50 15 L75 50 L50 85"></path>
+            </svg>
+            <div class="relative min-w-0 rounded-card border px-2.75 py-2.5 text-note leading-card col-span-full w-5/8 justify-self-center border-success bg-base-100 bg-linear-to-b from-success/5 to-success/5">
+              <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                <span class="font-mono text-xs text-muted">#12</span>
+                <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label text-success">
+                  <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Working</span>
+                </span>
+              </div>
+              Sign in with email
+            </div>
+            <div class="relative min-w-0 rounded-card border px-2.75 py-2.5 text-note leading-card border-line bg-base-100">
+              <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                <span class="font-mono text-xs text-muted">#14</span>
+                <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label text-warning">
+                  <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Blocked</span>
+                </span>
+              </div>
+              Save a draft order
+            </div>
+            <div class="relative min-w-0 rounded-card border px-2.75 py-2.5 text-note leading-card border-line bg-base-100">
+              <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                <span class="font-mono text-xs text-muted">#15</span>
+                <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label text-warning">
+                  <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Blocked</span>
+                </span>
+              </div>
+              Invite a teammate
+            </div>
+            <div class="relative min-w-0 rounded-card border px-2.75 py-2.5 text-note leading-card col-span-full w-5/8 justify-self-center border-line bg-base-100">
+              <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+                <span class="font-mono text-xs text-muted">#18</span>
+                <span class="status-pill inline-flex items-center justify-start gap-1.5 justify-self-end whitespace-nowrap rounded-field border border-current py-px pr-2.25 text-xs font-medium leading-label text-idle">
+                  <span class="status-pill-dot size-2 flex-none rounded-full bg-current" aria-hidden="true"></span><span class="status-pill-label">Draft</span>
+                </span>
+              </div>
+              Launch to the first ten users
+            </div>
+          </div>
+        </div>
+        <div id="tools" class="grid gap-5.5 pt-5 lg:grid-cols-2 lg:items-start lg:gap-16">
+          <div class="min-w-0">
+            <h3 class="text-3xl font-bold leading-tight tracking-tight">Fit</h3>
+            <p class="mt-2.5 max-w-prose leading-relaxed text-muted">
+              Keep the tools you already use. Don't see your stack? Ask your agent to write an adapter.
+            </p>
+          </div>
+          <dl class="min-w-0">
+            <div class="flex items-baseline justify-between gap-4 border-t border-line/50 py-3 first:border-t-0">
+              <dt class="text-sm text-accent">Git host, CI and Board</dt>
+              <dd class="text-right text-xl font-semibold tracking-tight">Gitea</dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-4 border-t border-line/50 py-3 first:border-t-0">
+              <dt class="text-sm text-accent">AI coding tool</dt>
+              <dd class="text-right text-xl font-semibold tracking-tight">Claude Code</dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-4 border-t border-line/50 py-3 first:border-t-0">
+              <dt class="text-sm text-accent">App templates</dt>
+              <dd class="text-right text-xl font-semibold tracking-tight">Phoenix</dd>
+            </div>
           </dl>
-          <p class="mt-6 leading-relaxed text-muted">Don't see your stack? Just ask your agent to write a custom adapter.</p>
-        </section>
-      <section class="border-t border-line py-16 text-center lg:py-20">
-        <h2 class="mx-auto max-w-4xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">So... What Are You Waiting For?</h2>
-        <p class="mx-auto mt-5 max-w-prose leading-relaxed text-muted">Do what you're best at: bringing something new and interesting into the world. Let Conductor handle the rest.</p>
+        </div>
+      </section>
+      <section class="border-t border-line py-18 text-center">
+        <h2 class="mx-auto max-w-4xl text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
+          So... What Are You Waiting For?
+        </h2>
+        <p class="mx-auto mt-5 max-w-prose leading-relaxed text-muted">
+          Do what you're best at: bringing something new and interesting into the world. Let Conductor handle the rest.
+        </p>
         <div class="mx-auto mt-7 flex max-w-60 flex-col justify-center gap-3 sm:max-w-none sm:flex-row"><span class="tooltip" data-tip="Coming soon"><button type="button" class="btn btn-accent px-5" aria-disabled="true">View source</button></span><span class="tooltip" data-tip="Coming soon"><button type="button" class="btn btn-outline border-line px-5" aria-disabled="true">Read the docs</button></span></div>
       </section>
     </div>

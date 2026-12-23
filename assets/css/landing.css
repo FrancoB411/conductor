@@ -56,3 +56,34 @@ html:not([data-splash]) .study-scene[data-ready] { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .study-scene canvas { display: none; }
 }
+
+/* The landing page draws its accent as text over the drifting lights, so it takes the strong accent of the theme. Each
+   text past the hero then has a contrast of at least 4.5 to 1 with what lies behind it, in both themes (conductor#656). */
+#landing-page, #landing-splash { --color-accent: var(--accent-strong); }
+
+/* A press on a link of the promise glides to its section. Under reduced motion the page jumps there at once. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(#landing-page) { scroll-behavior: smooth; }
+}
+
+/* The deck of Lane cards (lane_deck/1, conductor#656). A card stands at its slot, 0 at the back to 3 at the front, one
+   strip lower and above the card behind it. A card that gets a new slot slides there; one that enters at slot 0 is there
+   at once, behind the others. The front card that leaves (data-gone) slides down and fades. */
+.deck-card { --slot: 0; opacity: 0; transform: translateY(calc(var(--slot) * --spacing(9))); }
+.deck-card[data-slot] { opacity: 1; z-index: calc(var(--slot) + 1); }
+.deck-card[data-slot="1"] { --slot: 1; }
+.deck-card[data-slot="2"] { --slot: 2; }
+.deck-card[data-slot="3"] { --slot: 3; }
+.deck-card:is([data-slot="1"], [data-slot="2"], [data-slot="3"], [data-gone]) { transition: transform 700ms cubic-bezier(.22, .8, .3, 1), opacity 420ms ease, border-color 400ms ease; }
+.deck-card[data-gone] { z-index: 5; transform: translateY(--spacing(67.5)); }
+
+/* The steps (step/1, conductor#656): the accent line through each old way. assets/js/landing/pictures.js sets data-waiting
+   until the steps show: no line is drawn, and each new way is dim. Then the steps play, one after the other. */
+.old-step { background: linear-gradient(var(--color-accent), var(--color-accent)) 0 55% / 100% --spacing(0.5) no-repeat; transition: background-size 500ms ease var(--step-delay); }
+.new-step { transition: opacity 500ms ease calc(var(--step-delay) + 350ms); }
+.old-new-steps > li { --step-delay: 0ms; }
+.old-new-steps > li:nth-child(2) { --step-delay: 900ms; }
+.old-new-steps > li:nth-child(3) { --step-delay: 1800ms; }
+.old-new-steps[data-waiting] :is(.old-step, .new-step) { transition: none; }
+.old-new-steps[data-waiting] .old-step { background-size: 0 --spacing(0.5); }
+.old-new-steps[data-waiting] .new-step { opacity: 0.35; }

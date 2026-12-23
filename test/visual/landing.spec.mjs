@@ -20,6 +20,12 @@
 //   "the subtitle reads in light mode"             The subtitle reads in light mode
 //   "the tools section shows no icons"             The tools section shows no icons
 //   "a heading under the hero states the promise"  A heading under the hero states the promise
+// And test/features/conductor_656_test.exs runs the tests of conductor#656:
+//   "the promise links to its three parts"         A visitor reads the promise and its three parts
+//   "the pictures move"                            The pictures move
+//   "no picture moves under reduced motion"        The browser asks for reduced motion
+//   "each text past the hero reads in both themes" The visitor switches the theme
+//   "the page has no sideways scroll"              The page fits a phone
 // And test/features/conductor_375_test.exs runs these tests on the built public site (mix site.build), whose server sets
 // the content security policy of site/nginx.conf:
 //   "the Docs links open the README page"          A visitor goes from the landing page to the Docs
@@ -93,13 +99,11 @@ test("the page matches its design", async ({ page, browser }, testInfo) => {
   // The sections of the design, in its order.
   await expect(page.locator("main h1, main h2")).toHaveText([
     /That thing you wanted built\?/,
-    /Conductor helps your agents finish the job\./,
-    /The Agent Stopped/,
-    /I made a mistake/,
-    /You did tell me that/,
-    /What Are We Working On/,
-    /As Easy as 1, 2, 3/,
-    /Use the Tools You Already Love/,
+    /Your agents do the work\. Conductor ensures they\.\.\./,
+    "Finish the job",
+    "Your way",
+    "Without breaking everything",
+    "It's easy to use",
     /What Are You Waiting For/,
   ])
   expect(await page.screenshot({ fullPage: true })).toMatchSnapshot("landing.png")
@@ -347,7 +351,7 @@ test("the motion stops under reduced motion", async ({ page }) => {
     expect(after.img).toBeGreaterThan(0)
   } else {
     // The counter sees the motion where the browser allows it, so a count of 0 above means "stopped". The hero is the
-    // only motion (conductor#364), and a slow browser draws it at a few frames a second.
+    // only motion on the first screen (conductor#364), and a slow browser draws it at a few frames a second.
     expect(after.frames - before.frames).toBeGreaterThan(0)
   }
 })
@@ -628,16 +632,16 @@ test("the subtitle reads in light mode", async ({ page, browser }) => {
   expect(worst, "the lowest contrast of the subtitle").toBeGreaterThanOrEqual(4.5)
 })
 
-// conductor#364, scenario 4: the rows of "Use the Tools You Already Love" show no icon, and nothing in the section moves.
-// Each row of the section holds only its role and its tool: no svg, img or element with "icon" in its class, and no
+// conductor#364, scenario 4: the rows of "Fit" (conductor#656), the default tools, show no icon, and nothing in the block
+// moves. Each row of the block holds only its role and its tool: no svg, img or element with "icon" in its class, and no
 // background image. Over 2.5 s, no animation runs in the section, and each element keeps its markup, place and look.
 test("the tools section shows no icons", async ({ page }) => {
   await open(page)
-  const section = page.locator("section:has(#tools)")
+  const section = page.locator("#tools")
   await section.scrollIntoViewIfNeeded()
   await page.waitForTimeout(500)
   const rows = section.locator("dl > div")
-  await expect(rows).toHaveCount(5)
+  await expect(rows).toHaveCount(3)
   const icons = await rows.evaluateAll((all) =>
     all.flatMap((row) =>
       [row, ...row.querySelectorAll("*")]
@@ -668,16 +672,307 @@ test("the tools section shows no icons", async ({ page }) => {
 })
 
 // conductor#364, scenario 5: past the hero, a heading states the promise of Conductor. It is the first heading after the
-// hero's headline, and the section "The Agent Stopped at 12:56 AM..." comes after it.
+// hero's headline, and the section "Finish the job" comes after it (conductor#656).
 test("a heading under the hero states the promise", async ({ page }) => {
   await open(page)
-  const promise = page.locator("main h2", { hasText: "Conductor helps your agents finish the job." })
+  const promise = page.locator("#landing-intro")
   await promise.scrollIntoViewIfNeeded()
   await expect(promise).toBeVisible()
-  await expect(promise).toHaveText("Conductor helps your agents finish the job.")
-  const headings = (await page.locator("main h1, main h2").allTextContents()).map((text) => text.trim())
-  const at = headings.indexOf("Conductor helps your agents finish the job.")
-  expect(at, "the promise follows the hero's headline").toBe(1)
-  expect(headings[0]).toMatch(/That thing you wanted built\?/)
-  expect(headings[at + 1]).toMatch(/^“The Agent Stopped at 12:56 AM\.\.\.”/)
+  await expect(promise).toHaveText("Your agents do the work. Conductor ensures they...")
+  const headings = page.locator("main h1, main h2")
+  await expect(headings.nth(0)).toContainText("That thing you wanted built?")
+  await expect(headings.nth(1)).toHaveId("landing-intro")
+  await expect(headings.nth(2)).toHaveText("Finish the job")
+})
+
+// conductor#656, scenario 1: the three links under the promise name its three parts, and a press on each one, and on
+// "Learn more" of the hero, shows the section of the same name. The sections come in the order of the links.
+test("the promise links to its three parts", async ({ page }) => {
+  await open(page)
+  await expect(page.locator("#landing-intro")).toHaveText("Your agents do the work. Conductor ensures they...")
+  const parts = ["Finish the job", "Your way", "Without breaking everything"]
+  const links = page.locator("#landing-promise a")
+  // The arrow of a link is a picture of the way down, not a word of its name.
+  expect(await links.evaluateAll((all) => all.map((link) => link.firstChild.textContent.trim()))).toEqual(parts)
+  await expect(page.locator("#landing-intro + #landing-promise")).toHaveCount(1)
+
+  const follow = async (link, name) => {
+    await link.click()
+    const section = page.locator(await link.getAttribute("href"))
+    await expect(section.locator("h2")).toHaveText(name)
+    await expect(section.locator("h2")).toBeInViewport({ ratio: 1 })
+    // The top bar (80 px) covers no part of the section.
+    await expect.poll(() => section.evaluate((el) => Math.round(el.getBoundingClientRect().top))).toBe(80)
+  }
+  // A press glides to its section only in a browser that allows motion. Under reduced motion the page is there in the
+  // same frame as the press: the rule "The motion of a page stops when the browser asks for reduced motion".
+  const jump = await links.last().evaluate((link) => {
+    const top = () => Math.round(document.querySelector(link.getAttribute("href")).getBoundingClientRect().top)
+    link.click()
+    return top()
+  })
+  if (reduced() === "reduce") expect(jump, "the jump is instant").toBe(80)
+  else expect(jump, "the page glides").toBeGreaterThan(80)
+  const tops = []
+  for (const [i, name] of parts.entries()) {
+    await follow(links.nth(i), name)
+    tops.push(await page.evaluate(() => window.scrollY))
+  }
+  expect(tops).toEqual([...tops].sort((a, b) => a - b))
+  await follow(page.getByRole("link", { name: "Learn more" }), parts[0])
+})
+
+// conductor#656: what the deck of Lane cards and the steps show now. The front card stands at slot 3.
+const pictures = (page) =>
+  page.evaluate(() => ({
+    deck: [...document.querySelectorAll("[data-lane-deck] > *")].map((lane) => ({
+      number: lane.querySelector("span").textContent.trim(),
+      slot: lane.dataset.slot ?? null,
+      word: lane.querySelector(".status-pill").textContent.trim(),
+      top: lane.getBoundingClientRect().top - lane.parentElement.getBoundingClientRect().top,
+      opacity: getComputedStyle(lane).opacity,
+    })),
+    lines: [...document.querySelectorAll(".old-step")].map((old) => getComputedStyle(old).backgroundSize),
+    fresh: [...document.querySelectorAll(".new-step")].map((step) => Number(getComputedStyle(step).opacity)),
+  }))
+const lines = { drawn: Array(3).fill("100% 2px"), waiting: Array(3).fill("0px 2px") }
+
+// conductor#656, scenario 2: each change of the deck records the front Lane card and its pill, and the slide of the card
+// that leaves. A busy CI runner draws too few frames to show a slide, so the test does not sample the frames: it moves
+// each slide to its start and its end, and reads the place there. The second front card walks from Working to Merged.
+// Nothing beside the pictures moves: the layout shift stays 0. The deck stops while it is off the screen, and while the
+// tab is hidden.
+test("the pictures move", async ({ page }) => {
+  test.skip(reduced() !== "no-preference", "a browser that runs the motion")
+  test.setTimeout(60000)
+  await page.addInitScript(() => {
+    window.shift_ = 0
+    new PerformanceObserver((list) => list.getEntries().forEach((entry) => { window.shift_ += entry.value }))
+      .observe({ type: "layout-shift", buffered: true })
+  })
+  await open(page)
+  expect((await pictures(page)).lines).toEqual(lines.waiting)
+
+  const deck = page.locator("[data-lane-deck]")
+  await deck.evaluate((el) => {
+    window.walk_ = []
+    window.leaving_ = []
+    const top = (lane) => lane.getBoundingClientRect().top - el.getBoundingClientRect().top
+    // The place of a Lane card at the start and at the end of its slide, which then plays on from its start.
+    const slide = (lane) => {
+      const moves = lane.getAnimations().filter((move) => move.transitionProperty === "transform")
+      const at = (part) => {
+        for (const move of moves) move.currentTime = part * move.effect.getComputedTiming().duration
+        return Math.round(top(lane))
+      }
+      const places = { from: at(0), to: at(0.999) }
+      at(0)
+      return places
+    }
+    const record = () => {
+      const front = el.querySelector("[data-slot='3']")
+      const now = `${front.querySelector("span").textContent.trim()} ${front.querySelector(".status-pill").textContent.trim()}`
+      if (window.walk_.at(-1) === now) return
+      window.walk_.push(now)
+      // A new front card starts at Working. A slow browser can show its next state while the old card still leaves.
+      const gone = now.endsWith(" Working") && el.querySelector("[data-gone]")
+      if (gone) window.leaving_.push({ gone: slide(gone), front: slide(front) })
+      // The deck goes on while a slow browser answers the test, so the record ends by itself.
+      if (now === "#23 Working") changes.disconnect()
+    }
+    const changes = new MutationObserver(record)
+    record()
+    changes.observe(el, { subtree: true, childList: true, attributes: true, characterData: true })
+    el.scrollIntoView({ block: "center", behavior: "instant" })
+  })
+  await page.waitForFunction(() => window.walk_.includes("#23 Working"), null, { timeout: 30000 })
+  const { walk, leaving } = await page.evaluate(() => ({ walk: window.walk_, leaving: window.leaving_ }))
+  expect(walk).toEqual([
+    ...["CI", "Queued", "Merging", "Merged"].map((word) => `#21 ${word}`),
+    ...["Working", "CI", "Queued", "Merging", "Merged"].map((word) => `#22 ${word}`),
+    "#23 Working",
+  ])
+  // The front card slides down from its place, 108 px, while the next one slides from 72 px into that place.
+  expect(leaving).toEqual(Array(2).fill({ gone: { from: 108, to: 270 }, front: { from: 72, to: 108 } }))
+  await expect.poll(async () => (await pictures(page)).deck.find((lane) => lane.slot === "3").top).toBe(108)
+
+  // The steps: each line draws itself once the steps show, in the accent.
+  const steps = page.locator("#steps")
+  await steps.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+  await expect.poll(async () => (await pictures(page)).lines, { timeout: 10000 }).toEqual(lines.drawn)
+  await expect.poll(async () => Math.min(...(await pictures(page)).fresh), { timeout: 10000 }).toBe(1)
+  const colors = await steps.evaluate((el) => {
+    const accent = document.createElement("i")
+    accent.className = "text-accent"
+    el.append(accent)
+    const color = getComputedStyle(accent).color
+    accent.remove()
+    return { accent: color, lines: [...el.querySelectorAll(".old-step")].map((old) => getComputedStyle(old).backgroundImage) }
+  })
+  for (const line of colors.lines) expect(line).toBe(`linear-gradient(${colors.accent}, ${colors.accent})`)
+
+  // The deck is off the screen now, so it stands still; then it is back on the screen of a hidden tab.
+  const stands = async (why) => {
+    await page.waitForTimeout(1000)
+    const before = (await pictures(page)).deck
+    await page.waitForTimeout(3000)
+    expect((await pictures(page)).deck, why).toEqual(before)
+  }
+  await stands("the deck stops off the screen")
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true })
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  await deck.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+  await stands("the deck stops in a hidden tab")
+  expect(await page.evaluate(() => window.shift_), "the layout shift of the pictures").toBe(0)
+})
+
+// conductor#656, scenario 3: the rule "The motion of a page stops when the browser asks for reduced motion" for the Lane
+// cards and the steps. The deck keeps each card, place and word on the screen, each line is drawn from the start, and
+// each new step shows in full.
+test("no picture moves under reduced motion", async ({ page }) => {
+  test.skip(reduced() !== "reduce", "a browser that asks for reduced motion")
+  await open(page)
+  const first = await pictures(page)
+  expect(first.lines).toEqual(lines.drawn)
+  expect(first.fresh.every((opacity) => opacity === 1)).toBe(true)
+  expect(first.deck.map((lane) => lane.slot)).toEqual(["3", "2", "1", "0", null, null])
+  for (const part of ["[data-lane-deck]", "#steps"]) {
+    await page.locator(part).evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }))
+    await page.waitForTimeout(3000)
+    expect(await pictures(page), `${part} stands still`).toEqual(first)
+    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+  }
+})
+
+// conductor#656, scenario 4: the theme switch changes each section and each picture. In each theme, each text past the
+// hero has a contrast of at least 4.5 to 1 with each pixel behind it (WCAG 2 relative luminance). The lights drift behind
+// the page, so the test reads each text at each half screen of the scroll, with the lights at the start, the middle and
+// the end of their drift. It hides the words, and the line through an old step, which crosses its words. The hero stays
+// as it was, so its text is out of the scope of the Card.
+test("each text past the hero reads in both themes", async ({ page, browser }) => {
+  test.skip(reduced() !== "reduce", "the pictures are taken with motion stopped")
+  test.setTimeout(180000)
+  await open(page)
+  const blank = await browser.newPage()
+  const looks = {}
+  for (const theme of ["light", "dark"]) {
+    await page.locator(`#top-bar button[data-phx-theme="${theme}"]`).click()
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme)
+    looks[theme] = await page.locator("main section, [data-picture], [data-lane-deck] > [data-slot], [role=img]").evaluateAll((all) =>
+      all.map((el) => [el, ...el.querySelectorAll("*")].map((part) => {
+        const style = getComputedStyle(part)
+        return `${style.color} ${style.backgroundColor} ${style.borderColor}`
+      }).join()),
+    )
+    const worst = await lowestContrast(page, blank)
+    expect(worst.texts, "the test reads the texts of the page").toBeGreaterThan(80)
+    expect(worst.ratio, `the lowest contrast in the ${theme} theme: ${worst.text}`).toBeGreaterThanOrEqual(4.5)
+  }
+  expect(looks.light.length).toBeGreaterThan(10)
+  looks.light.forEach((look, i) => expect(look, `part ${i} changes with the theme`).not.toBe(looks.dark[i]))
+  await blank.close()
+})
+
+// The drift of the lights at the start, the middle and the end: the keyframes `lights` of assets/css/landing.css.
+const drifts = ["none", "translate3d(4%, -3%, 0) rotate(8deg) scale(1.06)", "translate3d(-3%, 4%, 0) rotate(-6deg) scale(1)"]
+
+async function lowestContrast(page, blank) {
+  const seen = new Set()
+  let worst = { ratio: Infinity }
+  const height = await page.evaluate(() => document.documentElement.scrollHeight)
+  const { height: screen } = page.viewportSize()
+  for (let y = 0; y < height - screen / 2; y += Math.round(screen / 2)) {
+    // The line boxes of the words that show at this scroll, each with its color.
+    const boxes = await page.evaluate((y) => {
+      window.scrollTo({ top: y, behavior: "instant" })
+      const boxes = []
+      const words = document.createTreeWalker(document.getElementById("main"), NodeFilter.SHOW_TEXT)
+      for (let node = words.nextNode(); node; node = words.nextNode()) {
+        const el = node.parentElement
+        if (!node.textContent.trim() || el.closest(".hero-fade")) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const box of range.getClientRects()) {
+          const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+          // Not a word that another Lane card or the top bar covers, or that is off the screen.
+          if (box.width === 0 || box.top < 80 || box.bottom > innerHeight || !el.contains(document.elementFromPoint(x, y))) continue
+          boxes.push({ text: node.textContent.trim(), color: getComputedStyle(el).color, x: box.x, y: box.y, width: box.width, height: box.height })
+        }
+      }
+      return boxes
+    }, y)
+    for (const drift of drifts) {
+      // A stylesheet object, as the content security policy of the page blocks a style element.
+      await page.evaluate((css) => {
+        const hide = new CSSStyleSheet()
+        hide.replaceSync(css)
+        document.adoptedStyleSheets = [hide]
+      }, `#main * { color: transparent !important } .old-step { background: none !important } .lights::before { transform: ${drift} }`)
+      const picture = (await page.screenshot()).toString("base64")
+      await page.evaluate(() => { document.adoptedStyleSheets = [] })
+      const lowest = await blank.evaluate(readContrast, { boxes, picture })
+      if (lowest.ratio < worst.ratio) worst = { ...lowest, text: `${lowest.text}, at ${y} px, drift "${drift}"` }
+    }
+    boxes.forEach((box) => seen.add(box.text))
+  }
+  return { ...worst, texts: seen.size }
+}
+
+// Runs in a blank tab: the lowest contrast of a box's color with a pixel of the picture in that box.
+async function readContrast({ boxes, picture }) {
+  const channel = (value) => {
+    const c = value / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+  const image = new Image()
+  image.src = `data:image/png;base64,${picture}`
+  await image.decode()
+  const canvas = new OffscreenCanvas(image.width, image.height)
+  const context = canvas.getContext("2d", { willReadFrequently: true })
+  // The browser gives a theme color in its own notation, so the canvas turns each one into its bytes.
+  const bytes = (color) => {
+    context.fillStyle = color
+    context.fillRect(0, 0, 1, 1)
+    return [...context.getImageData(0, 0, 1, 1).data]
+  }
+  const texts = boxes.map((box) => luminance(bytes(box.color)))
+  context.drawImage(image, 0, 0)
+  let worst = { ratio: Infinity, text: "" }
+  boxes.forEach((box, i) => {
+    const { data } = context.getImageData(Math.floor(box.x), Math.floor(box.y), Math.ceil(box.width), Math.ceil(box.height))
+    for (let at = 0; at < data.length; at += 4) {
+      const behind = luminance([data[at], data[at + 1], data[at + 2]])
+      const ratio = (Math.max(texts[i], behind) + 0.05) / (Math.min(texts[i], behind) + 0.05)
+      if (ratio < worst.ratio) worst = { ratio, text: box.text }
+    }
+  })
+  return worst
+}
+
+// conductor#656, scenario 5: the whole page fits its width. The body hides what overflows, so the test asks the page for
+// a sideways scroll, and also looks for a part of the page that reaches past the right edge.
+test("the page has no sideways scroll", async ({ page }) => {
+  await open(page)
+  const { height } = page.viewportSize()
+  const whole = await page.evaluate(() => document.documentElement.scrollHeight)
+  for (let y = 0; y < whole; y += height) {
+    expect(
+      await page.evaluate((y) => {
+        window.scrollTo({ left: 100, top: y, behavior: "instant" })
+        return window.scrollX
+      }, y),
+      `the page scrolls sideways at ${y} px`,
+    ).toBe(0)
+  }
+  const wide = await page.evaluate(() => {
+    const edge = document.documentElement.clientWidth
+    return [...document.querySelectorAll("#landing-page *")]
+      .filter((el) => !el.closest(".study-scene") && el.getBoundingClientRect().right > edge + 0.5)
+      .map((el) => el.outerHTML.slice(0, 120))
+  })
+  expect(wide, "the parts past the right edge").toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize().width)
 })

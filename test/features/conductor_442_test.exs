@@ -1,6 +1,7 @@
 defmodule Conductor.Features.Conductor442Test do
-  # dendral/conductor#442: the heading of the landing page and the first line of the README read "Conductor helps your
-  # agents finish the job.", and the old, longer sentence is gone from the app, the README and the approved design.
+  # dendral/conductor#442: the first line of the README reads "Conductor helps your agents finish the job.", and the
+  # old, longer sentence is gone from the app, the README and the approved design. The heading of the landing page read
+  # the same until conductor#656 gave it the promise of three parts.
   # The scenario of conductor#364 checks the same heading in a real browser; this one reads the page that the Endpoint
   # serves, and the files that a reader opens. test/fixtures/conductor_389/README.md, the README text that the Owner
   # approved for conductor#389, takes the new sentence too: the Owner approved this change on this Card.
@@ -23,14 +24,16 @@ defmodule Conductor.Features.Conductor442Test do
     {:ok, %{page: build_conn() |> get(path) |> html_response(200)}}
   end
 
-  defthen ~r/^a heading reads "Conductor helps your agents finish the job\."\z/, _, %{page: page} do
+  defthen ~r/^a heading reads "Your agents do the work\. Conductor ensures they\.\.\."\z/, _, %{
+    page: page
+  } do
     headings =
       page
       |> LazyHTML.from_document()
       |> LazyHTML.query("h1, h2, h3")
       |> Enum.map(&(&1 |> LazyHTML.text() |> String.split() |> Enum.join(" ")))
 
-    assert "Conductor helps your agents finish the job." in headings
+    assert "Your agents do the work. Conductor ensures they..." in headings
     :ok
   end
 

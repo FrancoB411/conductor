@@ -11,7 +11,7 @@ Side doc: https://claude.ai/artifact/ABfVFkt5BCQY2VSc5pwmzJ
 
 | Screen | Design | States | Card | Approved |
 |---|---|---|---|---|
-| Landing page | `landing.html` | page | conductor#46 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
+| Landing page | `landing.html` | page | conductor#46, changed by conductor#656 | Approved 2026-12-22: "Okay, this looks terrific. Let's ship and deploy it. Just make sure that you don't get rid of the existing functionality of the themes and everything." |
 | Progress page | `progress.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 | Public board | `board.html` | empty, one, short, long, error | a Card after the release | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 | Controls page | `controls.html` | empty, saved, invalid, error | conductor#203 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
@@ -40,7 +40,7 @@ picture that fades into the motion, and no flash of unstyled content (below).
 - The hero runs the live site's canvas motion: `hero-motion.js` (the sculpture) and `anamorphic-lens.js` (the lens
   pass), from dendral/conductor-landing-site `public/`. The page fades in on the motion's first frame, or on
   `hero-first-frame.webp`, a still picture of that frame, when the motion cannot run; `hero-choice.js` picks one before
-  the fade, and the browser fetches the picture only then (conductor#387). The adapters of the tools section show no icon (conductor#364).
+  the fade, and the browser fetches the picture only then (conductor#387). The adapters of the block "Fit" show no icon (conductor#364).
   These scripts are ES modules in `assets/js/landing/`: the real page bundles them through `app.js`, and
   `landing.html` loads the same files from `/js/landing/` (`../serve.mjs`), so the two never differ (conductor#46).
 - Under reduced motion all of it stops and the still picture shows; the pictures of `../shoot.mjs` use reduced motion.
@@ -50,11 +50,17 @@ picture that fades into the motion, and no flash of unstyled content (below).
   fades the page in; while Inter is late, or if it never loads, only the wing mark shows. The rules are in `assets/css/landing.css` and the script is
   `assets/js/landing/ready.js`; the real page and the design share both (conductor#46).
 
+The pictures of the landing page move too ([conductor#656](https://git.dendral.net/dendral/conductor/issues/656)): the
+front Lane card walks to Merged and the next one takes its place, and a line crosses out each old step. The Owner
+approved this look on 2026-12-22 in the mockup `landing-0.2.1-mockup.html` of the branch `design/656-landing`, which
+is one dark file. `landing.html` holds it on the theme, in light and in dark. Its script is
+`assets/js/landing/pictures.js`, and under reduced motion the pictures stand still (kept by `../landing.spec.mjs`).
+
 ## Components
 
 The parts that repeat across the approved screens are the function components of `ConductorWeb.ScreenComponents`
-(`lib/conductor_web/components/screen_components.ex`), and those that repeat on the landing page alone of
-`ConductorWeb.LandingComponents`. Each has one story page in the Phoenix Storybook, at
+(`lib/conductor_web/components/screen_components.ex`), and those of the landing page alone of
+`ConductorWeb.LandingComponents` and, for its pictures, `ConductorWeb.LandingPictures` (conductor#656). Each has one story page in the Phoenix Storybook, at
 `/storybook/screen/<story>` in dev, that holds all its states; the states are the variations of its story.
 
 | Part | Module | Story | States |
@@ -69,17 +75,23 @@ The parts that repeat across the approved screens are the function components of
 | Alert (`notice/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/notice.story.exs` | error, saved, long |
 | Number field (`number_field/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/number_field.story.exs` | start, with_unit, invalid |
 | Theme switch (`theme_switch/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/theme_switch.story.exs` | switch |
-| Section (`section/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/section.story.exs` | heading, with_features |
+| Section (`section/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/section.story.exs` | with_picture, one_column |
 | Paragraph under a heading (`lead/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/lead.story.exs` | short, long |
-| Box of a pair (`feature/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/feature.story.exs` | contain, control |
-| Step (`step/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/step.story.exs` | step, last |
-| Adapter tile (`adapter/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/adapter.story.exs` | short, long |
+| Link of the promise (`promise/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/promise.story.exs` | short, long |
+| Block of "It's easy to use" (`block/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/block.story.exs` | name_only, with_text |
+| Step (`step/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/step.story.exs` | step, with_text, last |
+| Adapter (`adapter/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/adapter.story.exs` | short, long |
+| Deck of Lane cards (`lane_deck/1`) | `ConductorWeb.LandingPictures` | `storybook/screen/lane_deck.story.exs` | still |
+| Panel of a picture (`picture/1`) | `ConductorWeb.LandingPictures` | `storybook/screen/picture.story.exs` | panel |
+| Moment of the night (`moment/1`) | `ConductorWeb.LandingPictures` | `storybook/screen/moment.story.exs` | broke, conductor, done, idle |
+| Act of an agent (`attempt/1`) | `ConductorWeb.LandingPictures` | `storybook/screen/attempt.story.exs` | passed, broke_a_rule |
+| Home of a user (`user_home/1`) | `ConductorWeb.LandingPictures` | `storybook/screen/user_home.story.exs` | you, agent |
+| Graph of sample Cards (`sample_graph/1`) | `ConductorWeb.LandingPictures` | `storybook/screen/sample_graph.story.exs` | graph |
 
 `Conductor.StoryPages` (`test/support/story_pages.ex`) saves each story page and each story state as the Storybook
 draws it: `MIX_ENV=test mix run test/visual/stories.exs`. `../shoot.mjs` takes the pictures of the states at 1440 px and
 390 px, next to the pictures of the screens, so a story state can be compared with the part on its screen. The landing
-page's buttons and adapter tiles are daisyUI classes. Its parts that repeat only on the landing page are the function
-components of `ConductorWeb.LandingComponents` (conductor#46, conductor#396). `../landing.spec.mjs` compares the real page
+page's buttons are daisyUI classes. `../landing.spec.mjs` compares the real page
 with `landing.html` at 1440 px and 390 px, pixel for pixel, in the same run (conductor#46).
 
 ## Other components of the pages

@@ -1,6 +1,7 @@
 <%!--
-  The landing page, / (conductor#46): the approved screen test/visual/designs/landing.html (card 248). Its copy is the
-  live site's, dendral/conductor-landing-site. test/visual/landing.spec.mjs compares its picture with the design's.
+  The landing page, / (conductor#46): the approved screen test/visual/designs/landing.html (card 248). Its look and its
+  words past the hero are the mockup that the Owner approved on 2026-12-22 (conductor#656): one promise in three parts,
+  each with a picture. test/visual/landing.spec.mjs compares its picture with the design's.
 --%>
 <div id="landing-splash" aria-hidden="true">
   <.wing_mark class="h-8 w-9 scale-150 text-accent" />
@@ -39,7 +40,7 @@
             <span class="block sm:inline">Come back to merged code.</span>
           </p>
           <div class="mx-auto mt-7 flex max-w-60 flex-col justify-center gap-3 sm:max-w-none sm:flex-row">
-            <a class="btn btn-accent px-5" href="#stopped">
+            <a class="btn btn-accent px-5" href="#finish">
               Learn more<.icon name="hero-arrow-down" class="size-4" />
             </a>
             <.new_tab id="hero-docs" href={@docs} class="btn-outline border-line px-5">
@@ -51,102 +52,147 @@
     </section>
 
     <div class="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
-      <section class="py-16 text-center lg:py-20">
-        <h2
-          id="landing-intro"
-          class="mx-auto max-w-4xl text-4xl font-bold leading-tight tracking-tight text-balance sm:text-5xl lg:text-6xl"
-        >
-          Conductor helps your agents finish the job.
-        </h2>
+      <section class="grid gap-10 py-14 lg:grid-cols-2 lg:items-center lg:gap-16 lg:py-22">
+        <div class="min-w-0">
+          <h2
+            id="landing-intro"
+            class="text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl"
+          >
+            <span class="block">Your agents do the work.</span> Conductor ensures they...
+          </h2>
+          <ul
+            id="landing-promise"
+            class="mt-5 text-xl font-semibold leading-tight tracking-tight sm:text-2xl lg:text-3xl"
+          >
+            <.promise href="#finish">Finish the job</.promise>
+            <.promise href="#way">Your way</.promise>
+            <.promise href="#safe">Without breaking everything</.promise>
+          </ul>
+        </div>
+        <.lane_deck />
       </section>
 
-      <.section id="stopped" title="“The Agent Stopped at 12:56 AM...”">
+      <.section id="finish" title="Finish the job" quote="“The Agent Stopped at 12:56 AM...”">
         <:lead>
           <.lead>
-            You know the problem. Agents are lazy. You leave'em working and come back later to find they stopped five minutes after you left. A dialog nobody answered. A CI failure nobody read. A merge nobody clicked.
+            You leave your agents working. You come back to find they stopped five minutes after you left. A dialog nobody answered. A CI failure nobody read. A merge nobody clicked.
           </.lead>
           <.lead>
-            Conductor keeps the music playing while you're away. When an agent stalls, Conductor wakes it up, gives it context, and puts it back to work on its next step. It even survives restarts and login expirations. So your work gets done fast, and the agents only stop for the questions only you can answer.
+            <strong>Conductor notices when an agent stops, and starts it again.</strong>
+            It watches from outside, wakes the agent up, and puts it back on its next step.
+          </.lead>
+          <.lead>
+            <strong>It takes each task all the way to a merged pull request.</strong>
+            Through CI, through review, through the merge.
           </.lead>
         </:lead>
+        <.picture title="While you slept">
+          <ol class="min-w-0">
+            <.moment time="12:56 AM" kind={:broke}>
+              <b>The agent stops.</b> Its login expired.
+            </.moment>
+            <.moment time="12:58 AM" kind={:conductor}>
+              <b>Conductor starts it again</b> and gives it its next step.
+            </.moment>
+            <.moment time="2:10 AM" kind={:broke}><b>CI fails.</b> One test is red.</.moment>
+            <.moment time="2:11 AM" kind={:conductor}>
+              <b>Conductor sends the failure</b> to the agent. It fixes the test.
+            </.moment>
+            <.moment time="2:47 AM" kind={:done}><b>Merged.</b></.moment>
+            <.moment time="7:30 AM" kind={:idle}>You wake up.</.moment>
+          </ol>
+        </.picture>
       </.section>
 
-      <.section title="“You're right. I made a mistake...”">
+      <.section id="way" title="Your way" quote="“You're right. You did tell me that...”">
         <:lead>
           <.lead>
-            “Sorry” doesn't cut it when an agent wipes your drive. Conductor contains and controls every run.
+            You told it twice. It's in the instructions. It did the other thing anyway.
           </.lead>
-        </:lead>
-        <div class="mt-10 grid gap-4 md:grid-cols-2">
-          <.feature title="Contain">
-            Each agent runs as its own Linux user with an isolated copy of your repo. It cannot touch your personal files or another agent's work. When the card is done, the environment gets wiped clean.
-          </.feature>
-          <.feature title="Control">
-            Conductor wraps every command an agent runs. You see everything it executes and decide which commands to allow using a custom allow list.
-          </.feature>
-        </div>
-      </.section>
-
-      <.section title="“You're right. You did tell me that...”">
-        <:lead>
-          <p class="mt-5 max-w-prose leading-relaxed text-lg font-semibold text-base-content">
-            Remember how agents forget?
-          </p>
           <.lead>
-            Conductor maintains an Architecture Decision Record that logs every major choice made while designing your app. Your agent never forgets
-            <em>why</em> you chose what you chose—and won't quietly undo it next week.
+            <strong>Conductor enforces your rules from outside the agent.</strong>
+            It checks each command before it runs, and refuses the ones that break your rules. The agent can't talk its way past.
           </.lead>
-        </:lead>
-      </.section>
-
-      <.section title="So, What Are We Working On Again, Exactly?">
-        <:lead>
           <.lead>
-            Tired of open-loop fatigue? Is context-switching between tasks making you AI-psychotic?
+            <strong>Your decisions outlast the agent that heard them.</strong>
+            Conductor has each pull request reviewed against your written rules before it merges. So the next agent works by them too.
           </.lead>
         </:lead>
-        <div class="mt-10 grid gap-4 md:grid-cols-2">
-          <.feature title="Spot bottlenecks early">
-            Conductor's dependency graph shows which cards rely on which, so you catch hot spots before they get warm.
-          </.feature>
-          <.feature title="Know everything at a glance">
-            See what each agent is doing right now. CI running? Code review passing? Track it all in one view, no matter which AI coding tool you use.
-          </.feature>
-        </div>
+        <.picture title="What the agent tried">
+          <ul class="min-w-0">
+            <.attempt act="mix test" verdict="Allowed" passed />
+            <.attempt act="git push --force origin master" verdict="Refused">
+              Your rule: open a pull request.
+            </.attempt>
+            <.attempt act="Pull request: add a second database" verdict="Sent back">
+              Your rule: one database, Postgres.
+            </.attempt>
+            <.attempt act="Pull request: use Postgres" verdict="Merged" passed />
+          </ul>
+        </.picture>
       </.section>
 
-      <.section title="As Easy as 1, 2, 3">
+      <.section id="safe" title="Without breaking everything" quote="“That one's on me...”">
         <:lead>
-          <.lead>Using Conductor is easier than making an off-by-one error:</.lead>
-        </:lead>
-        <ol class="ml-1.5 mt-8 grid border-l border-line sm:ml-0 sm:mt-12 sm:grid-cols-4 sm:border-l-0">
-          <.step title="Write">your cards.</.step>
-          <.step title="Drag">them to Build.</.step>
-          <.step title="Review">the pull request.</.step>
-          <.step title="Profit." last />
-        </ol>
-      </.section>
-
-      <.section id="tools" title="Use the Tools You Already Love">
-        <:lead>
+          <.lead>“Sorry” doesn't cut it when an agent wipes your drive.</.lead>
           <.lead>
-            Conductor is built to be extended. Out of the box, it ships with default adapters for:
+            <strong>Every agent gets its own Linux user and its own copy of your repo.</strong>
+            Your operating system keeps it out of your files.
+          </.lead>
+          <.lead>
+            <strong>Run many agents at once.</strong>
+            Each one works on its own Card, and Conductor keeps them apart.
           </.lead>
         </:lead>
-        <dl class="mt-10 grid gap-3 md:grid-cols-2">
-          <.adapter role="Git host" tool="Gitea" />
-          <.adapter role="AI coding tool" tool="Claude Code" />
-          <.adapter role="CI runner" tool="Gitea" />
-          <.adapter role="Kanban board" tool="Gitea" />
-          <.adapter role="App templates" tool="Phoenix" />
-        </dl>
-        <p class="mt-6 leading-relaxed text-muted">
-          Don't see your stack? Just ask your agent to write a custom adapter.
-        </p>
+        <.picture title="One machine, separate users">
+          <div class="grid gap-2.5">
+            <.user_home name="You" you>Your files, your keys, your photos</.user_home>
+            <.user_home name="Agent 1">
+              $ rm -rf /home/you<br /><span class="text-error">Permission denied</span>
+            </.user_home>
+            <.user_home name="Agent 2">
+              $ cat /home/agent-1/app.ex<br /><span class="text-error">Permission denied</span>
+            </.user_home>
+            <.user_home name="Agent 3">
+              $ mix test<br /><span class="text-success">412 tests, 0 failures</span>
+            </.user_home>
+          </div>
+        </.picture>
       </.section>
 
-      <section class="border-t border-line py-16 text-center lg:py-20">
-        <h2 class="mx-auto max-w-4xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+      <.section id="easy" title="It's easy to use">
+        <.block title="Start">
+          <ol id="steps" data-steps class="old-new-steps grid gap-6.5">
+            <.step old="Write your cards." new="Just describe what you want.">
+              Your TechLead writes the spec, the constraints, the success criteria and the implementation plan.
+            </.step>
+            <.step old="Drag them to Build." new="Say “go.”" />
+            <.step old="Review the pull request." new="Your Reviewer does it.">
+              It checks the pull request against the Card and your rules. Then Conductor merges it.
+            </.step>
+            <.step new="Profit." />
+          </ol>
+        </.block>
+        <.block title="See">
+          <:text>
+            Every agent, CI run and review in one view. The graph shows which Card holds up the others.
+          </:text>
+          <.sample_graph />
+        </.block>
+        <.block id="tools" title="Fit">
+          <:text>
+            Keep the tools you already use. Don't see your stack? Ask your agent to write an adapter.
+          </:text>
+          <dl class="min-w-0">
+            <.adapter role="Git host, CI and Board" tool="Gitea" />
+            <.adapter role="AI coding tool" tool="Claude Code" />
+            <.adapter role="App templates" tool="Phoenix" />
+          </dl>
+        </.block>
+      </.section>
+
+      <section class="border-t border-line py-18 text-center">
+        <h2 class="mx-auto max-w-4xl text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
           So... What Are You Waiting For?
         </h2>
         <p class="mx-auto mt-5 max-w-prose leading-relaxed text-muted">
