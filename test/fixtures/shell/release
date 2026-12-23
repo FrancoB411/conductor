@@ -7,7 +7,7 @@
 #   watch    the old copy after a Deploy: says "watches", waits until the new copy wrote the Lock file, and takes the Lock
 #            back when it is free. It then writes the commit of the Lock file to deploy-failed, as RollBack does.
 #   deaf     watches as `watch` does, and ignores TERM.
-#   deploy   holds the Lock, and at TERM starts the standby of the other copy with the real start-copy.sh, as a Deploy
+#   deploy   holds the Lock, and at TERM starts the standby of the other copy with the start-copy.sh of its release, as a Deploy
 #            that is at that step does.
 #   standby  the copy that a Deploy starts: waits for the Lock and takes it.
 # At its start and its end it writes "<copy> started <pid>" and "<copy> ended" to <home>/conductor/copies.log. TERM ends
@@ -16,7 +16,7 @@
 set -eu
 lock=$1 copy=$2 commit=$3 role=${4:-hold}
 home=${lock%/lock/conductor.lock}
-start_copy=$PWD/priv/adapters/shell/start-copy.sh
+start_copy=${0%/bin/conductor}/lib/start-copy.sh
 
 start_standby() {
   cd "$home/green"

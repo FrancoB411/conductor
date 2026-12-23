@@ -5,8 +5,16 @@ defmodule Conductor.Test.Copies do
   (test/fixtures/shell/systemd) runs `stop-copy` of the real command as the ExecStop of the unit.
   """
 
+  # Its own top-level boundary: only the tests of conductor#739 call it.
+  use Conductor.Boundaries.Declare,
+    top_level?: true,
+    deps: [{Conductor, :compile}, Conductor.Adapters],
+    exports: []
+
   import ExUnit.Assertions, only: [assert_receive: 2]
   import ExUnit.Callbacks, only: [on_exit: 1]
+
+  alias Conductor.Adapters.Shell
 
   @command "scripts/conductor"
 
@@ -25,6 +33,11 @@ defmodule Conductor.Test.Copies do
     File.mkdir_p!(Path.dirname(release))
     File.cp!("test/fixtures/shell/release", release)
     File.chmod!(release, 0o755)
+
+    # The release holds the script that starts a standby, so the stop finds that script by the release folder too.
+    start_copy = Path.expand("../lib/start-copy.sh", Path.dirname(release))
+    File.mkdir_p!(Path.dirname(start_copy))
+    File.cp!("priv/adapters/shell/start-copy.sh", start_copy)
   end
 
   # The env of the command: the stand-ins of sudo and systemctl come first on its PATH.
@@ -86,8 +99,11 @@ defmodule Conductor.Test.Copies do
   @doc "The copies that ended, in the order of their ends."
   def ended(home), do: for([copy, "ended"] <- log(home), do: copy)
 
-  @doc "The process ids of the copies that started and still run."
-  def running(home), do: Enum.filter(started(home), &File.exists?("/proc/#{&1}"))
+  @doc """
+  The process ids of the copies that started and still run. A zombie is an ended process: the container of CI has no
+  init that reads the exit of a standby whose parent ended.
+  """
+  def running(home), do: Enum.filter(started(home), &Shell.alive?(String.to_integer(&1)))
 
   @doc "The process ids of the copies that started."
   def started(home), do: for([_copy, "started", pid] <- log(home), do: pid)
