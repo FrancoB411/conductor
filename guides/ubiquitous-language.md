@@ -63,7 +63,6 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Authorizer** (Actor): Answers whether a caller may run a Command or a query. Any module may ask it.
 - **Sensor** (Actor): Brings each change of one outside tool to the StateKeeper as a Fact. [Modules](architecture/modules.md#1-conductorinputs-libconductorinputs) lists each Sensor.
 - **MarkerReader** (Actor): The part of the GitHost Sensor that reads marker comments.
-- **FailedJobReader** (Actor): The part of the GitHost Sensor that reads each failed CI job of a red commit, with the Owner step that its log names.
 - **Engineer folder** (Thing): The folder that holds the clone of each Card. Conductor trusts each clone in it, not the folder: Claude Code looks for trust only up to the git root of the clone.
 - **Adapter** (Actor): The only code that communicates with one external tool ([Modules](architecture/modules.md#7-conductoradapters-libconductoradapters)). An Adapter is named for what it serves: the AI Session Adapter serves every AI session, not one kind of session.
 
