@@ -12,6 +12,7 @@ defmodule Conductor.Laws.CommandPickerTest do
   alias Conductor.Core.Events
   alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.CardChanged
+  alias Conductor.Core.Events.WorkEnded
   alias Conductor.Core.Facts
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Lifecycle
@@ -126,6 +127,38 @@ defmodule Conductor.Laws.CommandPickerTest do
                    else: card <> ":start_engineer"
                  )
       end
+    end
+  end
+
+  @tag :laws
+  # conductor#741: each session of a Card whose work is over gets one stop. For any two sessions of a Card, the stop of
+  # `stop/1` keyed by `after_end/2` has one key for one session, so ObanUniqueJob drops each repeat, and another key for
+  # another session, so it never drops the stop of a second Engineer. The key is all that changes. Lynx translates
+  # neither function, so this property is the law.
+  property "the stop of a Card has one key for each session that it ends" do
+    check all(
+            number <- positive_integer(),
+            why <- member_of([:done, :off_board, :closed]),
+            engineer? <- boolean(),
+            sessions <- uniq_list_of(one_of([nil, positive_integer()]), length: 2),
+            max_runs: LawCases.max_runs(500)
+          ) do
+      card = "conductor##{number}"
+      picked = CommandPicker.stop(%WorkEnded{card: card, why: why, engineer?: engineer?})
+
+      [first, second] =
+        for id <- sessions do
+          ends = if id, do: %{card => "#{id}"}, else: %{}
+          assert [stop] = keyed = CommandPicker.after_end(picked, %{ends: ends})
+          assert keyed == CommandPicker.after_end(picked, %{ends: ends})
+
+          assert [Map.delete(stop, :fingerprint)] ==
+                   Enum.map(picked, &Map.delete(&1, :fingerprint))
+
+          stop.fingerprint
+        end
+
+      assert first != second
     end
   end
 

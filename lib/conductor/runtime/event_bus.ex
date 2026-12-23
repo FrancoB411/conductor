@@ -8,8 +8,9 @@ defmodule Conductor.Runtime.EventBus do
   A `StopChanged` Event goes to the subscribers, such as the Progress page (conductor#182), and to the CommandPicker,
   which picks the Command that alerts the Owner of a Delay (conductor#83).
 
-  A `WorkEnded` Event goes to the subscribers and to the CommandPicker, which picks the Stop Command from it (conductor#58). For a Card
-  that the Owner took off the Board, the EventBus first has ObanUniqueJob cancel the queued Commands of the Card, so no
+  A `WorkEnded` Event goes to the subscribers and to the CommandPicker, which picks the Stop Command from it
+  (conductor#58), keyed by the session that started after an earlier stop, so a second Engineer of the Card gets a stop
+  too (conductor#741). For a Card that the Owner took off the Board, the EventBus first has ObanUniqueJob cancel the queued Commands of the Card, so no
   Command runs for a Card that the Owner removed.
 
   An `EngineerEnded` Event goes to the CommandPicker only, which picks the removal of the Card's `Building` label from
@@ -160,7 +161,11 @@ defmodule Conductor.Runtime.EventBus do
   def publish(%WorkEnded{card: card, why: why} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
     if why == :off_board, do: ObanUniqueJob.cancel_queued(card)
-    hand_all(CommandPicker.stop(event), event)
+
+    event
+    |> CommandPicker.stop()
+    |> CommandPicker.after_end(%{ends: ObanUniqueJob.started_again(card)})
+    |> hand_all(event)
   end
 
   # The EpicMet Event, named by its field `epic`, which no other Event has (conductor#201): it goes to the

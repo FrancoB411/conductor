@@ -2,9 +2,9 @@ defmodule Conductor.Core.Events.BuildQueue do
   @moduledoc """
   The Event the StateKeeper publishes at each `Engineers` Fact (conductor#203; guides/architecture/card-lifecycle.md,
   "Which Card gets an Engineer"): the Cards in Build that wait for an Engineer, the top Card of the Build column first,
-  how many Engineers run, and the Engineer limit that the Owner saved. A Card waits when its Stage is Build, no Engineer
-  runs on it, and no start or restart of its Engineer waits or ran since the newest `Engineers` Fact. So a Card whose
-  Engineer ended while its work goes on waits again (conductor#654). From it the CommandPicker picks the start of the
+  how many Engineers run, and the Engineer limit that the Owner saved. A Card waits when its Stage is Build, its work
+  is not over (`Conductor.Core.Work.over/2`, conductor#741), no Engineer runs on it, and no start or
+  restart of its Engineer waits or ran since the newest `Engineers` Fact. So a Card whose Engineer ended while its work goes on waits again (conductor#654). From it the CommandPicker picks the start of the
   Engineer of each top waiting Card while fewer Engineers than the limit run (`Conductor.Core.CommandPicker.admit/1`).
 
   `ends` names the session that each waiting Card's start follows (`ended/1`), so the CommandPicker starts the
