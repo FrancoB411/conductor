@@ -8,9 +8,8 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   require, for the Card's `RequiredChecks` Fact (conductor#122). For a merged pull request of a Card whose text names a
   smoke test (`Conductor.Core.CardSpec.smoke?/1`), it reads the statuses of the merge commit on master, for the Check
   `Shipped` (conductor#514); it reads none for any other Card, which `Shipped` passes at once. While CI on the newest
-  commit failed, it reads the log of each failed job once for that commit, and keeps the Owner step that each log names
-  (`failed_jobs`, conductor#674); a later read of the same red commit takes them from the StateKeeper's `PullRequest`
-  Fact. It reads through the GitHost Adapter and changes nothing.
+  commit failed, `FailedJobReader` reads its failed jobs with the Owner step that each log names (conductor#674,
+  conductor#737). It reads through the GitHost Adapter and changes nothing.
   """
 
   alias Conductor.Adapters.GitHost
@@ -19,7 +18,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   alias Conductor.Core.Facts.PullRequest
   alias Conductor.Core.Facts.RequiredChecks
   alias Conductor.Inputs.Sensors.GitHost.EpicReader
-  alias Conductor.Runtime.StateKeeper
+  alias Conductor.Inputs.Sensors.GitHost.FailedJobReader
 
   @doc """
   The `PullRequest` Fact, the `Epic` Fact, the `Comments` Fact and the `RequiredChecks` Fact of `card`, whose text is
@@ -88,24 +87,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
         failed: pull_request[:failed],
         files: files
       }
-      |> PullRequest.with_failed_jobs(failed_jobs(card, pull_request))
-
-  # The failed jobs of the red newest commit, each with the Owner step that its log names (conductor#674). The logs of
-  # a commit are read once: a later read of the same red commit keeps the jobs of the StateKeeper's Fact. A failed read
-  # raises, as each read of the GitHost Sensor does. nil while CI passes or runs.
-  defp failed_jobs(card, %{head: head, ci: ci})
-       when is_binary(head) and ci in ~w(failure error) do
-    case StateKeeper.pull_request(card) do
-      %PullRequest{head: ^head, ci: ^ci, failed_jobs: jobs} when is_list(jobs) ->
-        jobs
-
-      _unread ->
-        {:ok, logs} = GitHost.failed_job_logs(card, head)
-        PullRequest.failed_jobs(logs)
-    end
-  end
-
-  defp failed_jobs(_card, _pull_request), do: nil
+      |> PullRequest.with_failed_jobs(FailedJobReader.read(card, pull_request))
 
   # The statuses of the merge commit, for a merged Card whose text names a smoke test (conductor#514). A failed read
   # raises, as each read of the GitHost Sensor does.
