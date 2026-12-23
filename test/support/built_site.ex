@@ -1,7 +1,8 @@
 defmodule Conductor.BuiltSite do
   @moduledoc """
   The public site of conductor.dendral.net in a test (conductor#375): `build/0` runs `mix site.build` once in a test
-  run, and `serve/0` serves the built folder on a free port of 127.0.0.1 as `site/nginx.conf` tells nginx to. The
+  run, `build_into/1` builds one more release of it into a folder of its own (conductor#712), and `serve/1` serves a
+  built folder on a free port of 127.0.0.1 as `site/nginx.conf` tells nginx to. The
   server is a plain static server: it sets each `add_header` of `site/nginx.conf`, answers a file of the folder, answers
   a folder that ends in `/` with its `index.html`, sends a folder with no `/` on to the same path with `/`, and answers
   404 to each other path. So a test sees the headers and the paths of the real site, with no nginx on the host.
@@ -9,7 +10,7 @@ defmodule Conductor.BuiltSite do
 
   @behaviour Plug
 
-  import ExUnit.Callbacks, only: [start_supervised!: 1]
+  import ExUnit.Callbacks, only: [start_supervised!: 2]
   import ExUnit.CaptureIO, only: [capture_io: 1, capture_io: 2]
   import Plug.Conn
 
@@ -24,24 +25,35 @@ defmodule Conductor.BuiltSite do
   end
 
   defp build_once do
+    folder = build_into("site")
+    :persistent_term.put(__MODULE__, folder)
+    folder
+  end
+
+  @doc "Runs `mix site.build` into the folder `name` of the build folder, and returns the folder."
+  @spec build_into(String.t()) :: Path.t()
+  def build_into(name) do
     # One folder for each checkout and partition, in the checkout's own build folder (conductor#456): the Engineers
     # share the workstation's /tmp, where a folder of another Card user with the same name stopped the build.
-    folder = Path.join(Mix.Project.build_path(), "site#{System.get_env("MIX_TEST_PARTITION")}")
+    folder = Path.join(Mix.Project.build_path(), "#{name}#{System.get_env("MIX_TEST_PARTITION")}")
 
     capture_io(:stderr, fn ->
       capture_io(fn -> Mix.Task.rerun("site.build", ["--output", folder]) end)
     end)
 
-    :persistent_term.put(__MODULE__, folder)
     folder
   end
 
-  @doc "Builds the site, serves it on a free port for the running test, and returns its address."
-  @spec serve() :: String.t()
-  def serve do
+  @doc """
+  Serves the built site in `folder`, by default the one of `build/0`, on a free port for the running test, and returns
+  its address.
+  """
+  @spec serve(Path.t()) :: String.t()
+  def serve(folder \\ build()) do
     server =
       start_supervised!(
-        {Bandit, plug: {__MODULE__, build()}, ip: :loopback, port: 0, startup_log: false}
+        {Bandit, plug: {__MODULE__, folder}, ip: :loopback, port: 0, startup_log: false},
+        id: folder
       )
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
