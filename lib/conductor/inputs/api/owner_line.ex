@@ -35,7 +35,7 @@ defmodule Conductor.Inputs.API.OwnerLine do
   @spec typed(String.t()) :: Grants.result() | {:not_owner, String.t()}
   def typed(line) do
     case EngineerState.from("UserPromptSubmit", %{"prompt" => line}) do
-      "owner" -> Grants.record(Grants.owner(), line, "tech lead chat")
+      "owner" -> Grants.record(owner(), line, "tech lead chat")
       sender -> {:not_owner, sender}
     end
   end
@@ -44,10 +44,16 @@ defmodule Conductor.Inputs.API.OwnerLine do
   @spec clicked(Scope.t(), map()) :: :ok
   def clicked(%Scope{} = scope, params) do
     if scope.role == :tech_lead and Authorizer.authorize(scope, :relay_owner_line) == :ok do
-      Enum.each(clicks(params), &Grants.record(Grants.owner(), &1, "tech lead click"))
+      Enum.each(clicks(params), &Grants.record(owner(), &1, "tech lead click"))
     end
 
     :ok
+  end
+
+  # The Owner's Scope: the TechLead's session relays the line, and the grant is the Owner's.
+  defp owner do
+    owner = Application.fetch_env!(:conductor, Conductor.Inputs.API.Authenticator)[:owner]
+    Scope.for_account(owner, :owner)
   end
 
   defp clicks(%{"agent_id" => agent}) when is_binary(agent), do: []
