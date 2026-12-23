@@ -1,5 +1,7 @@
 # The Measures Sensor Reads the Merges in Parallel, and a Failed Read Runs Again Soon
 
+**Date:** Wed 2026-12-23
+
 ## Context
 
 On 2026-12-23 the Performance charts stayed empty for 10 minutes after a Deploy. The Measures Sensor read the merges of

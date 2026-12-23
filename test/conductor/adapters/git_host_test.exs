@@ -6,7 +6,12 @@ defmodule Conductor.Adapters.GitHostTest do
 
   doctest GitHost, only: [read_each: 2]
 
-  test "read_each with no item gives an empty list" do
+  test "Zero: read_each with no item gives an empty list" do
     assert GitHost.read_each([], fn _item -> flunk("read") end) == {:ok, []}
+  end
+
+  test "One: read_each with one item gives its result, or its error" do
+    assert GitHost.read_each([1], &{:ok, &1 * 10}) == {:ok, [10]}
+    assert GitHost.read_each([1], &{:error, &1}) == {:error, 1}
   end
 end

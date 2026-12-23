@@ -249,7 +249,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       end
     end
 
-    test "it gives the merges in the order of the search, with at most 8 open calls" do
+    test "Many: it gives the merges in the order of the search, with at most 8 open calls" do
       :ok = slow_gitea()
       assert {:ok, merges} = slow_merges()
 
@@ -259,7 +259,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       assert most_open() in 2..8
     end
 
-    test "one failed read of a merge gives its error, and no part of the list" do
+    test "Exceptions: one failed read of a merge gives its error, and no part of the list" do
       :ok = slow_gitea(75)
       assert {:error, "Gitea answered 500" <> _} = slow_merges()
     end
