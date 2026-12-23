@@ -586,16 +586,17 @@ defmodule ConductorWeb.LaneComponents do
   arrow, the milestone's place in the priority order, its full name, which wraps, and its done/total count on the
   right. Line 2 holds its bar (`milestone_bar/1`), from the start of the name to the right edge, so the bars of all
   the drawers of a panel start and end at the same x (conductor#662). A drawer of the Shipped panel (conductor#499) has
-  no place, and shows its close date beside its count. Open, it shows the milestone's graph (`milestone_graph/1`), with
-  no scroll box of its own. A row with `layouts: :pending` shows the skeleton of a graph, marked "Loading", until the
-  page draws its graph in the background (conductor#603, conductor#697). The drawer keeps the state that the browser
-  gives it when the page draws again. A press on its head rolls the graph down or up inside its clip, and the
-  drawers and panels below glide in step (`assets/js/progress_motion.js`, conductor#569).
+  no place, and shows its close date beside its count. A finished milestone that is still open has a third line, which
+  names each repo that holds it open and links to its milestone there (conductor#715). Open, it shows the milestone's
+  graph (`milestone_graph/1`), with no scroll box of its own. A row with `layouts: :pending` shows the skeleton of a
+  graph, marked "Loading", until the page draws its graph in the background (conductor#603, conductor#697). The drawer
+  keeps the state that the browser gives it when the page draws again. A press on its head rolls the graph down or up
+  inside its clip, and the drawers and panels below glide in step (`assets/js/progress_motion.js`, conductor#569).
   """
   attr :row, :map,
     required: true,
     doc:
-      "`:id`, `:place` (nil for none), `:name`, `:href`, `:closed`, `:total`, `:running` and `:graph` (`milestone_graph/1`), and maybe `:layouts` (`:pending` while the page draws them) and `:closed_on`"
+      "`:id`, `:place` (nil for none), `:name`, `:href`, `:closed`, `:total`, `:running`, `:still_open` (each `:repo` that holds the finished milestone open, with its `:url`) and `:graph` (`milestone_graph/1`), and maybe `:layouts` (`:pending` while the page draws them) and `:closed_on`"
 
   attr :picked, :string, default: nil, doc: "the id of the picked Card"
   attr :open, :boolean, default: false
@@ -647,6 +648,13 @@ defmodule ConductorWeb.LaneComponents do
         <div class="col-[-3/-1] row-start-2">
           <.milestone_bar milestone={@row} shipped={@shipped} />
         </div>
+        <%!-- Line 3: why a finished milestone is still in the panel (conductor#715). --%>
+        <span
+          :if={@row.still_open != []}
+          data-still-open
+          class="col-[-3/-1] row-start-3 min-w-0 text-note text-muted wrap-anywhere"
+          phx-no-format
+        >{gettext("All Cards done, still open in")} <%= for {held, n} <- Enum.with_index(@row.still_open) do %>{if(n > 0, do: ", ")}<a class="text-accent no-underline hover:underline" href={held.url}>{held.repo}</a><% end %></span>
       </summary>
       <div data-drawer-clip class="overflow-clip">
         <div data-drawer class="mx-auto max-w-4xl pt-6 pb-4">
