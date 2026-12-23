@@ -32,6 +32,21 @@ defmodule Conductor.Adapters.GitHost.MergedPullContractTest do
     assert Fake.merges(card) == 0
   end
 
+  # dendral/conductor#728
+  test "a newer commit on the branch: the merge gives :head_moved with both commits", %{
+    card: card
+  } do
+    Twin.open_pull_request(card, "c0ffee2")
+    Fake.open_pull_request(card, "c0ffee2")
+
+    for host <- [Gitea, Fake] do
+      assert host.merge(card, "c0ffee1") == {:error, {:head_moved, "c0ffee1", "c0ffee2"}},
+             inspect(host)
+    end
+
+    assert Fake.merges(card) == 0
+  end
+
   test "no pull request: the merge and the update give :no_pull_request", %{card: card} do
     for host <- [Gitea, Fake] do
       assert host.merge(card, "c0ffee1") == {:error, {:no_pull_request, card}}, inspect(host)

@@ -21,7 +21,7 @@ Feature: Conductor reads and merges a real Card of its Gitea project
   Scenario: Conductor merges at the commit that CI checked
     Given a Card whose pull request passed CI at commit A
     When the Engineer pushes commit B, and then the MergePullRequest Command runs for commit A
-    Then Gitea does not merge the pull request, and the Command returns an error that names the commit
+    Then Gitea does not merge the pull request, and the Command stops with a reason that names the commit
 
   Scenario: Conductor never merges a Card of another project
     Given a Card on the Cards board of the harness

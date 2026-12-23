@@ -349,8 +349,9 @@ defmodule Conductor.Adapters.GitHost.Fake do
         nil ->
           {{:error, {:no_pull_request, card}}, cards}
 
-        _other ->
-          {{:error, :not_mergeable}, cards}
+        # The branch has a newer commit, as Gitea's Adapter answers (conductor#728).
+        %{head: newest} ->
+          {{:error, {:head_moved, head, newest}}, cards}
       end
     end)
   end
