@@ -70,6 +70,7 @@ read a record for the why.
 | How the suite runs | [In partitions, one SQLite file each](20261209225301-tests-run-in-partitions.md) |  |
 | The time limit of the Gitea calls in the tests | [No suite-wide timeout](20261204161243-no-suite-wide-gitea-timeout.md) | [0022](0022-gitea-twin.md) |
 | The Owner's two approvals | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md) | [0024](0024-two-owner-approvals.md) |
+| The end of an approval, also over a restart | [A person's move ends it](20261223223246-a-persons-move-ends-the-approval.md) | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md), point 1 |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |

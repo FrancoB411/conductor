@@ -15,8 +15,31 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
     {:ok, card: card}
   end
 
+  # conductor#740: the approval of a Card ends at a later move of a person, so the order and the account count.
+  test "Many: the timeline holds the comments and the moves of the Card in order, each with its account",
+       %{card: card} do
+    :ok = Gitea.add_comment(card, "One.")
+    :ok = Gitea.move(card, "Review")
+    Twin.comment(card, "Two.", "the-owner")
+    Twin.take_off_board(card)
+
+    timeline = [
+      %{by: "the-owner", comment: nil},
+      %{by: "the-owner", comment: nil},
+      %{by: "conductor", comment: "One."},
+      %{by: "conductor", comment: nil},
+      %{by: "the-owner", comment: "Two."},
+      %{by: "the-owner", comment: nil}
+    ]
+
+    assert {:ok, %{number: nil, timeline: ^timeline}} = Gitea.pull_request(card)
+
+    Twin.open_pull_request(card, "c0ffee1")
+    assert {:ok, %{head: "c0ffee1", timeline: ^timeline}} = Gitea.pull_request(card)
+  end
+
   test "Zero: a Card with no pull request has none", %{card: card} do
-    assert Gitea.pull_request(card) == {:ok, nil}
+    assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request(card)
   end
 
   test "Interfaces: each form of Gitea's rule links, on any line and in any case", %{card: card} do
@@ -30,7 +53,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
   test "Interfaces: `<repo>#<n>`, another Card's number and no keyword do not link", %{card: card} do
     for body <- ["Closes conductor#2", "Closes #1", "Work for #2"] do
       Twin.open_pull_request(card, "c0ffee1", [], body: body, branch: "other-branch")
-      assert Gitea.pull_request(card) == {:ok, nil}, body
+      assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request(card), body
     end
   end
 
@@ -66,7 +89,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
     Twin.open_pull_request(card, "c0ffee1")
     Twin.close_pull_request(card)
 
-    assert Gitea.pull_request(card) == {:ok, nil}
+    assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request(card)
   end
 
   test "Exceptions: a neutered link does not count, and the pull request on the branch is unlinked",
@@ -76,8 +99,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
 
     number = Twin.pull_request(card).number
 
-    assert Gitea.pull_request(card) ==
-             {:ok, %{number: nil, head: nil, ci: nil, merged: false, unlinked: number}}
+    assert {:ok, %{number: nil, head: nil, ci: nil, merged: false, unlinked: ^number}} =
+             Gitea.pull_request(card)
   end
 
   test "Boundaries: the branch of Card 2 is `<any>/2-<any>` or `2-<any>`, not `12-` or `2x`", %{
@@ -85,7 +108,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
   } do
     for branch <- ["feature/12-work", "feature/2x", "my-2-work"] do
       Twin.open_pull_request(card, "c0ffee1", [], body: "Work.", branch: branch)
-      assert Gitea.pull_request(card) == {:ok, nil}, branch
+      assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request(card), branch
     end
 
     Twin.open_pull_request(card, "c0ffee1", [], body: "Work.", branch: "2-work")

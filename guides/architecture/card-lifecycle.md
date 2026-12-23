@@ -178,6 +178,8 @@ The Owner moves a Card into Build by a drag on the Board, or by the grant line "
 
 The approval of a move into Build is a marker comment on the Card. At its first read of the moved Card, the Conductor writes one approval comment. The comment names the move, the Story digest, the label and the locked files that the Card names. The Conductor then reads the approved inputs back from that comment, so a restart reads the same approval. A move back to `Draft` withdraws the approval, and the next move into Build writes a new approval comment ([conductor#543](https://git.dendral.net/dendral/conductor/issues/543)) (kept by `test/conductor/core/approval_test.exs`).
 
+An approval ends at each move to `Draft`, also over a restart. The Conductor reads the moves of the Card from the GitHost: a move by a person after the approval comment ends that approval, with the grant of its merge ([conductor#740](https://git.dendral.net/dendral/conductor/issues/740)) (kept by `test/laws/lifecycle_laws_test.exs`).
+
 When the Story, the label or a locked file changes after the move, the Conductor writes one comment on the Card. The comment holds the key of the change. The Card goes on. The Owner stops the Card with a move back to `Draft`.
 
 A reported change is never reported again. The Conductor reads the keys of the change comments since the approval, and writes no comment for those keys, after a restart too (kept by `test/conductor/core/events/input_changed_test.exs`).
