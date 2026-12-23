@@ -1,14 +1,15 @@
 <!doctype html>
 <!-- The landing page, / (conductor#46): the approved design of Dendral-Platform PR 725 on the shared theme; its look stays.
      Past the hero, it is the mockup that the Owner approved on 2026-12-22 (conductor#656), on the theme's tokens: the
-     branch design/656-landing holds that mockup, test/visual/designs/landing-0.2.1-mockup.html.
+     branch design/656-landing holds that mockup, test/visual/designs/landing-0.2.1-mockup.html. Its words are the Owner's
+     words of conductor#708.
      A screen design of conductor#248 (README.md): fake data. ?state=<state> shows one data state, ?theme=light the light
      theme. Each color, radius and type value comes from the theme of assets/css/app.css. -->
 <html lang="en" data-theme="dark" data-splash>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Conductor: leave your agents working, come back to merged code</title>
+  <title>Conductor: leave your agents working, come back to live code</title>
   <!-- No flash of unstyled content (the Card's Design). The theme is set before the first paint; the stylesheet blocks
        the paint until it loads; Inter is preloaded and its faces never swap from a fallback (app.css). The rules of
        assets/css/landing.css show only the centered wing mark until Inter and the hero are ready, then fade the
@@ -62,9 +63,9 @@
       <div class="hero-height mx-auto flex max-w-7xl items-center justify-center px-5 py-14 text-center sm:px-8 lg:px-12">
         <div class="max-w-4xl">
           <h1 class="text-5xl font-bold leading-none tracking-tight text-balance sm:text-7xl lg:text-8xl">That thing you wanted built? <em class="block italic text-accent">It's done now.</em></h1>
-          <p id="hero-subtitle" class="mx-auto mt-7 max-w-prose text-lg text-muted"><span class="block sm:inline">Leave your agents working.</span> <span class="block sm:inline">Come back to merged code.</span></p>
+          <p id="hero-subtitle" class="mx-auto mt-7 max-w-prose text-lg text-muted"><span class="block sm:inline">Leave your agents working.</span> <span class="block sm:inline">Come back to live code.</span></p>
           <div class="mx-auto mt-7 flex max-w-60 flex-col justify-center gap-3 sm:max-w-none sm:flex-row">
-            <a class="btn btn-accent px-5" href="#finish">Learn more<span class="hero-arrow-down size-4"></span></a>
+            <a class="btn btn-accent px-5" href="#landing-intro">Learn more<span class="hero-arrow-down size-4"></span></a>
             <span class="tooltip" data-tip="Coming soon"><button type="button" class="btn btn-outline border-line px-5" aria-disabled="true">Read the docs</button></span>
           </div>
         </div>
@@ -72,10 +73,10 @@
     </section>
 
     <div class="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
-      <section class="grid gap-10 py-14 lg:grid-cols-2 lg:items-center lg:gap-16 lg:py-22">
+      <section class="grid gap-10 pb-14 lg:grid-cols-2 lg:items-center lg:gap-16 lg:pb-22">
         <div class="min-w-0">
-          <h2 id="landing-intro" class="text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
-            <span class="block">Your agents do the work.</span> Conductor ensures they...
+          <h2 id="landing-intro" class="scroll-mt-24 text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            <span class="block">Your agents do the work.</span> Conductor makes sure they...
           </h2>
           <ul id="landing-promise" class="mt-5 text-xl font-semibold leading-tight tracking-tight sm:text-2xl lg:text-3xl">
             <li class="border-t border-line/50">
@@ -170,10 +171,10 @@
           </p>
           <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
             <strong>Conductor notices when an agent stops, and starts it again.</strong>
-            It watches from outside, wakes the agent up, and puts it back on its next step.
+            It watches from outside, wakes the agent up, and gets it back on track.
           </p>
           <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
-            <strong>It takes each task all the way to a merged pull request.</strong>
+            <strong>It takes each task all the way to live code.</strong>
             Through CI, through review, through the merge.
           </p>
         </div>
@@ -244,15 +245,15 @@
           </h2>
           <p class="mt-3.5 text-lg italic text-muted">“You&#39;re right. You did tell me that...”</p>
           <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
-            You told it twice. It's in the instructions. It did the other thing anyway.
+            You told the agent twice. It's in the instructions. It did the other thing anyway.
           </p>
           <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
-            <strong>Conductor enforces your rules from outside the agent.</strong>
-            It checks each command before it runs, and refuses the ones that break your rules. The agent can't talk its way past.
+            <strong>Conductor enforces your rules.</strong>
+            It checks each command the agent calls, and refuses the ones that break your rules.
           </p>
           <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
-            <strong>Your decisions outlast the agent that heard them.</strong>
-            Conductor has each pull request reviewed against your written rules before it merges. So the next agent works by them too.
+            <strong>Your decisions outlast the agent.</strong>
+            Conductor has each pull request reviewed against your written rules before it merges. So the next agent follows them too.
           </p>
         </div>
         <div data-picture class="min-w-0 rounded-box border border-line bg-base-100 p-4.5">
@@ -302,11 +303,11 @@
           </p>
           <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
             <strong>Every agent gets its own Linux user and its own copy of your repo.</strong>
-            Your operating system keeps it out of your files.
+            So your agent stays contained and out of your sensitive files.
           </p>
           <p class="mt-5 max-w-prose leading-relaxed text-muted [&_strong]:font-semibold [&_strong]:text-base-content">
             <strong>Run many agents at once.</strong>
-            Each one works on its own Card, and Conductor keeps them apart.
+            Conductor makes sure each one works only on its own Card.
           </p>
         </div>
         <div data-picture class="min-w-0 rounded-box border border-line bg-base-100 p-4.5">
@@ -337,45 +338,40 @@
             It&#39;s easy to use
           </h2>
         </div>
+        <ol id="steps" data-steps class="old-new-steps grid gap-6.5">
+          <li class="border-l pl-4.5 border-line">
+            <s class="old-step text-lg text-muted no-underline">Write your cards.</s>
+            <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
+              Just describe what you want.
+            </p>
+            <p class="new-step mt-1 max-w-prose leading-relaxed text-muted">
+              Your TechLead writes the spec, the constraints, the success criteria and the implementation plan.
+            </p>
+          </li>
+          <li class="border-l pl-4.5 border-line">
+            <s class="old-step text-lg text-muted no-underline">Drag them to Build.</s>
+            <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
+              Say “go.”
+            </p>
+          </li>
+          <li class="border-l pl-4.5 border-line">
+            <s class="old-step text-lg text-muted no-underline">Review the pull request.</s>
+            <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
+              Do nothing.
+            </p>
+            <p class="new-step mt-1 max-w-prose leading-relaxed text-muted">
+              Conductor's agent reviewer checks the pull request against the Card and your rules and merges it.
+            </p>
+          </li>
+          <li class="border-l pl-4.5 border-accent">
+            <p class="text-2xl font-bold leading-tight tracking-tight text-accent">
+              Profit.
+            </p>
+          </li>
+        </ol>
         <div class="grid gap-5.5 pt-5 lg:grid-cols-2 lg:items-start lg:gap-16">
           <div class="min-w-0">
-            <h3 class="text-3xl font-bold leading-tight tracking-tight">Start</h3>
-          </div>
-          <ol id="steps" data-steps class="old-new-steps grid gap-6.5">
-            <li class="border-l pl-4.5 border-line">
-              <s class="old-step text-lg text-muted no-underline">Write your cards.</s>
-              <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
-                Just describe what you want.
-              </p>
-              <p class="new-step mt-1 max-w-prose leading-relaxed text-muted">
-                Your TechLead writes the spec, the constraints, the success criteria and the implementation plan.
-              </p>
-            </li>
-            <li class="border-l pl-4.5 border-line">
-              <s class="old-step text-lg text-muted no-underline">Drag them to Build.</s>
-              <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
-                Say “go.”
-              </p>
-            </li>
-            <li class="border-l pl-4.5 border-line">
-              <s class="old-step text-lg text-muted no-underline">Review the pull request.</s>
-              <p class="text-2xl font-bold leading-tight tracking-tight new-step mt-1">
-                Your Reviewer does it.
-              </p>
-              <p class="new-step mt-1 max-w-prose leading-relaxed text-muted">
-                It checks the pull request against the Card and your rules. Then Conductor merges it.
-              </p>
-            </li>
-            <li class="border-l pl-4.5 border-accent">
-              <p class="text-2xl font-bold leading-tight tracking-tight text-accent">
-                Profit.
-              </p>
-            </li>
-          </ol>
-        </div>
-        <div class="grid gap-5.5 pt-5 lg:grid-cols-2 lg:items-start lg:gap-16">
-          <div class="min-w-0">
-            <h3 class="text-3xl font-bold leading-tight tracking-tight">See</h3>
+            <h3 class="text-3xl font-bold leading-tight tracking-tight">See everything</h3>
             <p class="mt-2.5 max-w-prose leading-relaxed text-muted">
               Every agent, CI run and review in one view. The graph shows which Card holds up the others.
             </p>
@@ -424,7 +420,7 @@
         </div>
         <div id="tools" class="grid gap-5.5 pt-5 lg:grid-cols-2 lg:items-start lg:gap-16">
           <div class="min-w-0">
-            <h3 class="text-3xl font-bold leading-tight tracking-tight">Fit</h3>
+            <h3 class="text-3xl font-bold leading-tight tracking-tight">Make it yours</h3>
             <p class="mt-2.5 max-w-prose leading-relaxed text-muted">
               Keep the tools you already use. Don't see your stack? Ask your agent to write an adapter.
             </p>

@@ -42,7 +42,7 @@ defmodule Conductor.Features.Conductor420Test do
     assert meta(head, "property", "og:title") == "Conductor"
 
     assert meta(head, "property", "og:description") ==
-             "Leave your agents working. Come back to merged code."
+             "Leave your agents working. Come back to live code."
 
     assert meta(head, "property", "og:type") == "website"
     assert meta(head, "property", "og:url") == @public <> "/"

@@ -79,7 +79,7 @@ defmodule ConductorWeb.StartLive do
               {gettext("Conductor")}
             </h1>
             <p class="max-w-lg text-base text-muted">
-              {gettext("Leave your agents working, come back to merged code.")}
+              {gettext("Leave your agents working, come back to live code.")}
             </p>
           </div>
           <nav

@@ -11,7 +11,7 @@ defmodule Storybook.Screen.Lead do
       %Variation{
         id: :long,
         slots: [
-          "<strong>Your decisions outlast the agent that heard them.</strong> Conductor has each pull request reviewed against your written rules before it merges. So the next agent works by them too."
+          "<strong>Your decisions outlast the agent.</strong> Conductor has each pull request reviewed against your written rules before it merges. So the next agent follows them too."
         ]
       }
     ]

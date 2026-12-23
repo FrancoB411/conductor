@@ -1,6 +1,6 @@
 # Conductor
 
-Leave your agents working. Come back to merged code.
+Leave your agents working. Come back to live code.
 
 Conductor helps your agents finish the job.
 
