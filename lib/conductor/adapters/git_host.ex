@@ -173,7 +173,8 @@ defmodule Conductor.Adapters.GitHost do
               {:ok, merge_statuses()} | {:error, term()}
 
   @doc """
-  Merges the Card's pull request when its newest commit is still `head`. A refused merge of a branch that lacks the
+  Merges the Card's pull request when its newest commit is still `head`. A branch with a newer commit gives
+  `{:error, {:head_moved, head, newest}}`, and nothing merges (conductor#728). A refused merge of a branch that lacks the
   newest master gives `{:error, {:behind_master, head, why}}` (conductor#49); a Card in no column of the Board gives
   `{:error, {:not_in_project, project}}`. A pull request that is merged already gives `:ok`, at any head: the merge is
   done (conductor#307). A Card with no open or merged pull request gives `{:error, {:no_pull_request, card}}`.

@@ -176,14 +176,23 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   end
 
   # A failure on demand for this call wins over the twin's answer, once. The race of a merge (conductor#308) moves
-  # master first, then refuses the merge.
+  # master first, then refuses the merge. The race of a push (conductor#728) moves the branch first, and the twin
+  # answers the merge as usual.
   defp answer(state, route, params) do
     repo = Answers.repo_of(state, route, params)
 
     case Answers.pop_fault(state, repo, route) do
-      {nil, state} -> Answers.answer(state, route, params)
-      {:master_moves, state} -> Answers.race(state, repo)
-      {kind, state} -> {{:fault, kind}, state}
+      {nil, state} ->
+        Answers.answer(state, route, params)
+
+      {:master_moves, state} ->
+        Answers.race(state, repo)
+
+      {{:head_moves, card, head}, state} ->
+        state |> Answers.push(card, head, "") |> Answers.answer(route, params)
+
+      {kind, state} ->
+        {{:fault, kind}, state}
     end
   end
 

@@ -43,8 +43,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.UpdateBranchTest do
   end
 
   # Recorded on Sat 2026-12-05 with the reviewer's token: pull request 278 opened again for the recording, and closed
-  # after. Its branch lacked the newest commit of its base, and Gitea refused the merge. The other refusal, Gitea's 409
-  # "head out of date" on a branch with the newest master, gives `:not_merged` (gitea_test.exs, the head check).
+  # after. Its branch lacked the newest commit of its base, and Gitea refused the merge. A branch
+  # with a newer commit gives `:head_moved` (conductor#728, twin_test.exs).
   test "Gitea refuses the merge of a branch behind master, and the error says the branch is behind master" do
     head = "3420b726469a30b3d4193bab4c1287777c063c2c"
 
@@ -176,7 +176,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.UpdateBranchTest do
       Twin.merge_master(card, "pushed1")
       Twin.stale_merge_base(card)
 
-      assert {:error, {:not_merged, "0ld", _why}} = Gitea.merge(card, "0ld")
+      Twin.fail(card, :merge, 500)
+
+      assert {:error, {:not_merged, "pushed1", _why}} = Gitea.merge(card, "pushed1")
     end
   end
 end

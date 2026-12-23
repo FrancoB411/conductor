@@ -95,7 +95,35 @@ defmodule Conductor.Adapters.GitHost.Gitea.TwinTest do
   end
 
   test "a refusal with master in place is not :behind_master", %{card: card} do
-    assert {:error, {:not_merged, "0ld", "Gitea answered 409: " <> _why}} =
-             Gitea.merge(card, "0ld")
+    Twin.fail(card, :merge, 500)
+
+    assert {:error, {:not_merged, "c0ffee1", "Gitea answered 500: " <> _why}} =
+             Gitea.merge(card, "c0ffee1")
+  end
+
+  # conductor#728: the first read shows a newer commit, so the Adapter sends no merge: the failure on demand waits.
+  test "a merge of an old commit sends no merge and gives :head_moved", %{card: card} do
+    Twin.fail(card, :merge, 500)
+    assert Gitea.merge(card, "0ld") == {:error, {:head_moved, "0ld", "c0ffee1"}}
+    assert Twin.fault(card, :merge) == 500
+  end
+
+  # conductor#728: the branch moves between the two reads. It is behind master too, and the moved head wins: an update
+  # would end the CI run of the new commit.
+  test "a refused merge whose branch moved between the two reads gives :head_moved, not :behind_master",
+       %{card: card} do
+    Twin.move_master(card)
+    Twin.race_push(card, "c0ffee2")
+
+    assert Gitea.merge(card, "c0ffee1") == {:error, {:head_moved, "c0ffee1", "c0ffee2"}}
+    assert %{merged: false, head: "c0ffee2"} = Twin.pull_request(card)
+  end
+
+  test "a refused merge whose second read fails gives the refusal", %{card: card} do
+    Twin.race_push(card, "c0ffee2")
+    Twin.fail_after(card, :timeline, 1, 500)
+
+    assert {:error, {:not_merged, "c0ffee1", "Gitea answered 409: " <> _why}} =
+             Gitea.merge(card, "c0ffee1")
   end
 end

@@ -81,6 +81,7 @@ read a record for the why.
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
 | A branch update that Gitea refuses with a 5xx | [Oban tries the update again](20261220203754-oban-tries-a-failed-branch-update.md) |  |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
+| A merge of a commit that is no longer the newest | [The merge stops](20261223185217-a-merge-of-an-old-commit-stops.md) |  |
 | The Action log of each Card | [The Action log](20261206042638-action-log.md) |  |
 | A Delay | [The Owner never ends a blocked Stop](20261222165012-the-owner-never-ends-a-blocked-stop.md) | [Each Stop names the one Actor who ends it](20261221093040-each-stop-names-the-one-actor-who-ends-it.md), [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md), [0026](0026-record-stops-before-checks.md) |
 | A merged pull request | [Shipped only warns after the merge](20261218020136-shipped-only-warns.md) | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |
