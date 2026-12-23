@@ -57,20 +57,27 @@ defmodule Conductor.Inputs.Sensors.Measures do
   end
 
   # Reads the merges of all the periods at once, then sends the Fact of each period. The StateKeeper gives today first.
-  # The merges start 7 days before the end of today, for the merge budget, or at the start of an earlier due period.
   defp read_periods([today | due]) do
-    budget_from = DateTime.add(today.to, -@budget_days * 86_400)
-    since = Enum.min([budget_from | Enum.map(due, & &1.from)], DateTime)
+    since = since(today, due)
 
     case merged(since, today.to) do
       {:ok, merges} ->
-        first = send_period(today, merges, budget(between(merges, budget_from, today.to)))
-        Enum.find([first | Enum.map(due, &send_period(&1, merges, []))], :ok, &(&1 != :ok))
+        first_error([
+          send_period(today, merges, budget(merges, today)) | send_due(due, merges)
+        ])
 
       {:error, reason} ->
         failed("the merges since #{since}", reason)
     end
   end
+
+  # The merges start with those of the merge budget, or at the start of an earlier due period.
+  defp since(today, due),
+    do: Enum.min([budget_from(today) | Enum.map(due, & &1.from)], DateTime)
+
+  defp first_error(results), do: Enum.find(results, :ok, &(&1 != :ok))
+
+  defp send_due(due, merges), do: Enum.map(due, &send_period(&1, merges, []))
 
   defp send_period(period, merges, budget) do
     case merges |> between(period.from, period.to) |> GitHost.read_each(&with_ci/1) do
@@ -109,15 +116,17 @@ defmodule Conductor.Inputs.Sensors.Measures do
 
   # The merges of the merge budget, the newest first: the newest of reversible pull requests with a green time
   # (conductor#537). A Card whose labels the Git host did not give counts as unknown, so it counts in no budget.
-  defp budget(merges) do
+  defp budget(merges, today) do
     for(
       %{green_at: green_at, labels: labels} = merge when is_integer(green_at) and is_list(labels) <-
-        Enum.reverse(merges),
+        merges |> between(budget_from(today), today.to) |> Enum.reverse(),
       not Card.irreversible?(labels),
       do: %{card: merge.card, green_at: DateTime.from_unix!(green_at), merged_at: merge.merged_at}
     )
     |> Enum.take(@budget_merges)
   end
+
+  defp budget_from(today), do: DateTime.add(today.to, -@budget_days * 86_400)
 
   # The merge with its time, to the second, as a list of one; none when its time is not a time.
   defp with_time(merge) do

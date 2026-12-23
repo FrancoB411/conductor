@@ -17,6 +17,7 @@ defmodule Conductor.Inputs.PollerPassTest do
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Stop
   alias Conductor.StateKeeperReads
+  alias Periodic.Test
 
   # Tue 2026-12-01, 00:13 AM EST: the Engineer ends its turn.
   @at ~U[2026-12-01 05:13:00Z]
@@ -35,7 +36,7 @@ defmodule Conductor.Inputs.PollerPassTest do
     FakeAISession.start(card, "The first prompt.")
 
     # One tick of a loop. The Board loop ticks twice, and a loop starts once in a test.
-    tick = fn loop -> assert Periodic.Test.sync_tick(loop) == {:ok, :normal} end
+    tick = fn loop -> assert Test.sync_tick(loop) == {:ok, :normal} end
     board = SensorLoops.start(:board, 5_000)
     tick.(board)
 
@@ -148,7 +149,8 @@ defmodule Conductor.Inputs.PollerPassTest do
 
   test "a read of the Measures Sensor that the Poller stops at its time limit is a :timeout SensorRead" do
     # The StateKeeper has no Clock Fact, so the read waits for one until the Poller stops it.
-    assert Periodic.Test.sync_tick(loop = SensorLoops.start(:measures, 10)) == {:ok, :timeout}
+    loop = SensorLoops.start(:measures, 10)
+    assert Test.sync_tick(loop) == {:ok, :timeout}
     _state = :sys.get_state(loop)
     assert StateKeeperReads.sensor_reads()[:measures] == %{failures: 1, result: :timeout}
   end

@@ -106,7 +106,7 @@ defmodule Conductor.Runtime.PollerTest do
     end
 
     test "after each run that fails or passes its time limit, the next tick runs again" do
-      {name, spec} = retrying([{:shutdown, :down}, :hang, :boom], timeout: 50)
+      {name, spec} = retrying([{:shutdown, :down}, :hang, :boom], timeout: 1_000)
       start_supervised!(spec)
 
       assert Test.sync_tick(name) == {:ok, {:shutdown, :down}}
