@@ -96,8 +96,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           ci_times: %{},
           posted: %{},
           posts: 0,
-          # The log of the twin's one CI job, and the count of its reads (conductor#674).
+          # The log of the twin's CI job, and the count of the reads of every log (conductor#674). `more_logs` holds the
+          # log of each other failed job, by the job's id (conductor#737).
           job_log: "1 test, 1 failure\n",
+          more_logs: %{},
           log_reads: 0,
           branches: %{"master" => %{}},
           trees: %{},
@@ -388,7 +390,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     put_in(state, [:repos, repo, :job_log], log)
   end
 
-  @doc "How many times Conductor read the log of the twin's one CI job in the Card's repo (conductor#674)."
+  @doc "The state with one more failed CI job in run 1 of the Card's repo: its id `job` and its `log` (conductor#737)."
+  @spec put_failed_job(map(), String.t(), pos_integer(), String.t()) :: map()
+  def put_failed_job(state, card, job, log) do
+    {repo, _number} = parse(card)
+    put_in(state, [:repos, repo, :more_logs, to_string(job)], log)
+  end
+
+  @doc "How many times Conductor read the log of a CI job in the Card's repo (conductor#674)."
   @spec log_reads(map(), String.t()) :: non_neg_integer()
   def log_reads(state, card) do
     {repo, _number} = parse(card)
@@ -1072,23 +1081,27 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   # The jobs of a run (conductor#341): the twin's CI is one job, id 1, of the run 1, which the status of `:status` links
-  # to. The job failed when a commit of the repo has red CI.
+  # to. The job failed when a commit of the repo has red CI. The run also holds each job of `put_failed_job/4`.
   defp repo_answer(state, :run_jobs, repo, r, %{"org" => org, "run" => "1"}) do
     conclusion =
       if Enum.any?(Map.values(r.statuses), &(&1 in ~w(failure error))),
         do: "failure",
         else: "success"
 
-    job = %{
-      "id" => 1,
-      "run_id" => 1,
-      "name" => "test",
-      "status" => "completed",
-      "conclusion" => conclusion,
-      "html_url" => "/#{org}/#{repo}/actions/runs/1/jobs/1"
-    }
+    more = for {id, _log} <- r.more_logs, do: {String.to_integer(id), "failure"}
 
-    {{200, %{"jobs" => [job], "total_count" => 1}}, state}
+    jobs =
+      for {id, conclusion} <- [{1, conclusion} | more],
+          do: %{
+            "id" => id,
+            "run_id" => 1,
+            "name" => "test",
+            "status" => "completed",
+            "conclusion" => conclusion,
+            "html_url" => "/#{org}/#{repo}/actions/runs/1/jobs/#{id}"
+          }
+
+    {{200, %{"jobs" => jobs, "total_count" => length(jobs)}}, state}
   end
 
   defp repo_answer(state, :run_jobs, _repo, _r, _params), do: {@not_found, state}
@@ -1096,6 +1109,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # The log of the twin's one job, as text, which the test can set (`put_job_log/3`); each read counts (conductor#674).
   defp repo_answer(state, :job_logs, repo, r, %{"job" => "1"}),
     do: {{200, {:text, r.job_log}}, put_in(state, [:repos, repo, :log_reads], r.log_reads + 1)}
+
+  defp repo_answer(state, :job_logs, repo, r, %{"job" => job})
+       when is_map_key(r.more_logs, job),
+       do:
+         {{200, {:text, r.more_logs[job]}},
+          put_in(state, [:repos, repo, :log_reads], r.log_reads + 1)}
 
   defp repo_answer(state, :job_logs, _repo, _r, _params), do: {@not_found, state}
 

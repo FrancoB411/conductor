@@ -628,6 +628,13 @@ defmodule Conductor.Core.StopsTest do
       assert cause(view(engineer: idle, ci: "failure", owner_step: nil), @now) ==
                {"ci-failed", @before}
 
+      # So does a red job with no Owner step next to one that names it (conductor#737).
+      jobs = [%{name: "PR rules", owner_step: step}, %{name: "PR QA / test", owner_step: nil}]
+      red = PullRequest.with_failed_jobs(%PullRequest{card: "conductor#1", ci: "failure"}, jobs)
+
+      assert cause(view(engineer: idle, ci: "failure", owner_step: red.owner_step), @now) ==
+               {"ci-failed", @before}
+
       # Green CI on the newest commit ends the Stop.
       open = %{cause: "owner-decision", began_at: @before, text: step}
       green = view(engineer: idle, ci: "success", pull: 954)
