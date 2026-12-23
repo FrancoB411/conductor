@@ -24,7 +24,8 @@ defmodule Conductor.Inputs.API.Grants do
   "Start card <repo>#<n>: <title>?" (conductor#461). The StateKeeper gives that reply while the TechLead is between
   turns (`Conductor.Runtime.StateKeeper.last_reply/0`): the reply that the Owner saw. Each line typed into the chat
   starts a turn, so it ends the offer, and a second "yes" grants nothing. A bare number, as in "build 446", names the
-  one Card that the StateKeeper holds with that number.
+  one Card with that number, among those that the StateKeeper holds and those in Draft on the Board
+  (`Conductor.Inputs.API.GrantCards`, conductor#713).
 
   A Card has one live grant of a move into Build at most: a line that grants the move of a Card that has one records
   no second grant, and the reply names the live one. So each grant moves its Card once, and two lines never move it
@@ -36,6 +37,7 @@ defmodule Conductor.Inputs.API.Grants do
   """
 
   alias Conductor.Authorizer
+  alias Conductor.Inputs.API.GrantCards
   alias Conductor.Inputs.API.SettingsJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
@@ -54,7 +56,7 @@ defmodule Conductor.Inputs.API.Grants do
   @spec record(Scope.t(), String.t(), String.t()) :: result()
   def record(%Scope{} = scope, line, via) do
     with :ok <- Authorizer.authorize(scope, :grant) do
-      case Authorizer.read_grant(line, context()) do
+      case read(line) do
         {:grant, fields} ->
           grant(scope, fields, line, via)
 
@@ -70,14 +72,11 @@ defmodule Conductor.Inputs.API.Grants do
     end
   end
 
-  # The TechLead's last reply, from which "yes" reads the offer, and the Cards by which a bare number names one Card.
-  defp context, do: %{reply: StateKeeper.last_reply(), cards: StateKeeper.cards()}
-
-  @doc "The Owner's Scope, for a line of the Owner that the TechLead's chat relays."
-  @spec owner() :: Scope.t()
-  def owner do
-    owner = Application.fetch_env!(:conductor, Conductor.Inputs.API.Authenticator)[:owner]
-    Scope.for_account(owner, :owner)
+  # Reads the line with the TechLead's last reply, from which "yes" reads the offer, and the Cards by which a bare
+  # number names one Card.
+  defp read(line) do
+    with {:ok, cards} <- GrantCards.of(line),
+         do: Authorizer.read_grant(line, %{reply: StateKeeper.last_reply(), cards: cards})
   end
 
   defp grant(scope, %{rule: rule} = fields, line, via) when rule in @one_per_card do
