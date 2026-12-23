@@ -140,7 +140,7 @@ defmodule Conductor.Laws.CommandPickerTest do
             number <- positive_integer(),
             why <- member_of([:done, :off_board, :closed]),
             engineer? <- boolean(),
-            sessions <- uniq_list_of(one_of([nil, positive_integer()]), length: 2),
+            sessions <- uniq_list_of(one_of([nil, integer(1..100_000)]), length: 2),
             max_runs: LawCases.max_runs(500)
           ) do
       card = "conductor##{number}"
