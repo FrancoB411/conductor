@@ -19,8 +19,10 @@ Take the time with `date -u +%Y%m%d%H%M%S`. Do not give a new record a number. T
 of the decision-log guide ([the decision](20261204143036-timestamp-decision-names.md)). The old numbered records keep
 their names.
 
-Write the four parts of the shared guide: Date, Context, Decision and Consequences. The Date line holds the day of the
-decision, in the form `**Date:** Wed 2026-12-23`. The UTC time stays in the file name.
+Write the four parts of
+[the shared guide](https://git.dendral.net/dendral/guides/src/branch/master/decision-log.md#how-to-add-a-record):
+Date, Context, Decision and Consequences. The Date line holds the day of the decision, in the form
+`**Date:** Wed 2026-12-23`. The UTC time stays in the file name.
 
 An old record stays as written. A record that replaces another record, or a part of it, names that record. A new
 record that changes a rule becomes the current record of its topic below, and the old record moves to the earlier
