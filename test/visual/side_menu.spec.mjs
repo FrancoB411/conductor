@@ -216,11 +216,13 @@ test("the side menu moves only transform and opacity within 250 ms", async ({ pa
       // The start page draws the 3D hero, which headless Chromium renders on the CPU: one of its frames can outlast the
       // slide, so no frame shows the slide. Progress and Controls show it.
       if (path !== "/") expect(await willChangeInSlide(page), `${path} ${direction}: will-change while it slides`).toBe("transform")
-      const { animated, longest, easing: actual } = await style(menu)
+      // The hook changes the menu's classes in the frame after the press. The start page can draw that frame late, so the
+      // test waits for the curve of this direction before it reads the rest.
+      await expect.poll(async () => easings[direction].includes((await style(menu)).easing), `${path} slides ${direction} on its curve`).toBe(true)
+      const { animated, longest } = await style(menu)
       expect(animated.length, `${path} ${direction}: the menu slides`).toBeGreaterThan(0)
       for (const property of animated) expect(["transform", "opacity"], `${path} ${direction}`).toContain(property)
       expect(longest, `${path} ${direction}`).toBeLessThanOrEqual(0.25)
-      expect(easings[direction], `${path} slides ${direction}`).toContain(actual)
       await expect.poll(() => style(menu).then((s) => s.willChange), `${path} ${direction}: will-change cleared after the slide`).toBe("auto")
     }
   }
