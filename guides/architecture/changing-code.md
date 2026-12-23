@@ -94,6 +94,9 @@ gate from another step of CI).
   [communication-style-guide.md](https://git.dendral.net/dendral/guides/src/branch/master/communication-style-guide.md#link-each-thing-you-name)
   asks ([conductor#557](https://git.dendral.net/dendral/conductor/issues/557)) (kept by
   `test/architecture/markdown_links_public_gitea_test.exs`).
+- **The version of `master` is newer than the newest release.** After a release, set the version in `mix.exs` to the
+  next release: the Docs and the MCP server show it (kept by
+  `test/architecture/version_newer_than_release_test.exs`).
 - **The public site is static.** `mix site.build` builds the public site, the landing page and the Docs, as static
   files. `site/Dockerfile` serves them with nginx.
 - **The template names.** In the template repo, the Git host fills the repo name in the files that `.gitea/template`

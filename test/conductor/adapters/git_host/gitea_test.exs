@@ -849,38 +849,26 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
            }
   end
 
-  test "Gitea refuses the merge at an older commit for the head check, and the error names the commit" do
+  # The recording holds Gitea's own refusal of the older commit, its head check, which still guards a push between the
+  # read and the merge (conductor#408). Conductor sees the newer commit in its read, and sends no merge (conductor#728).
+  test "the merge at an older commit gives :head_moved, and Gitea's head check refused the recorded one" do
     head = "b19f879dc7daf057d3f96c5f29d69b1734cea95f"
+    newer = "1c37893abcdee6491443bcdca230627d3021d1f5"
 
     with_gitea_stub("gitea_merge_refused_head", fn ->
-      assert {:error, {:not_merged, ^head, "Gitea answered 409: " <> why}} =
-               Gitea.merge("conductor#19", head)
-
-      assert why =~ "head out of date"
+      assert Gitea.merge("conductor#19", head) == {:error, {:head_moved, head, newer}}
     end)
 
-    assert [{"POST", _uri, body}] =
-             Enum.filter(requests("gitea_merge_refused_head"), &(elem(&1, 0) == "POST"))
-
-    # Gitea merges only the head that Conductor read (conductor#408): the pull request has a newer commit than the head
-    # that Conductor passed, and the one write still names only the passed head, never the newer one. So Gitea refuses
-    # it, and the pull request stays open and not merged.
-    assert body == %{"Do" => "merge", "head_commit_id" => head}
-
-    assert [pull] =
-             for(
-               %{
-                 "request" => %{"method" => "GET", "uri" => uri},
-                 "response" => %{"body_json" => pull}
-               } <-
-                 read("gitea_merge_refused_head")["interactions"],
-               uri =~ ~r{/pulls/184\z},
-               do: pull
+    assert [%{"request" => %{"body_json" => body}, "response" => refusal}] =
+             Enum.filter(
+               read("gitea_merge_refused_head")["interactions"],
+               &(&1["request"]["method"] == "POST")
              )
 
-    assert %{"state" => "open", "merged" => false, "head" => %{"sha" => newer}} = pull
-    refute newer == head
-    refute body["head_commit_id"] == newer
+    assert body == %{"Do" => "merge", "head_commit_id" => head}
+
+    assert %{"status" => 409, "body_json" => %{"message" => "head out of date" <> _rest}} =
+             refusal
   end
 
   # dendral/conductor#20: the board reconcile lists the Cards of a column, labels a Card and moves it. The label and

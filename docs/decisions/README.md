@@ -81,6 +81,7 @@ read a record for the why.
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
 | A branch update that Gitea refuses with a 5xx | [Oban tries the update again](20261220203754-oban-tries-a-failed-branch-update.md) |  |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
+| A merge of a commit that is no longer the newest | [The merge stops](20261223185217-a-merge-of-an-old-commit-stops.md) |  |
 | The Action log of each Card | [The Action log](20261206042638-action-log.md) |  |
 | A Delay | [The Owner never ends a blocked Stop](20261222165012-the-owner-never-ends-a-blocked-stop.md) | [Each Stop names the one Actor who ends it](20261221093040-each-stop-names-the-one-actor-who-ends-it.md), [A Delay starts one alert](20261204204344-a-delay-starts-one-alert.md), [0026](0026-record-stops-before-checks.md) |
 | A merged pull request | [Shipped only warns after the merge](20261218020136-shipped-only-warns.md) | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |
@@ -155,3 +156,4 @@ read a record for the why.
 | The landing page and the public site | [One shared template, changed before the launch](20261222234656-the-public-site-shows-the-landing-page-of-the-app.md) |  |
 | The line color, the outline button and the hero shade | [A darker light line, and the border of the text](20261223155410-the-light-theme-draws-a-darker-line.md) |  |
 | The intro of the landing page | [The title takes two lines at full size](20261223162155-the-intro-title-takes-two-lines.md) |  |
+| The version of Conductor | [One number in mix.exs, and a test](20261223184757-the-version-stands-in-mix-exs.md) |  |

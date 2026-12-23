@@ -305,6 +305,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec race_merge(String.t()) :: :ok
   def race_merge(card), do: update(&{:ok, Answers.put_fault(&1, card, :merge, :master_moves)})
 
+  @doc """
+  The Engineer pushes `head` in the same second as the next merge of the Card (conductor#728): the branch gets the new
+  commit after the caller read the pull request and before its merge, so Gitea's head check refuses the merge.
+  """
+  @spec race_push(String.t(), String.t()) :: :ok
+  def race_push(card, head),
+    do: update(&{:ok, Answers.put_fault(&1, card, :merge, {:head_moves, card, head})})
+
   @doc "The Engineer merges the newest master into the Card's branch, fixes each conflict, and pushes `head`."
   @spec merge_master(String.t(), String.t()) :: :ok
   def merge_master(card, head), do: update(&{:ok, Answers.merge_master(&1, card, head)})

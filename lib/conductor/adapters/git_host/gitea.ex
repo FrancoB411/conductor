@@ -1145,14 +1145,25 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          do: {:ok, if(compare["total_commits"] != 0, do: master)}
   end
 
-  # Whether the read of a pull request after a refusal shows that the branch lacks master (conductor#308): a failed
-  # read is not behind.
-  defp behind_now?(repo, card) do
-    with {:ok, pull} when is_map(pull) <- find_pull(card),
-         {:ok, master} when is_binary(master) <- behind(repo, pull),
-         do: true,
-         else: (_not_behind -> false)
+  # The error of a merge that Gitea refused, from a fresh read of the pull request (conductor#308). A moved head comes
+  # first (conductor#728): an update of the branch would end the CI run of its new commit. A failed read keeps the
+  # refusal.
+  defp refused_merge(repo, card, head, why) do
+    with {:ok, %{"state" => "open"} = pull} <- find_pull(card),
+         :ok <- at_head(pull, head),
+         {:ok, master} when is_binary(master) <- behind(repo, pull) do
+      {:error, {:behind_master, head, why}}
+    else
+      {:error, {:head_moved, _head, _newest}} = moved -> moved
+      _not_behind -> {:error, {:not_merged, head, why}}
+    end
   end
+
+  # `:ok` when `head` is still the newest commit of the pull request (conductor#728).
+  defp at_head(%{"head" => %{"sha" => head}}, head), do: :ok
+
+  defp at_head(%{"head" => %{"sha" => newest}}, head),
+    do: {:error, {:head_moved, head, newest}}
 
   # The open pull request on the Card's branch, which Gitea does not link to the Card, or nil.
   defp unlinked(card) do
@@ -1298,6 +1309,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   project. The call names `head` (`head_commit_id`), so Gitea refuses the merge
   when the pull request has a newer commit.
 
+  When the branch has a newer commit than `head`, the merge gives `{:error, {:head_moved, head, newest}}`
+  (conductor#728). The read before the merge shows it, and then the merge sends nothing. The read after a refusal shows
+  a push that came between that read and the merge.
+
   A refused merge of a pull request whose branch lacks the newest master gives
   `{:error, {:behind_master, head, why}}` (conductor#49). After a refusal, the merge reads the pull request again and
   decides it from that read (conductor#308): master may move between the first read and the merge, as another merge in
@@ -1312,16 +1327,15 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     {repo, _number} = parse(card)
 
     with {:ok, _column, _issue} <- in_project(card),
-         {:ok, pull} <- open_pull(card) do
+         {:ok, pull} <- open_pull(card),
+         :ok <- at_head(pull, head) do
       path = "/api/v1/repos/#{setting(:org)}/#{repo}/pulls/#{pull["number"]}/merge"
       json = %{Do: "merge", head_commit_id: head}
       response = Req.post!(req(:merge_token), url: path, json: json)
 
-      cond do
-        response.status == 200 -> :ok
-        behind_now?(repo, card) -> {:error, {:behind_master, head, why(response)}}
-        true -> {:error, {:not_merged, head, why(response)}}
-      end
+      if response.status == 200,
+        do: :ok,
+        else: refused_merge(repo, card, head, why(response))
     end
   end
 

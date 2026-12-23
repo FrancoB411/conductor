@@ -12,6 +12,9 @@ defmodule Conductor.Commands.MergePullRequest do
   - A branch that the GitHost cannot update, as master changed the same lines: the conflict is the Engineer's. The
     Command stops, and the next walk stops at MasterCurrent, whose fix (UpdateBranch) types the GitHost's reason into
     the Engineer's session once for the newest commit. The Engineer's push gives a new commit, and the merge runs again.
+  - A branch with a newer commit than the one the merge names (`{:head_moved, head, newest}`): the Command stops, and
+    updates no branch (conductor#728). An old commit never becomes the newest again. CI runs on the new commit, and the
+    walk picks a new merge for it.
   - A Card in no column of the Board: it puts the Card in Draft with one comment (`Conductor.Commands.Board.Draft`), and
     stops. The Owner's move into Build approves it again. A Card of another project stays where it is, and the Command
     merges nothing and gives the refusal that names the Board project (conductor#17).
@@ -57,8 +60,9 @@ defmodule Conductor.Commands.MergePullRequest do
   defp updated(:ok), do: {:ok, :branch_updated}
   defp updated(error), do: error
 
-  # A refusal that only a person or the Engineer can fix stops the Command; any other result stays as it is.
+  # A refusal that no second try can change stops the Command; any other result stays as it is.
   defp stop({:error, {:conflict, _reason} = reason}), do: {:cancel, reason}
+  defp stop({:error, {:head_moved, _head, _newest} = reason}), do: {:cancel, reason}
   defp stop({:error, {:no_pull_request, _card} = reason}), do: {:cancel, reason}
   defp stop(result), do: result
 end
