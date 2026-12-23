@@ -11,14 +11,19 @@ defmodule ConductorWeb.PublicSite.Digests do
   alias ConductorWeb.Endpoint
 
   @doc """
-  Runs `render` with the manifest of the folder `output`, and returns its result. Then it gives the running endpoint its
-  own config back, and deletes the manifest and the `.gz` copies.
+  Runs `render` with the manifest of the folder `output`, and returns its result. The templates read the static paths of
+  the endpoint, so the endpoint runs, with no server. Then the function gives the endpoint its own config back, and
+  deletes the manifest and the `.gz` copies.
   """
   # `output` is the folder of the site that `mix site.build` writes in the work tree, never a path from a Card or a user,
   # so Sobelow's traversal finding does not apply.
   # sobelow_skip ["Traversal.FileModule"]
   @spec render(Path.t(), (-> String.t())) :: String.t()
   def render(output, render) do
+    {:ok, _apps} = Application.ensure_all_started(:phoenix)
+
+    unless Process.whereis(Endpoint), do: {:ok, _pid} = Endpoint.start_link()
+
     manifest = Path.join(output, "cache_manifest.json")
     config = Application.get_env(:conductor, Endpoint, [])
     # Phoenix reads a manifest by its path from the folder of the app.

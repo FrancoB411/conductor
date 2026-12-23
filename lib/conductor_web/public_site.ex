@@ -14,12 +14,11 @@ defmodule ConductorWeb.PublicSite do
   with `_build`.
   """
 
-  alias ConductorWeb.{Endpoint, LandingPage, Layouts, PageHTML}
+  alias ConductorWeb.{LandingPage, Layouts, PageHTML}
   alias ConductorWeb.PublicSite.Digests
 
   @doc """
-  Writes the landing page to `index.html` of `output`. The template reads the static paths of the endpoint, so the
-  endpoint runs, with no server.
+  Writes the landing page to `index.html` of `output`.
 
   `mix phx.digest` ran on `output` before, so the page links each style sheet and script by its digest
   (`ConductorWeb.PublicSite.Digests`). The assigns keep the plain address of the hero picture.
@@ -29,10 +28,6 @@ defmodule ConductorWeb.PublicSite do
   # sobelow_skip ["Traversal.FileModule"]
   @spec write_landing(Path.t()) :: :ok
   def write_landing(output) do
-    {:ok, _apps} = Application.ensure_all_started(:phoenix)
-
-    unless Process.whereis(Endpoint), do: {:ok, _pid} = Endpoint.start_link()
-
     assigns = [{:layout, {Layouts, "root"}} | LandingPage.public_assigns()]
 
     page =
