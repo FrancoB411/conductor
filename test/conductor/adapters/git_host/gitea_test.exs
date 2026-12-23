@@ -453,6 +453,15 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
              Route.cassette(fn -> Gitea.failed_job_logs("conductor#1", "c0ffee1") end)
   end
 
+  # dendral/conductor#737: so is a dropped connection at the read of the jobs of the run, which comes first.
+  test "a read of the jobs of a run that gets no answer gives an error, not a crash" do
+    Test.stub(Gitea, &Test.transport_error(&1, :econnrefused))
+    job = %{name: "PR QA / test", address: "/dendral/conductor/actions/runs/5/jobs/9"}
+
+    assert {:error, "Gitea gave no answer: " <> _reason} =
+             Route.cassette(fn -> Gitea.job_log("conductor#1", job) end)
+  end
+
   # dendral/conductor#160: each Card's pull request comes from Gitea's own link, the `pull_ref` item of the Card's
   # timeline with `ref_action` `closes`. Recorded with read-only calls on Fri 2026-12-04.
 
@@ -479,6 +488,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                     "Code Scan / code-scan (pull_request)",
                     "PR QA / test (pull_request)"
                   ],
+                  red_jobs: [],
                   # No CI job of the head runs, and each one ended at the time Gitea stamped on its status
                   # (conductor#673).
                   running: [],
@@ -710,8 +720,12 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       recorded_statuses("gitea_pull_request_cancelled") ++
         recorded_statuses("gitea_pull_request_failed")
 
+    # The red jobs hold the job that failed, and no cancelled one (conductor#737).
     with_statuses(statuses, fn ->
-      assert {:ok, %{ci: "failure"}} = Gitea.pull_request("conductor#108")
+      assert {:ok, %{ci: "failure", red_jobs: [%{name: name}]}} =
+               Gitea.pull_request("conductor#108")
+
+      assert name == "PR current / pr-current (pull_request)"
     end)
   end
 
