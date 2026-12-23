@@ -66,6 +66,10 @@ config :conductor, Conductor.Runtime.LoginWatch, settle: 500
 # stops a read: a test log is about 4 MB, and a red CI has a few failed jobs.
 config :conductor, Conductor.Inputs.Sensors.CILog, timeout: 60_000
 
+# The DraftCards Sensor stops its read of the Draft column, for "build <n>" in the TechLead's chat, after 1.5 seconds
+# (conductor#713): the hook that sends the line waits 2 seconds for the answer.
+config :conductor, Conductor.Inputs.Sensors.DraftCards, timeout: 1_500
+
 # Deploy (conductor#40, lib/conductor/runtime/deploy.ex): the two copies of Conductor, Blue and Green, in the folders
 # of `home`, and their web ports. `front_door` is the fixed address of Conductor (conductor#132): the copy that holds the
 # lock also answers on it, so a caller asks one port whichever copy works. `copy` and `standby` come
