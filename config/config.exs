@@ -56,6 +56,8 @@ config :conductor, Conductor.Runtime.Poller,
   clock_every: 1_000,
   # The Measures Sensor reads every 10 minutes: a day's measures are due once, after the day ends (conductor#94).
   measures_every: 600_000,
+  # A read of the Measures Sensor that fails runs again after 30 seconds (conductor#722).
+  measures_retry: 30_000,
   timeout: 60_000
 
 # The login watch (conductor#564) waits 500 ms after an event of the login file. So the events of one write give one

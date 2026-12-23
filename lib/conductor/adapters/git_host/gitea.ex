@@ -562,10 +562,12 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   merge commit (conductor#581). One search of the org's closed pull requests updated since `since`, as
   `milestone_cards/1` searches, keeps each merged one whose body names a Card on its first line. Then one read of each
   kept pull request gives its `merge_commit_sha`. One read of the statuses of its head gives `green_at`, the time its
-  CI turned green, as `pull_request/1` gives it (conductor#537). One more search of the org's Cards updated since
-  `since` gives the `labels` of each merged Card. A merge closes its Card, so the Card changed after `since` too. The
-  search filters no label, because Gitea ignores a label name that it does not hold. The Sensor applies the one rule of
-  the Irreversible label (`Conductor.Core.Facts.Card.irreversible?/1`). Its spec is the callback's.
+  CI turned green, as `pull_request/1` gives it (conductor#537). It reads at most 8 merges at the same time, and gives
+  them in the order of the search; one failed read fails the whole read (`GitHost.read_each/2`, conductor#722). One
+  more search of the org's Cards updated since `since` gives the `labels` of each merged Card. A merge closes its Card,
+  so the Card changed after `since` too. The search filters no label, because Gitea ignores a label name that it does
+  not hold. The Sensor applies the one rule of the Irreversible label
+  (`Conductor.Core.Facts.Card.irreversible?/1`). Its spec is the callback's.
 
   The Card comes from the first line of the body. `Closes #<n>` names an issue of the pull request's own repo, the form
   that links it in Gitea. `Closes <org>/<repo>#<n>` names an issue of any repo: a Card of the org is `<repo>#<n>`, and
@@ -585,7 +587,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       pulls
       |> Enum.flat_map(&merge_of(&1, org))
       |> Enum.map(&Map.put(&1, :labels, labels[&1.card]))
-      |> Enum.reduce_while({:ok, []}, &with_merge_commit(org, &1, &2))
+      |> GitHost.read_each(&with_merge_commit(org, &1))
     end
   end
 
@@ -642,22 +644,18 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp card_of([owner, other], number, _org, _repo), do: "#{owner}/#{other}##{number}"
   defp card_of(_names, _number, _org, _repo), do: nil
 
-  # The merges read so far, with `merge`. It adds the commit that its merge made on master, and the time its CI turned
-  # green on its head (conductor#537). The first failed read stops.
-  defp with_merge_commit(org, merge, {:ok, read}) do
+  # `merge` with the commit that its merge made on master, and the time its CI turned green on its head (conductor#537).
+  defp with_merge_commit(org, merge) do
     with {:ok, pull} <- get("/api/v1/repos/#{org}/#{merge.repo}/pulls/#{merge.number}", []),
          {:ok, statuses} <- commit_statuses(merge.repo, get_in(pull, ["head", "sha"])) do
-      merged = %{
-        card: merge.card,
-        merged_at: merge.merged_at,
-        merge_commit: merge_commit(pull),
-        green_at: green_at(statuses),
-        labels: merge.labels
-      }
-
-      {:cont, {:ok, read ++ [merged]}}
-    else
-      error -> {:halt, error}
+      {:ok,
+       %{
+         card: merge.card,
+         merged_at: merge.merged_at,
+         merge_commit: merge_commit(pull),
+         green_at: green_at(statuses),
+         labels: merge.labels
+       }}
     end
   end
 

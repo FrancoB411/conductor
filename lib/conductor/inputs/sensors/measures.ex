@@ -3,22 +3,23 @@ defmodule Conductor.Inputs.Sensors.Measures do
   Reads what the Performance measures need from the outside world (conductor#94, conductor#581;
   `Conductor.Core.Measures`), on its own Poller. At each read it asks the StateKeeper for the periods to read. The
   first is the tray's window: the last 24 hours to the last Clock Fact (conductor#619). The others are the due periods
-  that are not saved yet: the Owner's day before, and the ISO week before. For each period it reads two things through
-  the GitHost Adapter. They are the pull requests that Gitea merged in the period, and the statuses of master on each
-  merge commit, with the result of each CI job on it (conductor#671). It also reads, through the AI Session Adapter, the prompts of the TechLead chat log in the period. It
-  keeps the prompts that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524). It also reads the
+  that are not saved yet: the Owner's day before, and the ISO week before. It reads two things through the GitHost
+  Adapter. One read gives the pull requests that Gitea merged in all these periods (conductor#722). For each period it
+  reads the statuses of master on each merge commit, with the result of each CI job on it (conductor#671). It also
+  reads, through the AI Session Adapter, the prompts of the TechLead chat log in the period. It keeps the prompts that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524). It also reads the
   page loads of the period that `Conductor.Inputs.PageLoads` keeps (conductor#611). It sends them as one
   `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
   system: the Clock is the one reader of the time (conductor#126).
 
   With today it also sends the merges of the merge budget (conductor#537). They are the newest 100 merges of
   reversible pull requests of the last 7 days with green CI. Each has the time that Gitea stamped on its green CI and
-  on its merge. One read of the Git host gives them and today's merges. The StateKeeper computes the budget from these
+  on its merge. The same read of the Git host gives them. The StateKeeper computes the budget from these
   times. So a late read or a restart of Conductor gives the same budget.
 
-  A failed read of the Git host sends nothing: the next read tries the period again. A chat log that cannot be read
-  gives the Owner's messages as not measured, so the other measures of the period still count. So does a store of page
-  loads that does not answer, for the page loads.
+  A failed read of the Git host sends no Fact of its periods, and `read/0` gives the error, so the loop reads again
+  soon (`Conductor.Inputs.PollerPass`, conductor#722). A chat log that cannot be read gives the Owner's messages as not
+  measured, so the other measures of the period still count. So does a store of page loads that does not answer, for the
+  page loads.
   """
 
   require Logger
@@ -35,37 +36,52 @@ defmodule Conductor.Inputs.Sensors.Measures do
   @budget_days 7
   @budget_merges 100
 
-  @doc "Reads and sends the inputs of today and of each due period. A failed read logs one line and sends nothing."
-  @spec read() :: :ok
+  @doc """
+  Reads and sends the inputs of today and of each due period. A failed read of the statuses of a period
+  logs one line and sends nothing for that period, and the other periods still go. A failed read of the merges logs one
+  line and sends nothing. The result is then the first error. With no period, before the first Clock
+  Fact, it reads nothing: `{:error, :no_clock}`.
+  """
+  @spec read() :: :ok | {:error, term()}
   def read do
     case StateKeeper.measures_due() do
-      # The StateKeeper gives today first.
-      {:ok, [today | due]} ->
-        read_period(today, DateTime.add(today.to, -@budget_days * 86_400))
-        Enum.each(due, &read_period(&1, &1.from))
+      {:ok, [_today | _due] = periods} ->
+        read_periods(periods)
 
       {:ok, []} ->
-        :ok
+        {:error, :no_clock}
 
       {:error, reason} ->
-        Logger.error("The Measures Sensor could not read the due periods: #{inspect(reason)}")
+        failed("the due periods", reason)
     end
   end
 
-  # Reads the period with the merges from `since` on: those of the period give its measures. Today's read starts
-  # 7 days before the period, and gives the merges of the merge budget too.
-  defp read_period(%{from: from, to: to} = period, since) do
-    with {:ok, read} <- merged(since, to),
-         {:ok, merges} <-
-           with_ci(Enum.filter(read, &(DateTime.compare(&1.merged_at, from) != :lt))) do
-      budget = if since == from, do: [], else: budget(read)
-      StateKeeper.update(fact(period, merges, budget))
-    else
+  # Reads the merges of all the periods at once, then sends the Fact of each period. The StateKeeper gives today first.
+  # The merges start 7 days before the end of today, for the merge budget, or at the start of an earlier due period.
+  defp read_periods([today | due]) do
+    budget_from = DateTime.add(today.to, -@budget_days * 86_400)
+    since = Enum.min([budget_from | Enum.map(due, & &1.from)], DateTime)
+
+    case merged(since, today.to) do
+      {:ok, merges} ->
+        first = send_period(today, merges, budget(between(merges, budget_from, today.to)))
+        Enum.find([first | Enum.map(due, &send_period(&1, merges, []))], :ok, &(&1 != :ok))
+
       {:error, reason} ->
-        Logger.error(
-          "The Measures Sensor could not read the merges of #{period.period}: #{inspect(reason)}"
-        )
+        failed("the merges since #{since}", reason)
     end
+  end
+
+  defp send_period(period, merges, budget) do
+    case merges |> between(period.from, period.to) |> GitHost.read_each(&with_ci/1) do
+      {:ok, merges} -> StateKeeper.update(fact(period, merges, budget))
+      {:error, reason} -> failed("the merges of #{period.period}", reason)
+    end
+  end
+
+  defp failed(what, reason) do
+    Logger.error("The Measures Sensor could not read #{what}: #{inspect(reason)}")
+    {:error, reason}
   end
 
   defp fact(%{period: period, from: from, to: to}, merges, budget),
@@ -80,13 +96,14 @@ defmodule Conductor.Inputs.Sensors.Measures do
     }
 
   # Each merge from `from` (included) to `to` (excluded), the oldest first. The Git host gives each merged pull request
-  # that it updated since `from`, with the time of the merge as it writes it, so the Sensor keeps those of the period.
+  # that it updated since `from`, with the time of the merge as it writes it.
   defp merged(from, to) do
     with {:ok, merged} <- GitHost.merged_since(DateTime.to_iso8601(from)),
          do:
            {:ok,
             merged
-            |> Enum.flat_map(&within(&1, from, to))
+            |> Enum.flat_map(&with_time/1)
+            |> between(from, to)
             |> Enum.sort_by(& &1.merged_at, DateTime)}
   end
 
@@ -102,36 +119,37 @@ defmodule Conductor.Inputs.Sensors.Measures do
     |> Enum.take(@budget_merges)
   end
 
-  # The merges with the combined state of master's statuses on each merge commit, and the result of each CI job on it.
-  defp with_ci(merges), do: Enum.reduce_while(merges, {:ok, []}, &with_ci/2)
-
-  # The merge with its time, to the second, as a list of one; none when its time is not in the period or not a time.
-  defp within(merge, from, to) do
-    with {:ok, at, _offset} <- DateTime.from_iso8601(merge.merged_at),
-         at = DateTime.truncate(at, :second),
-         true <- DateTime.compare(at, from) != :lt and DateTime.compare(at, to) == :lt do
-      [%{merge | merged_at: at}]
-    else
+  # The merge with its time, to the second, as a list of one; none when its time is not a time.
+  defp with_time(merge) do
+    case DateTime.from_iso8601(merge.merged_at) do
+      {:ok, at, _offset} -> [%{merge | merged_at: DateTime.truncate(at, :second)}]
       _other -> []
     end
   end
 
-  # The merges read so far, with `merge`, its `ci` and its `jobs`; the first failed read of statuses stops the reads.
-  defp with_ci(merge, {:ok, read}) do
+  # The merges from `from` (included) to `to` (excluded).
+  defp between(merges, from, to) do
+    Enum.filter(
+      merges,
+      &(DateTime.compare(&1.merged_at, from) != :lt and DateTime.compare(&1.merged_at, to) == :lt)
+    )
+  end
+
+  # `merge` with the combined state of master's statuses on its merge commit, and the result of each CI job on it.
+  defp with_ci(merge) do
     case statuses(merge) do
       {:ok, statuses} ->
-        merge = %{
-          card: merge.card,
-          merged_at: merge.merged_at,
-          commit: merge.merge_commit,
-          ci: statuses.ci,
-          jobs: statuses[:jobs] || %{}
-        }
-
-        {:cont, {:ok, read ++ [merge]}}
+        {:ok,
+         %{
+           card: merge.card,
+           merged_at: merge.merged_at,
+           commit: merge.merge_commit,
+           ci: statuses.ci,
+           jobs: statuses[:jobs] || %{}
+         }}
 
       {:error, reason} ->
-        {:halt, {:error, {merge.card, reason}}}
+        {:error, {merge.card, reason}}
     end
   end
 

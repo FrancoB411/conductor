@@ -87,9 +87,10 @@ defmodule Conductor.Inputs.PollerPassTest do
                on_overlap: :ignore,
                telemetry_id: :conductor_sensor_engineers
              },
-             # The Measures Sensor reads every 10 minutes (conductor#94).
+             # The Measures Sensor reads every 10 minutes (conductor#94), and 30 seconds after a failed read
+             # (conductor#722): its Poller ticks every 30 seconds, and skips the ticks between two reads.
              conductor_sensor_measures: %{
-               every: 600_000,
+               every: 30_000,
                timeout: 60_000,
                on_overlap: :ignore,
                telemetry_id: :conductor_sensor_measures
@@ -122,6 +123,34 @@ defmodule Conductor.Inputs.PollerPassTest do
           do: id
 
     assert :conductor_sensor_git_host in ids
+  end
+
+  # conductor#722: the Measures Sensor had a Poller and no `SensorRead`, so nobody saw its failed reads.
+  test "each pull Sensor but the Clock reports the end of each read" do
+    roadmap = Application.get_env(:conductor, :roadmap)
+    # With a roadmap repo in config, the app starts the Poller of each Sensor.
+    Application.put_env(:conductor, :roadmap, repo: "conductor")
+    on_exit(fn -> Application.put_env(:conductor, :roadmap, roadmap) end)
+
+    pollers =
+      for %{start: {Periodic, :start_link, [opts]}} <-
+            PollerPass.children(enabled: true, every: 10_000, clock_every: 1_000),
+          do: opts[:telemetry_id]
+
+    reported =
+      for %{id: {SensorReads, _sensor}, event_name: [Periodic, id, :finished]} <-
+            :telemetry.list_handlers([Periodic]),
+          do: id
+
+    assert :conductor_sensor_clock in pollers
+    assert Enum.sort(reported) == Enum.sort(pollers -- [:conductor_sensor_clock])
+  end
+
+  test "a read of the Measures Sensor that the Poller stops at its time limit is a :timeout SensorRead" do
+    # The StateKeeper has no Clock Fact, so the read waits for one until the Poller stops it.
+    assert Periodic.Test.sync_tick(loop = SensorLoops.start(:measures, 10)) == {:ok, :timeout}
+    _state = :sys.get_state(loop)
+    assert StateKeeperReads.sensor_reads()[:measures] == %{failures: 1, result: :timeout}
   end
 
   test "a second attach changes nothing: each pull Sensor keeps one handler" do
