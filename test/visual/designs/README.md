@@ -11,7 +11,7 @@ Side doc: https://claude.ai/artifact/ABfVFkt5BCQY2VSc5pwmzJ
 
 | Screen | Design | States | Card | Approved |
 |---|---|---|---|---|
-| Landing page | `landing.html` | page | conductor#46, changed by conductor#656 | Approved 2026-12-22: "Okay, this looks terrific. Let's ship and deploy it. Just make sure that you don't get rid of the existing functionality of the themes and everything." |
+| Landing page | `landing.html` | page | conductor#46, changed by conductor#656 and conductor#716 | Approved 2026-12-22: "Okay, this looks terrific. Let's ship and deploy it. Just make sure that you don't get rid of the existing functionality of the themes and everything." |
 | Progress page | `progress.html` | empty, one, short, long, error | conductor#182 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 | Public board | `board.html` | empty, one, short, long, error | a Card after the release | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
 | Controls page | `controls.html` | empty, saved, invalid, error | conductor#203 | Approved 2026-12-05: "Okay, this looks great. It really looks fantastic. It's small, so I'm sure there's some details that I would notice if it was bigger, but I approve all these. Like I can always, make changes later. But this stuff looks great. And the whole idea of using components sounds great. So and I'm fine with read-only for this release." |
@@ -55,6 +55,9 @@ front Lane card walks to Merged and the next one takes its place, and a line cro
 approved this look on 2026-12-22 in the mockup `landing-0.2.1-mockup.html` of the branch `design/656-landing`, which
 is one dark file. `landing.html` holds it on the theme, in light and in dark. Its script is
 `assets/js/landing/pictures.js`, and under reduced motion the pictures stand still (kept by `../landing.spec.mjs`).
+
+On a desktop the title of the intro spans both columns, and the promises and the Lane cards below it have the same
+height ([conductor#716](https://git.dendral.net/dendral/conductor/issues/716)) (kept by `../landing.spec.mjs`).
 
 ## Components
 
