@@ -31,8 +31,8 @@ defmodule Conductor.Inputs.API.CommandRoute do
   the Clock, so each request restarts once, and a second request in the same second gets 409.
 
   The Command `put_in_draft` (`{"card": ...}`, conductor#311) adds a Card that is on no column of the Board to Draft.
-  The fingerprint holds the time of the Clock (conductor#714), so each request runs, however often Conductor put the
-  Card in Draft before, and a second request in the same second gets 409.
+  The fingerprint holds the time of the Clock (conductor#714), so Conductor runs each request. A second request in the
+  same second gets 409.
 
   The Commands `link_blocker` and `unlink_blocker` (`{"card": ..., "blocker": ...}`, conductor#338) make a Card wait
   on another Card, and end that wait. The fingerprint holds the blocker and the time of the Clock, so a link after an

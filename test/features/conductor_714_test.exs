@@ -1,7 +1,6 @@
 defmodule Conductor.Features.Conductor714Test do
   # dendral/conductor#714: Conductor runs each put_in_draft that the TechLead sends, except a second one in the same
-  # second. Before it, the kept job of the first request dropped each later one: Dendral-Platform#829 stayed off the
-  # Board.
+  # second. Before it, the kept job of the first request dropped each later one, and a Card stayed off the Board.
   #
   # The steps drive the real Gitea Adapter through the Gitea twin (test/support/adapters/git_host/gitea/twin.ex), and
   # the TechLead calls the MCP tool. The Card of each scenario is a Card of the twin, in place of conductor#81.
