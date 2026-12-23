@@ -37,7 +37,7 @@ defmodule Conductor.Features.Conductor656Test do
   end
 
   # One browser test holds the heading, its links and the order of the sections.
-  defthen ~r/^a heading reads "Your agents do the work\. Conductor ensures they\.\.\."\z/,
+  defthen ~r/^a heading reads "Your agents do the work\. Conductor makes sure they\.\.\."\z/,
           _,
           %{output: output} do
     assert_passed(output, @promise, @reduced ++ @motion)

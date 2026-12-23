@@ -1,6 +1,6 @@
 defmodule Conductor.Features.Conductor364Test do
   # dendral/conductor#364: the landing page has the theme switch of the top bar, each page starts in the system's theme
-  # until the visitor chooses one, the subtitle under the headline reads in light mode, the rows of "Fit",
+  # until the visitor chooses one, the subtitle under the headline reads in light mode, the rows of "Make it yours",
   # the default tools, show no icon, and a heading under the hero states the promise of Conductor.
   #
   # Each scenario is tagged e2e (`mix test --only e2e`, the job e2e of CI): it starts Conductor on a free port and runs
@@ -76,7 +76,7 @@ defmodule Conductor.Features.Conductor364Test do
 
   # Scenario: The tools section shows no icons
 
-  defwhen ~r/^the visitor scrolls to "Fit"\z/, _, _ do
+  defwhen ~r/^the visitor scrolls to "Make it yours"\z/, _, _ do
     {:ok, %{output: LandingBrowser.run("the tools section shows no icons")}}
   end
 
@@ -95,7 +95,7 @@ defmodule Conductor.Features.Conductor364Test do
     {:ok, %{output: LandingBrowser.run("a heading under the hero states the promise")}}
   end
 
-  defthen ~r/^a heading reads "Your agents do the work\. Conductor ensures they\.\.\."\z/,
+  defthen ~r/^a heading reads "Your agents do the work\. Conductor makes sure they\.\.\."\z/,
           _,
           %{output: output} do
     assert_passed(output, "a heading under the hero states the promise", @all)

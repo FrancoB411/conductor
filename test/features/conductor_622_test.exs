@@ -375,7 +375,11 @@ defmodule Conductor.Features.Conductor622Test do
 
     # systemd ends only the unit's main process at a stop, never the tmux servers that the start began.
     unit = File.read!(path(ctx, "etc/systemd/system/conductor.service"))
-    assert StartCommand.unit_settings(unit)["KillMode"] == ["process"]
+    settings = StartCommand.unit_settings(unit)
+    assert settings["KillMode"] == ["process"]
+
+    # The end of an Engineer's process never stops the unit (conductor#705).
+    assert settings["OOMPolicy"] == ["continue"]
   end
 
   # Scenario: The Owner reads which copy works

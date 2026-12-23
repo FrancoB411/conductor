@@ -9,6 +9,7 @@ defmodule Conductor.Architecture.PinnedBrowserTest do
   - `test/visual/playwright.config.mjs` draws one way on each host.
   - The jobs e2e-1, e2e-2 and suite of `.gitea/workflows/pr-qa.yml` run the browser of the devShell and write no picture
     into their log; each part keeps the pictures of a failed visual test as an artifact (conductor#416).
+  - The jobs e2e-1 and e2e-2 download tailwind and esbuild in a step of their own, in up to 3 tries (conductor#705).
 
   It runs `nix eval` on the flake, and node on the config, which needs `npm ci` in `test/visual`.
   """
@@ -160,6 +161,22 @@ defmodule Conductor.Architecture.PinnedBrowserTest do
                  step["with"]["path"] == "test/visual/out/pictures/"
              end),
              "the job #{job} keeps the pictures of a failed visual test as an artifact"
+    end
+  end
+
+  test "the jobs e2e-1 and e2e-2 get tailwind and esbuild before the browser tests, in up to 3 tries" do
+    workflow = YamlElixir.read_from_file!(@workflow)
+
+    # One 504 of GitHub inside a test failed both jobs (conductor#705).
+    setup =
+      "mix assets.setup || { sleep 15; mix assets.setup; } || { sleep 30; mix assets.setup; }"
+
+    for job <- ["e2e-1", "e2e-2"] do
+      runs = workflow |> get_in(["jobs", job, "steps"]) |> Enum.map(&(&1["run"] || ""))
+      download = Enum.find_index(runs, &(&1 == setup))
+      browser = Enum.find_index(runs, &(&1 =~ "mix test.e2e"))
+      assert download, "the job #{job} has no step that runs `#{setup}`"
+      assert download < browser, "the job #{job} downloads the programs after its browser tests"
     end
   end
 

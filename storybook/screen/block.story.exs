@@ -1,5 +1,5 @@
 defmodule Storybook.Screen.Block do
-  # A block of "It's easy to use" on the landing page: its name alone, and its name with its words, each beside its content.
+  # A block of "It's easy to use" on the landing page: its name and its words, beside its content.
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.LandingComponents.block/1
@@ -8,13 +8,8 @@ defmodule Storybook.Screen.Block do
   def variations do
     [
       %Variation{
-        id: :name_only,
-        attributes: %{title: "Start"},
-        slots: ["<p>The steps</p>"]
-      },
-      %Variation{
         id: :with_text,
-        attributes: %{title: "Fit"},
+        attributes: %{title: "Make it yours"},
         slots: [
           """
           <:text>

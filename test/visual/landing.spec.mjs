@@ -26,6 +26,11 @@
 //   "no picture moves under reduced motion"        The browser asks for reduced motion
 //   "each text past the hero reads in both themes" The visitor switches the theme
 //   "the page has no sideways scroll"              The page fits a phone
+// And test/features/conductor_708_test.exs runs the tests of conductor#708:
+//   "the page says the promises in the Owner's words"  A visitor reads the promises
+//   "the steps come first and each block names what the visitor gets"  A visitor reads how easy it is
+//   "Learn more leads to the promise"              A visitor wants to learn more
+//   "the hero has the same space above and below its words"  The Success Criterion of the hero's two spaces
 // And test/features/conductor_375_test.exs runs these tests on the built public site (mix site.build), whose server sets
 // the content security policy of site/nginx.conf:
 //   "the Docs links open the README page"          A visitor goes from the landing page to the Docs
@@ -99,7 +104,7 @@ test("the page matches its design", async ({ page, browser }, testInfo) => {
   // The sections of the design, in its order.
   await expect(page.locator("main h1, main h2")).toHaveText([
     /That thing you wanted built\?/,
-    /Your agents do the work\. Conductor ensures they\.\.\./,
+    /Your agents do the work\. Conductor makes sure they\.\.\./,
     "Finish the job",
     "Your way",
     "Without breaking everything",
@@ -632,7 +637,7 @@ test("the subtitle reads in light mode", async ({ page, browser }) => {
   expect(worst, "the lowest contrast of the subtitle").toBeGreaterThanOrEqual(4.5)
 })
 
-// conductor#364, scenario 4: the rows of "Fit" (conductor#656), the default tools, show no icon, and nothing in the block
+// conductor#364, scenario 4: the rows of "Make it yours" (conductor#656), the default tools, show no icon, and nothing in the block
 // moves. Each row of the block holds only its role and its tool: no svg, img or element with "icon" in its class, and no
 // background image. Over 2.5 s, no animation runs in the section, and each element keeps its markup, place and look.
 test("the tools section shows no icons", async ({ page }) => {
@@ -678,18 +683,18 @@ test("a heading under the hero states the promise", async ({ page }) => {
   const promise = page.locator("#landing-intro")
   await promise.scrollIntoViewIfNeeded()
   await expect(promise).toBeVisible()
-  await expect(promise).toHaveText("Your agents do the work. Conductor ensures they...")
+  await expect(promise).toHaveText("Your agents do the work. Conductor makes sure they...")
   const headings = page.locator("main h1, main h2")
   await expect(headings.nth(0)).toContainText("That thing you wanted built?")
   await expect(headings.nth(1)).toHaveId("landing-intro")
   await expect(headings.nth(2)).toHaveText("Finish the job")
 })
 
-// conductor#656, scenario 1: the three links under the promise name its three parts, and a press on each one, and on
-// "Learn more" of the hero, shows the section of the same name. The sections come in the order of the links.
+// conductor#656, scenario 1: the three links under the promise name its three parts, and a press on each one shows
+// the section of the same name. The sections come in the order of the links.
 test("the promise links to its three parts", async ({ page }) => {
   await open(page)
-  await expect(page.locator("#landing-intro")).toHaveText("Your agents do the work. Conductor ensures they...")
+  await expect(page.locator("#landing-intro")).toHaveText("Your agents do the work. Conductor makes sure they...")
   const parts = ["Finish the job", "Your way", "Without breaking everything"]
   const links = page.locator("#landing-promise a")
   // The arrow of a link is a picture of the way down, not a word of its name.
@@ -719,7 +724,73 @@ test("the promise links to its three parts", async ({ page }) => {
     tops.push(await page.evaluate(() => window.scrollY))
   }
   expect(tops).toEqual([...tops].sort((a, b) => a - b))
-  await follow(page.getByRole("link", { name: "Learn more" }), parts[0])
+})
+
+// conductor#708, scenario 1: the words of the page as a visitor reads them, with each run of white space as one space.
+test("the page says the promises in the Owner's words", async ({ page }) => {
+  await open(page)
+  await expect(page.locator("#hero-subtitle")).toHaveText("Leave your agents working. Come back to live code.")
+  await expect(page.locator("#landing-intro")).toHaveText("Your agents do the work. Conductor makes sure they...")
+  const main = page.locator("main")
+  for (const text of [
+    "It watches from outside, wakes the agent up, and gets it back on track.",
+    "It takes each task all the way to live code.",
+    "You told the agent twice.",
+    "Conductor enforces your rules. It checks each command the agent calls, and refuses the ones that break your rules.",
+    "Your decisions outlast the agent. Conductor has each pull request reviewed against your written rules before it merges. So the next agent follows them too.",
+    "Every agent gets its own Linux user and its own copy of your repo. So your agent stays contained and out of your sensitive files.",
+    "Run many agents at once. Conductor makes sure each one works only on its own Card.",
+  ])
+    await expect(main).toContainText(text)
+  await expect(main).not.toContainText("The agent can't talk its way past.")
+})
+
+// conductor#708, scenario 2: the steps follow the heading of the section with no heading of their own, at its left edge
+// and in its full width. The graph and the list of tools each stand beside a heading that names what the visitor gets.
+test("the steps come first and each block names what the visitor gets", async ({ page }) => {
+  await open(page)
+  const easy = page.locator("#easy")
+  await expect(easy.locator("h2, h3")).toHaveText(["It's easy to use", "See everything", "Make it yours"])
+  await expect(easy.locator("> :nth-child(2)")).toHaveId("steps")
+  const box = (locator) => locator.evaluate((el) => { const { x, width } = el.getBoundingClientRect(); return { x, width } })
+  expect(await box(page.locator("#steps"))).toEqual(await box(easy))
+
+  const step = page.locator("#steps > li").filter({ has: page.locator("s", { hasText: "Review the pull request." }) })
+  await expect(step.locator("p")).toHaveText([
+    "Do nothing.",
+    "Conductor's agent reviewer checks the pull request against the Card and your rules and merges it.",
+  ])
+  const beside = (content) => easy.locator("> div").filter({ has: page.locator(content) }).locator("h3")
+  await expect(beside("[role=img]")).toHaveText("See everything")
+  await expect(beside("dl")).toHaveText("Make it yours")
+})
+
+// conductor#708, scenario 3: "Learn more" shows the promise that opens the page, 16 px below the header.
+test("Learn more leads to the promise", async ({ page }) => {
+  await open(page)
+  await page.getByRole("link", { name: "Learn more" }).click()
+  const promise = page.locator("#landing-intro")
+  const gap = () =>
+    promise.evaluate((el) => Math.round(el.getBoundingClientRect().top - document.getElementById("top-bar").getBoundingClientRect().bottom))
+  await expect.poll(gap).toBe(16)
+  await expect(promise).toContainText("Your agents do the work.")
+  await expect(promise).toBeInViewport({ ratio: 1 })
+})
+
+// conductor#708: the space from the header to the title equals the space from the last button to the promise, so the hero
+// looks balanced. The heights are those of the Card's measure: a phone of 390 x 760 and a desktop of 1440 x 900.
+test("the hero has the same space above and below its words", async ({ page }) => {
+  const { width } = page.viewportSize()
+  await page.setViewportSize({ width, height: width < 640 ? 760 : 900 })
+  await open(page)
+  const { above, below } = await page.evaluate(() => {
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+    return {
+      above: box("main h1").top - box("#top-bar").bottom,
+      below: box("#landing-intro").top - box("#hero-docs").bottom,
+    }
+  })
+  expect(Math.abs(above - below), `${above} px above and ${below} px below`).toBeLessThanOrEqual(2)
 })
 
 // conductor#656: what the deck of Lane cards and the steps show now. The front card stands at slot 3.

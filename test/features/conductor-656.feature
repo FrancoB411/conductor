@@ -7,7 +7,7 @@ Feature: The landing page says what Conductor does that an agent alone cannot
   Scenario: A visitor reads the promise and its three parts
     Given a visitor on the landing page
     When the visitor scrolls past the hero
-    Then a heading reads "Your agents do the work. Conductor ensures they..."
+    Then a heading reads "Your agents do the work. Conductor makes sure they..."
     And three links under it read "Finish the job", "Your way" and "Without breaking everything"
     And each link leads to the section of the same name, in the same order
 

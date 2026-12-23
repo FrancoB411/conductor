@@ -567,6 +567,11 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         name: The compiled app for the browser step
         run: mix compile
+      # The programs tailwind and esbuild, which the browser tests run. A cache hit may hold neither. One try inside a
+      # test failed both jobs at one 504 of GitHub (conductor#705), so this step tries 3 times, as mix deps.get does.
+      - if: steps.changes.outputs.code == 'true'
+        name: The programs of the stylesheet and the scripts
+        run: mix assets.setup || { sleep 15; mix assets.setup; } || { sleep 30; mix assets.setup; }
       # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
       # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
       # its baseline (test/visual/stories.spec.mjs). They run in the Chromium, the fonts and the Node that flake.nix
@@ -692,6 +697,11 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         name: The compiled app for the browser step
         run: mix compile
+      # The programs tailwind and esbuild, which the browser tests run. A cache hit may hold neither. One try inside a
+      # test failed both jobs at one 504 of GitHub (conductor#705), so this step tries 3 times, as mix deps.get does.
+      - if: steps.changes.outputs.code == 'true'
+        name: The programs of the stylesheet and the scripts
+        run: mix assets.setup || { sleep 15; mix assets.setup; } || { sleep 30; mix assets.setup; }
       # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
       # state at 1440 px and 390 px (test/visual/open_designs.mjs), and the visual test compares each Storybook page with
       # its baseline (test/visual/stories.spec.mjs). They run in the Chromium, the fonts and the Node that flake.nix

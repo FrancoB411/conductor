@@ -16,7 +16,7 @@ defmodule ConductorWeb.LandingPage do
   @spec assigns(String.t()) :: keyword()
   def assigns(docs) do
     [
-      page_title: "Conductor: leave your agents working, come back to merged code",
+      page_title: "Conductor: leave your agents working, come back to live code",
       splash: true,
       hero: ~p"/images/hero-first-frame.webp",
       docs: docs,
@@ -40,7 +40,7 @@ defmodule ConductorWeb.LandingPage do
 
     preview = %{
       title: "Conductor",
-      description: "Leave your agents working. Come back to merged code.",
+      description: "Leave your agents working. Come back to live code.",
       url: base <> "/",
       image: base <> ~p"/images/avatar.png",
       image_alt: "The Conductor wing, green on a dark background",

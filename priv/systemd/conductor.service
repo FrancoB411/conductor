@@ -44,6 +44,9 @@ TimeoutStopSec=90
 Restart=on-failure
 RestartSec=30
 KillMode=process
+# The session of each Engineer runs in the group of this unit. When the memory is full and the kernel ends a process of
+# one session, the unit goes on (conductor#705). The default, stop, stops Conductor and so the work of every Card.
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target
