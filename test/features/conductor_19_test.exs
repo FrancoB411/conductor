@@ -58,12 +58,13 @@ defmodule Conductor.Features.Conductor19Test do
     assert {200, %{"head_commit_id" => ^commit_a}} = merge_post(cassette)
   end
 
-  defthen ~r/^Gitea does not merge the pull request, and the Command returns an error that names commit A\z/,
+  defthen ~r/^Gitea does not merge the pull request, and the Command stops with a reason that names commit A\z/,
           _,
           %{result: result, commit_a: commit_a, cassette: cassette} do
-    assert {:error, {:not_merged, ^commit_a, why}} = result
-    # Gitea refused for the head check, not for the token (405 "User not allowed to merge PR").
-    assert why =~ "head out of date"
+    # The read shows the newer commit, so Conductor sends no merge (conductor#728).
+    assert result == {:cancel, {:head_moved, commit_a, @newest}}
+
+    # Gitea refused the recorded merge for its head check, which still guards a push between the read and the merge.
     assert {409, %{"head_commit_id" => ^commit_a}} = merge_post(cassette)
   end
 

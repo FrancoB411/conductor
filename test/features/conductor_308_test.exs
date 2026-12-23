@@ -58,8 +58,8 @@ defmodule Conductor.Features.Conductor308Test do
   end
 
   defwhen ~r/^Gitea refuses the merge for another reason\z/, _, %{card: card} do
-    # The job names an older commit, and Gitea's head check refuses it.
-    enqueue(card, "0ld")
+    Twin.fail(card, :merge, 500)
+    enqueue(card, "c0ffee1")
     drain()
     :ok
   end
@@ -67,7 +67,7 @@ defmodule Conductor.Features.Conductor308Test do
   defthen ~r/^the merge job fails with the refusal of Gitea\z/, _, %{card: card} do
     assert [%{state: "retryable", errors: [error]}] = jobs(card)
     assert error["error"] =~ "not_merged"
-    assert error["error"] =~ "head out of date"
+    assert error["error"] =~ "Gitea answered 500"
     assert %{merged: false, head: "c0ffee1"} = Twin.pull_request(card)
   end
 

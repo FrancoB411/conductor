@@ -65,6 +65,8 @@ A Command whose goal is done succeeds. A merge job or an update job that runs af
 
 A merge that Gitea refuses for a branch behind master updates the branch from master, and goes on: CI runs on the new commit, and the walk merges it. The merge reads the pull request again after each refusal, so a branch that another merge in the same second left behind master gets its update at that try, not at an Oban retry hours later ([conductor#308](https://git.dendral.net/dendral/conductor/issues/308)) (kept by `test/features/conductor_308_test.exs`).
 
+"A merge of an old commit ends with no second try": when the branch has a newer commit than the one the merge names, the merge stops. It merges nothing, updates no branch and gives no `conductor-error` Stop. The walk merges the new commit when its Checks pass ([conductor#728](https://git.dendral.net/dendral/conductor/issues/728)) (kept by `test/conductor/commands/merge_pull_request_test.exs`).
+
 ```mermaid
 flowchart LR
   subgraph DRF[Draft]

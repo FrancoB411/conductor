@@ -8,7 +8,7 @@ Feature: Conductor's merge is proven against the real Gitea
     When the MergePullRequest Command runs for commit A
     Then Gitea merges the pull request
 
-  Scenario: Gitea refuses a merge at an older commit
+  Scenario: Conductor merges nothing at an older commit
     Given a pull request of a Card in the Conductor project, whose newest commit is B
     When the MergePullRequest Command runs for commit A
-    Then Gitea does not merge the pull request, and the Command returns an error that names commit A
+    Then Gitea does not merge the pull request, and the Command stops with a reason that names commit A

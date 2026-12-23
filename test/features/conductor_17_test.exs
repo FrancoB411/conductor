@@ -91,10 +91,11 @@ defmodule Conductor.Features.Conductor17Test do
     {:ok, %{result: with_gitea(cassette, fn -> run_merge(card, head) end)}}
   end
 
-  defthen ~r/^Gitea does not merge the pull request, and the Command returns an error that names the commit\z/,
+  defthen ~r/^Gitea does not merge the pull request, and the Command stops with a reason that names the commit\z/,
           _,
           %{result: result, head: head, cassette: cassette} do
-    assert {:error, {:not_merged, ^head, _why}} = result
+    # The read shows commit B, so Conductor sends no merge (conductor#728). Gitea refused the recorded one.
+    assert {:cancel, {:head_moved, ^head, _commit_b}} = result
     assert [{"POST", uri, body}] = Enum.filter(requests(cassette), &(elem(&1, 0) == "POST"))
     assert uri =~ ~r{/repos/dendral/conductor/pulls/\d+/merge\z}
     assert body["head_commit_id"] == head
