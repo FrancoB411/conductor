@@ -11,6 +11,7 @@ defmodule Conductor.Features.Conductor686Test do
   use Cabbage.Feature, async: true, file: "conductor-686.feature"
 
   alias Conductor.Runtime.Deploy.ReleasePath
+  alias Conductor.Test.StartCopy
 
   @user "dendral-session"
   @usage "Usage: conductor COMMAND [ARGS]"
@@ -66,9 +67,10 @@ defmodule Conductor.Features.Conductor686Test do
 
     assert status == 0, out
 
-    # The unit of this test: the user of the installed unit, and a start that works at once.
+    # The unit of this test: the user of the installed unit, and a start whose copy takes the Lock at once.
     unit = Path.join(tmp, "conductor.service")
-    File.write!(unit, "User=#{@user}\nExecStartPre=true\nExecStart=true\nExecReload=true\n")
+    copy = StartCopy.works(env["HOME"], env["FAKE_TMUX_SESSIONS"])
+    File.write!(unit, "User=#{@user}\nExecStartPre=true\nExecStart=#{copy}\nExecReload=true\n")
 
     {:ok,
      %{

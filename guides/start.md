@@ -46,6 +46,9 @@ the default tools, Gitea and Claude Code, and works with others too. The
    conductor start
    ```
 
+   The first start builds Conductor, which takes a few minutes. The command then waits until a copy works. It ends with
+   the copy that works, or with an error and the last lines of the server log.
+
 ## What `conductor start` does
 
 `conductor start` starts the unit `conductor` of systemd, and systemd starts it at each boot. The unit runs Conductor
@@ -62,6 +65,10 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
   `AI_TOOL_PROGRAM` and the program. The old Conductor keeps running.
 - The start stops and gives the name of each setting that has no value. It also stops when no Nix is on `PATH`.
 - When a copy of Conductor works, `conductor start` names it and starts no second copy.
+- After the start, `conductor start` waits until the new copy holds the Lock, for at most 2 minutes, and names the copy.
+  When the copy ends, or the time is over, it prints the last 20 lines of the server log, with each secret hidden, and
+  exits with 1. The start command ends with 0 only when a copy works. (kept by
+  `test/conductor/conductor_command_test.exs`)
 - `conductor stop` stops the copy that works. The sessions of the TechLead and of each Engineer keep running.
 - `conductor status` names the state of the unit, the copy that works and its commit, the state of the two units of the
   machine metrics, and the pinned tools.
@@ -72,7 +79,7 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 - `conductor attach` lists the `tmux` sessions of the Conductor user, and `conductor attach tech-lead` opens the
   session of the TechLead. It uses the pinned tmux: a `tmux` of another version cannot reach the tmux server of
   Conductor. (checked by review: `guides/start.md` names `conductor attach`)
-- `conductor start` and `conductor status` end with the line that opens the TechLead:
+- A `conductor start` that works and `conductor status` end with the line that opens the TechLead:
   `Open the TechLead: conductor attach tech-lead`. (kept by `test/conductor/conductor_command_test.exs`)
 - Each session that Conductor starts finds this command `conductor`, not the release's own program of the same name:
   Conductor takes the release's `bin/` out of its PATH at boot. (kept by
