@@ -1,6 +1,6 @@
 defmodule Storybook.Screen.Adapter do
-  # An adapter of "Fit" on the landing page: the shortest and the longest role. Each sits in the list of the page, as an
-  # item of a <dl> must.
+  # An adapter of "Make it yours" on the landing page: the shortest and the longest role. Each sits in the list
+  # of the page, as an item of a <dl> must.
   use PhoenixStorybook.Story, :component
 
   def function, do: &ConductorWeb.LandingComponents.adapter/1

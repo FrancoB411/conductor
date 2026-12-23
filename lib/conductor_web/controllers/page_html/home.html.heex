@@ -1,7 +1,8 @@
 <%!--
   The landing page, / (conductor#46): the approved screen test/visual/designs/landing.html (card 248). Its look and its
   words past the hero are the mockup that the Owner approved on 2026-12-22 (conductor#656): one promise in three parts,
-  each with a picture. test/visual/landing.spec.mjs compares its picture with the design's.
+  each with a picture, in the Owner's words of conductor#708. test/visual/landing.spec.mjs compares its picture with the
+  design's.
 --%>
 <div id="landing-splash" aria-hidden="true">
   <.wing_mark class="h-8 w-9 scale-150 text-accent" />
@@ -37,10 +38,10 @@
           </h1>
           <p id="hero-subtitle" class="mx-auto mt-7 max-w-prose text-lg text-muted">
             <span class="block sm:inline">Leave your agents working.</span>
-            <span class="block sm:inline">Come back to merged code.</span>
+            <span class="block sm:inline">Come back to live code.</span>
           </p>
           <div class="mx-auto mt-7 flex max-w-60 flex-col justify-center gap-3 sm:max-w-none sm:flex-row">
-            <a class="btn btn-accent px-5" href="#finish">
+            <a class="btn btn-accent px-5" href="#landing-intro">
               Learn more<.icon name="hero-arrow-down" class="size-4" />
             </a>
             <.new_tab id="hero-docs" href={@docs} class="btn-outline border-line px-5">
@@ -52,13 +53,13 @@
     </section>
 
     <div class="mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
-      <section class="grid gap-10 py-14 lg:grid-cols-2 lg:items-center lg:gap-16 lg:py-22">
+      <section class="grid gap-10 pb-14 lg:grid-cols-2 lg:items-center lg:gap-16 lg:pb-22">
         <div class="min-w-0">
           <h2
             id="landing-intro"
-            class="text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl"
+            class="scroll-mt-24 text-4xl font-bold leading-title tracking-tight text-balance sm:text-5xl lg:text-6xl"
           >
-            <span class="block">Your agents do the work.</span> Conductor ensures they...
+            <span class="block">Your agents do the work.</span> Conductor makes sure they...
           </h2>
           <ul
             id="landing-promise"
@@ -79,10 +80,10 @@
           </.lead>
           <.lead>
             <strong>Conductor notices when an agent stops, and starts it again.</strong>
-            It watches from outside, wakes the agent up, and puts it back on its next step.
+            It watches from outside, wakes the agent up, and gets it back on track.
           </.lead>
           <.lead>
-            <strong>It takes each task all the way to a merged pull request.</strong>
+            <strong>It takes each task all the way to live code.</strong>
             Through CI, through review, through the merge.
           </.lead>
         </:lead>
@@ -107,15 +108,15 @@
       <.section id="way" title="Your way" quote="“You're right. You did tell me that...”">
         <:lead>
           <.lead>
-            You told it twice. It's in the instructions. It did the other thing anyway.
+            You told the agent twice. It's in the instructions. It did the other thing anyway.
           </.lead>
           <.lead>
-            <strong>Conductor enforces your rules from outside the agent.</strong>
-            It checks each command before it runs, and refuses the ones that break your rules. The agent can't talk its way past.
+            <strong>Conductor enforces your rules.</strong>
+            It checks each command the agent calls, and refuses the ones that break your rules.
           </.lead>
           <.lead>
-            <strong>Your decisions outlast the agent that heard them.</strong>
-            Conductor has each pull request reviewed against your written rules before it merges. So the next agent works by them too.
+            <strong>Your decisions outlast the agent.</strong>
+            Conductor has each pull request reviewed against your written rules before it merges. So the next agent follows them too.
           </.lead>
         </:lead>
         <.picture title="What the agent tried">
@@ -137,11 +138,11 @@
           <.lead>“Sorry” doesn't cut it when an agent wipes your drive.</.lead>
           <.lead>
             <strong>Every agent gets its own Linux user and its own copy of your repo.</strong>
-            Your operating system keeps it out of your files.
+            So your agent stays contained and out of your sensitive files.
           </.lead>
           <.lead>
             <strong>Run many agents at once.</strong>
-            Each one works on its own Card, and Conductor keeps them apart.
+            Conductor makes sure each one works only on its own Card.
           </.lead>
         </:lead>
         <.picture title="One machine, separate users">
@@ -161,25 +162,23 @@
       </.section>
 
       <.section id="easy" title="It's easy to use">
-        <.block title="Start">
-          <ol id="steps" data-steps class="old-new-steps grid gap-6.5">
-            <.step old="Write your cards." new="Just describe what you want.">
-              Your TechLead writes the spec, the constraints, the success criteria and the implementation plan.
-            </.step>
-            <.step old="Drag them to Build." new="Say “go.”" />
-            <.step old="Review the pull request." new="Your Reviewer does it.">
-              It checks the pull request against the Card and your rules. Then Conductor merges it.
-            </.step>
-            <.step new="Profit." />
-          </ol>
-        </.block>
-        <.block title="See">
+        <ol id="steps" data-steps class="old-new-steps grid gap-6.5">
+          <.step old="Write your cards." new="Just describe what you want.">
+            Your TechLead writes the spec, the constraints, the success criteria and the implementation plan.
+          </.step>
+          <.step old="Drag them to Build." new="Say “go.”" />
+          <.step old="Review the pull request." new="Do nothing.">
+            Conductor's agent reviewer checks the pull request against the Card and your rules and merges it.
+          </.step>
+          <.step new="Profit." />
+        </ol>
+        <.block title="See everything">
           <:text>
             Every agent, CI run and review in one view. The graph shows which Card holds up the others.
           </:text>
           <.sample_graph />
         </.block>
-        <.block id="tools" title="Fit">
+        <.block id="tools" title="Make it yours">
           <:text>
             Keep the tools you already use. Don't see your stack? Ask your agent to write an adapter.
           </:text>

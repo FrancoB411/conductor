@@ -40,7 +40,7 @@ picture that fades into the motion, and no flash of unstyled content (below).
 - The hero runs the live site's canvas motion: `hero-motion.js` (the sculpture) and `anamorphic-lens.js` (the lens
   pass), from dendral/conductor-landing-site `public/`. The page fades in on the motion's first frame, or on
   `hero-first-frame.webp`, a still picture of that frame, when the motion cannot run; `hero-choice.js` picks one before
-  the fade, and the browser fetches the picture only then (conductor#387). The adapters of the block "Fit" show no icon (conductor#364).
+  the fade, and the browser fetches the picture only then (conductor#387). The adapters of the block "Make it yours" show no icon (conductor#364).
   These scripts are ES modules in `assets/js/landing/`: the real page bundles them through `app.js`, and
   `landing.html` loads the same files from `/js/landing/` (`../serve.mjs`), so the two never differ (conductor#46).
 - Under reduced motion all of it stops and the still picture shows; the pictures of `../shoot.mjs` use reduced motion.
@@ -78,7 +78,7 @@ The parts that repeat across the approved screens are the function components of
 | Section (`section/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/section.story.exs` | with_picture, one_column |
 | Paragraph under a heading (`lead/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/lead.story.exs` | short, long |
 | Link of the promise (`promise/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/promise.story.exs` | short, long |
-| Block of "It's easy to use" (`block/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/block.story.exs` | name_only, with_text |
+| Block of "It's easy to use" (`block/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/block.story.exs` | with_text |
 | Step (`step/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/step.story.exs` | step, with_text, last |
 | Adapter (`adapter/1`) | `ConductorWeb.LandingComponents` | `storybook/screen/adapter.story.exs` | short, long |
 | Deck of Lane cards (`lane_deck/1`) | `ConductorWeb.LandingPictures` | `storybook/screen/lane_deck.story.exs` | still |

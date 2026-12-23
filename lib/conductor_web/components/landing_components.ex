@@ -1,7 +1,7 @@
 defmodule ConductorWeb.LandingComponents do
   @moduledoc """
   The parts of the landing page (conductor#46), `ConductorWeb.PageHTML`: its sections, the paragraphs under their
-  headings, the links of the promise, the blocks of "It's easy to use" with the steps and the adapters, and the buttons
+  headings, the links of the promise, the blocks of "It's easy to use", its steps and its adapters, and the buttons
   that open a new tab. The pictures beside the words are `ConductorWeb.LandingPictures`. Each has one story page in
   `storybook/screen/` that holds the states the page shows (conductor#396). Their look is the approved screen
   `test/visual/designs/landing.html`, on the one theme of `assets/css/app.css`.
@@ -12,7 +12,7 @@ defmodule ConductorWeb.LandingComponents do
   @doc """
   A section of the landing page: a line above it, its heading, what the agent says (`quote`) and the paragraphs
   (`lead`). The inner block is the picture beside them. A section with no `lead` has one column: its inner block, such
-  as the `block/1` parts of "It's easy to use", follows the heading.
+  as the steps and the `block/1` parts of "It's easy to use", follows the heading.
   """
   attr :title, :string, required: true
   attr :id, :string, required: true, doc: "the target of a link such as `#finish`"
@@ -73,11 +73,11 @@ defmodule ConductorWeb.LandingComponents do
   end
 
   @doc """
-  A block of "It's easy to use": its name and its words (`text`), beside its picture, its steps or its adapters.
+  A block of "It's easy to use": its name and its words (`text`), beside its picture or its adapters.
   """
   attr :id, :string, default: nil
   attr :title, :string, required: true
-  slot :text, doc: "the words under the name"
+  slot :text, required: true, doc: "the words under the name"
   slot :inner_block, required: true
 
   @spec block(map()) :: Phoenix.LiveView.Rendered.t()
@@ -86,7 +86,7 @@ defmodule ConductorWeb.LandingComponents do
     <div id={@id} class="grid gap-5.5 pt-5 lg:grid-cols-2 lg:items-start lg:gap-16">
       <div class="min-w-0">
         <h3 class="text-3xl font-bold leading-tight tracking-tight">{@title}</h3>
-        <p :if={@text != []} class="mt-2.5 max-w-prose leading-relaxed text-muted">
+        <p class="mt-2.5 max-w-prose leading-relaxed text-muted">
           {render_slot(@text)}
         </p>
       </div>
@@ -96,9 +96,9 @@ defmodule ConductorWeb.LandingComponents do
   end
 
   @doc """
-  A step of "Start", an item of an `<ol>`: the old way with a line through it, then the new way, and maybe who does it.
-  The last step, "Profit.", has no old way: it takes the accent. `assets/js/landing/pictures.js` draws the lines when the
-  steps show; without it, and under reduced motion, each line is there from the start.
+  A step of "It's easy to use", an item of an `<ol>`: the old way with a line through it, then the new way, and maybe
+  who does it. The last step, "Profit.", has no old way: it takes the accent. `assets/js/landing/pictures.js` draws the
+  lines when the steps show; without it, and under reduced motion, each line is there from the start.
   """
   attr :old, :string,
     default: nil,

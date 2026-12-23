@@ -24,16 +24,18 @@ defmodule Conductor.Features.Conductor442Test do
     {:ok, %{page: build_conn() |> get(path) |> html_response(200)}}
   end
 
-  defthen ~r/^a heading reads "Your agents do the work\. Conductor ensures they\.\.\."\z/, _, %{
-    page: page
-  } do
+  defthen ~r/^a heading reads "Your agents do the work\. Conductor makes sure they\.\.\."\z/,
+          _,
+          %{
+            page: page
+          } do
     headings =
       page
       |> LazyHTML.from_document()
       |> LazyHTML.query("h1, h2, h3")
       |> Enum.map(&(&1 |> LazyHTML.text() |> String.split() |> Enum.join(" ")))
 
-    assert "Your agents do the work. Conductor ensures they..." in headings
+    assert "Your agents do the work. Conductor makes sure they..." in headings
     :ok
   end
 
