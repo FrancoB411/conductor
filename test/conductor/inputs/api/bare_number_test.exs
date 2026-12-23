@@ -37,7 +37,17 @@ defmodule Conductor.Inputs.API.BareNumberTest do
     Application.put_env(:conductor, DraftCards, timeout: 20)
     on_exit(fn -> Application.put_env(:conductor, DraftCards, saved) end)
     Fake.slow_cards_in(:timer.minutes(5))
-    assert_board_not_read(tech_lead)
+    assert capture_log(fn -> assert_board_not_read(tech_lead) end) =~ "time limit of 20 ms"
+  end
+
+  test "an empty Draft column, and no held Card with the number: no grant, and the Board is not blamed",
+       %{tech_lead: tech_lead} do
+    number = new_number()
+    reply = json_response(chat_line(tech_lead, "build #{number}"), 200)
+    assert %{"granted" => nil, "reason" => reason} = reply
+    assert reason =~ "#{number}"
+    refute reason =~ "could not read the Board"
+    assert move_grants() == []
   end
 
   test "the Board cannot be read: the number of a held Card still names it", %{

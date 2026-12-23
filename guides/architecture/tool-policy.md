@@ -212,8 +212,9 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
     "Start card `<repo>#<n>`: `<title>`?", such as "Start card conductor#460: The milestone is the Epic?". So "yes"
     grants only the move that the Owner saw asked. A "yes" to any other question grants nothing;
   - `build <card>[, <card>][ and <card>]`, or `start` in place of `build`, which grants as the `move` form does. A
-    `<card>` is `<repo>#<n>`, or a bare `<n>`, as in "build 446", when exactly one Card has that
-    number, among the Cards that Conductor holds and the Cards in Draft on the Board. When Cards of two repos have it, the line grants nothing, and the reply names the repos.
+    `<card>` is `<repo>#<n>`, or a bare `<n>`, as in "build 446". Conductor looks for a bare number among the Cards that
+    it holds and the Cards in Draft on the Board. The number names a Card when exactly one of them has it. When Cards of
+    two repos have it, the line grants nothing, and the reply names the repos.
 
   Any other line of the chat grants nothing. (kept by `test/architecture/no_ai_reads_a_grant_test.exs`,
   `test/features/conductor_447_test.exs` and `test/features/conductor_461_test.exs`)

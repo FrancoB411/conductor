@@ -27,8 +27,13 @@ defmodule Conductor.Inputs.Sensors.DraftCards do
 
     case Task.yield(task, limit) || Task.shutdown(task, :brutal_kill) do
       {:ok, answer} -> answer
-      _stopped -> {:error, :timeout}
+      _stopped -> timed_out(limit)
     end
+  end
+
+  defp timed_out(limit) do
+    Logger.warning("The read of the Draft column stopped at its time limit of #{limit} ms")
+    {:error, :timeout}
   end
 
   # The reason of a crash stays in Conductor's log.
