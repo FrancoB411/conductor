@@ -1,5 +1,7 @@
 # The Light Theme Draws a Darker Line, and an Outline Button Takes the Border of Its Text
 
+**Date:** Wed 2026-12-23
+
 **Status:** accepted. The Owner saw the pictures on 2026-12-23 and said: "The light theme needs to have some contrast
 against its background". The Owner approved
 [card 721: The light theme draws each line, outline button and hero text with enough contrast, instead of pale lines and text that the moving picture hides](https://git.dendral.net/dendral/conductor/issues/721)
