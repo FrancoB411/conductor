@@ -35,6 +35,9 @@
 //   "the lines of the light theme are visible"     The lines of the light theme are visible
 //   "an outline button has the border of its text" An outline button has a border in the color of its text
 //   "the hero reads while its picture moves"       The hero reads well while its picture moves, in light and dark
+// And test/features/conductor_716_test.exs runs the tests of conductor#716:
+//   "the promises stand beside the Lane cards on a desktop"  A visitor on a desktop sees the promises beside the Lane cards
+//   "the intro stacks in one column on a phone"    A visitor on a phone sees the same page as before
 // And test/features/conductor_375_test.exs runs these tests on the built public site (mix site.build), whose server sets
 // the content security policy of site/nginx.conf:
 //   "the Docs links open the README page"          A visitor goes from the landing page to the Docs
@@ -796,6 +799,69 @@ test("the hero has the same space above and below its words", async ({ page }) =
     }
   })
   expect(Math.abs(above - below), `${above} px above and ${below} px below`).toBeLessThanOrEqual(2)
+})
+
+// conductor#716: the boxes of the intro's title, its three promises and its Lane cards, and the lines of the title.
+const intro = (page) =>
+  page.evaluate(() => {
+    const box = (el) => {
+      const { top, bottom, left, right, width, height } = el.getBoundingClientRect()
+      return { top, bottom, left, right, width, height }
+    }
+    const title = document.getElementById("landing-intro")
+    return {
+      title: box(title),
+      lines: Math.round(title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight)),
+      promises: box(document.getElementById("landing-promise")),
+      rows: [...document.querySelectorAll("#landing-promise > li")].map((row) => ({ row: box(row), link: box(row.querySelector("a")) })),
+      deck: box(document.querySelector("[data-lane-deck]")),
+    }
+  })
+
+// conductor#716, scenario 1: the title takes two lines above both columns, and the promises fill the height of the Lane
+// cards in equal rows. 1024 px is the narrowest window with two columns; the sizes of the title and the columns are
+// those of the approved mockup.
+test("the promises stand beside the Lane cards on a desktop", async ({ page }) => {
+  test.skip(page.viewportSize().width < 1024, "a desktop")
+  await open(page)
+  await page.locator("#landing-intro").scrollIntoViewIfNeeded()
+  for (const [width, title, column] of [[1024, 928, 432], [1200, 1104, 520], [1440, 1184, 560]]) {
+    await page.setViewportSize({ width, height: 900 })
+    const at = await intro(page)
+    const near = (actual, expected, what) =>
+      expect(Math.abs(actual - expected), `${what} at ${width} px: ${actual}, not ${expected}`).toBeLessThanOrEqual(1)
+    expect(at.lines, `the lines of the title at ${width} px`).toBe(2)
+    near(at.title.width, title, "the width of the title")
+    near(at.title.height, 132, "the height of the title")
+    near(at.promises.top - at.title.bottom, 40, "the space under the title")
+    near(at.promises.top, at.deck.top, "the top of the promises")
+    near(at.promises.bottom, at.deck.bottom, "the bottom of the promises")
+    near(at.deck.height, 230, "the height of the Lane cards")
+    near(at.promises.width, column, "the width of the promises")
+    near(at.deck.width, column, "the width of the Lane cards")
+    expect(at.deck.left, "the Lane cards stand beside the promises").toBeGreaterThan(at.promises.right)
+    expect(at.rows).toHaveLength(3)
+    for (const { row, link } of at.rows) {
+      near(row.height, at.promises.height / 3, "the height of a row")
+      near((link.top + link.bottom) / 2, (row.top + row.bottom) / 2, "the middle of a promise")
+    }
+  }
+})
+
+// conductor#716, scenario 2: on a phone the title, the promises and the Lane cards stack, with the spaces they had
+// before. "the page has no sideways scroll" checks the width of the page.
+test("the intro stacks in one column on a phone", async ({ page }) => {
+  test.skip(page.viewportSize().width >= 1024, "a phone")
+  await open(page)
+  await page.locator("#landing-intro").scrollIntoViewIfNeeded()
+  const { title, promises, deck } = await intro(page)
+  expect(Math.round(promises.top - title.bottom), "from the title to the promises").toBe(20)
+  expect(Math.round(deck.top - promises.bottom), "from the promises to the Lane cards").toBe(40)
+  for (const part of [promises, deck]) {
+    expect(part.left).toBe(title.left)
+    expect(part.width).toBe(title.width)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 })
 
 // conductor#656: what the deck of Lane cards and the steps show now. The front card stands at slot 3.

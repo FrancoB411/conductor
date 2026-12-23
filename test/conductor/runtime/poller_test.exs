@@ -70,6 +70,62 @@ defmodule Conductor.Runtime.PollerTest do
     assert Test.sync_tick(name) == {:ok, :timeout}
   end
 
+  # conductor#722: with `retry`, the Poller ticks every `retry` and skips the ticks of the pause after a good run.
+  describe "a Poller with retry" do
+    @describetag :capture_log
+
+    # A Poller that runs every 3 ticks; each run takes its end from `ends`, then each later run ends well.
+    defp retrying(ends, opts \\ []) do
+      name = {:global, {__MODULE__, make_ref()}}
+      ends = start_supervised!({Agent, fn -> ends end})
+
+      run = fn ->
+        case Agent.get_and_update(ends, &{List.first(&1, :ok), Enum.drop(&1, 1)}) do
+          :ok -> :ok
+          :hang -> receive do: (:never -> :ok)
+          reason -> exit(reason)
+        end
+      end
+
+      opts =
+        Keyword.merge([run: run, every: 30_000, retry: 10_000, name: name, mode: :manual], opts)
+
+      {name, Poller.child_spec(opts)}
+    end
+
+    test "after a run that succeeds it skips the ticks up to `every`" do
+      {name, spec} = retrying([])
+      assert %{start: {Periodic, :start_link, [opts]}} = spec
+      assert opts[:every] == 10_000
+      start_supervised!(spec)
+
+      for _run <- 1..2 do
+        assert Test.sync_tick(name) == {:ok, :normal}
+        for _skip <- 1..2, do: assert(Test.sync_tick(name) == {:error, :job_not_started})
+      end
+    end
+
+    test "after each run that fails or passes its time limit, the next tick runs again" do
+      {name, spec} = retrying([{:shutdown, :down}, :hang, :boom], timeout: 1_000)
+      start_supervised!(spec)
+
+      assert Test.sync_tick(name) == {:ok, {:shutdown, :down}}
+      assert Test.sync_tick(name) == {:ok, :timeout}
+      assert Test.sync_tick(name) == {:ok, :boom}
+      assert Test.sync_tick(name) == {:ok, :normal}
+      assert Test.sync_tick(name) == {:error, :job_not_started}
+    end
+
+    test "a Poller that starts again runs at its first tick, also in the pause of the last one" do
+      {name, spec} = retrying([])
+      start_supervised!(spec)
+      assert Test.sync_tick(name) == {:ok, :normal}
+      :ok = stop_supervised(spec.id)
+      start_supervised!(spec)
+      assert Test.sync_tick(name) == {:ok, :normal}
+    end
+  end
+
   describe "the shared wait" do
     doctest Poller, only: [wait_until: 2]
 

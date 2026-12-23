@@ -13,13 +13,18 @@ defmodule Conductor.Runtime.Poller do
   The child spec of a Poller that runs `run` every `every` milliseconds, the first time after `first` milliseconds
   (0 when not given). `name`, `telemetry_id`, `timeout` (the time limit of one run, in milliseconds; none when not
   given) and `mode` (`:manual` in a test, which ticks it with `Periodic.Test`) go to `Periodic` as they are.
+
+  With `retry` in milliseconds, a run that fails runs again after `retry`, not after `every` (conductor#722). A run
+  fails when its process crashes, exits with a reason, or passes `timeout`. The Poller then ticks every `retry`, and
+  after a run that succeeds it skips the ticks up to `every`, which is a multiple of `retry`.
   """
   @spec child_spec(keyword()) :: Supervisor.child_spec()
   def child_spec(opts) do
     name = Keyword.get(opts, :name, __MODULE__)
 
     opts
-    |> Keyword.take([:run, :every, :telemetry_id, :timeout, :mode])
+    |> with_retry(opts[:retry])
+    |> Keyword.take([:run, :every, :when, :telemetry_id, :timeout, :mode])
     |> Keyword.merge(
       name: name,
       id: name,
@@ -27,6 +32,35 @@ defmodule Conductor.Runtime.Poller do
       on_overlap: :ignore
     )
     |> Periodic.child_spec()
+  end
+
+  defp with_retry(opts, nil), do: opts
+
+  # `skips` counts the ticks left to skip. Only a run that succeeds sets it, so each tick after a failed run runs.
+  defp with_retry(opts, retry) do
+    skips = :counters.new(1, [])
+    run = Keyword.fetch!(opts, :run)
+    pause = div(Keyword.fetch!(opts, :every), retry) - 1
+
+    Keyword.merge(opts,
+      every: retry,
+      run: fn ->
+        run.()
+        :counters.put(skips, 1, pause)
+      end,
+      when: fn -> run_now?(skips) end
+    )
+  end
+
+  # Whether this tick runs the job; else it takes one tick off `skips`. `Periodic` calls it in the process of the
+  # Poller. The first tick of that process always runs, also after a supervisor started the Poller again.
+  defp run_now?(skips) do
+    first? = Process.put({__MODULE__, :ticked}, true) == nil
+
+    if first?, do: :counters.put(skips, 1, 0)
+    left = :counters.get(skips, 1)
+    if left > 0, do: :counters.sub(skips, 1, 1)
+    left == 0
   end
 
   @doc """

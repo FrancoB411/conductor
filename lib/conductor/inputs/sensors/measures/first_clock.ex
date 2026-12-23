@@ -18,9 +18,9 @@ defmodule Conductor.Inputs.Sensors.Measures.FirstClock do
   @doc """
   Waits for the StateKeeper's first Clock Fact, `limit` milliseconds at most, then reads. It asks the StateKeeper
   every 100 ms, and reads at once when the Fact is there. At the limit with no Fact it logs one warning and reads in
-  any case: the StateKeeper's answer then decides, and the next read of the loop tries again.
+  any case: the StateKeeper's answer then decides. It gives the result of `Conductor.Inputs.Sensors.Measures.read/0`.
   """
-  @spec read(non_neg_integer()) :: :ok
+  @spec read(non_neg_integer()) :: :ok | {:error, term()}
   def read(limit) do
     with {:error, last} <- Poller.wait_until(&clock/0, every: @every, limit: limit) do
       Logger.warning(
