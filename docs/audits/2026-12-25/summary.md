@@ -35,12 +35,17 @@ The platform is no reason to hold Conductor. But do not trust a rebuild of the s
 
 ## What happens next
 
-1. The TechLead files a bug Card for N1 with N6, N2, N3, N4 and N5. Each one has its Scenario in [new-gaps.md](new-gaps.md).
-2. You move the five Cards into Build. [Card conductor#728](https://git.dendral.net/dendral/conductor/issues/728), [card conductor#729](https://git.dendral.net/dendral/conductor/issues/729) and [card conductor#730](https://git.dendral.net/dendral/conductor/issues/730) are in Build already.
-3. On Friday the TechLead reads what merged after this audit, and adds one line here.
+1. The TechLead files a bug Card for each serious gap, N1 to N14, before the release. [The list](new-gaps.md#the-bug-cards) holds 12 Cards.
+2. You move the first five Cards into Build: N1 with N6, N2, N3, N4 and N5. Only these five hold the release. The other seven can ship later, if you agree.
+3. Three more Cards of this release are in Build already:
+   - [card 728: Conductor drops a merge of a commit that is no longer the newest of its branch, instead of trying it again, raising a Conductor error and restarting CI](https://git.dendral.net/dendral/conductor/issues/728)
+   - [card 729: Conductor calls itself 0.2.1 in its Docs and its MCP server, and CI fails a release tag that differs from the version, instead of 0.1.0 since the first release](https://git.dendral.net/dendral/conductor/issues/729)
+   - [card 730: The work budget test of the Progress page counts the same work in each run, instead of failing CI at random with a count over its budget](https://git.dendral.net/dendral/conductor/issues/730)
+4. You decide on one promise: the landing page says "live code", but Conductor deploys only itself ([N25](new-gaps.md#n25)).
+5. On Friday the TechLead reads what merged after this audit, and adds one line here.
 
 ## How sure is this?
 
 - The auditor read conductor at `21572f59`, Dendral-Platform at `55e2781a` and the guides at `8db85c27`, on Wed 2026-12-23.
 - The new faults come from the code. Nobody made one happen, because the tests need the CPU of CI. So each bug Card starts with a test that fails.
-- The readers did not read each merge in full. [The list](new-gaps.md#what-nobody-read) names what they left out.
+- The readers opened each merge, but did not read each one line by line. [The list](new-gaps.md#what-nobody-read) names what they left out.

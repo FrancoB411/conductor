@@ -2,7 +2,7 @@
 
 This file holds the read of the pull requests that merged from 2026-12-18 to 2026-12-23: 103 in conductor and 27 in Dendral-Platform. It follows the steps of the skill [User-Centered Audit](https://git.dendral.net/dendral/guides/src/branch/master/skills/user-centered-audit/SKILL.md). The [summary](summary.md) gives the decision. Each proof links to conductor `21572f59` or Dendral-Platform `55e2781a`.
 
-**How sure is this list?** The auditor read the code and ran none of it, because CI needs the CPU. Three Subagents read the merges, and the auditor then read the cited lines of each gap again. N21 is the one gap whose cause the auditor did not trace again. [What nobody read](#what-nobody-read) names the rest.
+**How sure is this list?** The auditor read the code and ran none of it, because CI needs the CPU. Three Subagents read the merges, and the auditor then read the cited lines of each gap again. N21 is the one gap whose cause the auditor did not trace again. A second pass on 2026-12-23 read [ten merges that the first pass left out](#the-ten-merges-of-the-second-pass). [What nobody read](#what-nobody-read) names the rest.
 
 ## Intent
 
@@ -10,7 +10,7 @@ The Owner wants to release v0.2.1 on Fri 2026-12-25 with no serious fault that w
 
 ## The gaps, by their cost to the user
 
-A gap is **serious** when it loses work, shows a false state, or breaks the start of Conductor. N4 and N12 are serious for another reason: each one skips an approval.
+A gap is **serious** when it loses work, shows a false state, or breaks the start of Conductor. N4 and N12 are serious for another reason: each one skips an approval. [Each serious gap gets a bug Card](#the-bug-cards) before the release.
 
 | Gap | Actor | Stage | What the Actor meets | Class | Since |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -38,8 +38,33 @@ A gap is **serious** when it loses work, shows a false state, or breaks the star
 | [N22](#n22) | Owner | Recovery, platform | `restore-test` says OK for an old backup. | minor | [Dendral-Platform#908](https://git.dendral.net/dendral/Dendral-Platform/issues/908) |
 | [N23](#n23) | Owner | Drill, platform | A drill server can stay and cost money, and nobody hears of it. | minor | [Dendral-Platform#679](https://git.dendral.net/dendral/Dendral-Platform/issues/679) |
 | [N24](#n24) | Owner | Recovery, platform | The rebuild stops at step 4 when the server gets a new IPv4. | minor | [Dendral-Platform#832](https://git.dendral.net/dendral/Dendral-Platform/issues/832) |
+| [N25](#n25) | New user | Before the setup | The landing page promises live code, but Conductor deploys only itself. | minor | [conductor#708](https://git.dendral.net/dendral/conductor/issues/708) |
 
 [card conductor#728: Conductor drops a merge of a commit that is no longer the newest of its branch, instead of trying it again, raising a Conductor error and restarting CI](https://git.dendral.net/dendral/conductor/issues/728) holds one more known fault. Its Engineer works on it, so this list leaves it out.
+
+## The bug Cards
+
+The TechLead files these 12 bug Cards before the release: one for each serious gap, or for two gaps with one fix. The first five hold the release.
+
+| Bug Card | Gaps | Repo | Holds v0.2.1 |
+| :--- | :--- | :--- | :--- |
+| Conductor reads the Board and every failed job when one CI log is missing or an Owner step came first | [N1](#n1), [N6](#n6) | conductor | yes |
+| `conductor start` waits for the copy that works, and exits with an error when none comes | [N2](#n2) | conductor | yes |
+| `conductor stop` ends both copies in the 5 minutes after a Deploy | [N3](#n3) | conductor | yes |
+| A withdrawn approval of an Irreversible merge stays withdrawn after a restart | [N4](#n4) | conductor | yes |
+| Conductor starts no Engineer for a closed Card | [N5](#n5) | conductor | yes |
+| An Engineer whose turn ended on an API error shows a Stop | [N7](#n7) | conductor | no |
+| The Performance tray counts each CI round once | [N8](#n8) | conductor | no |
+| The Progress page says that it loads until its first read of the milestones | [N9](#n9) | conductor | no |
+| A restore that failed half way runs again, and never says "data present" | [N10](#n10) | Dendral-Platform | no |
+| `dendral infra apply` fails when the verify script of a service prints a failure | [N11](#n11) | Dendral-Platform | no |
+| The write review accepts only a verdict that its own review wrote | [N12](#n12) | Dendral-Platform | no |
+| The Owner writes where three passwords live, and runs the first drill | [N13](#n13), [N14](#n14) | Dendral-Platform | no |
+
+- **Milestone:** the conductor Cards go into [v0.2.1 Refinements](https://git.dendral.net/dendral/conductor/milestone/27). A Gitea milestone belongs to one repo, so the TechLead makes one with the same name in Dendral-Platform.
+- **Why seven Cards do not hold the release:** see [Options](#options). The Owner decides.
+
+## Each gap
 
 ### N1
 
@@ -182,6 +207,14 @@ Scenario: A Comment comes while CI runs
 - Before the first read of the milestones, the page shows "No open milestone." and "No shipped milestone." It must say that it loads.
 - It lasts until the first good read, and longer when Gitea does not answer. [card conductor#685](https://git.dendral.net/dendral/conductor/issues/685) fixed the same fault for the Performance tray only.
 
+```gherkin
+Scenario: The Owner opens the Progress page right after a Deploy
+  Given Conductor started, and it has not read the milestones yet
+  When the Owner opens the Progress page
+  Then the Milestones panel says that it loads
+  And it does not say "No open milestone."
+```
+
 ### N10
 
 **A restore that fails half way looks finished.** Proof: [`scripts/restore-guard.sh:256`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/scripts/restore-guard.sh#L256).
@@ -191,6 +224,14 @@ Scenario: A Comment comes while CI runs
 - The live server is safe: the guard writes only into empty data of a new service.
 - [card Dendral-Platform#961](https://git.dendral.net/dendral/Dendral-Platform/issues/961) fixed it for Vaultwarden only.
 
+```gherkin
+Scenario: The disk fills while the guard restores a volume
+  Given the restore of a new service stopped after a part of its files
+  When the Owner applies the service again
+  Then the guard restores the whole backup, or stops with an error
+  And it does not say "skipped (data present)"
+```
+
 ### N11
 
 **A broken service gets `verify=pass`.** Proof: [`scripts/dendral-infra.sh:250`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/scripts/dendral-infra.sh#L250).
@@ -199,6 +240,13 @@ Scenario: A Comment comes while CI runs
 - The README says that a failed verify stops the run ([`terraform/README.md:37`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/terraform/README.md#L37)). For these four services it does not.
 - On the live server, the check after an apply still finds a line that passed before and fails now. On a rebuild no such line exists.
 
+```gherkin
+Scenario: A service does not work after its apply
+  Given the verify script of Gitea prints a line with a cross
+  When the Owner runs "dendral infra apply gitea"
+  Then the run logs verify=fail and ends with an error
+```
+
 ### N12
 
 **The write review accepts a PASS from any author.** Proof: [`scripts/card-lib.sh:124`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/scripts/card-lib.sh#L124).
@@ -206,6 +254,13 @@ Scenario: A Comment comes while CI runs
 - The PR rules job looks for the verdict in the comments of the pull request. It does not check who wrote the comment.
 - The job also runs the scripts of the pull request itself, so a pull request can change its own judge ([`.gitea/workflows/pr-rules.yml:32`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/.gitea/workflows/pr-rules.yml#L32)).
 - The auditor found no case of misuse. The Engineers and the TechLead write with one Gitea account, so a check of the author alone does not close it.
+
+```gherkin
+Scenario: A pull request comment claims a PASS
+  Given a pull request that writes to production, with no write review
+  When someone writes a comment with the text of a PASS verdict
+  Then the PR rules job fails
+```
 
 ### N13
 
@@ -283,7 +338,7 @@ Scenario: A Comment comes while CI runs
 
 **A drill server can stay after the laptop goes off.** Proof: [`scripts/dendral-drill.sh:123`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/scripts/dendral-drill.sh#L123).
 
-- The timer that deletes the server runs only on the Owner's machine. The script says that card Dendral-Platform#960 moves it to a server. That Card is closed, and it did not move the timer.
+- The timer that deletes the server runs only on the Owner's machine. The script says that [card Dendral-Platform#960](https://git.dendral.net/dendral/Dendral-Platform/issues/960) moves it to a server. That Card is closed, and it did not move the timer.
 
 ### N24
 
@@ -291,6 +346,16 @@ Scenario: A Comment comes while CI runs
 
 - The setup writes the address of the server into the ssh alias `dendral-git`. The runbook changes the address in the repo only, so the alias still names the lost server.
 - **Not known:** the ssh settings of the Owner's own account.
+
+### N25
+
+**The landing page promises live code, and Conductor stops at the merge.** Proof: [`lib/conductor_web/controllers/page_html/home.html.heex:84`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/lib/conductor_web/controllers/page_html/home.html.heex#L84).
+
+- The page says: "It takes each task all the way to live code." The hero, the start page and the README say "Come back to live code."
+- Conductor deploys only its own commits ([`lib/conductor/runtime/deploy.ex:3`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/lib/conductor/runtime/deploy.ex#L3)). For another repo, the user must bring the deploy.
+- After a merge, the Check `Shipped` reads the smoke tests of the user. When one fails, Conductor writes a warning on the Card, and the Card stays done ([`guides/architecture/card-lifecycle.md:62`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/guides/architecture/card-lifecycle.md#L62)).
+- The README also says that Conductor walks a Card "to a merged pull request" ([`README.md:22`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/README.md#L22)). That line is exact.
+- **The Owner decides:** these are the Owner's own words. The smallest fix is a line in [`guides/start.md`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/guides/start.md) that says who deploys the user's app.
 
 ## The journeys of each Actor
 
@@ -321,11 +386,11 @@ These guides govern the stages: [start.md](../../../guides/start.md) for 1 and 2
 
 | Dependency | Its one owner | What the Actor sees when it is missing |
 | :--- | :--- | :--- |
-| Gitea | Dendral-Platform, `terraform/gitea` | The Owner's list names each Sensor as unreachable. One missing log does more harm: N1. |
-| The CI runner | Dendral-Platform, `scripts/setup-ci-runner.sh` | The Card shows "waiting on CI", and becomes a Delay after 30 minutes. |
+| Gitea | Dendral-Platform, [`terraform/gitea`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/terraform/gitea) | The Owner's list names each Sensor as unreachable. One missing log does more harm: N1. |
+| The CI runner | Dendral-Platform, [`scripts/setup-ci-runner.sh`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/scripts/setup-ci-runner.sh) | The Card shows "waiting on CI", and becomes a Delay after 30 minutes. |
 | Claude Code and its login | The Conductor user | The Card shows "Logged out". For another API error the Card shows nothing: N7. |
 | Nix | The Owner, at the setup | The start names it and stops. |
-| The email service of the Delays | Dendral-Platform, `terraform/activepieces` | The Command that sends the email fails, and the job queue tries it again. |
+| The email service of the Delays | Dendral-Platform, [`terraform/activepieces`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/terraform/activepieces) | The Command that sends the email fails, and the job queue tries it again. |
 
 ## Capacity
 
@@ -360,8 +425,8 @@ These guides govern the stages: [start.md](../../../guides/start.md) for 1 and 2
 
 | Field | A. Fix six gaps, then release (the pick) | B. Release now | C. Fix every serious gap first |
 | :--- | :--- | :--- | :--- |
-| Work before the release | N1 to N6, in five Cards: N1 and N6 share one file | None | N1 to N14 |
-| What the Owner types | Moves five Cards into Build, then releases | Releases | Moves about twelve Cards, writes N13, and runs a drill |
+| Work before the release | N1 to N6, in five Cards: N1 and N6 share one file. The TechLead also files the other seven bug Cards | None | N1 to N14, in 12 Cards |
+| What the Owner types | Moves five Cards into Build, then releases | Releases | Moves 12 Cards, writes N13, and runs a drill |
 | Who runs as whom | One Engineer for each Card, as its own Linux user | Nobody | The same as A, and the Owner on the laptop |
 | Reuse | Question 3, yes: each fix changes a function that exists | Question 1 | Question 3, yes |
 | Lines of change | An estimate: under 50 for each Card, and its test | 0 | Not estimated |
@@ -371,9 +436,28 @@ These guides govern the stages: [start.md](../../../guides/start.md) for 1 and 2
 
 **The pick is A.** The Owner wants no serious fault in the release. N1 to N6 stop work, start the wrong work, skip an approval or mislead at the first command. N7, N8 and N9 come next: they mislead, and lose no finished work. N10 to N14 are in the platform, and the release of Conductor does not change them.
 
+## The ten merges of the second pass
+
+The auditor read the code of each merge. The auditor did not open the baseline pictures.
+
+| Pull request | What it changes | What the auditor found |
+| :--- | :--- | :--- |
+| [conductor#706](https://git.dendral.net/dendral/conductor/pulls/706), [card 656](https://git.dendral.net/dendral/conductor/issues/656) | The landing page makes one promise in three parts | No gap. "Its login expired", then "Conductor starts it again", is true for one restart ([`lib/conductor/core/stops/known.ex:207`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/lib/conductor/core/stops/known.ex#L207)). |
+| [conductor#711](https://git.dendral.net/dendral/conductor/pulls/711), [card 708](https://git.dendral.net/dendral/conductor/issues/708) | The landing page uses the Owner's words | [N25](#n25) |
+| [conductor#723](https://git.dendral.net/dendral/conductor/pulls/723), [card 716](https://git.dendral.net/dendral/conductor/issues/716) | The title of the intro spans the page | No gap. Only the layout changes. |
+| [conductor#725](https://git.dendral.net/dendral/conductor/pulls/725), [card 721](https://git.dendral.net/dendral/conductor/issues/721) | The light theme draws darker lines | No gap. A test keeps the contrast ([`test/conductor_web/components/line_contrast_test.exs`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/test/conductor_web/components/line_contrast_test.exs)). |
+| [conductor#666](https://git.dendral.net/dendral/conductor/pulls/666), [card 662](https://git.dendral.net/dendral/conductor/issues/662) | Each milestone bar takes the full width | No gap. The count beside the bar still gives the number as text. |
+| [conductor#678](https://git.dendral.net/dendral/conductor/pulls/678), [card 667](https://git.dendral.net/dendral/conductor/issues/667) | A shipped milestone gets a muted bar | No gap. A test keeps the contrast ([`test/conductor_web/components/milestone_bar_contrast_test.exs`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/test/conductor_web/components/milestone_bar_contrast_test.exs)). |
+| [conductor#700](https://git.dendral.net/dendral/conductor/pulls/700), [card 698](https://git.dendral.net/dendral/conductor/issues/698) | The browser keeps the side menu open or closed | No gap. When the browser refuses the storage, the menu loads open ([`assets/js/side_menu.js:14`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/assets/js/side_menu.js#L14)). |
+| [Dendral-Platform#930](https://git.dendral.net/dendral/Dendral-Platform/pulls/930) | An ssh warning no longer changes a verify result | No new gap. The FAIL line is now true, but the script still ends with exit code 0: [N11](#n11). |
+| [Dendral-Platform#940](https://git.dendral.net/dendral/Dendral-Platform/pulls/940) | The plan of Postiz stops when Coolify holds two storage records of one name | No gap. The stop names both records, and the Owner deletes the old one ([`terraform/postiz/storages/outputs.tf:6`](https://git.dendral.net/dendral/Dendral-Platform/src/commit/55e2781a56dda5b88b7f66bb3d415ccf83ddf3c8/terraform/postiz/storages/outputs.tf#L6)). |
+| [Dendral-Platform#963](https://git.dendral.net/dendral/Dendral-Platform/pulls/963) | Each file says "private subdomain" | No gap. No old name is left, except in the feature file of its own Card. |
+
+The auditor also read [`.gitea/workflows/pr-qa.yml`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/.gitea/workflows/pr-qa.yml), [`lib/conductor/core/roadmap.ex`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/lib/conductor/core/roadmap.ex) and [`lib/conductor/core/epic.ex`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/lib/conductor/core/epic.ex) in full, and found no gap.
+
 ## What nobody read
 
 - **Most merges got no line-by-line read of the whole diff.** The readers took the changed files as they are now, and traced the journeys.
-- **Opened by nobody in conductor:** the style and landing merges of cards 656, 662, 667, 698, 708, 716 and 721. Also most of `.gitea/workflows/pr-qa.yml`, the storybook, and the core files `roadmap.ex` and `epic.ex`.
-- **Not read in Dendral-Platform:** pull requests 930, 940 and 963. Fourteen others got a short look only.
+- **A short look only:** fourteen pull requests of Dendral-Platform.
+- **Not read:** the sample pages in [`storybook/`](https://git.dendral.net/dendral/conductor/src/commit/21572f59684dcfa6ef12d9f89baad10ccf339dd4/storybook) and the baseline pictures. No user of Conductor sees them.
 - **Not run:** a start of Conductor, its tests, `dendral` and OpenTofu.
