@@ -191,6 +191,80 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
              end)
   end
 
+  # dendral/conductor#722: a stub that waits stands in for a slow Gitea, and counts its open calls.
+  describe "merged_since with 150 merges" do
+    # Gitea holds 150 merges on 3 pages. The read of pull request `failed` answers 500. Some answers take longer, so
+    # the reads end in another order than they start.
+    defp slow_gitea(failed \\ nil) do
+      calls = :counters.new(1, [])
+      test = self()
+
+      Test.stub(Gitea, fn conn ->
+        :counters.add(calls, 1, 1)
+        send(test, {:open_calls, :counters.get(calls, 1)})
+        conn = Conn.fetch_query_params(conn)
+        path = String.split(conn.request_path, "/")
+        Process.sleep(if String.ends_with?(conn.request_path, ["0", "5"]), do: 10, else: 2)
+        :counters.sub(calls, 1, 1)
+
+        if "pulls" in path and List.last(path) == "#{failed}",
+          do: conn |> Conn.put_status(500) |> Test.json(%{"message" => "down"}),
+          else: Test.json(conn, slow_answer(conn.query_params, path))
+      end)
+    end
+
+    defp slow_answer(%{"type" => "issues"}, _path), do: []
+
+    defp slow_answer(%{"type" => "pulls", "page" => page, "limit" => limit}, _path) do
+      [page, limit] = Enum.map([page, limit], &String.to_integer/1)
+
+      for n <- Enum.slice(1..150, (page - 1) * limit, limit) do
+        %{
+          "number" => n,
+          "repository" => %{"full_name" => "dendral/conductor"},
+          "pull_request" => %{"merged" => true, "merged_at" => "2026-12-19T16:10:00Z"},
+          "body" => "Closes ##{n}"
+        }
+      end
+    end
+
+    defp slow_answer(_params, path) do
+      if "pulls" in path,
+        do: %{
+          "merged" => true,
+          "merge_commit_sha" => "c" <> List.last(path),
+          "head" => %{"sha" => "h"}
+        },
+        else: %{"statuses" => []}
+    end
+
+    defp slow_merges, do: Route.cassette(fn -> Gitea.merged_since("2026-12-19T16:00:00Z") end)
+
+    # The most calls that were open at the same time.
+    defp most_open(most \\ 0) do
+      receive do
+        {:open_calls, open} -> most_open(max(most, open))
+      after
+        0 -> most
+      end
+    end
+
+    test "Many: it gives the merges in the order of the search, with at most 8 open calls" do
+      :ok = slow_gitea()
+      assert {:ok, merges} = slow_merges()
+
+      assert Enum.map(merges, &{&1.card, &1.merge_commit}) ==
+               for(n <- 1..150, do: {"conductor##{n}", "c#{n}"})
+
+      assert most_open() in 2..8
+    end
+
+    test "Exceptions: one failed read of a merge gives its error, and no part of the list" do
+      :ok = slow_gitea(75)
+      assert {:error, "Gitea answered 500" <> _} = slow_merges()
+    end
+  end
+
   # dendral/conductor#671: the change failure rate reads the result of each CI job of master. A stub stands in for
   # Gitea, since no recorded merge commit holds each state.
   test "merge_statuses gives the result of each CI job that ended, and none of a job that runs or was cancelled" do

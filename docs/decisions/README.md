@@ -57,6 +57,7 @@ read a record for the why.
 | Which Cards the GitHost Adapter reads | [0004](0004-gitea-adapter.md) |  |
 | A Card's pull request | [The link from Gitea](20261204203810-pull-request-link-from-gitea.md) | [0004](0004-gitea-adapter.md) |
 | The branch of a merged pull request | [Gitea deletes it by a repo setting](20261209174936-gitea-deletes-the-branch-at-merge.md) |  |
+| The read of the Measures Sensor | [The merges are read in parallel, and a failed read runs again soon](20261223155245-the-measures-read-is-parallel-and-tries-again-soon.md) |  |
 | The Board Sensor | [0031](0031-board-sensor-reads-cards-that-left.md) | [0024](0024-two-owner-approvals.md) |
 | A bare number in the Owner's grant line | [It reads the Draft column](20261223143759-a-bare-number-reads-the-draft-column.md) |  |
 | The roadmap graph | [On its own branch](20261204200926-roadmap-graph-on-its-own-branch.md) | [Through the Git host](20261204154954-roadmap-graph-through-the-git-host.md) |

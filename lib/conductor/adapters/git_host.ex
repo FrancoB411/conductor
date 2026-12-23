@@ -426,6 +426,35 @@ defmodule Conductor.Adapters.GitHost do
   @spec column_since(card()) :: {:ok, place()} | {:error, term()}
   def column_since(card), do: host().column_since(card)
 
+  # The most items that `read_each/2` reads at the same time.
+  @reads_at_once 8
+
+  @doc """
+  Reads each item of `items` with `read`, at most 8 at the same time (conductor#722): the results in the order of
+  `items`, or the error of the first item, in that order, whose read failed. An error stops the reads that still go,
+  and a read that raises crashes the caller. It has no time limit of its own: the caller's limit ends it.
+
+      iex> Conductor.Adapters.GitHost.read_each([1, 2, 3], &{:ok, &1 * 10})
+      {:ok, [10, 20, 30]}
+      iex> Conductor.Adapters.GitHost.read_each([1, 2, 3], &if(&1 == 1, do: {:ok, &1}, else: {:error, &1}))
+      {:error, 2}
+  """
+  @spec read_each([item], (item -> {:ok, result} | {:error, term()})) ::
+          {:ok, [result]} | {:error, term()}
+        when item: term(), result: term()
+  def read_each(items, read) do
+    items
+    |> Task.async_stream(read, max_concurrency: @reads_at_once, timeout: :infinity)
+    |> Enum.reduce_while([], fn
+      {:ok, {:ok, result}}, results -> {:cont, [result | results]}
+      {:ok, {:error, reason}}, _results -> {:halt, {:error, reason}}
+    end)
+    |> case do
+      {:error, reason} -> {:error, reason}
+      results -> {:ok, Enum.reverse(results)}
+    end
+  end
+
   @doc "Each merged pull request of the org that the Git host updated from `since` on."
   @spec merged_since(String.t()) :: {:ok, [merged()]} | {:error, term()}
   def merged_since(since), do: host().merged_since(since)
