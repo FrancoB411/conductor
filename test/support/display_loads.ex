@@ -11,23 +11,48 @@ defmodule ConductorWeb.DisplayLoads do
   `ConductorWeb.LoadInBackground.load_in_background/2` and reads nothing in the page's process.
   """
 
-  import Phoenix.LiveViewTest, only: [render: 1, render_async: 2, render_hook: 3]
+  import Phoenix.LiveViewTest, only: [render: 1, render_hook: 3]
+
+  alias Phoenix.LiveView.Channel
 
   # The longest wait for one load: a load reads the StateKeeper five times in a row.
   @wait 5_000
 
   @doc """
-  Waits until `view` runs no load: each load that runs, and the one more load that an Event during it starts. Gives
-  the page as `render/1` draws it then.
+  Waits until `view` runs no load: each load that runs, the one more load that an Event during it starts, and each
+  graph drawing after it. Gives the page as `render/1` draws it then.
+
+  It renders the page once, at the end. A render of the Progress page costs up to 540,000 reductions of the caller, so
+  a render in each round of the wait made the work budget count depend on the speed of the machine (conductor#730).
   """
   @spec loaded(Phoenix.LiveViewTest.View.t()) :: String.t()
   def loaded(view) do
-    _html = render_async(view, @wait)
+    :ok = wait(view.pid)
+    render(view)
+  end
 
-    # The render is a call to the page's process, so the page has handled the end of the load before the next check.
-    html = render(view)
+  # The ping is a call to the page's process, so the page has handled the end of a task before the next check.
+  defp wait(page) do
+    :ok = Channel.ping(page)
 
-    if loading?(view), do: loaded(view), else: html
+    case Channel.async_pids(page) do
+      {:ok, []} ->
+        :ok
+
+      {:ok, tasks} ->
+        Enum.each(tasks, &ended/1)
+        wait(page)
+    end
+  end
+
+  defp ended(task) do
+    ref = Process.monitor(task)
+
+    receive do
+      {:DOWN, ^ref, :process, ^task, _reason} -> :ok
+    after
+      @wait -> raise "a background task of the page ran for more than #{@wait} ms"
+    end
   end
 
   @doc """
@@ -43,7 +68,7 @@ defmodule ConductorWeb.DisplayLoads do
 
   @doc "Whether `view` runs a load now."
   @spec loading?(Phoenix.LiveViewTest.View.t()) :: boolean()
-  def loading?(view), do: Phoenix.LiveView.Channel.async_pids(view.pid) != {:ok, []}
+  def loading?(view), do: Channel.async_pids(view.pid) != {:ok, []}
 
   @doc """
   The paths of the live routes of Conductor's pages, with no parameter (conductor#603). The Storybook routes show the

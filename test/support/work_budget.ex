@@ -15,8 +15,9 @@ defmodule ConductorWeb.WorkBudget do
 
   `query_works/4` calls each Query once and sums the reductions of the caller and of the StateKeeper. `page_works/2`
   loads each page once and sums the reductions of the caller, of the page's process, of each task of its background
-  load and of the StateKeeper, from `live/2` to the end of the load. Each one calls its target once before it counts,
-  so the count holds no first load of code. `over/1` names each target over its budget, with its count.
+  load and of the StateKeeper, from `live/2` to the end of the load. The work of the caller holds one render of the
+  ended page, and no render while the test waits (conductor#730). Each one calls its target once before it counts, so
+  the count holds no first load of code. `over/1` names each target over its budget, with its count.
 
   It lives in the boundary of ConductorWeb, as `ConductorWeb.DisplayLoads` does. It calls each Query with `apply/3`.
   """
@@ -32,11 +33,12 @@ defmodule ConductorWeb.WorkBudget do
   @queries "Elixir.Conductor.Inputs.API.Queries."
 
   # The default budgets: about 1.5 times the highest count at master on 2026-12-20, of the targets with no budget of
-  # their own. So a target that doubles its work fails. A count varies by about 1% from one run to the next.
+  # their own. The page counts fell on 2026-12-23, and their budget stayed (conductor#730). So a target that doubles its
+  # work fails. A count varies by about 3% from one run to the next.
   # The counts at master, in reductions:
   # - Queries: 9,319 for the lanes, the highest (conductor#697); 9,223 for the roadmap graph; 5,008 for the Action log
   #   of a Card; under 3,200 for the others.
-  # - Pages: 41,161 for the start page, the highest; 37,698 for the Controls page.
+  # - Pages: 32,555 for the start page, the highest; 30,054 for the Controls page (conductor#730).
   @default %{query: 14_000, page: 62_000}
 
   @doc "The default budget of a Query (`:query`) or of a page load (`:page`), in reductions."

@@ -50,9 +50,9 @@ defmodule ConductorWeb.ProgressLive do
   local only and needs no login, and it sends no Command. When a Query fails, it keeps the last state it read and says
   so.
   """
-  # Its own work budget (conductor#611): about 1.5 times the 1,341,774 reductions of a load, with the data of 1,000 Card
-  # runs (conductor#697). About 530,000 of them show the data, and the others show the 12 graphs of the open milestones,
-  # which the page draws after it.
+  # Its own work budget (conductor#611): about 1.7 times the 1,175,000 reductions of a load, with the data of 1,000 Card
+  # runs (conductor#730). They show the data, and then the 12 graphs of the open milestones, which the page draws after
+  # it (conductor#697).
   @moduledoc work_budget: 2_000_000
 
   use ConductorWeb, :live_view

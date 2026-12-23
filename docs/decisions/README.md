@@ -147,6 +147,7 @@ read a record for the why.
 | The Performance measures and the merge history | [Each chart names one cause](20261222051214-each-chart-names-one-cause.md) | [The tray charts the last 24 hours](20261220152655-the-tray-charts-the-last-24-hours.md), [Today's measures on read](20261219180010-todays-measures-on-read.md), [Measures from recorded data](20261207190000-measures-from-recorded-data.md), [0026](0026-record-stops-before-checks.md) |
 | The merge budget and the green time | [The merge budget reads Gitea](20261220044155-the-merge-budget-reads-gitea.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) |
 | The speed checks: the work budget in CI and the page load time | [Count work in CI, time real loads](20261220063609-speed-checks-count-work-and-time-real-loads.md) |  |
+| What the count of a page load holds | [One render of the ended page](20261223192151-a-page-load-count-holds-one-render.md) |  |
 | The info pop-up of a Performance chart | [A native popover by its icon](20261221033559-the-info-pop-up-is-a-native-popover.md) |  |
 | A finished milestone that is still open | [The page names each repo that holds it open](20261223144011-the-page-names-each-repo-that-holds-a-finished-milestone-open.md) |  |
 | The milestone bar of the Progress page | [A calm bar, and a muted shipped bar](20261221192047-a-milestone-bar-is-calm-and-a-shipped-bar-is-muted.md) |  |

@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor611Test do
   require Conductor.FullSize
 
   import ConductorWeb.DisplayLoads, only: [loaded: 1, page_routes: 0]
+  import ConductorWeb.NewCode, only: [add_route: 1, compile: 2]
   import Phoenix.ConnTest, only: [build_conn: 0, get: 2]
   import Phoenix.LiveViewTest
 
@@ -265,55 +266,4 @@ defmodule Conductor.Features.Conductor611Test do
   end
 
   defp at(hour, minute), do: DateTime.add(@midnight, hour * 3600 + minute * 60)
-
-  # Compiles `source` as the file `name`.ex into a new folder of the code path, as `mix compile` does, so each module
-  # has its docs, as in the build of the app. The test removes the modules and the folder at its end.
-  defp compile(name, source) do
-    dir = Path.join(System.tmp_dir!(), "conductor-611-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    file = Path.join(dir, name <> ".ex")
-    File.write!(file, source)
-    docs = Code.get_compiler_option(:docs)
-    Code.put_compiler_option(:docs, true)
-
-    {:ok, modules, _diagnostics} =
-      try do
-        Kernel.ParallelCompiler.compile_to_path([file], dir, return_diagnostics: true)
-      after
-        Code.put_compiler_option(:docs, docs)
-      end
-
-    true = Code.prepend_path(dir)
-
-    on_exit(fn ->
-      for module <- modules, do: {:code.purge(module), :code.delete(module), :code.purge(module)}
-      Code.delete_path(dir)
-      File.rm_rf!(dir)
-    end)
-
-    modules
-  end
-
-  # Recompiles the router from its source with `line` after the route of the Controls page. The test loads the router
-  # of the build again at its end.
-  defp add_route(line) do
-    path = "lib/conductor_web/router.ex"
-    source = File.read!(path)
-    anchor = ~s|    live "/controls", ControlsLive\n|
-    true = String.contains?(source, anchor)
-    ignore = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      Code.compile_string(String.replace(source, anchor, anchor <> "    " <> line <> "\n"), path)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, ignore)
-    end
-
-    on_exit(fn ->
-      :code.purge(ConductorWeb.Router)
-      {:module, _router} = :code.load_file(ConductorWeb.Router)
-      :code.purge(ConductorWeb.Router)
-    end)
-  end
 end
