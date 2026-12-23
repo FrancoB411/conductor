@@ -153,4 +153,5 @@ read a record for the why.
 | The load of the Progress page, and when it draws a graph | [Read less, then draw the open graphs](20261222175240-the-page-draws-the-open-graphs-after-its-data.md) |  |
 | The cache of the public site's assets | [An address for each content](20261223134356-the-public-site-links-its-assets-by-digest.md) |  |
 | The landing page and the public site | [One shared template, changed before the launch](20261222234656-the-public-site-shows-the-landing-page-of-the-app.md) |  |
+| The line color, the outline button and the hero shade | [A darker light line, and the border of the text](20261223155410-the-light-theme-draws-a-darker-line.md) |  |
 | The intro of the landing page | [The title takes two lines at full size](20261223162155-the-intro-title-takes-two-lines.md) |  |

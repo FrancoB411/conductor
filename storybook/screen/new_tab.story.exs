@@ -18,7 +18,7 @@ defmodule Storybook.Screen.NewTab do
         attributes: %{
           id: "hero-docs",
           href: "/docs/index.html",
-          class: "btn-outline border-line px-5"
+          class: "btn-outline px-5"
         },
         slots: ["Read the docs"]
       },
@@ -27,7 +27,7 @@ defmodule Storybook.Screen.NewTab do
         attributes: %{
           id: "top-github",
           href: "https://github.com/",
-          class: "btn-outline border-line btn-sm px-5"
+          class: "btn-outline btn-sm px-5"
         },
         slots: ["View source"]
       }
