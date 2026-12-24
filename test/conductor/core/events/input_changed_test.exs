@@ -30,7 +30,7 @@ defmodule Conductor.Core.Events.InputChangedTest do
     {read(moved, [approval.text]), [approval.text]}
   end
 
-  defp read(facts, comments), do: Facts.put(facts, Approval.marker("c#1", comments))
+  defp read(facts, comments), do: Facts.put(facts, Approval.marker("c#1", comments, []))
 
   # The comment of each Event, as ObanUniqueJob writes it.
   defp texts(events), do: for(event <- events, do: event.text)

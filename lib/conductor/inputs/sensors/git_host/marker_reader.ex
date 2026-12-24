@@ -8,7 +8,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReader do
   Fact, and the Score row of each review comment gives its `ReviewScores` Fact (conductor#210). Its second marker is the
   search for the shortcut tags that the Card fixes (conductor#198): with the Card's text, the newest search gives its
   `Shortcuts` Fact. Its third marker is the approval of the Card and its reported changes (conductor#543): they give its
-  approval marker Fact (`Conductor.Core.Approval.marker/2`).
+  approval marker Fact (`Conductor.Core.Approval.marker/3`).
   """
 
   alias Conductor.Adapters.GitHost
@@ -20,9 +20,10 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReader do
 
   @doc """
   The newest code review of `card`, or nil, the Score rows of all its reviews, its `Shortcuts` Fact from `body`, its
-  text, and its approval marker Fact, from one read of Conductor's comments.
+  text, and its approval marker Fact, from one read of Conductor's comments and from `timeline`, the comments and the
+  moves of the Card (conductor#740).
   """
-  @spec read(String.t(), String.t()) ::
+  @spec read(String.t(), String.t(), GitHost.timeline()) ::
           {:ok,
            %{
              review: Conductor.Core.Facts.CodeReview.t() | nil,
@@ -31,7 +32,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReader do
              approval: Approval.marker()
            }}
           | {:error, term()}
-  def read(card, body) do
+  def read(card, body, timeline) do
     with {:ok, comments} <- GitHost.comments(card),
          do:
            {:ok,
@@ -39,7 +40,7 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReader do
               review: Comment.newest(card, comments),
               scores: %ReviewScores{card: card, scores: Comment.scores(comments)},
               shortcuts: Shortcuts.fact(card, body, comments),
-              approval: Approval.marker(card, comments)
+              approval: Approval.marker(card, comments, timeline)
             }}
   end
 end

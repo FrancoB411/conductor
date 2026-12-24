@@ -1,65 +1,34 @@
 defmodule Conductor.ConductorCommandTest do
   # dendral/conductor#686: `conductor start` and `conductor status` (scripts/conductor) end with the line that opens
-  # the TechLead, and a start that fails ends with its error. The stand-in systemctl (test/fixtures/shell/systemd) runs
-  # a unit of this test, whose start succeeds or fails; the stand-in sudo runs its command as the test's user, who is
-  # the unit's user.
+  # the TechLead, and a start that fails ends with its error. dendral/conductor#738: the start ends with 0 only when a
+  # copy works. Conductor.Test.ConductorCommand gives the stand-ins, and Conductor.Test.StartCopy the new copy.
   # dendral/conductor#739: "The stop command leaves no copy running". `conductor stop` runs on stand-in copies
   # (test/support/copies.ex).
   use ExUnit.Case, async: true
 
+  alias Conductor.Core.Helpers.Redact
+  alias Conductor.Test.ConductorCommand
   alias Conductor.Test.Copies
+  alias Conductor.Test.StartCopy
 
   @moduletag :tmp_dir
   @attach "Open the TechLead: conductor attach tech-lead"
 
-  setup %{tmp_dir: tmp} do
-    bin = Path.join(tmp, "bin")
-    File.mkdir_p!(bin)
-    File.ln_s!(Path.expand("test/fixtures/shell/sudo"), Path.join(bin, "sudo"))
-    File.write!(Path.join(bin, "journalctl"), "#!/bin/sh\ncat '#{tmp}/journal' 2>/dev/null\n")
-    File.chmod!(Path.join(bin, "journalctl"), 0o755)
+  setup %{tmp_dir: tmp}, do: {:ok, ConductorCommand.setup(tmp)}
 
-    File.write!(Path.join(tmp, "tools.conf"), """
-    TOOL=tmux:/nix/store/x-tmux/bin/tmux
-    TOOL=node-exporter:/nix/store/x-ne/bin/node_exporter
-    """)
+  defp unit(ctx, exec), do: ConductorCommand.unit(ctx, exec)
+  defp conductor(ctx, arg, env \\ []), do: ConductorCommand.run(ctx, arg, env)
 
-    {user, 0} = System.cmd("id", ["-un"])
-
-    env = %{
-      "HOME" => tmp,
-      "PATH" =>
-        Enum.join([bin, Path.expand("test/fixtures/shell/systemd"), "/usr/bin", "/bin"], ":"),
-      "FAKE_SYSTEMD_UNIT" => Path.join(tmp, "conductor.service"),
-      "FAKE_SYSTEMD_STATE" => Path.join(tmp, "systemd.state"),
-      "FAKE_SYSTEMD_LOG" => Path.join(tmp, "systemd.log"),
-      "FAKE_SYSTEMD_JOURNAL" => Path.join(tmp, "journal"),
-      "CONDUCTOR_TOOLS_CONF" => Path.join(tmp, "tools.conf")
-    }
-
-    {:ok, %{env: env, user: String.trim(user)}}
+  # Runs `conductor start`: `{output, exit code, seconds}`.
+  defp timed_start(ctx, env \\ []) do
+    {micros, {out, code}} = :timer.tc(fn -> conductor(ctx, "start", env) end)
+    {out, code, micros / 1_000_000}
   end
-
-  defp unit(ctx, exec),
-    do:
-      File.write!(ctx.env["FAKE_SYSTEMD_UNIT"], """
-      User=#{ctx.user}
-      ExecStartPre=true
-      ExecStart=#{exec}
-      ExecReload=#{exec}
-      """)
-
-  defp conductor(ctx, arg),
-    do:
-      System.cmd(Path.expand("scripts/conductor"), [arg],
-        env: Enum.to_list(ctx.env),
-        stderr_to_stdout: true
-      )
 
   defp last_line(out), do: out |> String.split("\n", trim: true) |> List.last()
 
   test "a start that works ends with the line that opens the TechLead", ctx do
-    unit(ctx, "echo 'start: Conductor works'")
+    unit(ctx, "echo 'start: Conductor works'; " <> StartCopy.works(ctx.home, ctx.sessions))
     {out, 0} = conductor(ctx, "start")
     assert out =~ "start: Conductor works"
     assert last_line(out) == @attach
@@ -72,11 +41,80 @@ defmodule Conductor.ConductorCommandTest do
     refute out =~ @attach
   end
 
+  test "a start waits for a copy that takes the Lock after 3 seconds, and ends with 0", ctx do
+    unit(ctx, StartCopy.works(ctx.home, ctx.sessions, 3))
+    {out, code, secs} = timed_start(ctx)
+    assert code == 0, out
+    assert out =~ "conductor: blue works at commit abc1234.\n"
+    assert last_line(out) == @attach
+    # At least the 3 s of the copy, and far from the 120 s of the wait, also on a busy machine.
+    assert secs >= 3 and secs < 30
+  end
+
+  test "a start whose copy ends fails before the 2 minutes end, and shows no secret", ctx do
+    lines = [
+      "** (RuntimeError) the copy of #{ctx.home}/conductor/blue crashed",
+      "Authorization: Bearer hidden-1",
+      "header Bearer hidden-3",
+      "SECRET_KEY_BASE=hidden-4 PORT=4011",
+      "GET /api?token=hidden-5&page=2",
+      ~s({"api_key": "hidden-6"}),
+      "git clone https://bot:hidden-7@gitea:3000/x.git"
+    ]
+
+    # The lines hold each secret form that the redaction of Conductor hides.
+    refute lines |> Enum.map_join("\n", &Redact.redact/1) =~ "hidden-"
+
+    # The filter of the command also hides these: a header of two words, a map of Elixir, and a value with a space
+    # in double or single quotes.
+    more = [
+      "Authorization: token hidden-2",
+      ~s(%{"password" => "hidden-8"}),
+      ~s(password: "hidden 9 hidden-9"),
+      "password: 'hidden 10 hidden-10'"
+    ]
+
+    unit(ctx, StartCopy.crashes(ctx.home, ctx.sessions, lines ++ more))
+    {out, code, secs} = timed_start(ctx)
+
+    assert code == 1
+    assert secs < 30
+    assert out =~ "** (RuntimeError) the copy of ~/conductor/blue crashed\n"
+    assert out =~ "PORT=4011\n"
+    assert out =~ "&page=2\n"
+    assert out =~ "@gitea:3000/x.git\n"
+    refute out =~ "hidden"
+    refute out =~ @attach
+
+    assert last_line(out) ==
+             "conductor: the start failed: the new copy ended before it held the Lock. Conductor does not work."
+  end
+
+  test "a start whose copy never takes the Lock fails at the end of the wait", ctx do
+    unit(ctx, StartCopy.hangs(ctx.home, ctx.sessions))
+    {out, 1} = conductor(ctx, "start", [{"CONDUCTOR_START_WAIT", "1"}])
+
+    assert last_line(out) ==
+             "conductor: the start failed: the new copy holds no Lock after 1 s. Conductor does not work."
+  end
+
+  test "a start whose copy wrote no log prints no line of an old copy", ctx do
+    log = Path.join(ctx.home, "conductor/server-blue.log")
+    # The session of the copy is gone at once.
+    unit(ctx, "true")
+    File.mkdir_p!(Path.dirname(log))
+    File.write!(log, "a line of the old copy\n")
+    File.touch!(log, System.os_time(:second) - 60)
+    {out, 1} = conductor(ctx, "start")
+    assert out =~ "the new copy wrote no line into the server log, ~/conductor/server-blue.log."
+    refute out =~ "a line of the old copy"
+  end
+
   test "the status ends with the line that opens the TechLead, after the pinned tools", ctx do
     unit(ctx, "true")
     File.write!(ctx.env["FAKE_SYSTEMD_STATE"], "active\n")
     {out, 0} = conductor(ctx, "status")
-    assert out =~ "conductor: the pinned tmux: /nix/store/x-tmux/bin/tmux"
+    assert out =~ "conductor: the pinned tmux: #{Path.expand("test/fixtures/shell/tmux")}"
     assert out =~ "conductor: the pinned node-exporter: /nix/store/x-ne/bin/node_exporter"
     assert last_line(out) == @attach
   end

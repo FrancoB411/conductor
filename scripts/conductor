@@ -3,7 +3,9 @@
 # conductor - the command of the Owner and of the TechLead (conductor#622). The root step installs this file,
 # root-owned, as /usr/local/bin/conductor, so it runs from any folder of any account:
 #
-#   conductor start    starts Conductor, or, when the unit runs, runs its root step and its start again
+#   conductor start    starts Conductor, or, when the unit runs, runs its root step and its start again. Then it waits,
+#                      for at most 2 minutes, until a copy holds the Lock, and names it (conductor#738). When none
+#                      does, it prints the last lines of the server log and exits with 1.
 #   conductor stop     stops each copy that runs, and fails when one does not end (conductor#739); the sessions of the
 #                      TechLead and the Engineers keep running
 #   conductor status   names the state of the unit, the copy that holds the Lock and its commit, the state of the two
@@ -61,16 +63,62 @@ as_conductor() {
   if [ "$(id -un)" = "$user" ]; then "$@"; else sudo -u "$user" -- "$@"; fi
 }
 
-# The line of the Lock: "<copy> works at commit <commit>", or that no copy holds it. Run as the user.
-lock_line() {
+# Prints "<copy> works at commit <commit>" when a copy holds the Lock, else fails. Run as the user.
+holder_line() {
   local lock copy commit
   lock=$(lock_of "$HOME")
-  if [ -e "$lock" ] && ! flock -n "$lock" true; then
-    read -r copy commit < "$lock" || true
-    echo "conductor: $copy works at commit ${commit:0:7}."
+  [ -e "$lock" ] && ! flock -n "$lock" true || return 1
+  read -r copy commit < "$lock" || true
+  echo "conductor: $copy works at commit ${commit:0:7}."
+}
+
+# The line of the holder, or that no copy holds the Lock. Run as the user.
+lock_line() { holder_line || echo "conductor: no copy holds the Lock: Conductor does not work."; }
+
+# Hides each secret and the home folder in the lines of a log. The forms are those of Conductor.Core.Helpers.Redact,
+# which needs Elixir; test/conductor/conductor_command_test.exs runs both on the same lines. This one hides more: the
+# whole rest of an Authorization header, a value in quotes, and a value after `=>`.
+hide_secrets() {
+  local line
+  LC_ALL=C sed -E \
+    -e 's/\b(Authorization[[:space:]]*:[[:space:]]*).*/\1[REDACTED]/I' \
+    -e 's/\b(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+\/=-]*[0-9._~+\/=-][A-Za-z0-9._~+\/=-]*[A-Za-z0-9=]/\1 [REDACTED]/g' \
+    -e 's/((token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*"?[[:space:]]*(=>|[=:])[[:space:]]*)("[^"]*"|'\''[^'\'']*'\''|["'\'']?[^[:space:]"'\'',;&]+)/\1[REDACTED]/Ig' \
+    -e 's/(\b[a-z][a-z0-9+.-]*:\/\/[^[:space:]:\/@]+:)[^[:space:]@\/]+@/\1[REDACTED]@/Ig' |
+    while IFS= read -r line; do printf '%s\n' "${line//"$HOME"/\~}"; done
+}
+
+# The end of `start` (conductor#738): waits until a copy holds the Lock, for at most 2 minutes, and names it. It fails
+# when the tmux session of the new copy is gone, or the time is over, and prints the end of the server log. $1 is the
+# second at which the start began: a server log with no line since then is of an old copy. The start always starts
+# Blue. Run as the user, in one call, so sudo asks for no password during the wait. CONDUCTOR_START_WAIT is the
+# seconds of the wait in the tests.
+wait_copy() {
+  local since=$1 limit=${CONDUCTOR_START_WAIT:-120} log=$HOME/conductor/server-blue.log tmux why
+  if holder_line; then return 0; fi
+  tmux=$(pinned tmux)
+  say "the new copy boots. The command waits until it holds the Lock, for at most $limit s."
+  why="the new copy holds no Lock after $limit s"
+  SECONDS=0
+  while [ "$SECONDS" -lt "$limit" ]; do
+    if holder_line > /dev/null; then
+      # The copy writes its name into the Lock just after it takes the Lock.
+      sleep 0.2
+      if holder_line; then return 0; fi
+    fi
+    if ! "$tmux" has-session -t =conductor > /dev/null 2>&1; then
+      why="the new copy ended before it held the Lock"
+      break
+    fi
+    sleep 0.5
+  done
+  if [ "$(stat -c %Y "$log" 2>/dev/null || echo 0)" -ge "$since" ]; then
+    say "the last lines of the server log, ~/conductor/server-blue.log:"
+    tail -n 20 "$log" | hide_secrets
   else
-    echo "conductor: no copy holds the Lock: Conductor does not work."
+    say "the new copy wrote no line into the server log, ~/conductor/server-blue.log."
   fi
+  die "the start failed: $why. Conductor does not work."
 }
 
 # The process ids of the release of `copy`: each process of this user whose program, or the script that its shell runs,
@@ -166,12 +214,12 @@ case "${1:-}" in
     # this start, so the Owner reads each part that the root step wrote, a refusal, and the address of the start page.
     # journalctl runs without sudo: a member of the group adm or systemd-journal reads the journal. No sudo rule names
     # journalctl, because its pager would run as root.
-    since=$(date '+%Y-%m-%d %H:%M:%S')
+    since=$(date +%s)
     rc=0
     sudo systemctl reload-or-restart conductor || rc=$?
-    journalctl --unit=conductor --since="$since" --output=cat --no-pager || true
+    journalctl --unit=conductor --since="@$since" --output=cat --no-pager || true
     [ "$rc" = 0 ] || die "the start failed: the lines above say why."
-    as_conductor "$0" lock-line
+    as_conductor "$0" wait-copy "$since"
     attach_line
     ;;
   stop)
@@ -199,6 +247,7 @@ case "${1:-}" in
     ;;
   attach) attach "${2:-}" ;;
   lock-line) lock_line ;;
+  wait-copy) wait_copy "$2" ;;
   stop-copy) stop_copy ;;
   none-runs) none_runs ;;
   *) die "usage: conductor start | stop | status | attach [name]" ;;
