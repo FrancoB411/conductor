@@ -2,11 +2,15 @@ defmodule Conductor.Runtime.EventBus do
   @moduledoc """
   Delivers each Event of the StateKeeper (guides/architecture/loop-and-state.md, step 4): to the Displays that
   subscribe, through `Phoenix.PubSub`, and to the CommandPicker, whose Commands it hands to ObanUniqueJob. An
-  `InputArrived` Event (conductor#57), an `InputChanged` Event, a `ChecksRan` Event, a `DependenciesChanged` Event and an `EpicMet` Event (conductor#201) go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
+  `InputArrived` Event (conductor#57), an `InputChanged` Event, a `ChecksRan` Event and an `EpicMet` Event (conductor#201) go to the CommandPicker only. The EventBus hands the Commands of the API to ObanUniqueJob the same way
   (`hand/1`, conductor#97), so ObanUniqueJob has one caller.
 
   A `StopChanged` Event goes to the subscribers, such as the Progress page (conductor#182), and to the CommandPicker,
   which picks the Command that alerts the Owner of a Delay (conductor#83).
+
+  A `DependenciesChanged` Event goes to the CommandPicker. The first one since the start goes to the subscribers too, so
+  the Progress page shows the milestones when they are known, with no reload (conductor#745). A later one makes no page
+  load again.
 
   A `WorkEnded` Event goes to the subscribers and to the CommandPicker, which picks the Stop Command from it
   (conductor#58), keyed by the session that started after an earlier stop, so a second Engineer of the Card gets a stop
@@ -145,8 +149,12 @@ defmodule Conductor.Runtime.EventBus do
   def publish(%{detail: _detail} = event),
     do: hand_all(CommandPicker.notify(event), event)
 
-  def publish(%DependenciesChanged{} = event),
-    do: hand_all(CommandPicker.redraw(event), event)
+  def publish(%DependenciesChanged{} = event) do
+    if event.first?,
+      do: :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+
+    hand_all(CommandPicker.redraw(event), event)
+  end
 
   def publish(%StopChanged{} = event) do
     :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})

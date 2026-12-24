@@ -264,6 +264,7 @@ defmodule ConductorWeb.ProgressPages do
     own = milestone.title
 
     %{
+      read?: true,
       cards:
         Map.new(
           cards,

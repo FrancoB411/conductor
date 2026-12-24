@@ -1156,6 +1156,63 @@ defmodule Conductor.Core.StopsTest do
     end
   end
 
+  # conductor#746, the rule "A turn that ends on an API error is a Stop that the TechLead ends"
+  # (guides/architecture/card-lifecycle.md, "Stop Causes").
+  describe "a turn that ended on an API error (conductor#746)" do
+    @error_text "The turn ended on the error rate_limit. API Error: 429"
+
+    defp api_error(fields \\ []),
+      do: engineer("StopFailure", [at: @failed, text: @error_text] ++ fields)
+
+    test "the Card in Build waits on the TechLead from the hook, whatever else it waits on" do
+      for fields <- [
+            [pull: nil],
+            [pull: 7, ci: "pending"],
+            [pull: 7, ci: "failure"],
+            [pull: 7, ci: "success"],
+            [pull: nil, question: "Question: which name?"],
+            [pull: 7, ci: "success", queued: 2, stopped_at: {MasterCurrent, :fail}],
+            [pull: 7, ci: "success", review_spent?: true]
+          ] do
+        view = view([engineer: api_error()] ++ fields)
+
+        assert [
+                 {:start,
+                  %{cause: "tech-lead-decision", began_at: @failed, text: @error_text} = stop}
+               ] = Stops.changes(nil, view, @now),
+               inspect(fields)
+
+        assert Stops.ender(stop) == "tech-lead"
+        assert Stops.needs_action?(stop)
+      end
+    end
+
+    test "a background job that still runs does not hide it" do
+      assert cause(view(engineer: api_error(jobs: 1), pull: nil), @now) ==
+               {"tech-lead-decision", @failed}
+    end
+
+    test "the next prompt ends the Stop, ended by its sender" do
+      open = open("tech-lead-decision", @failed)
+      prompted = ~U[2026-12-01 13:40:00Z]
+      working = engineer("UserPromptSubmit", from: "tech-lead", at: prompted)
+
+      assert Stops.changes(open, view(engineer: working, pull: nil), @now) ==
+               [{:end, prompted, "tech-lead"}]
+    end
+
+    test "Boundaries: a lost login, a Card in Draft, a Card whose work is over and a Command in flight keep their Rule" do
+      assert {"logged-out", @failed} = cause(view(engineer: api_error(logged_out: true)), @now)
+      assert Stops.changes(nil, view(stage: :draft, engineer: api_error()), @now) == []
+
+      assert [{:start, %{cause: "session-not-ended"}}] =
+               Stops.changes(nil, view(stage: :done, engineer: api_error(), ending?: true), @now)
+
+      acting = %{command: "notify_engineer", since: ~U[2026-12-01 13:55:00Z]}
+      assert Stops.changes(nil, view(engineer: api_error(), acting: acting), @now) == []
+    end
+  end
+
   describe "needs_action?/1" do
     test "a quiet Cause needs no action of the TechLead" do
       refute Stops.needs_action?(%{cause: "ci-running", text: "Pushed."})

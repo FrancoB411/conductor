@@ -105,7 +105,9 @@ defmodule Conductor.Core.Events do
           DependenciesChanged.t()
         ]
   def of_dependencies(same, same), do: []
-  def of_dependencies(_saved, fact), do: [%DependenciesChanged{dependencies: fact}]
+
+  def of_dependencies(saved, fact),
+    do: [%DependenciesChanged{dependencies: fact, first?: saved == nil}]
 
   # `:done` when the walk gives Done, for the `EpicMet` Event: only the step into Done meets an Epic.
   defp done(%{stage: :done}), do: :done

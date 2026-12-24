@@ -280,6 +280,35 @@ defmodule Conductor.Laws.StopsTest do
     end
   end
 
+  #   Rule: A turn that ends on an API error is a Stop that the TechLead ends (conductor#746)
+  #     Given any open Card in Build that the Sensors read, whatever the Check that stops its walk
+  #     When the turn of its Engineer ends on an error that is no lost login, and a Clock Fact comes
+  #     Then its one Stop is tech-lead-decision from the time of the hook, and its text names the error
+  #   Scenario: The turn of an Engineer ends on a rate limit (conductor#746)
+  property "a Card in Build whose Engineer's turn ended on an API error waits on the TechLead" do
+    check all(
+            state <- card_state(),
+            error <- member_of(["rate_limit", "server_error", "unknown"]),
+            jobs <- integer(0..2),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      state = %{state | stage: :build, closed?: false, read?: true, hook: "UserPromptSubmit"}
+      known = known(state, [])
+      working = %{known.engineers[@card] | jobs: jobs}
+      failed = %EngineerHook{session: @card, hook: "StopFailure", at: @green, error: error}
+      engineers = %{@card => EngineerState.next(working, failed)}
+      view = StopView.of(@card, %{known | engineers: engineers})
+
+      if view.stage == :build do
+        text = "The turn ended on the error #{error}."
+
+        assert [{:start, %{cause: "tech-lead-decision", began_at: @green, text: ^text}}] =
+                 Stops.changes(nil, view, @now),
+               inspect({state, error, jobs})
+      end
+    end
+  end
+
   #   Rule: A Card that waits for an Engineer has a Stop that names its place in the build queue, and no Delay
   #   (conductor#575)
   #     Given any Board order of the Build column, any Engineer limit and any count of running Engineers, and an open

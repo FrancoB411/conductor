@@ -30,6 +30,8 @@ defmodule ConductorWeb.ProgressLive do
   `ProgressMotion`, also when the tray's link opens it), and the drawer shows a skeleton until it arrives. The page
   keeps the drawing of each graph from one read to the next while the graph stays the same
   (`ConductorWeb.MilestoneDrawings`). Before its first load, each panel shows its skeleton, marked "Loading".
+  The Milestones panel and the Shipped panel keep it until the GitHost Sensor's first read of the milestones since the
+  start: before it, nobody knows whether one exists (conductor#745).
 
   Below it, the Shipped panel (conductor#499) shows each closed milestone, newest close first, each in a closed drawer
   with its close date and the graph that it had while it was open. The page draws that graph only when the Owner opens
@@ -236,7 +238,7 @@ defmodule ConductorWeb.ProgressLive do
           id="milestones"
           rows={@data.milestones}
           picked={@top}
-          loading={!@loaded}
+          loading={!@data.roadmap.read?}
         />
         <.milestones_panel
           id="shipped"
@@ -246,7 +248,7 @@ defmodule ConductorWeb.ProgressLive do
           rows={@data.shipped}
           shipped
           picked={@top}
-          loading={!@loaded}
+          loading={!@data.roadmap.read?}
         />
         <.panel
           id="performance"

@@ -5,8 +5,8 @@ defmodule Conductor.Core.Facts.Engineer do
   builds it from the `EngineerHook` Facts of the session with the rules of `Conductor.Core.EngineerState`
   (conductor#121). `seq` is the sequence number of the newest hook of the session, also of a hook that changed nothing.
 
-  `text` is what the Engineer said last: its last message at `Stop`, the message of a `Notification`, or the question of
-  an `AskUserQuestion` dialog. `from` is the sender of the prompt at `UserPromptSubmit`: `owner`, `tech-lead` or
+  `text` is what the Engineer said last: its last message at `Stop`, the API error and the last message at `StopFailure`
+  (conductor#746), the message of a `Notification`, or the question of an `AskUserQuestion` dialog. `from` is the sender of the prompt at `UserPromptSubmit`: `owner`, `tech-lead` or
   `conductor`. `list` is the fingerprint of the TechLead's to-do list that the prompt at `UserPromptSubmit` names
   (`Conductor.Core.ToDo.fingerprint_in/1`, conductor#275), or nil. `hook` is nil while no hook changed the state, such as an Engineer that started with no hooks.
 
@@ -18,7 +18,8 @@ defmodule Conductor.Core.Facts.Engineer do
   after the refusal. Both are nil once a later hook moves past the refusal.
 
   `logged_out` is true when the session lost its login: a `StopFailure` with a login error ended its turn, and no
-  prompt came since (conductor#564). Its Card then has the Stop `logged-out`.
+  prompt and no `StopFailure` of another error came since (conductor#564, conductor#746). Its Card then has the Stop
+  `logged-out`.
   """
 
   alias Conductor.Core.Facts.Refusal
