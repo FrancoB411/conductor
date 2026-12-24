@@ -74,7 +74,7 @@ defmodule Conductor.Features.Conductor213Test do
     assert item["error"] =~ "the smoke test failed: its web page: the page answered HTTP 500"
     # The end of the build log of Green: the stand-in copy's own output, with its secret redacted.
     assert item["log_tail"] =~ "the stand-in copy fails its smoke test"
-    assert item["log_tail"] =~ "Authorization: Bearer [REDACTED]"
+    assert item["log_tail"] =~ "Authorization: [REDACTED]"
     refute item["log_tail"] =~ "s3cr3t"
     :ok
   end

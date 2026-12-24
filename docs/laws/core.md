@@ -862,17 +862,18 @@ with `drawn: ""`; two Facts with equal `cards` render one text; the fingerprint 
 
 **Law 9.1.1. `redact/1` is idempotent, and a text with no secret form is unchanged.** For any text,
 `redact(redact(text)) == redact(text)`; for any text with no `Bearer`, `Basic`, `Authorization`, secret word before
-`=` or `:`, or `://user:password@`, `redact(text) == text`.
-- Where: `redact.ex:19-30,47-51`.
-- Check: property test. Why: four Regexes in a reduce; the lookaheads at `redact.ex:26` are what make it idempotent, and
-  generated texts find a form that re-redacts the mask.
+`=`, `:` or `=>`, or `://user:password@`, `redact(text) == text`.
+- Where: `rules/0` and `redact/1` of `redact.ex`.
+- Check: property test, `test/conductor/core/helpers/redact_test.exs`. Why: four Regexes in a reduce; the lookaheads of
+  the rules are what make it idempotent, and generated texts find a form that re-redacts the mask.
 
 **Law 9.1.2. The secret value of each form is gone from the result.** For any secret value `s` of the signs each form
-allows, and any surrounding text: `redact/1` of the text with `Bearer s`, `Basic s`, `Authorization: s`, `TOKEN=s`,
-`"api_key": "s"`, `?token=s` or `https://u:s@h/` does not contain `s`, and the text around it is unchanged.
-- Where: `redact.ex:19-30`.
-- Check: property test. Why: the Owner reads the result in the to-do list; a generator of values from each rule's own
-  sign class is the proof that no value of that class leaks (the five doctests list one each).
+allows, and any surrounding text: `redact/1` of the text with `Bearer s`, `Basic s`, `Authorization: s`,
+`Authorization: token s`, `TOKEN=s`, `"api_key": "s"`, `%{"token" => "s"}`, `?token=s` or
+`https://u:s@h/` does not contain `s`, and the text around it is unchanged.
+- Where: `rules/0` of `redact.ex`.
+- Check: property test, `test/conductor/core/helpers/redact_test.exs`. Why: the Owner reads the result in the
+  to-do list; a generator of values from each rule's own sign class is the proof that no value of that class leaks (the five doctests list one each).
 - Limit, not a bug: a value with a sign the form does not allow is cut at that sign: `redact("TOKEN=ab,cd;ef&gh")`
   gives `"TOKEN=[REDACTED],cd;ef&gh"`. The doc says a secret of no listed form stays; the law's generator uses the
   rule's class.
