@@ -7,3 +7,7 @@ c563242bb2ca9de002dfa93d7f2b6d97fc5e6ec4:config/dev.exs:generic-api-key:23
 # the fixture; these lines stay only in that commit.
 c93c7a5558421cd2352e1833ecdcaf228db03988:test/fixtures/transcripts/one-line-per-message.jsonl:generic-api-key:6
 c93c7a5558421cd2352e1833ecdcaf228db03988:test/fixtures/transcripts/one-line-per-message.jsonl:generic-api-key:16
+# Two made-up login headers of a test of the redaction, in the first commit of conductor#743 (c2ded66). The value is the
+# text made-up-1, not a secret. The next commit removed them from the test; these lines stay only in that commit.
+c2ded6611404bf0524212fcbe41c7644f495a225:test/conductor/core/helpers/redact_test.exs:curl-auth-header:54
+c2ded6611404bf0524212fcbe41c7644f495a225:test/conductor/core/helpers/redact_test.exs:curl-auth-header:55

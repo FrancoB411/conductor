@@ -50,10 +50,13 @@ defmodule Conductor.Core.Helpers.RedactTest do
     end
 
     test "in quotes ends at its closing quote, and holds quotes of the other kind" do
+      # The value has its own name, so the Secret Scan reads no curl command with a login in this file.
+      value = "token made-up-1"
+
       for {text, shown} <- [
-            {"curl -H 'Authorization: token made-up-1' /api",
+            {"curl -H 'Authorization: #{value}' /api",
              "curl -H 'Authorization: [REDACTED]' /api"},
-            {~s(curl -H "Authorization: token made-up-1" /api),
+            {~s(curl -H "Authorization: #{value}" /api),
              ~s(curl -H "Authorization: [REDACTED]" /api)},
             {~s('Authorization: Digest name="x", response="made-up-1"' /api),
              "'Authorization: [REDACTED]' /api"},
