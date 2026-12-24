@@ -164,4 +164,15 @@ defmodule Conductor.Inputs.Sensors.EngineerStateTest do
 
     assert %EngineerHook{error: nil} = fact(%{"hook_event_name" => "Stop", "error" => "x"})
   end
+
+  # conductor#746: the real input of a rate limit gives its error and the message of the session.
+  test "Interfaces: a real StopFailure of a rate limit gives the error and the last message" do
+    input = fixture("test/fixtures/hooks/stop_failure_rate_limit.json")["input"]
+
+    assert %EngineerHook{
+             hook: "StopFailure",
+             error: "rate_limit",
+             text: "API Error: Request rejected (429)" <> _rest
+           } = fact(input)
+  end
 end

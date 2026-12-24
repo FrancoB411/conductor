@@ -26,8 +26,12 @@ defmodule Conductor.Core.EngineerState do
     hook moves past it, and the state drops it.
   - A `StopFailure` with a login error (`authentication_failed` or `oauth_org_not_allowed`) ends the turn with a lost
     login (conductor#564): the session is logged out, and the state holds the message of the session. Claude Code
-    sends it in place of `Stop` (`test/fixtures/hooks/stop_failure_login.json`). Only the next prompt clears it: each
-    other hook keeps it. A `StopFailure` of any other error changes no state.
+    sends it in place of `Stop` (`test/fixtures/hooks/stop_failure_login.json`). The next prompt clears it. Each other
+    hook keeps it, but a `StopFailure` of another error, which says that the API took the login.
+  - A `StopFailure` of any other error, such as `rate_limit`, ends the turn on an API error (conductor#746): the session
+    is idle, and its text names the error, then gives its last message
+    (`test/fixtures/hooks/stop_failure_rate_limit.json`). Conductor may type into it, as after a `Stop`. It moves past a
+    refusal of the guard, so the Card's Stop names the error.
   - Every other hook, such as a `PreToolUse` of another tool, a `PostToolUse` while no dialog is open, or a
     `Notification` of an idle prompt, changes no state. So a tool call never hides the sender of the prompt before it.
 
@@ -124,10 +128,19 @@ defmodule Conductor.Core.EngineerState do
   def state(%Engineer{hook: hook}) when is_binary(hook), do: :idle
   def state(_engineer), do: nil
 
-  @doc "True when the session of `engineer` ended its turn and waits for a prompt: the state of `Stop`."
+  @doc """
+  True when the session of `engineer` ended its turn and waits for a prompt, so Conductor may type into it: the state of
+  `Stop`, and of an API error (`api_error?/1`, conductor#746). It does not say that the session answered its prompt:
+  only a `Stop` does (`Conductor.Core.Facts.Unanswered`).
+  """
   @spec between_turns?(Engineer.t() | nil) :: boolean()
   def between_turns?(%Engineer{hook: "Stop"}), do: true
-  def between_turns?(_engineer), do: false
+  def between_turns?(engineer), do: api_error?(engineer)
+
+  @doc "True when the newest turn of `engineer` ended on an API error that is no lost login (conductor#746)."
+  @spec api_error?(Engineer.t() | nil) :: boolean()
+  def api_error?(%Engineer{hook: "StopFailure", logged_out: false}), do: true
+  def api_error?(_engineer), do: false
 
   # A subagent's hook changes no state.
   defp state(engineer, %EngineerHook{agent_id: agent}) when is_binary(agent), do: engineer
@@ -148,6 +161,10 @@ defmodule Conductor.Core.EngineerState do
   defp state(engineer, %EngineerHook{hook: "StopFailure", error: error} = hook)
        when error in @login_errors,
        do: put(engineer, hook, text: hook.text, logged_out: true)
+
+  # Any other API error (conductor#746).
+  defp state(engineer, %EngineerHook{hook: "StopFailure"} = hook),
+    do: put(engineer, hook, text: failed(hook), logged_out: false)
 
   # A later notice of an open dialog keeps the dialog's start (conductor#536).
   defp state(
@@ -174,6 +191,13 @@ defmodule Conductor.Core.EngineerState do
     do: %{engineer | jobs: engineer.jobs + 1}
 
   defp state(engineer, _hook), do: engineer
+
+  # The text of a turn that ended on an API error: the error, then the last message of the session.
+  defp failed(%EngineerHook{error: error, text: text}) do
+    ["The turn ended on the error #{error || "unknown"}.", text]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" ")
+  end
 
   # The jobs of the session after a tool's end: one more for a Bash call in the background.
   defp jobs(engineer, %EngineerHook{background?: true}), do: engineer.jobs + 1

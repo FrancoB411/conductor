@@ -19,7 +19,8 @@ defmodule Conductor.Core.Facts.Unanswered do
   2. `ran/2`: a `notify_engineer` that is done moves its Comment to `told`. The new session of a `restart_engineer` reads
      the whole Card, so each Comment is `told`. A `start_engineer` says only that the Engineer runs: it is done too when
      the session ran already.
-  3. `turn_ended/1`: the end of a turn answers each `told` Comment.
+  3. `turn_ended/1`: the end of a turn (`Stop`) answers each `told` Comment. A turn that ends on an API error
+     (`StopFailure`) answers none (conductor#746).
   4. `engineer/2`: an `Engineers` Fact says whether the Engineer runs.
 
   After a restart of Conductor, `of_jobs/3` rebuilds the Fact from the job queue, which holds each notice, and from the
@@ -30,7 +31,6 @@ defmodule Conductor.Core.Facts.Unanswered do
   A new session of the Engineer, or the end of the Engineer, ends that wait.
   """
 
-  alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Notices
 
@@ -103,7 +103,7 @@ defmodule Conductor.Core.Facts.Unanswered do
   @doc """
   The Fact of `card` after a restart of Conductor, from `jobs`, its kept `notify_engineer` jobs, and `session`, the
   saved state of its Engineer's session or nil: `[]` when each Comment is answered. A Comment of a job that ran is
-  answered when the session ended a turn after that run.
+  answered when the session ended a turn with a `Stop` after that run.
   """
   @spec of_jobs(String.t(), [job()], Engineer.t() | nil) :: [t()]
   def of_jobs(card, jobs, session) do
@@ -122,10 +122,11 @@ defmodule Conductor.Core.Facts.Unanswered do
     if fact.untold == [] and fact.told == [], do: [], else: [fact]
   end
 
-  # True when the session ended a turn after the run at `at`. A job of an older release names no time, so it holds no
+  # True when the session ended a turn with a `Stop` after the run at `at`: an API error answers nothing, though
+  # Conductor may then type into the session (conductor#746). A job of an older release names no time, so it holds no
   # merge.
   defp answered?(nil, _session), do: true
 
-  defp answered?(at, session),
-    do: EngineerState.between_turns?(session) and DateTime.to_unix(session.at) > at
+  defp answered?(at, %Engineer{hook: "Stop", at: ended}), do: DateTime.to_unix(ended) > at
+  defp answered?(_at, _session), do: false
 end

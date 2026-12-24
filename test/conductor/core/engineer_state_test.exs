@@ -242,7 +242,8 @@ defmodule Conductor.Core.EngineerStateTest do
     end
   end
 
-  # conductor#564, the rule "A StopFailure with a login error makes the session logged out until its next prompt"
+  # conductor#564, the rule "A StopFailure with a login error makes the session logged out until its next prompt", or
+  # until a StopFailure of another error (conductor#746)
   # (guides/architecture/card-lifecycle.md, "Stop Causes"). Claude Code sends `StopFailure` with the error
   # `authentication_failed` in place of `Stop` when the login of the session fails (test/fixtures/hooks/stop_failure_login.json).
   # The hooks of the law of a lost login: the login errors, another error, a subagent's, and the hooks around them.
@@ -258,6 +259,14 @@ defmodule Conductor.Core.EngineerStateTest do
     dialog: {"Notification", [notification: "permission_prompt"]},
     tool: {"PostToolUse", [tool: "Bash"]}
   }
+
+  # The hooks of `kinds`, one each second.
+  defp login_hooks(kinds) do
+    for {kind, at} <- Enum.with_index(kinds) do
+      {name, fields} = @login_hooks[kind]
+      hook(name, at, fields)
+    end
+  end
 
   describe "a lost login (conductor#564)" do
     defp login_failure(seconds, error \\ "authentication_failed"),
@@ -301,20 +310,88 @@ defmodule Conductor.Core.EngineerStateTest do
     end
 
     # The law of the rule: over any order of hooks, the session is logged out exactly when a StopFailure of the main
-    # agent with a login error came after its newest prompt.
-    property "any order of hooks: logged out from a login StopFailure until the next prompt" do
+    # agent with a login error came after its newest prompt and its newest StopFailure of another error (conductor#746).
+    property "any order of hooks: logged out from a login StopFailure until the next prompt or another API error" do
       check all(kinds <- list_of(member_of(Map.keys(@login_hooks)), max_length: 10)) do
-        hooks =
-          for {kind, at} <- Enum.with_index(kinds) do
-            {name, fields} = @login_hooks[kind]
-            hook(name, at, fields)
-          end
+        after_prompt =
+          kinds |> Enum.reverse() |> Enum.take_while(&(&1 not in [:prompt, :other_failure]))
 
-        after_prompt = kinds |> Enum.reverse() |> Enum.take_while(&(&1 != :prompt))
         logged_out? = Enum.any?(after_prompt, &(&1 in [:login_failure, :org_failure]))
-        state = run(hooks)
+        state = kinds |> login_hooks() |> run()
 
         assert (state != nil and state.logged_out) == logged_out?, inspect(kinds)
+      end
+    end
+  end
+
+  # conductor#746, the rule "A StopFailure of any error ends the turn" (guides/architecture/loop-and-state.md, section
+  # 3). Claude Code sends it in place of `Stop` when its API fails (test/fixtures/hooks/stop_failure_rate_limit.json).
+  describe "a turn that ends on an API error (conductor#746)" do
+    defp api_error(seconds, error, text \\ "API Error: 429"),
+      do: hook("StopFailure", seconds, error: error, text: text)
+
+    test "One: it ends the turn: idle, between turns, with the error and the last message" do
+      state = run([hook("UserPromptSubmit", 0, from: "conductor"), api_error(5, "rate_limit")])
+
+      assert %Engineer{hook: "StopFailure", logged_out: false} = state
+      assert state.at == DateTime.add(@t0, 5)
+      assert state.text == "The turn ended on the error rate_limit. API Error: 429"
+      assert EngineerState.state(state) == :idle
+      assert EngineerState.between_turns?(state)
+      assert EngineerState.api_error?(state)
+    end
+
+    test "Boundaries: an error with no name and no message still ends the turn" do
+      state = run([hook("UserPromptSubmit", 0, from: "owner"), api_error(5, nil, nil)])
+      assert state.text == "The turn ended on the error unknown."
+      assert EngineerState.between_turns?(state)
+    end
+
+    test "a StopFailure of a subagent changes no state" do
+      working = run([hook("UserPromptSubmit", 0, from: "owner")])
+
+      for error <- ["rate_limit", "authentication_failed", nil] do
+        subagent = hook("StopFailure", 5, error: error, agent_id: "agent-1", text: "Failed.")
+        assert %{EngineerState.next(working, subagent) | seq: 1} == working
+      end
+    end
+
+    test "a Stop, a lost login, a prompt and no hook are no API error" do
+      refute EngineerState.api_error?(nil)
+
+      for last <- [
+            hook("Stop", 9),
+            hook("UserPromptSubmit", 9, from: "owner"),
+            hook("StopFailure", 9, error: "authentication_failed")
+          ],
+          do: refute(EngineerState.api_error?(run([api_error(5, "rate_limit"), last])))
+    end
+
+    test "it moves past a refusal of the guard, and keeps the count of the background jobs" do
+      job = hook("PostToolUse", 1, tool: "Bash", background?: true)
+
+      refusal =
+        hook("PermissionDenied", 2,
+          refusal: %Refusal{card: @card, tool: "Bash", command: "npm i", reason: "[X]"}
+        )
+
+      assert %Engineer{refused: nil, stuck: nil, jobs: 1} =
+               run([job, refusal, api_error(5, "rate_limit")])
+    end
+
+    # The law of the rule: whatever came before, the session is idle and not logged out.
+    property "any order of hooks that ends on a StopFailure with no login error: idle and not logged out" do
+      check all(
+              kinds <- list_of(member_of(Map.keys(@login_hooks)), max_length: 10),
+              error <-
+                member_of(
+                  ~w(rate_limit billing_error server_error max_output_tokens unknown) ++ [nil]
+                )
+            ) do
+        state = run(login_hooks(kinds) ++ [api_error(20, error)])
+        assert EngineerState.state(state) == :idle, inspect(kinds)
+        assert EngineerState.between_turns?(state), inspect(kinds)
+        refute state.logged_out, inspect(kinds)
       end
     end
   end

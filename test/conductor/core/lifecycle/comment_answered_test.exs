@@ -115,6 +115,12 @@ defmodule Conductor.Core.Lifecycle.CommentAnsweredTest do
       working = %{session | hook: "UserPromptSubmit"}
       assert [%{told: ["comment:1"]}] = Unanswered.of_jobs("c#1", [hd(jobs)], working)
       assert Unanswered.of_jobs("c#1", [hd(jobs)], session) == []
+
+      # A turn that ended on an API error answered nothing (conductor#746), whichever error it was.
+      for logged_out <- [false, true] do
+        failed = %{session | hook: "StopFailure", logged_out: logged_out}
+        assert [%{told: ["comment:1"]}] = Unanswered.of_jobs("c#1", [hd(jobs)], failed)
+      end
     end
   end
 

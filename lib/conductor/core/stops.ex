@@ -44,6 +44,10 @@ defmodule Conductor.Core.Stops do
      until the Command's result comes. Past the acting budget (`acting_budget`, 10 minutes) the Command hangs:
      `conductor-error` from the end of the budget, whose text names the Command. A Card that moves keeps its own
      state and time, and an open dialog of the Engineer stays the Owner's `owner-decision`.
+  6c. The Card is in Build, and the newest turn of its Engineer ended on an API error, such as `rate_limit`
+     (`EngineerState.api_error?/1`, conductor#746): `tech-lead-decision`, from the end of that turn. Its text names the
+     error, also when the Engineer has an open question. It comes before the Rules of CI, of the queues and of the
+     background jobs: whatever they wait on, the Engineer did not finish its turn. The next prompt ends the Stop.
   7. The code review of the Card's newest commit still blocks after the last fix try: its walk stops at
      `CodeReviewPassed` with Fail: `tech-lead-decision` (conductor#165, conductor#650). The TechLead reads the review
      and decides. An Irreversible Card with no grant of its merge stops its walk at `Reversible` with Wait, in Build:
@@ -136,8 +140,8 @@ defmodule Conductor.Core.Stops do
   ended by the Engineer (conductor#512).
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState.state/1`, conductor#121,
-  conductor#536): it works after a prompt, it is idle after the end of its turn, and it asks while a dialog is open. An
-  Engineer whose session sent no hook that sets its state gives no Stop from Rule 11 on while it starts (Rule 10), and
+  conductor#536): it works after a prompt, it is idle after the end of its turn, also on an API error, and it
+  asks while a dialog is open. An Engineer whose session sent no hook that sets its state gives no Stop from Rule 11 on while it starts (Rule 10), and
   `engineer-not-started` after the start budget.
 
   Each Stop names the one Actor who ends it (`ender/1`, `Known.ender/2`, conductor#650), and only that Actor hears of
@@ -720,6 +724,10 @@ defmodule Conductor.Core.Stops do
     end
   end
 
+  # The newest turn of the Engineer ended on an API error (Rule 6c, conductor#746). A lost login has its own Rule above.
+  defp rules(%{stage: :build, engineer: %Engineer{hook: "StopFailure", at: at}}, _now),
+    do: {"tech-lead-decision", at}
+
   # The code review of the newest commit still blocks after the last fix try: the walk stops at CodeReviewPassed with
   # Fail (conductor#165, conductor#531), and the TechLead decides (conductor#650), in Build since the review runs there
   # (conductor#630), whatever the Engineer runs. A Card in Build that the Build queue holds waits its turn for an
@@ -963,9 +971,14 @@ defmodule Conductor.Core.Stops do
     if asking?(view.engineer), do: text(nil, view), else: String.slice(step, 0, @text_length)
   end
 
-  # An Engineer's open question (conductor#650): the TechLead's to-do list quotes it.
-  defp text("tech-lead-decision", %{question: question}) when is_binary(question),
-    do: String.slice(question, 0, @text_length)
+  # An Engineer's open question (conductor#650): the TechLead's to-do list quotes it, unless the Engineer's turn ended
+  # on an API error, which its own text names (conductor#746).
+  defp text("tech-lead-decision", %{question: question, engineer: engineer} = view)
+       when is_binary(question) do
+    if EngineerState.api_error?(engineer),
+      do: text(nil, view),
+      else: String.slice(question, 0, @text_length)
+  end
 
   defp text(_cause, %{engineer: engineer}),
     do: engineer && engineer.text && String.slice(engineer.text, 0, @text_length)
