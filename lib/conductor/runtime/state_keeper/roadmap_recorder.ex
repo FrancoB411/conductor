@@ -5,7 +5,7 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
 
   - `roadmap/1`: the roadmap graph of the newest `Dependencies` Fact (`Conductor.Core.Roadmap.groups/1`), and for each
     open Card on the Board, in any repo, its milestone and its neighbours (`Conductor.Core.Roadmap.neighbours/2`), for
-    the dependency tray (conductor#427, conductor#465).
+    the dependency tray (conductor#427, conductor#465). Its `read?` says whether a read came (conductor#745).
   """
 
   alias Conductor.Core.OwnerTime
@@ -27,10 +27,14 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
   its Cards waits on (the `Dependencies` Fact's `members` and `other_blockers`), with the pill of a closed Card. Each
   closed milestone of `milestones` keeps `closed_on`, the date of its close in the Owner's day, for the Shipped panel
   (conductor#499).
+
+  `read?` is false while the milestones are unknown: the config names a roadmap, and no `Dependencies` Fact came since
+  the start. With no roadmap in the config no read ever comes, so `read?` is true (conductor#745).
   """
   @spec roadmap(map() | nil) :: map()
   def roadmap(nil),
     do: %{
+      read?: Application.get_env(:conductor, :roadmap) == nil,
       titles: %{},
       ready: [],
       one: [],
@@ -48,6 +52,7 @@ defmodule Conductor.Runtime.StateKeeper.RoadmapRecorder do
     dependencies
     |> Roadmap.groups()
     |> Map.merge(%{
+      read?: true,
       titles: titles(dependencies.cards),
       cards: links(dependencies.board),
       milestones: Map.new(dependencies.milestones, &with_closed_on/1),

@@ -335,7 +335,8 @@ defmodule Conductor.Runtime.StateKeeper do
   @doc """
   The roadmap graph of the newest `Dependencies` Fact, which the StateKeeper keeps in memory only (conductor#182;
   `StateKeeper.ProgressView.roadmap/1`): the milestone with its count, the title of each open Card, and the open Cards
-  by how many open Cards each waits on. No milestone and no Card before the first Fact.
+  by how many open Cards each waits on. No milestone and no Card before the first Fact; `read?` tells that state from
+  a project with no milestone (conductor#745).
   """
   @spec roadmap() :: {:ok, map()} | {:error, term()}
   def roadmap, do: read_stops(:roadmap)

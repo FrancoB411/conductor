@@ -289,6 +289,7 @@ defmodule Conductor.Features.Conductor582Test do
       owner: [],
       tech_lead: [],
       roadmap: %{
+        read?: true,
         titles: %{},
         ready: [],
         one: [],
