@@ -1,7 +1,7 @@
 defmodule Conductor.Laws.StopsTest do
   @moduledoc """
   The laws of the Stops (conductor#491, conductor#492, conductor#512, conductor#516, conductor#542, conductor#575,
-  conductor#649, conductor#673), as
+  conductor#649, conductor#673, conductor#747), as
   properties over Card states and Command results:
 
   - Each Stop names the one Actor who ends it (conductor#650): for each Cause, the words of the Cause, the two to-do
@@ -51,6 +51,9 @@ defmodule Conductor.Laws.StopsTest do
   - A Stop that no person ends names the ender of its Cause (conductor#536): a Stop whose Cause CI, the Build queue or
     Conductor ends (`Known.ender/2`) ends by that ender, when no prompt, no dialog answer and no close of the Card ends
     it.
+
+  - A ci-running Stop stays open until CI ends or a newer push comes (conductor#747): a turn of the Engineer or a
+    Command within the acting budget changes no open `ci-running` Stop, and each push ends one Stop at most.
 
   The laws draw each Cause from the budget keys in config, the one list of Causes (conductor#536).
 
@@ -1016,6 +1019,102 @@ defmodule Conductor.Laws.StopsTest do
           view.over == nil and not prompt?,
           do: assert(by == Known.ender(open, false), seen)
     end
+  end
+
+  #   Rule: A ci-running Stop stays open until CI ends or a newer push comes (conductor#747)
+  #     Given any open Card whose walk stops at a Check of CI, with an open ci-running Stop and no push after its start
+  #     When the Engineer works, and Conductor runs a Command within the acting budget or none
+  #     Then the Stops change nothing
+  #   Scenario: A Comment comes while CI runs (conductor#747)
+  #   Scenario: Conductor runs a Command while CI runs (conductor#747)
+  property "a ci-running Stop stays open while the Engineer works, with no newer push" do
+    check all(
+            state <- waits_on_ci(),
+            hook <- member_of(["UserPromptSubmit", "PostToolUse"]),
+            stop_age <- integer(0..7200),
+            older <- one_of([constant(nil), integer(0..3600)]),
+            hook_age <- integer(0..7200),
+            acting <- member_of([nil, :fresh]),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      state = Map.merge(state, %{hook: hook, pushed_age: older && stop_age + older})
+      view = ci_view(state, hook_age, acting)
+      open = %{cause: "ci-running", began_at: DateTime.add(@now, -stop_age), text: "Pushed."}
+
+      assert Stops.changes(open, view, @now) == [],
+             inspect({state, stop_age, hook_age, acting})
+    end
+  end
+
+  #   Rule: Each push ends one ci-running Stop at most (conductor#747)
+  #     Given the same Card with a push after the start of its Stop, whose CI runs
+  #     When Clock Facts come, each with an Engineer that works or is idle, and a Command in flight or none
+  #     Then the first one ends the Stop at the time of the push, and no later one ends the Stop after it
+  #   Scenario: The Engineer pushes again (conductor#747)
+  property "a newer push ends a ci-running Stop once" do
+    check all(
+            state <- waits_on_ci(),
+            pushed_age <- integer(0..3600),
+            before <- integer(1..3600),
+            steps <-
+              list_of(
+                tuple({
+                  member_of(["UserPromptSubmit", "PostToolUse", "Stop"]),
+                  integer(0..7200),
+                  member_of([nil, :fresh])
+                }),
+                min_length: 1,
+                max_length: 6
+              ),
+            max_runs: LawCases.max_runs(1_000)
+          ) do
+      # CI runs, and the Card is read, so each idle Engineer waits on CI.
+      state =
+        Map.merge(state, %{ci: "pending", read?: true, waiting: [], pushed_age: pushed_age})
+
+      pushed = DateTime.add(@now, -pushed_age)
+      open = %{cause: "ci-running", began_at: DateTime.add(pushed, -before), ended_at: nil}
+
+      stops =
+        for {hook, hook_age, acting} <- steps, reduce: [open] do
+          stops ->
+            view =
+              %{state | hook: hook}
+              |> ci_view(hook_age, acting)
+              |> Map.put(:ended_at, last_end(stops))
+
+            current = Enum.find(stops, &(&1.ended_at == nil))
+            apply_changes(stops, current, Stops.changes(current, view, @now))
+        end
+
+      seen = inspect({state, before, steps, stops})
+      assert [%{ended_at: ^pushed} | later] = stops, seen
+      assert length(later) <= 1, seen
+
+      for stop <- later do
+        assert %{cause: "ci-running", ended_at: nil} = stop, seen
+        refute DateTime.before?(stop.began_at, pushed), seen
+      end
+    end
+  end
+
+  # An open Card whose walk stops at a Check of CI: its CI has no status or runs, or a required check has no status.
+  defp waits_on_ci do
+    card_state()
+    |> map(&%{&1 | stage: :build, closed?: false, head: "head-2", checks: "head-2"})
+    |> bind(fn state ->
+      map(member_of([:build, :review]), &%{state | stage: &1})
+    end)
+    |> filter(&(entry(&1).walk[:check] in [RequiredChecksReported, CIEnded]))
+  end
+
+  # The view of `state` at @now, with the Engineer's newest hook `hook_age` seconds before, and a Command in flight or
+  # none.
+  defp ci_view(state, hook_age, acting) do
+    @card
+    |> StopView.of(known(state, []))
+    |> Map.update!(:engineer, &with_jobs(&1, 0, hook_age))
+    |> Map.put(:acting, acting(acting))
   end
 
   # The start of the wait of a Card: the queue of its Command in flight, or else the later of its state's start (the

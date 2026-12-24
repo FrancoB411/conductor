@@ -47,8 +47,9 @@ defmodule ConductorWeb.ProgressLiveTest do
     BoardActions.start_board()
   end
 
-  # The Stop on CI shows after 2 minutes and ends at the next prompt. The StateKeeper publishes each StopChanged Event
-  # on the EventBus, and the page that the Owner opened once draws each new state: no second `live/2`.
+  # The Stop on CI shows after 2 minutes and ends when CI ends (conductor#747). The StateKeeper publishes each
+  # StopChanged Event on the EventBus, and the page that the Owner opened once draws each new state: no second
+  # `live/2`.
   test "the open page shows the new state of a lane when the Card's Stop changes, with no reload",
        %{card: card} do
     StopsPass.run(DateTime.add(@t0, -60))
@@ -74,6 +75,8 @@ defmodule ConductorWeb.ProgressLiveTest do
     assert has_element?(view, lane <> "-time", "3m")
 
     HookPass.send(card, "UserPromptSubmit", DateTime.add(@t0, 4 * 60), %{"prompt" => "Go on."})
+    Fake.ci_failed(card)
+    reconcile()
     StopsPass.run(DateTime.add(@t0, 5 * 60))
     assert_receive {:event, %StopChanged{card: ^card, change: :ended}}
     _html = loaded(view)

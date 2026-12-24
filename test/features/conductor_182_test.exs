@@ -271,12 +271,15 @@ defmodule Conductor.Features.Conductor182Test do
     :ok
   end
 
-  # The Stop shows after 2 minutes, becomes a Delay past its 30-minute budget, and ends at the next prompt.
+  # The Stop shows after 2 minutes, becomes a Delay past its 30-minute budget, and ends when CI ends. A
+  # prompt does not end it (conductor#747).
   defwhen ~r/^Conductor handles the Stop\z/, _, %{card: card} do
     Flow.with_flow(fn ->
       pass(later(@t0, 3 * 60))
       pass(later(@t0, 30 * 60 + 10))
       HookPass.send(card, "UserPromptSubmit", later(@t0, 31 * 60), %{"prompt" => "Go on."})
+      Fake.ci_failed(card)
+      reconcile()
       pass(later(@t0, 31 * 60 + 10))
     end)
 

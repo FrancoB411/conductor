@@ -109,6 +109,10 @@ defmodule Conductor.Core.Stops do
      starts with `OWNER STEP:`, conductor#674), the red CI waits on the Owner: `owner-decision`, whose text names each
      step. Green CI on the newest commit ends it. A pull request whose newest commit has no CI status yet, such as the new commit of an
      `update_branch`, waits on CI too: `ci-running` (conductor#496).
+     A `ci-running` Stop belongs to one push (conductor#747). It stays open while the walk stops at a Check of CI and
+     no newer push came (`pushed_at`): a turn of the Engineer or a Command within the acting budget does not end it. It
+     ends at the time of a newer push, and the wait on the new CI is a second Stop. Else CI ends it, at the Clock Fact
+     that first shows that end. A Stop past "No CI started after" (Rule 15) follows the Engineer as each other Stop.
   17. The Card is in Build, its Engineer is idle, and the Card has no pull request and no CI: `tech-lead-decision`
      (conductor#121, conductor#650). Only a person moves such a Card on, whatever the Engineer's words, such as "I'm
      blocked: a person must change AGENTS.md", and the TechLead reads it first. An idle Engineer whose own background
@@ -266,6 +270,7 @@ defmodule Conductor.Core.Stops do
     stop the Card's Engineer. nil while the work goes on.
   - `ci`: its CI result.
   - `pull`: the number of its pull request.
+  - `pushed_at`: the Git host's time of the newest push to its open pull request (conductor#747).
   - `unlinked`: the open pull request on its branch that the Git host does not link to it, with the Card.
   - `engineer`: the Engineer of its running session.
   - `green_since`: the time since its pull request is green in Review.
@@ -308,6 +313,7 @@ defmodule Conductor.Core.Stops do
           required(:ci) => String.t() | nil,
           optional(:unlinked) => %{card: String.t(), pull: pos_integer()} | nil,
           optional(:pull) => pos_integer() | nil,
+          optional(:pushed_at) => DateTime.t() | nil,
           required(:engineer) => Engineer.t() | nil,
           required(:green_since) => DateTime.t() | nil,
           required(:conductor_error) => String.t() | nil,
@@ -379,16 +385,19 @@ defmodule Conductor.Core.Stops do
   The changes to the Stops of the Card of `view` at `now`, with `open` its open Stop or nil: none while the Cause and
   its start stay the same, and none while an unread Fact hides the Cause (conductor#491). A Stop ends at the time that its end is known (a prompt, or the Engineer's next turn end),
   else at `now`, and the next Stop starts at that same time. A new Stop never starts before the end of the Card's newest ended Stop (`ended_at`),
-  so no two Stops of a Card overlap. An open `conductor-error` Stop whose failed Command or error changed gets its new
+  so no two Stops of a Card overlap. An open `ci-running` Stop that CI can still end stays until CI ends or a newer push
+  comes (conductor#747). An open `conductor-error` Stop whose failed Command or error changed gets its new
   text.
   """
   @spec changes(open() | nil, view(), DateTime.t()) :: [change()]
   def changes(nil, view, now) do
+    view = seen_push(view, now)
     {cause, since} = view |> cause(now) |> budget_known(nil)
     start(cause, since || now, view)
   end
 
   def changes(open, view, now) do
+    view = seen_push(view, now)
     {cause, since} = view |> left_stop(open, now) |> cause(now) |> budget_known(open)
 
     # None while an unread Fact hides the Cause, but the end of a refusal's Stop that the Engineer moved past
@@ -399,11 +408,27 @@ defmodule Conductor.Core.Stops do
     end
   end
 
+  # The view with no push after `now`: the clock of the Git host can be ahead of Conductor's, and no Stop starts or ends
+  # after its Clock Fact (conductor#747).
+  defp seen_push(view, now),
+    do: if(after?(Map.get(view, :pushed_at), now), do: %{view | pushed_at: nil}, else: view)
+
   # The view with the time at which the Card leaves the state of its open Stop, when that Stop is not Conductor's own
   # `conductor-error` (conductor#649): if the Card now waits on Conductor's next Command, that wait starts at this
-  # Clock Fact, the read that first shows it, and not at an older done Command.
+  # Clock Fact, the read that first shows it, and not at an older done Command. A `ci-running` Stop stays open over the
+  # turns of the Engineer (conductor#747), so the end of CI, and not an older hook, starts the state after it.
   defp left_stop(view, %{cause: "conductor-error"}, _now), do: view
-  defp left_stop(view, _open, now), do: Map.put(view, :left_stop_at, now)
+
+  defp left_stop(view, open, now) do
+    view = Map.put(view, :left_stop_at, now)
+
+    if ci_wait?(open) and walk_cause(view) != "ci-running",
+      do: Map.put(view, :ci_ended_at, now),
+      else: view
+  end
+
+  # True for an open Stop that CI can still end: not one past "No CI started after".
+  defp ci_wait?(open), do: open.cause == "ci-running" and not stalled?(open)
 
   # A green Card whose merge budget is unknown (conductor#537): an open `merge-not-run` Stop stays, as its end is
   # unknown. With any other open Stop, or none, the Card is within its budget, so no Stop starts.
@@ -411,9 +436,23 @@ defmodule Conductor.Core.Stops do
   defp budget_known({"merge-not-run", :unknown}, _open), do: {nil, nil}
   defp budget_known(cause, _open), do: cause
 
-  # The changes when the Cause is known: the end at the time that the new state began, the new text of the same Cause,
-  # or the end now.
-  defp moved(open, {cause, since}, view, now) do
+  # The changes when the Cause is known: those of a wait on the CI of one push (conductor#747), else those of the new
+  # state.
+  defp moved(open, {cause, since} = state, view, now) do
+    cond do
+      newer_push?(open, cause, view) ->
+        [{:end, view.pushed_at, ender(open)} | start(cause, since || view.pushed_at, view)]
+
+      same_ci?(open, state, view) ->
+        []
+
+      true ->
+        new_state(open, state, view, now)
+    end
+  end
+
+  # The end at the time that the new state began, the new text of the same Cause, or the end now.
+  defp new_state(open, {cause, since}, view, now) do
     cond do
       after?(since, open.began_at) ->
         [{:end, since, ended_by(open, cause, view)} | start(cause, since, view)]
@@ -425,6 +464,27 @@ defmodule Conductor.Core.Stops do
         [{:end, now, ended_by(open, cause, view)} | start(cause, now, view)]
     end
   end
+
+  # True when a push after the start of `open`, a wait on CI, ends it (conductor#747). A Card that waits on something
+  # else than CI ends the Stop by its own Rule.
+  defp newer_push?(open, cause, view),
+    do:
+      ci_wait?(open) and cause in [nil, "ci-running"] and view.over == nil and
+        after?(Map.get(view, :pushed_at), open.began_at)
+
+  # True while `open` still waits on the CI of its push (conductor#747): the walk stops at a Check of CI, and the Card
+  # waits on CI, its Engineer works, or a Command runs within the acting budget.
+  defp same_ci?(open, {cause, _since} = state, %{over: nil, stage: stage} = view)
+       when stage in [:build, :review] and cause in [nil, "ci-running"],
+       do: ci_wait?(open) and walk_cause(view) == "ci-running" and not no_ci?(open, state, view)
+
+  defp same_ci?(_open, _state, _view), do: false
+
+  # True when "No CI started after" passed after the start of `open`: a new Stop starts, which names the checks.
+  defp no_ci?(open, {"ci-running", since}, %{unreported: %{over: since}}),
+    do: after?(since, open.began_at)
+
+  defp no_ci?(_open, _state, _view), do: false
 
   @doc """
   The notices of `open`, the open Stop of a Card or nil, when `changes` (of `changes/3`) are written at `now`. An end
@@ -783,16 +843,21 @@ defmodule Conductor.Core.Stops do
   defp rules(%{engineer: engineer} = view, now) do
     case EngineerState.state(engineer) do
       :working ->
-        {nil, engineer.at}
+        {nil, state_since(engineer, view)}
 
       :asking ->
         {"owner-decision", engineer.at}
 
       _idle ->
         cause = idle(engineer, view)
-        {cause, since(cause, view, now, engineer && engineer.at)}
+        {cause, since(cause, view, now, state_since(engineer, view))}
     end
   end
+
+  # The start of the state of a Card whose Engineer works or is idle: the Engineer's newest hook, or the Clock Fact that
+  # shows the end of the CI that the Card waited on (`left_stop/3`, conductor#747). nil for no Engineer.
+  defp state_since(_engineer, %{ci_ended_at: at}), do: at
+  defp state_since(engineer, _view), do: time(engineer)
 
   defp asking?(engineer), do: EngineerState.state(engineer) == :asking
 
@@ -869,9 +934,14 @@ defmodule Conductor.Core.Stops do
   defp start(:unknown, _at, _view), do: []
 
   defp start(cause, at, view) when cause in @causes do
-    at = later(at, Map.get(view, :ended_at))
+    at = at |> later(Map.get(view, :ended_at)) |> later(pushed(cause, view))
     [{:start, %{cause: cause, began_at: at, text: text(cause, view, at)}}]
   end
+
+  # A wait on CI starts at the newest push or after it, such as the push of an `update_branch` after the Engineer's turn
+  # (conductor#747): so an older push never ends it.
+  defp pushed("ci-running", view), do: Map.get(view, :pushed_at)
+  defp pushed(_cause, _view), do: nil
 
   # The later of two times; `at` when `floor` is nil.
   defp later(at, nil), do: at
@@ -1019,7 +1089,12 @@ defmodule Conductor.Core.Stops do
   # Conductor, which ends the Stop's Cause (`Known.ender/2`, conductor#536); the Engineer, which worked by itself and
   # stopped again; or another Fact of the Card.
   defp ended_by(open, cause, view) do
-    if moved_past?(open, view), do: "engineer", else: ended_by_fact(open, cause, view)
+    cond do
+      moved_past?(open, view) -> "engineer"
+      # A prompt does not end a wait on CI (conductor#747).
+      ci_wait?(open) and view.over == nil -> ender(open)
+      true -> ended_by_fact(open, cause, view)
+    end
   end
 
   defp ended_by_fact(_open, nil, %{engineer: %Engineer{hook: "UserPromptSubmit", from: from}}),

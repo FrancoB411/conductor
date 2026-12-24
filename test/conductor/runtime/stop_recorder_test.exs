@@ -56,9 +56,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
     keeper = Process.whereis(StateKeeper)
 
-    # The Engineer stops again: the ci-running Stop ends, and the next one starts. Its words do not count
-    # (conductor#94), so the next one is ci-running too.
+    # CI fails: the ci-running Stop ends, and the next one starts. The words of the Engineer's later turn do not count
+    # (conductor#94), so the next one is ci-failed.
     stop_line(card, DateTime.add(@t0, 60), "Which one do you want?")
+    Fake.ci_failed(card)
     reconcile()
 
     log = capture_log(fn -> StopsPass.run(DateTime.add(@t0, 70)) end)
@@ -74,7 +75,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     # CI ends a ci-running Stop, so its end names CI, also after a later turn of the Engineer (conductor#536).
     assert [
              %Stop{cause: "ci-running", ended_by: "ci"},
-             %Stop{cause: "ci-running", text: "Which one do you want?"}
+             %Stop{cause: "ci-failed", text: "Which one do you want?"}
            ] = stops(card)
   end
 

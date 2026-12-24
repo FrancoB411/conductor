@@ -21,8 +21,8 @@ defmodule Conductor.Core.Measures do
   **A wait in the Build queue** is an `engineer-waiting` Stop. A Card that Conductor started with no such Stop waited 0
   seconds. A Card with no Stop and no start in the Action log has no data.
 
-  **A CI round** is one `ci-running` Stop that CI ends (`Conductor.Core.Stops.ender/1`). A Stop past "No CI started
-  after" waits on the TechLead, as no CI ran, so it is no round.
+  **A CI round** is one `ci-running` Stop that CI ends (`Conductor.Core.Stops.ender/1`): the wait on the CI of one push
+  (conductor#747). A Stop past "No CI started after" waits on the TechLead, as no CI ran, so it is no round.
 
   **A failed change** is a merge with one of these results. A merge with two of them counts once:
 
