@@ -208,8 +208,7 @@ The Performance tray of the Progress page draws each of today's measures as a da
 ([conductor#582](https://git.dendral.net/dendral/conductor/issues/582)). Its design is item 8 of the approved mockup `progress-motion.html`, not the screen `progress.html`, so
 these parts have no screen to look like. The Owner compares each story page with the mockup. The info pop-up of a measure
 ([conductor#645](https://git.dendral.net/dendral/conductor/issues/645)) follows the approved design "Progress chart info pop-up".
-The tile "Cards done per day" ([conductor#733](https://git.dendral.net/dendral/conductor/issues/733)) is the same parts over the full width. The Owner chose it from two pictures on
-2026-12-23: "I like the shallower graph because it matches all the others and it's just as easy to read."
+The tile "Cards done per day" ([conductor#733](https://git.dendral.net/dendral/conductor/issues/733)) is the same parts over the full width. [The decision record](../../../docs/decisions/20261224040245-the-cards-of-each-day-come-from-the-saved-measures.md) says why.
 
 | Part | Module | Story | States |
 |---|---|---|---|
