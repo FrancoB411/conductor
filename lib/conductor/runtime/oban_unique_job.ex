@@ -55,9 +55,11 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   import Ecto.Query, only: [from: 2]
 
+  # The specs name a Card as `binary()`, not `String.t()`, so the module stays within the limit of its dependencies.
   alias Conductor.Core.Fingerprinter
   alias Conductor.Runtime.CommandModules
   alias Conductor.Runtime.ObanUniqueJob.Log
+  alias Conductor.Runtime.ObanUniqueJob.Remover
   alias Conductor.Scope
 
   # The name of each Command that runs for a Card off the Board too, as its job names it (`run_off_board: true`).
@@ -80,7 +82,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   module declares as its input (`Fingerprinter.key/2`, conductor#574), so it runs once for each input: the
   CommandPicker cannot hash, as Lynx models no SHA-256.
   """
-  @spec enqueue(command(), String.t()) :: :ok | :dropped
+  @spec enqueue(command(), binary()) :: :ok | :dropped
   def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command, reason)
       when is_binary(reason) do
     command = %{
@@ -97,7 +99,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   `run_off_board: true`, such as the Stop Command: the Owner took the Card off the Board, so no other Command may run
   for it (conductor#58). A Command that ran stays as it is.
   """
-  @spec cancel_queued(String.t()) :: :ok
+  @spec cancel_queued(binary()) :: :ok
   def cancel_queued(card) do
     {:ok, _count} =
       Oban.cancel_all_jobs(
@@ -111,6 +113,10 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
     :ok
   end
+
+  @doc "The session of `card` that started after a stop of its Engineer ran (`Remover.started_again/1`, conductor#741)."
+  @spec started_again(binary()) :: %{binary() => binary()}
+  defdelegate started_again(card), to: Remover
 
   # The seconds before the next try of a job: 5 minutes after its 1st try failed, then 25 minutes (conductor#309).
   @impl Oban.Worker
