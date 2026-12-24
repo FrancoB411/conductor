@@ -28,6 +28,7 @@ defmodule Conductor.Features.Conductor622Test do
   alias Conductor.Start.Program
   alias Conductor.StartCommand
   alias Conductor.Test.LinuxUserHeader
+  alias Conductor.Test.StartCopy
   alias Conductor.Tokens
 
   @endpoint ConductorWeb.Endpoint
@@ -84,6 +85,8 @@ defmodule Conductor.Features.Conductor622Test do
         {"SETUP_HELPER_TEST", "1"},
         {"SETUP_HELPER_ROOT", root},
         {"SETUP_HELPER_HOME", start.home},
+        {"CONDUCTOR_TOOLS_CONF",
+         Path.join(root, "opt/dendral-session-helper/session-tools.conf")},
         {"FAKE_NIX_STORE", Path.join(tmp, "nix/store")},
         {"FAKE_SYSTEMD_UNIT", Path.join(root, "etc/systemd/system/conductor.service")},
         {"FAKE_SYSTEMD_STATE", systemd <> ".state"},
@@ -286,6 +289,11 @@ defmodule Conductor.Features.Conductor622Test do
     File.rm!(helper(ctx))
     # The journal now holds the lines of this start only.
     File.write!(ctx.journal, "")
+
+    # The stand-in mix starts no copy: the last line of the reload starts one, which takes the Lock (conductor#738).
+    copy = StartCopy.works(ctx.start.home, ctx.start.sessions, 0, ctx.start.master)
+    unit = path(ctx, "etc/systemd/system/conductor.service")
+    File.write!(unit, "\nExecReload=#{copy}\n", [:append])
     {:ok, %{}}
   end
 
@@ -307,8 +315,8 @@ defmodule Conductor.Features.Conductor622Test do
     assert_engineer_start_allowed(ctx)
 
     # The running unit reloaded: the root step, then the start again. The command printed the journal of this start,
-    # then the state of the Lock.
-    assert out =~ "conductor: no copy holds the Lock"
+    # then the copy that holds the Lock.
+    assert out =~ "conductor: blue works at commit #{String.slice(ctx.start.master, 0, 7)}."
     assert lines(ctx.start.mix_log) |> Enum.count(&(&1 =~ "conductor.start")) == 2
 
     # The Engineer of a Card in Build starts on the helper that the root step installed again.
@@ -330,14 +338,15 @@ defmodule Conductor.Features.Conductor622Test do
   defthen ~r/^the start stops and names the setting and the missing program\z/,
           _,
           %{out: out, code: code, missing: missing} = ctx do
-    assert code == 0, out
+    # The stand-in mix ran no Conductor.Start, so the command only sees that no copy works (conductor#738).
+    assert code == 1, out
     started = StartCommand.start(ctx.start, program: &Program.check(&1, 30))
     assert {:error, reason} = started.result
     assert reason =~ "AI_TOOL_PROGRAM names #{missing}"
     assert ("start: " <> reason) in started.said
     # The start stopped before the build: no release was built, and no session started.
     refute Enum.any?(lines(ctx.start.mix_log), &(&1 =~ "release"))
-    refute File.exists?(ctx.start.tmux_log)
+    refute Enum.any?(lines(ctx.start.tmux_log), &(&1 =~ "new-session"))
   end
 
   # Scenario: The Owner stops Conductor and the Engineers keep working
