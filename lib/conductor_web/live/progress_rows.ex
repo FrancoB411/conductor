@@ -8,6 +8,7 @@ defmodule ConductorWeb.ProgressRows do
       holds it open when all its Cards are done (conductor#715);
     * each closed milestone of the Shipped panel, newest close first, with its close date and its graph (conductor#499);
     * each row of the two to-do lists;
+    * the tile "Cards done per day" (`ConductorWeb.CardsPerDay`, conductor#733);
     * the measures and the count of the Cards merged today (`ConductorWeb.ProgressMeasures`, conductor#582).
 
   Each time counts from the time of the last Clock Fact, which the lanes give.
@@ -18,6 +19,7 @@ defmodule ConductorWeb.ProgressRows do
   address that the GitHost Adapter gave in the `Dependencies` Fact.
   """
 
+  alias ConductorWeb.CardsPerDay
   alias ConductorWeb.MilestoneGraph
   alias ConductorWeb.ProgressMeasures
 
@@ -27,6 +29,7 @@ defmodule ConductorWeb.ProgressRows do
     titles = read.roadmap.titles
     home = home(read)
     {milestones, context} = milestones(read.roadmap, read.lanes, home)
+    merged_today = ProgressMeasures.merged_today(read.today)
 
     %{
       lanes: for(lane <- read.lanes, do: lane(lane, home)),
@@ -37,7 +40,8 @@ defmodule ConductorWeb.ProgressRows do
       tech_lead: for(item <- read.tech_lead, do: to_do(item, :tech_lead, titles, read.now)),
       roadmap: read.roadmap,
       measures: ProgressMeasures.of(read.today),
-      merged_today: ProgressMeasures.merged_today(read.today)
+      merged_today: merged_today,
+      cards_per_day: CardsPerDay.of(read.days, merged_today)
     }
   end
 

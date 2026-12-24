@@ -208,12 +208,13 @@ The Performance tray of the Progress page draws each of today's measures as a da
 ([conductor#582](https://git.dendral.net/dendral/conductor/issues/582)). Its design is item 8 of the approved mockup `progress-motion.html`, not the screen `progress.html`, so
 these parts have no screen to look like. The Owner compares each story page with the mockup. The info pop-up of a measure
 ([conductor#645](https://git.dendral.net/dendral/conductor/issues/645)) follows the approved design "Progress chart info pop-up".
+The tile "Cards done per day" ([conductor#733](https://git.dendral.net/dendral/conductor/issues/733)) is the same parts over the full width. [The decision record](../../../docs/decisions/20261224040245-the-cards-of-each-day-come-from-the-saved-measures.md) says why.
 
 | Part | Module | Story | States |
 |---|---|---|---|
 | Measure (`measure/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure.story.exs` | loading, on_goal, off_goal, far_off_goal, not_measured |
 | Info icon and pop-up of a measure (`measure_info/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/measure_info.story.exs` | off_scale, caveat, rising |
-| Chart of today's hours (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, on_goal, off_goal, far_off_goal, no_value_first, no_band |
+| Chart of the hours, or of days (`trend_line/1`) | `ConductorWeb.ScreenComponents` | `storybook/screen/trend_line.story.exs` | empty, one, on_goal, off_goal, far_off_goal, no_value_first, no_band, days |
 
 ## The visual test
 

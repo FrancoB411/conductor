@@ -14,7 +14,8 @@ defmodule Conductor.Runtime.Storage.Measure do
   than 400 days before (`StateKeeper.MeasureTable`).
 
   **Home:** none: Conductor computes each period on read, as conductor#581 does for today. Card conductor#636
-  deletes the table (docs/decisions/20261221001814-each-table-names-its-home.md).
+  deletes the table (docs/decisions/20261221001814-each-table-names-its-home.md). The tile "Cards done per day" reads its
+  full days from this table (conductor#733), so that Card first gives the tile another source, or keeps the table.
   """
 
   use Ecto.Schema

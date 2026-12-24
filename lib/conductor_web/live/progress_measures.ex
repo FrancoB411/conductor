@@ -8,8 +8,7 @@ defmodule ConductorWeb.ProgressMeasures do
 
     * its label and its section, Speed or Reliability;
     * its value and unit at the hour of the read, and its note;
-    * its chart over the hours of the window: the value, the state and the Owner's clock hour of each hour, and the
-      normal band.
+    * its chart over the hours of the window: the value, the state and the label of each hour, and the normal band.
 
   Each measure also has its `info`, the words and the numbers of its info pop-up (conductor#645,
   `ScreenComponents.measure_info/1`): what it counts, its scale end, its goal, its far line, its normal band and its
@@ -161,23 +160,26 @@ defmodule ConductorWeb.ProgressMeasures do
     }
   }
 
+  # The labels of the axis, by the hour on the Owner's clock (conductor#619).
+  @clock %{0 => "12 AM", 6 => "6 AM", 12 => "12 PM", 18 => "6 PM"}
+
   # "Cards merged per hour" is on goal at each hour before this one.
   @merges_from_hour 9
 
   @doc """
   The nine measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
-  value at the newest hour, and the value, the state and the Owner's clock hour of each hour. A measure with no value
+  value at the newest hour, and the value, the state and the axis label of each hour. A measure with no value
   at the newest hour is "not measured". Each measure of an unread window, with no hour, is `loading`. `tile` is the
-  place of the measure on the page, from 0.
+  place of the measure on the page, from 1, after "Cards done per day" (`ConductorWeb.CardsPerDay`).
   """
   @spec of(%{period: String.t() | nil, hours: [map()]}) :: [map()]
   def of(%{hours: hours} = today) do
     newest = List.last(hours) || %{measures: []}
 
-    clock = Enum.map(hours, & &1.hour)
+    labels = Enum.map(hours, &@clock[&1.hour])
 
-    for {label, tile} <- Enum.with_index(@labels),
-        do: label |> measure(tile, newest, today) |> Map.put(:clock, clock)
+    for {label, tile} <- Enum.with_index(@labels, 1),
+        do: label |> measure(tile, newest, today) |> Map.put(:labels, labels)
   end
 
   @doc """

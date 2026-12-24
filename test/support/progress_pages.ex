@@ -16,6 +16,10 @@ defmodule ConductorWeb.ProgressPages do
   # The time of the last Clock Fact of each state: Mon 2026-12-07, 4:12 PM EST.
   @now ~U[2026-12-07 21:12:00Z]
 
+  # The Cards done on each of the 29 full days before today: 13 a day in one week, then 24 a day in the last.
+  @counts [9, 12, 7, 15, 18, 11, 6, 14, 17, 21, 13, 10, 16, 19, 12] ++
+            [11, 14, 9, 16, 12, 15, 14] ++ [19, 22, 27, 24, 31, 20, 25]
+
   @doc "The folder of the saved pages: the folder of the story pages (`Conductor.StoryPages.out/0`)."
   def out, do: Path.expand("../visual/out/stories", __DIR__)
 
@@ -106,7 +110,8 @@ defmodule ConductorWeb.ProgressPages do
       owner: [],
       tech_lead: [],
       roadmap: roadmap([], [], []),
-      today: %{period: nil, hours: []}
+      today: %{period: nil, hours: []},
+      days: []
     }
 
   defp one,
@@ -118,7 +123,8 @@ defmodule ConductorWeb.ProgressPages do
         owner: [delay(117, "owner-decision", "waiting on the Owner", 130 * 60)],
         tech_lead: [wait(203, "ci-running", "waiting on CI", 5 * 60, 15 * 60)],
         roadmap: roadmap(["conductor#182"], [], []),
-        today: today(1)
+        today: today(1),
+        days: days([18])
     }
 
   defp short,
@@ -142,7 +148,9 @@ defmodule ConductorWeb.ProgressPages do
           wait(216, "ci-failed", "CI failed", 26 * 60, 4 * 60)
         ],
         roadmap: roadmap(["conductor#182", "conductor#203"], ["conductor#46"], ["conductor#201"]),
-        today: today(4)
+        today: today(4),
+        # Conductor saved no measures of Nov 26, and no Card merged on Nov 29.
+        days: days(@counts |> List.replace_at(17, nil) |> List.replace_at(20, 0))
     }
 
   # The long state: more of each than a screen holds. The Lane on top is the first Card of the roadmap, which 26 Cards
@@ -156,7 +164,8 @@ defmodule ConductorWeb.ProgressPages do
       | lanes: Enum.map(@long_lanes, &long_lane/1),
         owner: @long |> Enum.take(8) |> Enum.map(&long_delay/1),
         tech_lead: @long |> Enum.take(9) |> Enum.map(&long_wait/1),
-        roadmap: roadmap(cards(400..428), cards(430..447), cards(450..457))
+        roadmap: roadmap(cards(400..428), cards(430..447), cards(450..457)),
+        days: days(@counts)
     }
 
   defp long_lane(n),
@@ -351,6 +360,14 @@ defmodule ConductorWeb.ProgressPages do
     do: for({other, ons} <- waits_on, card in ons, do: other) |> Enum.sort_by(&key/1)
 
   defp key(card), do: card |> String.split("#") |> List.last() |> String.to_integer()
+
+  # The 29 full days before today, with the counts of the newest ones; Conductor saved no measures of the others.
+  defp days(counts) do
+    unsaved = List.duplicate(nil, 29 - length(counts))
+
+    for {cards, i} <- Enum.with_index(unsaved ++ counts),
+        do: %{day: Date.add(~D[2026-11-08], i), cards: cards}
+  end
 
   # `count` hours of the tray's window of the nine measures, from the Owner's midnight, the newest last. Each hour is
   # a little better than the one before (conductor#581). No Card merged in the first hour, so its "Build to merge" is

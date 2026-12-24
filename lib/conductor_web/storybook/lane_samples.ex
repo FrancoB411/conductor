@@ -106,7 +106,8 @@ if Code.ensure_loaded?(PhoenixStorybook) do
           graphs: graphs,
           other_blockers: other_blockers()
         },
-        today: %{period: nil, hours: []}
+        today: %{period: nil, hours: []},
+        days: []
       }).milestones
     end
 

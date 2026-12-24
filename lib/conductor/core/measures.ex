@@ -104,6 +104,9 @@ defmodule Conductor.Core.Measures do
   @typedoc "One period: its name, such as `2026-12-06` or `2026-W49`, its start and its end."
   @type period :: %{period: String.t(), from: DateTime.t(), to: DateTime.t()}
 
+  @typedoc "The Cards merged on one day of the Owner, nil for a day with no saved count (conductor#733)."
+  @type day_count :: %{day: Date.t(), cards: non_neg_integer() | nil}
+
   # The Owner's target of each measure, in the units of its value: Cards per hour, seconds, a count, minutes, a share
   # and a count per Card. The targets of the split measures keep the Owner's old totals (conductor#671): 3.5 h from
   # Build to merge is 1 h of wait and 2.5 h of work, and 20 min of CI per Card is 3 rounds of under 7 min.
@@ -121,6 +124,9 @@ defmodule Conductor.Core.Measures do
 
   # The one period name of the tray's window, the last 24 hours.
   @window "last-24-hours"
+
+  # The full days of "Cards done per day", before today.
+  @full_days 29
 
   # The measures that count only what falls in their own hour.
   @own_hour ~w(cards_merged delays page_load)
@@ -177,6 +183,41 @@ defmodule Conductor.Core.Measures do
   end
 
   defp start(date), do: OwnerTime.start_of_day(date)
+
+  @doc """
+  The last 29 full days of the Owner before the day of `now`, the oldest first (conductor#733). With today, they are
+  the 30 days of "Cards done per day".
+
+      iex> days = Conductor.Core.Measures.full_days(~U[2026-12-23 15:00:00Z])
+      iex> {hd(days), List.last(days), length(days)}
+      {~D[2026-11-24], ~D[2026-12-22], 29}
+  """
+  @spec full_days(DateTime.t()) :: [Date.t()]
+  def full_days(now) do
+    today = OwnerTime.today(now)
+    Enum.map(-@full_days..-1//1, &Date.add(today, &1))
+  end
+
+  @doc """
+  The Cards merged on each day of `days`, from `saved`, the saved values of each day by the name of their measure
+  (conductor#733). A day with no saved count has nil. `cards_merged` is the count per hour, so it counts times the hours
+  of the day: 23 or 25 at a summer-time switch. A day that Conductor saved before conductor#581 has `deploy_frequency`,
+  the count of the day.
+
+      iex> days = [~D[2026-12-15], ~D[2026-12-16], ~D[2026-12-22]]
+      iex> saved = %{~D[2026-12-15] => %{"deploy_frequency" => 20.0}, ~D[2026-12-22] => %{"cards_merged" => 0.79}}
+      iex> for %{cards: cards} <- Conductor.Core.Measures.cards_per_day(days, saved), do: cards
+      [20, nil, 19]
+  """
+  @spec cards_per_day([Date.t()], %{Date.t() => %{String.t() => term()}}) :: [day_count()]
+  def cards_per_day(days, saved),
+    do: for(day <- days, do: %{day: day, cards: cards_on(day, saved[day])})
+
+  defp cards_on(day, %{"cards_merged" => per_hour}),
+    do: round(per_hour * hours(%{from: start(day), to: start(Date.add(day, 1))}))
+
+  defp cards_on(_day, %{"deploy_frequency" => count}), do: round(count)
+  defp cards_on(_day, nil), do: nil
 
   @doc """
   The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when

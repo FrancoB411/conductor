@@ -83,6 +83,25 @@ defmodule Conductor.Runtime.StateKeeper.MeasureTable do
   end
 
   @doc """
+  The saved values of the measures `names` on each day of `days`, in one read (conductor#733): the values by the name of
+  their measure, by day. A day with none of them is not in the map.
+  """
+  @spec of_days([Date.t()], [String.t()]) ::
+          {:ok, %{Date.t() => %{String.t() => term()}}} | :error
+  def of_days(days, names) do
+    periods = Enum.map(days, &Date.to_iso8601/1)
+
+    Safely.run("read the measures of #{length(days)} days", fn ->
+      rows =
+        Repo.all(from(row in Measure, where: row.period in ^periods and row.name in ^names))
+
+      rows
+      |> Enum.group_by(&Date.from_iso8601!(&1.period), &{&1.name, &1.value["v"]})
+      |> Map.new(fn {day, values} -> {day, Map.new(values)} end)
+    end)
+  end
+
+  @doc """
   The change failure rate of the newest saved week (conductor#203): its period and its share of failed merges, or nil
   for a week with no merge, and no period before the first saved week. The Engineer limit follows it.
   """

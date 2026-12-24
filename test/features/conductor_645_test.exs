@@ -225,7 +225,8 @@ defmodule Conductor.Features.Conductor645Test do
         cards: %{},
         draft: {"Draft", :not_running}
       },
-      today: %{period: "last-24-hours", hours: hours}
+      today: %{period: "last-24-hours", hours: hours},
+      days: []
     }
 
     %{

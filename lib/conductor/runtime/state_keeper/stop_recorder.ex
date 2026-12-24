@@ -185,6 +185,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec today(t()) :: {:ok, map()} | :error
   def today(stops), do: PerformanceRecorder.today(stops.today, stops.now)
 
+  @doc "The Cards merged on each full day of the last month (`StateKeeper.PerformanceRecorder.cards_per_day/1`)."
+  @spec cards_per_day(t()) :: {:ok, [map()]} | :error
+  def cards_per_day(stops), do: PerformanceRecorder.cards_per_day(stops.now)
+
   @doc "The saved measures of `period`, or of the newest week for nil (`StateKeeper.PerformanceRecorder`)."
   defdelegate measures(period), to: PerformanceRecorder
 

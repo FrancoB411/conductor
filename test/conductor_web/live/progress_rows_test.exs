@@ -552,7 +552,8 @@ defmodule ConductorWeb.ProgressRowsTest do
         cards: %{},
         draft: {"Draft", :not_running}
       },
-      today: %{period: nil, hours: []}
+      today: %{period: nil, hours: []},
+      days: []
     }
 
   defp lane(n, cause, seconds, opts \\ []),
