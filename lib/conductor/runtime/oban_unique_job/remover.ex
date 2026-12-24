@@ -5,8 +5,9 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
   (conductor#196; docs/decisions/20261205042153-done-card-jobs-go.md).
 
   It also reads which Cards have a kept job of one Command (`kept/1`) and the kept starts of each Card's Engineer
-  (`starts/0`, conductor#654), for the StateKeeper's helper `StateKeeper.EngineerQueue` (conductor#203), and the requests to run a Check again that the stored jobs of one Card
-  name (`requests/1`, conductor#545) and the notices of one Card (`notices/1`, conductor#696), for the StateKeeper's
+  (`starts/0`, conductor#654), for the StateKeeper's helper `StateKeeper.EngineerQueue` (conductor#203), the
+  session of one Card that started after a stop, for ObanUniqueJob (`started_again/1`, conductor#741), and the
+  requests to run a Check again that the stored jobs of one Card name (`requests/1`, conductor#545) and the notices of one Card (`notices/1`, conductor#696), for the StateKeeper's
   helper `StateKeeper.CardTable`.
 
   It deletes through Oban (`Oban.delete_all_jobs/2`), and reads the jobs through `Oban.Repo`.
@@ -90,6 +91,33 @@ defmodule Conductor.Runtime.ObanUniqueJob.Remover do
       end
     )
   end
+
+  @doc """
+  The session of `card` that started after a stop of its Engineer ran, by its Card, as `CommandPicker.after_end/2` reads
+  it (conductor#741): the job id of its newest start as text. An empty map when no stop ran before that start: then the
+  first stop still holds for the session. A `label_only` run is no stop, as it ends no session.
+  """
+  @spec started_again(String.t()) :: %{String.t() => String.t()}
+  def started_again(card) do
+    ran = for %{state: :ran} = start <- starts()[card] || [], do: start
+
+    case Enum.max_by(ran, & &1.id, fn -> nil end) do
+      %{id: id, ran_at: at} -> if stopped_before?(card, at), do: %{card => "#{id}"}, else: %{}
+      nil -> %{}
+    end
+  end
+
+  # True when a stop of the Card's Engineer ran before `at`.
+  defp stopped_before?(card, at),
+    do:
+      Repo.exists?(
+        Oban.config(),
+        from(job in of_card(card, ["completed"]),
+          where: fragment("json_extract(?, '$.command')", job.args) == "stop_engineer",
+          where: is_nil(fragment("json_extract(?, '$.label_only')", job.args)),
+          where: job.completed_at < ^at
+        )
+      )
 
   @doc """
   The newest request to run a Check again of each Check that the stored jobs of `card` name (conductor#545): the name

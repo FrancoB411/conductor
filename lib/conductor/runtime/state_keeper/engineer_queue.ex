@@ -12,7 +12,8 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
      Engineers that run, and the limit. From it the CommandPicker picks the start of
      the Engineer of each top waiting Card while fewer Engineers than the limit run (`CommandPicker.admit/1`).
 
-  A Card waits when its Stage is Build, no Engineer runs on it, and the session of its newest start ended: an
+  A Card waits when its Stage is Build, its work is not over (`Conductor.Core.Work.over/2`, such as a Card that someone
+  closed in Build, conductor#741), no Engineer runs on it, and the session of its newest start ended: an
   `Engineers` Fact named that session, or the start ran before the first pass of this StateKeeper, as before a reboot.
   So a Card whose Engineer ended while its work goes on waits again, at its Board place (conductor#654). A start whose
   session no Fact named yet still starts: past the start budget its Card gets `engineer-not-started`. Each start names the session that it follows
@@ -33,9 +34,11 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   A failed read of a table gives no Event, so no Engineer starts in that pass, and the next pass tries again.
   """
 
+  # The specs name a Card as `binary()`, not `String.t()`, so the module stays within the limit of its dependencies.
   alias Conductor.Core.EngineerLimit
   alias Conductor.Core.Events.BuildQueue
   alias Conductor.Core.Events.LimitChanged
+  alias Conductor.Core.Work
   alias Conductor.Runtime.ObanUniqueJob.Remover
   alias Conductor.Runtime.StateKeeper.MeasureTable
   alias Conductor.Runtime.StateKeeper.Safely
@@ -45,7 +48,7 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   What the StateKeeper keeps between passes: the Cards whose Engineer the newest `Engineers` Fact names, and the job ids
   of the kept starts and restarts that Fact saw (`:all` at the `Engineers` Fact itself).
   """
-  @type seen :: %{running: [String.t()], starts: MapSet.t(pos_integer()) | :all}
+  @type seen :: %{running: [binary()], starts: MapSet.t(pos_integer()) | :all}
 
   @typedoc """
   The turns that the StateKeeper keeps: what the newest `Engineers` Fact saw, the newest Build queue, and the job ids of
@@ -63,7 +66,7 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   def new, do: %{seen: %{running: [], starts: MapSet.new()}, queue: nil, live: nil}
 
   @doc "What an `Engineers` Fact sees: each Card whose Engineer runs, and each kept start (`:all`)."
-  @spec seen([%{card: String.t()}]) :: seen()
+  @spec seen([%{card: binary()}]) :: seen()
   def seen(engineers), do: %{running: for(%{card: card} <- engineers, do: card), starts: :all}
 
   @doc """
@@ -73,7 +76,7 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   the first one). At an `Engineers` Fact the new turns keep each kept start as seen. A failed read gives no Event and
   keeps the turns.
   """
-  @spec pass(%{String.t() => map()}, [String.t()], seen(), turns(), DateTime.t() | nil) ::
+  @spec pass(%{binary() => map()}, [binary()], seen(), turns(), DateTime.t() | nil) ::
           {[BuildQueue.t() | LimitChanged.t()], turns()}
   def pass(cards, order, seen, turns, now) do
     with {:ok, saved} <- SettingTable.all(),
@@ -98,7 +101,7 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   limit now, as `pass/5` does, so a start since the newest pass counts. A failed read gives `:error`, and no restart
   runs.
   """
-  @spec room(seen(), [String.t()], String.t()) ::
+  @spec room(seen(), [binary()], binary()) ::
           :ok | {:full, pos_integer(), pos_integer() | nil} | :error
   def room(seen, waiting, card) do
     with {:ok, saved} <- SettingTable.all(),
@@ -179,15 +182,16 @@ defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
 
   defp live(live, _seen, _starts), do: live
 
-  # The Build queue: the Cards in Build with no running Engineer, as `BuildQueue.waiting/3` sorts them.
-  # Gives the queue and the new `live`.
+  # The Build queue: the Cards in Build whose work goes on, with no running Engineer, as `BuildQueue.waiting/3` sorts
+  # them. Gives the queue and the new `live`.
   defp queue(cards, order, {seen, live}, starts, limit) do
     live = live(live, seen, starts)
     running = running(seen, starts)
 
     free =
       for card <- order,
-          match?(%{walk: %{stage: :build}}, cards[card]),
+          %{facts: facts, walk: %{stage: :build} = walk} <- [cards[card]],
+          not Work.over?(facts, walk),
           not MapSet.member?(running, card),
           do: card
 

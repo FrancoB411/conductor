@@ -75,7 +75,7 @@ defmodule Conductor.Core.Events do
   the Card's work is over and its Engineer runs. A Card that is not open (`:not_open`) is unknown, and no Engineer ends
   by it (conductor#649). The StateKeeper reads it at each `Engineers` Fact, so a Card whose
   Engineer still runs after its work ended gets it at each Poller pass, until the Engineer stops; ObanUniqueJob runs
-  its Stop Command once.
+  its Stop Command once for each session (conductor#741).
   """
   @spec of_running(binary(), Facts.t() | nil, map() | nil, boolean()) :: [WorkEnded.t()]
   def of_running(card, facts, walk, true) do

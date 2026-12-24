@@ -197,11 +197,20 @@ defmodule Conductor.Core.CommandPicker do
   ObanUniqueJob starts the Engineer once for each end of a session. `admit/1` stays as it is, so its laws and their
   proofs stay as they are; the EventBus calls both.
 
+  It keys the stop of `stop/1` the same way (conductor#741): `<card>:stop_engineer:<start>`, where the start is the job
+  id of a session that started after an earlier stop ran. The first stop of a Card keeps `<card>:stop_engineer`. So a
+  second Engineer of a Card whose work is over gets a stop of its own, which ObanUniqueJob does not drop as a repeat.
+
       iex> Conductor.Core.CommandPicker.after_end(
       ...>   [%{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer"}],
       ...>   %{ends: %{"c#1" => "41"}}
       ...> )
       [%{command: :start_engineer, card: "c#1", fingerprint: "c#1:start_engineer:41"}]
+      iex> Conductor.Core.CommandPicker.after_end(
+      ...>   [%{command: :stop_engineer, card: "c#1", fingerprint: "c#1:stop_engineer"}],
+      ...>   %{ends: %{"c#1" => "57"}}
+      ...> )
+      [%{command: :stop_engineer, card: "c#1", fingerprint: "c#1:stop_engineer:57"}]
   """
   @spec after_end([command()], %{
           required(:ends) => %{binary() => binary()},
@@ -210,7 +219,8 @@ defmodule Conductor.Core.CommandPicker do
           [command()]
   def after_end(commands, %{ends: ends}), do: for(command <- commands, do: keyed(command, ends))
 
-  defp keyed(%{command: @start_engineer, card: card, fingerprint: fingerprint} = command, ends) do
+  defp keyed(%{command: name, card: card, fingerprint: fingerprint} = command, ends)
+       when name in [@start_engineer, @stop_engineer] do
     case ends do
       %{^card => ended} -> %{command | fingerprint: fingerprint <> ":" <> ended}
       _none -> command
@@ -366,8 +376,9 @@ defmodule Conductor.Core.CommandPicker do
   The Command for `event`, the end of a Card's work (conductor#58): `:stop_engineer`, which ends the Card's Engineer
   when it runs and then deletes the Card's Linux user. Every `WorkEnded` gives it, whether the Engineer runs or not, so
   no user outlives its Card (conductor#478; test/laws/every_work_end_deletes_the_user_test.exs). Its fingerprint is
-  `<card>:stop_engineer`, so ObanUniqueJob ends the Card once, however many Events of the Card come. `pick/1` does not
-  call it, so the laws of `pick/1` stay as they are.
+  `<card>:stop_engineer`, and `after_end/2` adds a session that started after an earlier stop (conductor#741). So
+  ObanUniqueJob ends each session once, however many Events of the Card come. `pick/1` does not call it, so the laws of
+  `pick/1` stay as they are.
   """
   @spec stop(WorkEnded.t()) :: [command()]
   def stop(%WorkEnded{card: card}),
