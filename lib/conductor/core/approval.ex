@@ -17,11 +17,18 @@ defmodule Conductor.Core.Approval do
   number, the Story digest, the label and the locked files named. The GitHost Sensor reads that comment back as the
   `:approval_marker` Fact, and the approved inputs come from it. So a restart reads the same approval.
 
-  A Card that goes back to Draft, or off the Board, loses its approval. Its newest approval marker then counts no
-  more, so the next move into Build writes a new one. `changes/1` compares the Card's newest inputs with the approval.
-  Each change goes on the Card as one comment with its key, and the Card goes on: the Owner stops it with a move back
-  to Draft. `Conductor.Core.Events.InputChanged` reports no key that a change marker since the approval holds. The
-  Check `Reversible` reads the newest label, so a Card that becomes Irreversible waits on the Owner's merge.
+  A Card that goes back to Draft, or off the Board, loses its approval, with the grant of its merge. Its newest approval
+  marker then counts no more, so the next move into Build writes a new one. The Card on Gitea holds the proof, so a
+  restart does not lose it (conductor#740): `marker/3` reads the moves of the Card with its comments, and a person's
+  move after the approval marker ends that approval. Gitea does not name the column of a move, but it names the
+  account. Conductor moves a Card forward only, so each move back is a person's. A person's move forward ends the
+  approval too, and Conductor asks the Owner again: it cannot tell the two apart. When the Owner and Conductor share
+  one Git host account, only `:withdrawn` holds the withdrawal, and a restart loses it.
+
+  `changes/1` compares the Card's newest inputs with the approval. Each change goes on the Card as one comment with its
+  key, and the Card goes on: the Owner stops it with a move back to Draft. `Conductor.Core.Events.InputChanged` reports
+  no key that a change marker since the approval holds. The Check `Reversible` reads the newest label, so a Card that
+  becomes Irreversible waits on the Owner's merge.
 
   `unnamed_locked_files/2` gives the locked files that the Card's Implementation Plan does not name: the tool policy
   denies an Engineer each of them (guides/architecture/tool-policy.md, section 1; conductor#126).
@@ -54,8 +61,9 @@ defmodule Conductor.Core.Approval do
         }
 
   @typedoc """
-  The `:approval_marker` Fact of a Card, from Conductor's comments on it: the newest approval, or nil; the keys of the
-  changes reported after it; and the count of approvals, one for each move into Build.
+  The `:approval_marker` Fact of a Card, from Conductor's comments on it: the newest approval, or nil for none and for
+  one that a later move of a person ended (conductor#740); the keys of the changes reported after it; and the count of
+  approvals, one for each move into Build.
   """
   @type marker :: %{
           card: String.t(),
@@ -63,6 +71,12 @@ defmodule Conductor.Core.Approval do
           reported: [String.t()],
           moves: non_neg_integer()
         }
+
+  @typedoc """
+  The comments on a Card and its moves between the columns, oldest first (conductor#740): the account that did each
+  one, and the text of the comment, nil for a move.
+  """
+  @type timeline :: [%{by: String.t(), comment: String.t() | nil}]
 
   # The columns of a Card that the Owner has not moved out of Draft: Draft, and no column of the Board. Every other
   # column comes after Draft: the one rule of the Owner's approval (conductor#560).
@@ -88,7 +102,9 @@ defmodule Conductor.Core.Approval do
 
   @doc """
   `facts` with the Owner's approval recorded, when the Card is on the Board and not in Draft. The `:approved` Fact is
-  the newest approval marker when it counts. Else it stays as it is, or the inputs of the `:card` Fact give it.
+  the newest approval marker when it counts. Else it stays as it is, or the inputs of the `:card` Fact give it. An
+  approval that came from a marker goes when the Card has no such marker any more: a person moved the Card to Draft and
+  back between two reads (conductor#740), so the Card as it stands now gives the new one.
 
   A Card in Draft, or on no column of the Board (`nil`), has no approval: the Owner's next move into Build approves it
   again. Its newest approval marker goes into `:withdrawn`, so that marker counts no more. The Board Sensor reads the
@@ -98,7 +114,7 @@ defmodule Conductor.Core.Approval do
   @spec approve(map()) :: map()
   def approve(%{column: column} = facts) when column not in @not_moved do
     case counted(facts) do
-      nil -> keep_or_copy(facts)
+      nil -> facts |> drop_ended() |> keep_or_copy()
       approval -> Map.put(facts, :approved, approval)
     end
   end
@@ -112,6 +128,13 @@ defmodule Conductor.Core.Approval do
     do: if(key == facts[:withdrawn], do: nil, else: approval)
 
   defp counted(_facts), do: nil
+
+  # The `:approved` Fact of an approval marker goes when the read of the Card gives no approval marker that counts.
+  defp drop_ended(%{approved: %{key: key}, approval_marker: %{approval: nil}} = facts)
+       when is_binary(key),
+       do: Map.delete(facts, :approved)
+
+  defp drop_ended(facts), do: facts
 
   defp keep_or_copy(%{approved: _approved} = facts), do: facts
   defp keep_or_copy(%{card: %Card{} = card} = facts), do: Map.put(facts, :approved, inputs(card))
@@ -132,15 +155,39 @@ defmodule Conductor.Core.Approval do
     }
 
   @doc """
-  The `:approval_marker` Fact of `card` from `comments`, the texts of Conductor's comments on it, oldest first. A
-  comment written before conductor#543 holds no key, and counts as no marker.
+  The `:approval_marker` Fact of `card` from `comments`, the texts of Conductor's comments on it, oldest first, and from
+  `timeline`, all the comments on it and its moves. A comment written before conductor#543 holds no key, and counts as
+  no marker. The newest approval counts no more when `timeline` holds a move after it by another account than the one
+  that wrote it (conductor#740). An approval that `timeline` does not hold is newer than its read, so it counts.
   """
-  @spec marker(String.t(), [String.t()]) :: marker()
-  def marker(card, comments) do
+  @spec marker(String.t(), [String.t()], timeline()) :: marker()
+  def marker(card, comments, timeline) do
     comments
     |> Enum.flat_map(&Regex.scan(@marker, &1, capture: :all_but_first))
     |> Enum.reduce(%{card: card, approval: nil, reported: [], moves: 0}, &read_marker/2)
+    |> end_by_move(timeline)
   end
+
+  # The first comment with the key of the approval is the marker: a later copy of its text, by any account, proves
+  # nothing about the order.
+  defp end_by_move(%{approval: %{key: key}} = marker, timeline) do
+    case Enum.drop_while(timeline, &(not approves?(&1, key))) do
+      [%{by: conductor} | later] ->
+        if Enum.any?(later, &(&1.comment == nil and &1.by != conductor)),
+          do: %{marker | approval: nil, reported: []},
+          else: marker
+
+      [] ->
+        marker
+    end
+  end
+
+  defp end_by_move(marker, _timeline), do: marker
+
+  defp approves?(%{comment: nil}, _key), do: false
+
+  defp approves?(%{comment: comment}, key),
+    do: String.contains?(comment, "input=approved key=#{key} ")
 
   defp read_marker(["approved", key, fields], marker) do
     fields =

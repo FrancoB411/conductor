@@ -547,8 +547,9 @@ in `check.facts()`: `fingerprint(check, Map.put(facts, name, nil)) == fingerprin
 **Law 5.2.2. The approval is the Card as it stood at the move, and it stays while the column stays past Draft.** For any
 Facts: after `approve/1`, `:approved` is present if and only if the column is past Draft and either `:approved` was
 present, `:card` is present, or an approval marker counts. A counting approval marker gives it (conductor#543). Else,
-when `:approved` was present and the column stays past Draft, it is unchanged, whatever the new `:card`. A column of
-Draft or nil removes it, and withdraws the newest approval marker.
+when `:approved` was present and the column stays past Draft, it is unchanged, whatever the new `:card`. The one
+exception: an approval of a marker goes when the Card has no counting marker any more (Law 5.2.7). A column of Draft
+or nil removes it, and withdraws the newest approval marker.
 - Where: `approval.ex:25,44-52`.
 - Check: property test. Why: the approval is the Owner's first approval; a sequence of generated Column and Card Facts
   through `Facts.put/2` tries each order (`approval_test.exs:42-75` lists four).
@@ -584,6 +585,15 @@ substring of the approved body; the key is `locked_file:<path>`; a pull request 
 - Where: `approval.ex:106-134`.
 - Check: property test. Why: three filters and two lists from config; a generator of file lists with and without the
   locked names, and bodies with and without them, covers what `approval_test.exs:118-163` lists.
+
+**Law 5.2.7. An approval ends at each move to Draft, also over a restart.** For any order of the Owner's moves and
+grants, Conductor's own moves, its reads and its restarts: `Reversible` passes an Irreversible Card only with a grant
+of its merge that is newer than the last move of the Card to Draft. A grant of an approval that counts still passes
+after a restart, while the Owner moves the Card no more
+([conductor#740](https://git.dendral.net/dendral/conductor/issues/740)).
+- Where: `approval.ex`, `marker/3` and `approve/1`.
+- Check: property test (`test/laws/lifecycle_laws_test.exs`). Why: the rule spans many reads and restarts in any order,
+  and Lynx does not translate `Enum` and `Regex`.
 
 ---
 

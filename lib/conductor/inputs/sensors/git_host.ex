@@ -39,7 +39,7 @@ defmodule Conductor.Inputs.Sensors.GitHost do
     :ok = StateKeeper.update(read_blockers(card))
     {:ok, text} = GitHost.card(card)
 
-    {pull_request, epic, comments, required} =
+    {pull_request, epic, comments, required, timeline} =
       PullRequestReader.read(card, text.body, text.milestone)
 
     # The Epic Fact comes before the text, so the start of an Engineer that the text moves into Build holds the Epic
@@ -57,7 +57,7 @@ defmodule Conductor.Inputs.Sensors.GitHost do
         state: text.state
       })
 
-    :ok = read_markers(card, text.body)
+    :ok = read_markers(card, text.body, timeline)
     if required, do: :ok = StateKeeper.update(required)
     StateKeeper.update(pull_request)
   end
@@ -79,10 +79,11 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   # The newest code review of the Card, from the markers of Conductor's own comments; no Fact for a Card with none.
   # Then the Score rows of its reviews, for the weekly refactor list (conductor#210); no Fact for a Card with none.
   # Then the shortcut tags that the Card fixes, and the newest search for them, for every Card (conductor#198).
-  # Then the approval of the Card and its reported changes, for every Card (conductor#543).
-  defp read_markers(card, body) do
+  # Then the approval of the Card and its reported changes, for every Card (conductor#543): `timeline`, the comments and
+  # the moves of the Card, tells whether a later move ended that approval (conductor#740).
+  defp read_markers(card, body, timeline) do
     {:ok, %{review: review, scores: scores, shortcuts: shortcuts, approval: approval}} =
-      MarkerReader.read(card, body)
+      MarkerReader.read(card, body, timeline)
 
     if review, do: :ok = StateKeeper.update(review)
     if scores.scores != [], do: :ok = StateKeeper.update(scores)

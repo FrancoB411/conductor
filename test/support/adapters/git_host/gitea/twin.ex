@@ -274,7 +274,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec job_log(String.t(), String.t()) :: :ok
   def job_log(card, log), do: update(&{:ok, Answers.put_job_log(&1, card, log)})
 
-  @doc "How many times Conductor read the log of the twin's one CI job in the Card's repo (conductor#674)."
+  @doc """
+  The CI job `job` (2 or more) of the check `context` fails on the newest commit of the Card's pull request, next to the
+  twin's CI job of `ci/3`. Its log is `log` (conductor#737).
+  """
+  @spec failed_job(String.t(), pos_integer(), String.t(), String.t()) :: :ok
+  def failed_job(card, job, context, log) do
+    [repo, _number] = String.split(card, "#", parts: 2)
+    org = Application.fetch_env!(:conductor, Gitea)[:org]
+    :ok = update(&{:ok, Answers.put_failed_job(&1, card, job, log)})
+    post_status(card, context, "failure", "/#{org}/#{repo}/actions/runs/1/jobs/#{job}")
+  end
+
+  @doc "How many times Conductor read the log of a CI job in the Card's repo (conductor#674)."
   @spec log_reads(String.t()) :: non_neg_integer()
   def log_reads(card), do: read(&Answers.log_reads(&1, card))
 
@@ -351,7 +363,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @doc """
   The next call of `route` about the Card fails, once: it answers the status `kind`, `500` or `404`. `route` is one
   of the routes of one Card: `:issue`, `:edit_issue`, `:timeline`, `:labels`, `:remove_label`, `:comments`,
-  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_commits`, `:pull_diff`, `:status`, `:post_status`, `:merge`, `:update_pull`, `:contents`,
+  `:issue_comments`, `:move`, `:add`, `:pulls`, `:pull`, `:pull_files`, `:pull_commits`, `:pull_diff`, `:status`, `:post_status`, `:merge`, `:update_pull`, `:contents`, `:run_jobs`, `:job_logs`,
   or `:create_branch`.
   """
   @spec fail(String.t(), atom(), 500 | 404) :: :ok

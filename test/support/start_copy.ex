@@ -1,0 +1,39 @@
+defmodule Conductor.Test.StartCopy do
+  @moduledoc """
+  The new copy of a start, for the tests of `conductor start` (conductor#738): shell lines that a test puts into the
+  unit that the stand-in systemctl runs (`ExecStart=` or `ExecReload=`). Each line returns at once, as the start of a
+  real copy does, and leaves a process that boots. The stand-in tmux (test/fixtures/shell/tmux) reads the session
+  `conductor` of the copy from the file `sessions`.
+  """
+
+  import ExUnit.Callbacks, only: [on_exit: 1]
+
+  @commit "abc1234def"
+
+  @doc "A copy that takes the Lock of the home `home` after `secs` seconds, and holds it until the test ends."
+  def works(home, sessions, secs \\ 0, commit \\ @commit) do
+    lock = Path.join(home, "conductor/lock/conductor.lock")
+    release = Path.expand("test/fixtures/shell/release")
+    background(home, sessions, "sleep #{secs}; exec '#{release}' '#{lock}' blue #{commit}")
+  end
+
+  @doc "A copy that writes `lines` into its server log after one second, and ends with no Lock."
+  def crashes(home, sessions, lines) do
+    text = Path.join(home, "crash.txt")
+    File.write!(text, Enum.map_join(lines, &(&1 <> "\n")))
+    log = Path.join(home, "conductor/server-blue.log")
+    background(home, sessions, "sleep 1; cat '#{text}' >> '#{log}'; : > '#{sessions}'")
+  end
+
+  @doc "A copy that runs on and never takes the Lock."
+  def hangs(home, sessions), do: background(home, sessions, "exec sleep 60")
+
+  # The line writes the process ID, so the end of the test ends the process: the CI image has no `kill` program, so
+  # the builtin of sh sends TERM.
+  defp background(home, sessions, script) do
+    File.mkdir_p!(Path.join(home, "conductor/lock"))
+    pid = Path.join(home, "copy-#{System.unique_integer([:positive])}.pid")
+    on_exit(fn -> System.cmd("sh", ["-c", "kill $(cat '#{pid}')"], stderr_to_stdout: true) end)
+    "echo conductor > '#{sessions}'; ( #{script} ) > /dev/null 2>&1 & echo $! > '#{pid}'"
+  end
+end
