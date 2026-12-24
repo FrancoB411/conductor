@@ -27,7 +27,8 @@ Rejected alternatives:
 
 - **Join the parts in `measures.ex`.** The table holds no push, so two real rounds could join, and the Delay stays late.
 - **Count the CI runs of Gitea.** It needs a new read for each merged Card, and the Delay stays late.
-- **Keep the Stop with no look at the push**, the plan of card 584. A push in a turn would hide a second round.
+- **Keep the Stop with no look at the push.** A push in a turn would hide a second round. This was the plan of
+  [card 584: The Stops keep one ci-running Stop while the Engineer works or Conductor tells it, and record the ender from Known.ender, instead of ending and starting the Stop again](https://git.dendral.net/dendral/conductor/issues/584).
 
 ## Consequences
 
