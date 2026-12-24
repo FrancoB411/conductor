@@ -5,20 +5,19 @@ defmodule Conductor.Core.Helpers.Redact do
 
   It finds a secret by its form, not by its value, so it needs no list of secrets:
 
-  - the whole value of an `Authorization` header, up to the end of the line or the closing quote, whether it is one
-    word, `Bearer` and a secret, or `token` and a secret as Gitea takes it (conductor#743);
+  - the whole value of an `Authorization` header, up to the end of the line or the closing quote (conductor#743). The
+    value can be one word, `Bearer` and a secret, or `token` and a secret as Gitea takes it;
   - the credential of a `Bearer` or `Basic` value anywhere else;
-  - the value of a name that says it is a secret: a name that holds `token`, `secret`, `password`, `passwd`, `api_key`,
-    `apikey` or `key_base`, before `=`, `:` or the `=>` of an Elixir map, as an environment variable, a query
-    parameter, a log line or an error of Elixir gives it. A value in quotes can hold spaces;
+  - the value of a name that says it is a secret, before `=`, `:` or the `=>` of an Elixir map. Such a name holds
+    `token`, `secret`, `password`, `passwd`, `api_key`, `apikey` or `key_base`. A value in quotes can hold spaces;
   - the password of a URL (`scheme://user:password@host`).
 
   A secret of no such form, such as a bare random string, stays in the text. A reference to another variable after a
   secret name, `$NAME` or `${NAME}`, is no value, so it stays too (conductor#518).
 
-  `hide_secrets` of `scripts/conductor` holds the same forms in the shell, for a start with no Elixir:
-  test/conductor/conductor_command_test.exs runs both on the same lines and asks for the same result. That one hides
-  more of a rare line: the text after a closing quote of a header, and a reference to another variable.
+  `hide_secrets` of `scripts/conductor` holds the same forms in the shell, for a start with no Elixir.
+  test/conductor/conductor_command_test.exs runs both on the same lines and asks for the same result. The shell filter
+  hides more of a rare line: the text after a closing quote of a header, and a reference to another variable.
 
   `scan/2` finds the same forms, and each session path, and names each form that it finds, never the text found: the
   hooks of a session refuse a reply or flag a tool output with it (conductor#226).
@@ -31,11 +30,12 @@ defmodule Conductor.Core.Helpers.Redact do
   defp rules,
     do: [
       # The whole value of an Authorization header: up to the closing quote when a quote opens the header, else up to
-      # the end of the line, since a value can hold more than one word (conductor#743). It is first, so it hides the
-      # name `Bearer` too. A value that is hidden already is no secret. The pattern starts with the word and then looks
-      # back for the quote: a start with a lookbehind makes the search of a long text slower.
+      # the end of the line, since a value can hold more than one word (conductor#743). An empty header never takes the
+      # next line. The rule is first, so it hides the name `Bearer` too. A value that is hidden already is no secret.
+      # The pattern starts with the word and then looks back for the quote: a start with a lookbehind makes the search
+      # of a long text slower.
       {"the value of an Authorization header",
-       ~r/(Authorization(?>(?<=(["'])Authorization)|(?<=\bAuthorization))\s*:\s*+)(?!(?:(?:Bearer|Basic|token)\s+)?\[REDACTED\])(?(2)(?:(?!\2).)+|.+)/i,
+       ~r/(Authorization(?>(?<=(["'])Authorization)|(?<=\bAuthorization))\s*:[^\S\n]*+)(?!(?:(?:Bearer|Basic|token)\s+)?\[REDACTED\])(?(2)(?:(?!\2).)+|.+)/i,
        "\\1#{@mask}"},
       # A Bearer or Basic credential anywhere else: a word with a digit or a sign inside it, so the prose
       # "Basic tests pass." holds none.

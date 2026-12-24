@@ -69,6 +69,7 @@ defmodule Conductor.Core.Helpers.RedactTest do
     test "with no value, or with a hidden value, holds no secret" do
       for line <- [
             "Authorization:",
+            "Authorization: \nthe next line stays",
             "curl -H 'Authorization: ' /api",
             "Authorization: [REDACTED]",
             "Authorization: token [REDACTED]",
@@ -93,6 +94,14 @@ defmodule Conductor.Core.Helpers.RedactTest do
         assert Redact.redact(text) == shown
         assert Redact.scan(text, @paths) == ["the value of a secret name"], text
       end
+    end
+
+    test "is hidden next to a header, each on its own line" do
+      text =
+        ~s(Authorization: token made-up-1\n%{"token" => "made-up-2", "secret" => "made-up-3"})
+
+      assert Redact.redact(text) ==
+               ~s(Authorization: [REDACTED]\n%{"token" => [REDACTED], "secret" => [REDACTED]})
     end
 
     test "that is empty, hidden or a reference stays" do
