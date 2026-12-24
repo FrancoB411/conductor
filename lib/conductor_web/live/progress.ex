@@ -11,6 +11,8 @@ defmodule ConductorWeb.Progress do
   - The roadmap graph, with the neighbours of each open Card for the dependency tray: `Queries.Roadmap`.
   - Today's nine Performance measures by the hour: `Queries.Performance.today/1`, in the words of
     `ConductorWeb.ProgressMeasures` (conductor#581).
+  - The Cards merged on each full day of the last month: `Queries.Performance.cards_per_day/1`, in the words of
+    `ConductorWeb.CardsPerDay` (conductor#733).
   """
 
   alias Conductor.Inputs.API.Queries.Lanes
@@ -42,7 +44,8 @@ defmodule ConductorWeb.Progress do
           cards: %{},
           draft: {"Draft", :not_running}
         },
-        today: %{period: nil, hours: []}
+        today: %{period: nil, hours: []},
+        days: []
       })
 
   @doc """
@@ -60,7 +63,8 @@ defmodule ConductorWeb.Progress do
           lanes: fn -> lanes(scope) end,
           roadmap: fn -> roadmap(scope) end,
           to_do: fn -> to_do(scope) end,
-          today: fn -> today(scope) end
+          today: fn -> today(scope) end,
+          days: fn -> days(scope) end
         ],
         %{},
         []
@@ -99,6 +103,11 @@ defmodule ConductorWeb.Progress do
   # The nine measures of the last 24 hours by the hour.
   defp today(scope) do
     with {:ok, today} <- Performance.today(scope), do: {:ok, %{today: today}}
+  end
+
+  # The Cards merged on each full day of the last month.
+  defp days(scope) do
+    with {:ok, days} <- Performance.cards_per_day(scope), do: {:ok, %{days: days}}
   end
 
   # The lanes, and the time of the last Clock Fact.

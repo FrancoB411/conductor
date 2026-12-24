@@ -244,7 +244,8 @@ defmodule Conductor.Features.Conductor611Test do
     _html = loaded(view)
     {:ok, today} = Queries.Performance.today(owner)
     measure = Enum.find(ProgressMeasures.of(today), &(&1.id == "measure-page_load"))
-    %{view: view, measure: measure, hours: today.hours}
+    clock = Enum.map(today.hours, & &1.hour)
+    %{view: view, measure: Map.put(measure, :clock, clock), hours: today.hours}
   end
 
   # The item of `key`, the values or the states of the chart, at the hour `hour` of the Owner's clock. The tray charts

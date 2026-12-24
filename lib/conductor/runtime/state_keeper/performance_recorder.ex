@@ -146,6 +146,21 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @doc "The saved measures of `period`, or of the newest week for nil (`StateKeeper.MeasureTable.of/1`)."
   defdelegate measures(period), to: MeasureTable, as: :of
 
+  @doc """
+  The Cards merged on each full day of the last month before `now`, the oldest first (conductor#733;
+  `Conductor.Core.Measures.full_days/1` and `cards_per_day/2`), from the saved measures. A day with none has nil. It gives no
+  day before the first Clock Fact.
+  """
+  @spec cards_per_day(DateTime.t() | nil) :: {:ok, [Measures.day_count()]} | :error
+  def cards_per_day(nil), do: {:ok, []}
+
+  def cards_per_day(now) do
+    days = Measures.full_days(now)
+
+    with {:ok, saved} <- MeasureTable.of_days(days, ["cards_merged", "deploy_frequency"]),
+         do: {:ok, Measures.cards_per_day(days, saved)}
+  end
+
   @typedoc "One lane of the Progress page (conductor#182)."
   @type lane :: ProgressView.lane()
 

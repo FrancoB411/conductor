@@ -16,7 +16,8 @@ defmodule ConductorWeb.TrayRead do
       owner: [],
       tech_lead: [],
       roadmap: roadmap,
-      today: %{period: nil, hours: []}
+      today: %{period: nil, hours: []},
+      days: []
     })
   end
 

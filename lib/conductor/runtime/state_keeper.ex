@@ -349,6 +349,13 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec today() :: {:ok, map()} | {:error, term()}
   def today, do: read_stops(:today)
 
+  @doc """
+  The Cards merged on each full day of the last month, from the saved measures (conductor#733;
+  `StateKeeper.PerformanceRecorder.cards_per_day/1`). A failed read gives `{:error, reason}`, as `stops_of/1` does.
+  """
+  @spec cards_per_day() :: {:ok, [map()]} | {:error, term()}
+  def cards_per_day, do: read_stops(:cards_per_day)
+
   # A read of the `stops` table in the StateKeeper's process: `{:error, :read_failed}` for a failed read, and
   # `{:error, {:exit, reason}}` for a StateKeeper that does not answer.
   defp read_stops(request) do
@@ -675,6 +682,9 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call(:today, _from, state),
     do: {:reply, StopRecorder.today(state.stops), state}
+
+  def handle_call(:cards_per_day, _from, state),
+    do: {:reply, StopRecorder.cards_per_day(state.stops), state}
 
   # The newest refactor list, for refactor_list/0.
   def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}

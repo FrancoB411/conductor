@@ -71,6 +71,57 @@ defmodule Conductor.Runtime.StateKeeper.MeasuresRecorderTest do
     assert Repo.aggregate(Measure, :count) == count
   end
 
+  # conductor#733: "Cards done per day" reads the count of each saved day under both of its names.
+  test "each full day of the last month has its count, from its old name, its new name and its real hours" do
+    # Before the first Clock Fact no day is known.
+    assert StateKeeper.cards_per_day() == {:ok, []}
+
+    # Summer time ended on Sun 2026-11-01, a day of 25 hours. 40 Cards in it are 1.6 per hour.
+    save_day(~D[2026-11-01], "cards_merged", 1.6)
+    save_day(~D[2026-11-02], "cards_merged", 0.79)
+    save_day(~D[2026-11-03], "deploy_frequency", 20.0)
+    save_day(~D[2026-11-04], "cards_merged", 0.0)
+    # Another measure of a day is no count of it, and a week is no day.
+    save_day(~D[2026-11-05], "delays", 3)
+    # A day before the month.
+    save_day(~D[2026-10-20], "cards_merged", 1.0)
+
+    :ok = StopsPass.run(~U[2026-11-20 15:00:00Z])
+    assert {:ok, days} = StateKeeper.cards_per_day()
+    assert Enum.map(days, & &1.day) == Enum.to_list(Date.range(~D[2026-10-22], ~D[2026-11-19]))
+
+    assert for(%{cards: n, day: day} when n != nil <- days, do: {day, n}) == [
+             {~D[2026-11-01], 40},
+             {~D[2026-11-02], 19},
+             {~D[2026-11-03], 20},
+             {~D[2026-11-04], 0}
+           ]
+  end
+
+  test "a day of 23 hours gives the whole count of that day" do
+    # Summer time started on Sun 2026-03-08. 41 Cards in 23 hours are 1.78 per hour.
+    day = ~D[2026-03-08]
+    saved = %{day => %{"cards_merged" => 1.78}}
+    assert Conductor.Core.Measures.cards_per_day([day], saved) == [%{day: day, cards: 41}]
+  end
+
+  test "a failed read of the saved days gives an error" do
+    :ok = StopsPass.run(~U[2026-11-20 15:00:00Z])
+    # The sandbox rolls the drop back at the end of the test.
+    Repo.query!("DROP TABLE measures")
+
+    log =
+      capture_log(fn -> assert StateKeeper.cards_per_day() == {:error, :read_failed} end)
+
+    assert log =~ "read the measures of 29 days"
+  end
+
+  defp save_day(day, name, value) do
+    measure = %{name: name, value: value, goal: "Speed", target: 2}
+    from = Conductor.Core.OwnerTime.start_of_day(day)
+    :ok = MeasureTable.save(Date.to_iso8601(day), from, [measure], from)
+  end
+
   # conductor#581, conductor#619: the StateKeeper keeps the newest Fact of the tray's window in memory. It computes the
   # hours of the last 24 hours at each read.
   test "the Fact of the window stays while it covers the window's start, and a Fact of no due period is dropped" do

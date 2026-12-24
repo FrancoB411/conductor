@@ -274,7 +274,14 @@ defmodule Conductor.Features.Conductor581Test do
       ~w(owner_touches_per_card owner_moves owner_merges time_to_restore tokens_per_card deploy_frequency) ++
         ~w(GitHost.history MergeTable.merged_between MergeTable.mark_deploy_failed Performance.weeks)
 
-    assert for(file <- files, name <- old, File.read!(file) =~ name, do: {file, name}) == []
+    # "Cards done per day" reads the days that Conductor saved under the old name of their count (conductor#733).
+    saved_days = [
+      {"lib/conductor/core/measures.ex", "deploy_frequency"},
+      {"lib/conductor/runtime/state_keeper/performance_recorder.ex", "deploy_frequency"}
+    ]
+
+    assert for(file <- files, name <- old, File.read!(file) =~ name, do: {file, name}) --
+             saved_days == []
 
     :ok
   end

@@ -30,6 +30,15 @@ for (const { state, file } of pages) {
     const { width } = test.info().project.use.viewport
     // The page fits its width: no part of it, such as the dependency tray (conductor#427), scrolls sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth), "the page scrolls sideways").toBeLessThanOrEqual(width)
+    // The dates under "Cards done per day" do not overlap, and none leaves the tile (conductor#733).
+    const tile = await page.locator("#measure-cards_per_day").boundingBox()
+    const dates = await page.locator("#measure-cards_per_day [data-axis] text").evaluateAll((texts) =>
+      texts.map((text) => text.getBoundingClientRect()).map(({ left, right }) => ({ left, right })).sort((a, b) => a.left - b.left))
+    if (["short", "long"].includes(state)) expect(dates, "four dates and today").toHaveLength(5)
+    dates.forEach(({ left, right }, i) => {
+      expect(left, "a date starts after the one before it").toBeGreaterThan(i === 0 ? tile.x : dates[i - 1].right)
+      expect(right, "a date ends inside the tile").toBeLessThan(tile.x + tile.width)
+    })
     await expect(page).toHaveScreenshot(`progress-${state}-${width}.png`, { fullPage: true })
   })
 }

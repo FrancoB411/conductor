@@ -607,8 +607,8 @@ defmodule ConductorWeb.ScreenComponents do
 
   @doc """
   A measure as a dashboard tile (conductor#582, `test/visual/designs/progress-motion.html`, item 8). The tile shows
-  its label, its value with the dot of its state and its unit, and its chart over the hours of the window
-  (`trend_line/1`). The tile ends with its note in the mono font.
+  its label, its value with the dot of its state and its unit, and its chart over the hours of the window, or over the
+  days of "Cards done per day" (`trend_line/1`). The tile ends with its note in the mono font.
 
   With no value, the tile shows a dash. `measured={false}` says that Conductor does not count the measure yet.
   `loading` says that no Sensor read the window since the start (conductor#685): the tile says "reading the last 24
@@ -642,7 +642,13 @@ defmodule ConductorWeb.ScreenComponents do
     default: [],
     doc: "the value of each hour of the window, nil for an hour with no value"
 
-  attr :clock, :list, required: true, doc: "the hour of each value on the Owner's clock, 0 to 23"
+  attr :labels, :list,
+    required: true,
+    doc: "the label of each value on the axis, as `trend_line/1`"
+
+  attr :end_label, :string, default: nil, doc: "the label of the right end, as `trend_line/1`"
+  attr :span, :string, default: nil, doc: "what the line covers, as `trend_line/1`"
+  attr :open_end, :boolean, default: false, doc: "the last value is not over, as `trend_line/1`"
 
   attr :states, :list, default: [], doc: "the state of each hour"
   attr :band, :any, default: nil, doc: "the normal band, {low, high}, in the units of the values"
@@ -710,7 +716,10 @@ defmodule ConductorWeb.ScreenComponents do
         id={@chart}
         label={@label}
         values={@values}
-        clock={@clock}
+        labels={@labels}
+        end_label={@end_label}
+        span={@span}
+        open_end={@open_end}
         states={@states}
         band={@band}
         state={@state}
@@ -741,7 +750,7 @@ defmodule ConductorWeb.ScreenComponents do
        line; a tick and a label at the goal; a grey line under the bar for the normal band, and one sentence that names
        it; a triangle in the color of the state at the value of now. A value past the end of the scale pins the
        triangle at the end, and its text says "(off the scale)";
-    3. "When it turns red, usually": two or three causes;
+    3. "When it turns red, usually": two or three causes; a measure with no goal never turns red, so it has none;
     4. "Weak data today", a yellow box, only with a caveat;
     5. the chart to read next, and "updates every 10 min".
 
@@ -833,6 +842,7 @@ defmodule ConductorWeb.ScreenComponents do
             />
           </g>
           <rect
+            :if={@info.band}
             data-info-band-line
             x={@bar.band_x}
             y="25"
@@ -869,14 +879,14 @@ defmodule ConductorWeb.ScreenComponents do
             <text x="100%" y="42" text-anchor="end">{@bar.scale}</text>
           </g>
         </svg>
-        <p data-info-band class="text-xs text-base-content/70">
+        <p :if={@info.band} data-info-band class="text-xs text-base-content/70">
           {gettext("Grey line under the bar: the normal range, %{band}. A healthy day stays in it.",
             band: @info.band_label
           )}
         </p>
       </div>
 
-      <div class="grid gap-1.5">
+      <div :if={@info.red != []} class="grid gap-1.5">
         <h5 class="text-xs font-semibold uppercase tracking-wide text-base-content/80">
           {gettext("When it turns red, usually")}
         </h5>
@@ -930,7 +940,9 @@ defmodule ConductorWeb.ScreenComponents do
     }
   end
 
-  # The grey line of the normal band, at least 1.5 % wide, so a band of one value still shows.
+  # The grey line of the normal band, at least 1.5 % wide, so a band of one value still shows. No band has no line.
+  defp band_line(nil, _at), do: {nil, nil}
+
   defp band_line({low, high}, at),
     do: {percent(at.(low)), percent(max(at.(high) - at.(low), 1.5))}
 
@@ -981,18 +993,22 @@ defmodule ConductorWeb.ScreenComponents do
   defp text_class(:error), do: "text-error"
 
   @doc """
-  The chart of a measure over the hours of a window, as a dashboard sparkline (conductor#582, conductor#619). It has
-  these parts:
+  The chart of a measure over the hours of a window, or over days (conductor#733), as a dashboard sparkline
+  (conductor#582, conductor#619). It has these parts:
 
     * a grey normal band, and a faint shade behind each run of hours off goal;
     * a line in the color of the state of each hour;
-    * a tick at each hour, long at 12 AM, 6 AM, 12 PM and 6 PM;
+    * a tick at each hour, long at an hour with a label;
     * a dot at the end, in the state of now;
-    * the axis: 12 AM, 6 AM, 12 PM and 6 PM at their hours, and "now". A label closer than 3 hours to "now" gives way.
+    * the axis: each label at its hour, and `end_label` at the right. A label closer than 3 hours to the end gives way.
 
-  `clock` gives the hour of each value on the Owner's clock. The first hour is at the left, and now is at the right.
+  `labels` gives the label of each value on the axis, nil for none. A chart of days gives dates, and each part above
+  then stands for a day. The first hour is at the left, and now is at the right.
   The line from an hour to the next one has the state of the first. So an hour off goal from 1 PM is amber from 1 PM to 2 PM. With fewer than two hours of value, the
   chart draws nothing.
+
+  An hour with no value is a gap in the line. A value between two gaps has no line, so a small dot shows it. With
+  `open_end`, the last value still changes, such as the count of today, so the line to it is dashed.
 
   Two stretched SVGs draw the band and the shades, then the line and the ticks. Each run of one state has one
   `clipPath` of the line. A window over the line, `data-reveal`, slides in from the left. Its content slides back the
@@ -1011,7 +1027,19 @@ defmodule ConductorWeb.ScreenComponents do
     required: true,
     doc: "the value of each hour, nil for an hour with no value"
 
-  attr :clock, :list, required: true, doc: "the hour of each value on the Owner's clock, 0 to 23"
+  attr :labels, :list,
+    required: true,
+    doc: "the label of each value on the axis, such as 6 AM or Dec 2, nil for none"
+
+  attr :end_label, :string, default: nil, doc: "the label of the right end; \"now\" by default"
+
+  attr :span, :string,
+    default: nil,
+    doc: "what the line covers, for a screen reader; each hour of the last 24 hours by default"
+
+  attr :open_end, :boolean,
+    default: false,
+    doc: "the last value is not over: the line to it is dashed"
 
   attr :states, :list, default: [], doc: "the state of each hour; idle when it is missing"
   attr :band, :any, default: nil, doc: "{low, high}, in the units of the values"
@@ -1023,10 +1051,10 @@ defmodule ConductorWeb.ScreenComponents do
   @spec trend_line(map()) :: Phoenix.LiveView.Rendered.t()
   def trend_line(assigns) do
     assigns =
-      assign(
-        assigns,
-        :chart,
-        chart(assigns.values, assigns.clock, assigns.states, assigns.band)
+      assign(assigns,
+        chart: chart(assigns),
+        end_label: assigns.end_label || gettext("now"),
+        span: assigns.span || gettext("each hour of the last 24 hours")
       )
 
     ~H"""
@@ -1036,7 +1064,7 @@ defmodule ConductorWeb.ScreenComponents do
       class="relative"
       data-chart
       role="img"
-      aria-label={@label && gettext("%{label}, each hour of the last 24 hours", label: @label)}
+      aria-label={@label && "#{@label}, #{@span}"}
     >
       <div class="relative h-14">
         <svg
@@ -1093,7 +1121,9 @@ defmodule ConductorWeb.ScreenComponents do
                 data-to={run.to}
                 d={@chart.path}
                 stroke-linejoin="round"
-                stroke-linecap="round"
+                stroke-linecap={if(run.dashed, do: "butt", else: "round")}
+                stroke-dasharray={run.dashed && "3 3"}
+                data-dashed={run.dashed}
                 vector-effect="non-scaling-stroke"
                 clip-path={"url(##{@id}-run-#{k})"}
               />
@@ -1119,12 +1149,15 @@ defmodule ConductorWeb.ScreenComponents do
       >
         <text
           :for={label <- @chart.axis}
-          class={["text-tag tabular-nums", axis_class(label.text)]}
+          class="fill-muted text-tag tabular-nums"
           x={percent(label.x)}
           y="100%"
           text-anchor={label.anchor}
         >
           {label.text}
+        </text>
+        <text class="fill-base-content text-tag tabular-nums" x="100%" y="100%" text-anchor="end">
+          {@end_label}
         </text>
       </svg>
       <svg
@@ -1132,6 +1165,14 @@ defmodule ConductorWeb.ScreenComponents do
         aria-hidden="true"
         data-end-layer
       >
+        <circle
+          :for={dot <- @chart.lone}
+          class={fill_class(dot.state)}
+          data-lone
+          cx={percent(dot.x)}
+          cy={dot.y}
+          r="1.5"
+        />
         <circle
           class={fill_class(@state || @chart.state)}
           data-end
@@ -1205,54 +1246,66 @@ defmodule ConductorWeb.ScreenComponents do
   @chart_height 56
   @chart_pad 5
 
-  defp chart(values, clock, states, band) do
+  defp chart(%{values: values} = assigns) do
     measured = for {value, i} <- Enum.with_index(values), value != nil, do: {i, value}
-
-    if length(measured) < 2,
-      do: nil,
-      else: chart(values, clock, states, band, measured)
+    if length(measured) < 2, do: nil, else: chart(assigns, length(values), measured)
   end
 
-  defp chart(values, clock, states, band, measured) do
-    n = length(values)
+  defp chart(assigns, n, measured) do
     x = fn i -> round1(@chart_width * i / (n - 1)) end
-    y = height_scale(Enum.map(measured, &elem(&1, 1)) ++ band_values(band))
-    states = Enum.map(0..(n - 1), &(Enum.at(states, &1) || :idle))
-    {last, _value} = List.last(measured)
+    y = height_scale(measured, assigns.band)
+    states = Enum.map(0..(n - 1), &(Enum.at(assigns.states, &1) || :idle))
+    end_dot = dot(List.last(measured), states, y)
+
+    stretches = stretches(measured)
 
     %{
+      path: path(stretches, x, y),
+      lone: lone(stretches, states, y),
       width: @chart_width,
       height: @chart_height,
-      path: path(measured, x, y),
-      runs: runs(states, x),
-      ticks: ticks(clock, x),
-      band: band_box(band, y),
-      axis: axis(clock),
-      end: end_dot(measured, n, y),
-      state: Enum.at(states, last)
+      runs: runs(states, x, assigns.open_end),
+      ticks: ticks(assigns.labels, x),
+      band: band_box(assigns.band, y),
+      axis: axis(assigns.labels),
+      end: end_dot,
+      state: end_dot.state
     }
   end
 
-  defp path(measured, x, y),
-    do: "M" <> Enum.map_join(measured, " L", fn {i, value} -> "#{x.(i)},#{y.(value)}" end)
-
-  # The end dot: at the last hour with a value, as a share of the width, and at its height.
-  defp end_dot(measured, n, y) do
-    {last, value} = List.last(measured)
-    %{x: round1(100 * last / (n - 1)), y: y.(value)}
+  # The stretches of hours with a value: an hour with no value ends a stretch, so the line has a gap there.
+  defp stretches(measured) do
+    measured
+    |> Enum.with_index()
+    |> Enum.chunk_by(fn {{i, _value}, place} -> i - place end)
+    |> Enum.map(fn stretch -> Enum.map(stretch, &elem(&1, 0)) end)
   end
 
-  # A tick at each hour, under the chart: long at 12 AM, 6 AM, 12 PM and 6 PM on the Owner's clock.
-  defp ticks(clock, x),
+  defp path(stretches, x, y) do
+    Enum.map_join(stretches, " ", fn stretch ->
+      "M" <> Enum.map_join(stretch, " L", fn {i, value} -> "#{x.(i)},#{y.(value)}" end)
+    end)
+  end
+
+  # The dot of each value between two gaps. The last stretch holds the end, which has its own dot.
+  defp lone(stretches, states, y),
+    do: for([point] <- Enum.drop(stretches, -1), do: dot(point, states, y))
+
+  # The dot of one hour: its place as a share of the width, its height, and the state of the hour.
+  defp dot({i, value}, states, y),
+    do: %{x: round1(100 * i / (length(states) - 1)), y: y.(value), state: Enum.at(states, i)}
+
+  # A tick at each hour, under the chart: long at an hour with a label.
+  defp ticks(labels, x),
     do:
       for(
-        {hour, i} <- Enum.with_index(clock),
-        do: %{x: x.(i), y: @chart_height + if(rem(hour, 6) == 0, do: 5, else: 2.5)}
+        {label, i} <- Enum.with_index(labels),
+        do: %{x: x.(i), y: @chart_height + if(label, do: 5, else: 2.5)}
       )
 
   # The y of a value: 0 at the foot, and the highest value with a sixth of room above it.
-  defp height_scale(values) do
-    high = Enum.max(values) * 1.18
+  defp height_scale(measured, band) do
+    high = Enum.max(Enum.map(measured, &elem(&1, 1)) ++ band_values(band)) * 1.18
     high = if high <= 0, do: 1, else: high
 
     fn value ->
@@ -1261,55 +1314,40 @@ defmodule ConductorWeb.ScreenComponents do
   end
 
   # The runs of one state over the steps from each hour to the next: a step takes the state of its first hour. An idle
-  # step, with no value, draws nothing.
-  defp runs(states, x) do
+  # step, with no value, draws nothing. With an open end, the last step is a dashed run of its own.
+  defp runs(states, x, open_end) do
+    open = if open_end, do: length(states) - 2
+
     states
     |> Enum.drop(-1)
     |> Enum.with_index()
-    |> Enum.chunk_by(&elem(&1, 0))
-    |> Enum.flat_map(fn [{state, from} | _] = steps ->
-      {_state, last} = List.last(steps)
-
-      if state == :idle,
-        do: [],
-        else: [
-          %{
-            state: state,
-            from: from,
-            to: last + 1,
-            x: x.(from),
-            width: round1(x.(last + 1) - x.(from) + 0.01)
-          }
-        ]
-    end)
+    |> Enum.chunk_by(fn {state, step} -> {state, step == open} end)
+    |> Enum.reject(&match?([{:idle, _step} | _], &1))
+    |> Enum.map(&run(&1, x, open))
   end
 
-  # The axis: 12 AM, 6 AM, 12 PM and 6 PM at their hours on the Owner's clock (conductor#619). A label closer than 3
-  # hours to "now" gives way to "now" at the right.
-  @axis [{0, "12 AM"}, {6, "6 AM"}, {12, "12 PM"}, {18, "6 PM"}]
+  defp run([{state, from} | _] = steps, x, open) do
+    to = from + length(steps)
+    width = round1(x.(to) - x.(from) + 0.01)
+    %{state: state, dashed: from == open, from: from, to: to, x: x.(from), width: width}
+  end
 
-  defp axis(clock) do
-    n = length(clock)
+  # The labels of the axis at their hours (conductor#619). A label closer than 3 hours to the end gives way to the label
+  # of the end.
+  defp axis(labels) do
+    n = length(labels)
 
-    hours =
-      for {hour, i} <- Enum.with_index(clock),
-          {^hour, text} <- @axis,
-          i <= n - 4,
-          do: %{
-            x: round1(100 * i / (n - 1)),
-            text: text,
-            anchor: if(i == 0, do: "start", else: "middle")
-          }
-
-    hours ++ [%{x: 100, text: gettext("now"), anchor: "end"}]
+    for {text, i} when text != nil and i <= n - 4 <- Enum.with_index(labels),
+        do: %{
+          x: round1(100 * i / (n - 1)),
+          text: text,
+          anchor: if(i == 0, do: "start", else: "middle")
+        }
   end
 
   # A share of the width as an SVG length: `100%`, `37.5%`.
   defp percent(share) when share == trunc(share), do: "#{trunc(share)}%"
   defp percent(share), do: "#{share}%"
-
-  defp axis_class("now"), do: "fill-base-content"
-  defp axis_class(_text), do: "fill-muted"
 
   defp band_box(nil, _y), do: nil
   defp band_box({low, high}, y), do: {y.(high), round1(y.(low) - y.(high))}

@@ -17,6 +17,8 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   - `today/1` (conductor#581, conductor#619): the nine measures of the last 24 hours by the hour, for the Progress
     page. The StateKeeper computes them at each read. It gives the window and each hour of it with its measures. A
     measure with no data has the value `:not_measured`.
+  - `cards_per_day/1` (conductor#733): the Cards merged on each of the last 29 full days, the oldest first, for the
+    Progress page. A day with no saved measures has nil. The page adds the count of today from `today/1`.
 
   The StateKeeper reads the list, the Stops and the measures in its own process.
   """
@@ -68,5 +70,15 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   def today(%Scope{} = scope) do
     with :ok <- Authorizer.authorize(scope, :read_measures, :measures),
          do: StateKeeper.today()
+  end
+
+  @doc """
+  The Cards merged on each of the last 29 full days (`StateKeeper.cards_per_day/0`), when the Authorizer allows `scope`
+  to read the measures; `{:error, reason}` when the StateKeeper cannot read them. No day before the first Clock Fact.
+  """
+  @spec cards_per_day(Scope.t()) :: {:ok, [map()]} | {:error, term()}
+  def cards_per_day(%Scope{} = scope) do
+    with :ok <- Authorizer.authorize(scope, :read_measures, :measures),
+         do: StateKeeper.cards_per_day()
   end
 end
