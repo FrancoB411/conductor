@@ -59,27 +59,26 @@ defmodule Conductor.ConductorCommandTest do
       "SECRET_KEY_BASE=hidden-4 PORT=4011",
       "GET /api?token=hidden-5&page=2",
       ~s({"api_key": "hidden-6"}),
-      "git clone https://bot:hidden-7@gitea:3000/x.git"
-    ]
-
-    # The lines hold each secret form that the redaction of Conductor hides.
-    refute lines |> Enum.map_join("\n", &Redact.redact/1) =~ "hidden-"
-
-    # The filter of the command also hides these: a header of two words, a map of Elixir, and a value with a space
-    # in double or single quotes.
-    more = [
+      "git clone https://bot:hidden-7@gitea:3000/x.git",
       "Authorization: token hidden-2",
       ~s(%{"password" => "hidden-8"}),
       ~s(password: "hidden 9 hidden-9"),
       "password: 'hidden 10 hidden-10'"
     ]
 
-    unit(ctx, StartCopy.crashes(ctx.home, ctx.sessions, lines ++ more))
+    unit(ctx, StartCopy.crashes(ctx.home, ctx.sessions, lines))
     {out, code, secs} = timed_start(ctx)
 
     assert code == 1
     assert secs < 30
     assert out =~ "** (RuntimeError) the copy of ~/conductor/blue crashed\n"
+
+    # The two filters give the same result (conductor#743): the command shows each line as Redact does.
+    for line <- lines do
+      shown = line |> String.replace(ctx.home, "~") |> Redact.redact()
+      assert shown in String.split(out, "\n"), "the command does not show: #{shown}"
+    end
+
     assert out =~ "PORT=4011\n"
     assert out =~ "&page=2\n"
     assert out =~ "@gitea:3000/x.git\n"

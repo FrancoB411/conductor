@@ -123,6 +123,7 @@ read a record for the why.
 | The shell shapes that the tool policy reads, and a command that hides its words | [A written grammar](20261209230237-the-tool-policy-reads-a-written-grammar.md) | [0034](0034-tool-policy-build.md) |
 | A refusal by the AI Coding Tool's own guard | [A refusal holds only while the Engineer is stuck](20261217230830-a-refusal-holds-only-while-the-engineer-is-stuck.md) | [A guard refusal is a Wait](20261205191436-a-guard-refusal-is-a-wait.md) |
 | The scan of each reply and tool output | [A hook scans each reply and tool output](20261206000126-scan-each-reply-and-tool-output.md) |  |
+| The forms of the secret filter | [The whole login header and the Elixir map](20261224142211-the-secret-filter-knows-the-whole-header-and-the-elixir-map.md) |  |
 | A long command of the TechLead | [In the background](20261205060630-long-command-in-the-background.md) |  |
 | Shell scripts | [On the Owner's allowed list](20261205053910-shell-scripts-on-an-allowed-list.md) |  |
 | The checks that keep the code simple | [0006](0006-code-simple-checks.md) |  |

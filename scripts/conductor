@@ -76,8 +76,8 @@ holder_line() {
 lock_line() { holder_line || echo "conductor: no copy holds the Lock: Conductor does not work."; }
 
 # Hides each secret and the home folder in the lines of a log. The forms are those of Conductor.Core.Helpers.Redact,
-# which needs Elixir; test/conductor/conductor_command_test.exs runs both on the same lines. This one hides more: the
-# whole rest of an Authorization header, a value in quotes, and a value after `=>`.
+# which needs Elixir; test/conductor/conductor_command_test.exs runs both on the same lines and asks for the same
+# result. The moduledoc of Redact names the rare lines of which this one hides more.
 hide_secrets() {
   local line
   LC_ALL=C sed -E \

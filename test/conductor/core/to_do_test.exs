@@ -111,7 +111,7 @@ defmodule Conductor.Core.ToDoTest do
 
     # The text around each secret stays, so the TechLead still reads what failed.
     assert item.log_tail =~ "PORT=4012"
-    assert item.log_tail =~ "Bearer [REDACTED]"
+    assert item.log_tail =~ "Authorization: [REDACTED]"
 
     assert item.log_tail =~
              "(Req.TransportError) https://dendral-tech-lead:[REDACTED]@gitea:3000/api failed"

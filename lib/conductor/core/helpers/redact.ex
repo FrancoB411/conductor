@@ -5,13 +5,19 @@ defmodule Conductor.Core.Helpers.Redact do
 
   It finds a secret by its form, not by its value, so it needs no list of secrets:
 
-  - the credentials of an `Authorization` header or a `Bearer` or `Basic` value;
-  - the value of a name that says it is a secret: a name that holds `token`, `secret`, `password`, `passwd`, `api_key`,
-    `apikey` or `key_base`, before `=` or `:`, as an environment variable, a query parameter or a log line gives it;
+  - the whole value of an `Authorization` header, up to the end of the line or the closing quote (conductor#743). The
+    value can be one word, `Bearer` and a secret, or `token` and a secret as Gitea takes it;
+  - the credential of a `Bearer` or `Basic` value anywhere else;
+  - the value of a name that says it is a secret, before `=`, `:` or the `=>` of an Elixir map. Such a name holds
+    `token`, `secret`, `password`, `passwd`, `api_key`, `apikey` or `key_base`. A value in quotes can hold spaces;
   - the password of a URL (`scheme://user:password@host`).
 
   A secret of no such form, such as a bare random string, stays in the text. A reference to another variable after a
   secret name, `$NAME` or `${NAME}`, is no value, so it stays too (conductor#518).
+
+  `hide_secrets` of `scripts/conductor` holds the same forms in the shell, for a start with no Elixir.
+  test/conductor/conductor_command_test.exs runs both on the same lines and asks for the same result. The shell filter
+  hides more of a rare line: the text after a closing quote of a header, and a reference to another variable.
 
   `scan/2` finds the same forms, and each session path, and names each form that it finds, never the text found: the
   hooks of a session refuse a reply or flag a tool output with it (conductor#226).
@@ -23,30 +29,39 @@ defmodule Conductor.Core.Helpers.Redact do
   # Each rule has the name that `scan/2` gives for it.
   defp rules,
     do: [
-      # A Bearer or Basic credential, in a header or anywhere: a word with a digit or a sign inside it, so the prose
+      # The whole value of an Authorization header: up to the closing quote when a quote opens the header, else up to
+      # the end of the line, since a value can hold more than one word (conductor#743). An empty header never takes the
+      # next line. The rule is first, so it hides the name `Bearer` too. A value that is hidden already is no secret.
+      # The pattern starts with the word and then looks back for the quote: a start with a lookbehind makes the search
+      # of a long text slower.
+      {"the value of an Authorization header",
+       ~r/(Authorization(?>(?<=(["'])Authorization)|(?<=\bAuthorization))\s*:[^\S\n]*+)(?!(?:(?:Bearer|Basic|token)\s+)?\[REDACTED\])(?(2)(?:(?!\2).)+|.+)/i,
+       "\\1#{@mask}"},
+      # A Bearer or Basic credential anywhere else: a word with a digit or a sign inside it, so the prose
       # "Basic tests pass." holds none.
       {"a Bearer or Basic credential",
        ~r/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]*[0-9._~+\/=-][A-Za-z0-9._~+\/=-]*[A-Za-z0-9=]/,
        "\\1 #{@mask}"},
-      # Any other Authorization header value.
-      {"the value of an Authorization header",
-       ~r/\b(Authorization\s*:\s*)(?!Bearer\b|Basic\b)[^\s,;]+/i, "\\1#{@mask}"},
-      # NAME=value, NAME: value, "name": "value": a secret by its name, a name that holds one of the secret words.
+      # NAME=value, NAME: value, "name": "value", "name" => "value": a secret by its name, a name that holds one of the
+      # secret words. A value in quotes goes with its quotes and its spaces. The `=>` is atomic, so its `>` is never
+      # read as a value (conductor#743).
       # A whole reference to another variable, `$NAME` or `${NAME}`, holds no value, so the rule skips it
       # (conductor#518); a value that only starts with `$`, such as a hash `$2b$12$...`, stays a value.
       {"the value of a secret name",
-       ~r/\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*)("?\s*[=:]\s*"?)(?!\[REDACTED\]|Bearer\b|Basic\b|\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})(?![^\s"',;&]))[^\s"',;&]+/i,
-       "\\1\\2#{@mask}"},
+       ~r/((?:token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*"?\s*(?>=>|[=:])\s*+)(?!["']?(?:\[REDACTED\]|Bearer\b|Basic\b|\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})(?![^\s"',;&])))(?:"[^"\n]+"|'[^'\n]+'|["']?[^\s"',;&]+)/i,
+       "\\1#{@mask}"},
       # The password of a URL.
       {"the password of a URL", ~r/(\b[a-z][a-z0-9+.-]*:\/\/[^\s:\/@]+:)[^\s@\/]+@/i,
        "\\1#{@mask}@"}
     ]
 
-  @doc """
+  @doc ~S"""
   `text` with each secret replaced by `[REDACTED]`.
 
       iex> Conductor.Core.Helpers.Redact.redact("curl -H 'Authorization: Bearer abc.def'")
-      "curl -H 'Authorization: Bearer [REDACTED]'"
+      "curl -H 'Authorization: [REDACTED]'"
+      iex> Conductor.Core.Helpers.Redact.redact(~s(%{"token" => "t0k", "id" => 7}))
+      ~s(%{"token" => [REDACTED], "id" => 7})
       iex> Conductor.Core.Helpers.Redact.redact("SECRET_KEY_BASE=xyz PORT=4011")
       "SECRET_KEY_BASE=[REDACTED] PORT=4011"
       iex> Conductor.Core.Helpers.Redact.redact("GET /api?token=t0k&page=2")
