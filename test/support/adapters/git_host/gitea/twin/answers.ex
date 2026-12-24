@@ -64,9 +64,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       body: state.card_body,
       comments: [],
       edits: 0,
-      # The moves of the issue between the Board's columns (conductor#122): its timeline holds one `project_board` item
-      # for its add to the Board and one for each move.
-      moves: 0
+      # The moves of the issue between the Board's columns, oldest first (conductor#122): its timeline holds one
+      # item for its add to the Board and one for each move. Each move names its type, its account and the count of
+      # the comments before it, so the timeline holds the moves and the comments in order (conductor#740).
+      moves: [%{type: "project_board", by: @owner, comments: 0}]
     }
 
     state =
@@ -126,13 +127,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     |> put_in([:repos, repo, :issues, number, :other_project], title)
   end
 
-  @doc "The state with the Card in the column titled `column`, or in no column of the Board for nil."
-  @spec put_column(map(), String.t(), String.t() | nil) :: map()
-  def put_column(state, card, column) do
+  @doc """
+  The state with the Card in the column titled `column`, or in no column of the Board for nil, moved by the account
+  `by`. Gitea writes a `project_board` item for a move into a column, and a `project` item for an issue that leaves
+  the project.
+  """
+  @spec put_column(map(), String.t(), String.t() | nil, String.t()) :: map()
+  def put_column(state, card, column, by \\ @owner) do
     {repo, number} = parse(card)
+    type = if column, do: "project_board", else: "project"
 
     update_in(state, [:repos, repo, :issues, number], fn issue ->
-      %{issue | column: column, moves: issue.moves + 1}
+      move = %{type: type, by: by, comments: length(issue.comments)}
+      %{issue | column: column, moves: issue.moves ++ [move]}
     end)
   end
 
@@ -721,7 +728,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     with {_id, title} <- List.keyfind(state.columns, column_id, 0),
          repo when repo != nil <- repo_of(state, :move, %{"issue" => id}) do
       %{number: number} = issue_by_id(state.repos[repo], id)
-      {{204, ""}, put_in(state, [:repos, repo, :issues, number, :column], title)}
+      {{204, ""}, put_column(state, "#{repo}##{number}", title, @login)}
     else
       nil -> {@not_found, state}
     end
@@ -732,7 +739,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     with {_id, title} <- List.keyfind(state.columns, String.to_integer(column), 0),
          repo when repo != nil <- repo_of(state, :add, %{"issue" => id}) do
       %{number: number} = issue_by_id(state.repos[repo], id)
-      {{201, ""}, put_in(state, [:repos, repo, :issues, number, :column], title)}
+      {{201, ""}, put_column(state, "#{repo}##{number}", title, @login)}
     else
       nil -> {@not_found, state}
     end
@@ -895,9 +902,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   # Gitea's timeline of an issue: here the `project_board` item of its add to the Board and of each move
-  # (conductor#122), then the `pull_ref` item of each pull request that names the Card, with the link that Gitea set
-  # (`ref_action`) and the pull request as `ref_issue`. A pull request is an issue too: its timeline holds a `pull_push`
-  # item of each push after its open (conductor#533).
+  # (conductor#122), with its comments between them (conductor#740), then the `pull_ref` item of each pull request that
+  # names the Card, with the link that Gitea set (`ref_action`) and the pull request as `ref_issue`. A pull request is
+  # an issue too: its timeline holds a `pull_push` item of each push after its open (conductor#533).
   defp repo_answer(state, :timeline, repo, r, %{"number" => n} = params) do
     case r.pulls[String.to_integer(n)] do
       nil -> issue_timeline(state, repo, r, params)
@@ -1483,18 +1490,36 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "base" => %{"sha" => state.repos[repo].master, "ref" => "master", "label" => "master"}
     }
 
-  # Gitea writes a `project_board` item when it adds an issue to a column and at each move. The twin adds each new Card
-  # to Draft on Tue 2026-12-01, and makes each move one second later than the one before.
-  defp project_board_json(issue) do
-    for move <- 0..issue.moves,
-        do: %{
-          "type" => "project_board",
-          # The Owner adds each Card to the Board and drags it (`Twin.move/2`), so each item names the Owner.
-          "user" => %{"login" => @owner},
-          "created_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], move)),
-          "project_id" => @project_id
-        }
+  # Gitea's timeline of an issue holds its moves and its comments in the order of their writes (conductor#740). The twin
+  # adds each new Card to Draft on Tue 2026-12-01, and makes each move one second later than the one before. A comment
+  # has the time of the move before it.
+  defp history_json(issue) do
+    ends = Enum.map(tl(issue.moves), & &1.comments) ++ [length(issue.comments)]
+
+    for {{move, to}, second} <- issue.moves |> Enum.zip(ends) |> Enum.with_index(),
+        item <- [move_json(move) | comments_json(issue, move.comments, to)],
+        do:
+          Map.put(
+            item,
+            "created_at",
+            DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], second))
+          )
   end
+
+  defp move_json(move),
+    do: %{"type" => move.type, "user" => %{"login" => move.by}, "project_id" => @project_id}
+
+  # The comments of the issue after its first `from` comments, up to its comment number `to`.
+  defp comments_json(issue, from, to),
+    do:
+      for(
+        comment <- Enum.slice(issue.comments, from, to - from),
+        do: %{
+          "type" => "comment",
+          "user" => %{"login" => comment.author},
+          "body" => comment.body
+        }
+      )
 
   # The timeline of an issue that is no pull request.
   defp issue_timeline(state, repo, r, %{"number" => n} = params) do
@@ -1505,7 +1530,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
             pull.link != nil,
             do: pull_ref_json(state, repo, pull)
 
-      {{200, page(project_board_json(issue) ++ pulls, params)}, state}
+      {{200, page(history_json(issue) ++ pulls, params)}, state}
     end)
   end
 

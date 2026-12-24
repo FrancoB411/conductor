@@ -467,7 +467,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
   test "reads the merged pull request that Gitea links to the Card, with the CI result of its newest commit" do
     with_gitea_stub("gitea_pull_request_merged", fn ->
-      assert Gitea.pull_request("conductor#15") ==
+      {:ok, read} = Gitea.pull_request("conductor#15")
+
+      assert {:ok, Map.delete(read, :timeline)} ==
                {:ok,
                 %{
                   number: 16,
@@ -571,7 +573,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # and its merge did not close conductor#141.
   test "a pull request whose link Gitea set to neutered is not the Card's pull request" do
     with_gitea_stub("gitea_pull_request_neutered", fn ->
-      assert Gitea.pull_request("conductor#141") == {:ok, nil}
+      assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request("conductor#141")
     end)
 
     assert ref_actions("gitea_pull_request_neutered") == ["neutered"]
@@ -580,7 +582,14 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # app-template#28 has two pull requests that Gitea links with `closes`, 29 and 32, and one that only names it (47).
   test "of many linked pull requests, the merged one with the highest number counts, and a mere reference does not" do
     with_gitea_stub("gitea_pull_request_hold", fn ->
-      assert {:ok, %{number: 32}} = Gitea.pull_request("app-template#28")
+      assert {:ok, %{number: 32, timeline: timeline}} = Gitea.pull_request("app-template#28")
+
+      # The recorded timeline names the account of each move and of each comment (conductor#740).
+      assert %{by: "franco", comment: nil} in timeline
+      assert %{by: "dendral-tech-lead", comment: nil} in timeline
+
+      assert %{by: "dendral-tech-lead", comment: "<!-- card-adopted " <> _text} =
+               Enum.find(timeline, & &1.comment)
     end)
 
     assert Enum.sort(ref_actions("gitea_pull_request_hold")) == ["closes", "closes", "none"]
@@ -817,7 +826,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # Pull request 74 names conductor#70 with no close keyword: Gitea links it with `none`.
   test "a Card that no pull request closes has no pull request" do
     with_gitea_stub("gitea_pull_request_none", fn ->
-      assert Gitea.pull_request("conductor#70") == {:ok, nil}
+      assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request("conductor#70")
     end)
   end
 

@@ -31,6 +31,10 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     same Card with no Comment.
   - `ApprovalDecidesMovedIntoBuild` (conductor#560; docs/laws/core.md, Law 1.4.5): `Conductor.Core.Approval` alone
     decides that the Owner moved a Card out of Draft, by one rule, and `MovedIntoBuild` passes exactly on that approval.
+  - `DraftEndsTheApproval` (conductor#740; docs/laws/core.md, Law 5.2.7): an approval ends at each move to Draft, also
+    over a restart. No Irreversible Card passes `Reversible` without a grant of its merge that is newer than its last
+    move to Draft, with a restart at any step, and whether or not Conductor read the Card in Draft. A grant with no
+    later move of the Owner still counts after a restart.
   """
 
   use ExUnit.Case, async: true
@@ -45,6 +49,7 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   alias Conductor.Core.Facts
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
+  alias Conductor.Core.Facts.Column
   alias Conductor.Core.Facts.RunAgain
   alias Conductor.Core.Facts.Unanswered
   alias Conductor.Core.Fingerprinter
@@ -424,6 +429,116 @@ defmodule Conductor.Laws.LifecycleLawsTest do
       refute Map.has_key?(Approval.approve(Map.delete(facts, :column)), :approved)
     end
   end
+
+  #   Rule: An approval ends at each move to Draft, also over a restart (conductor#740; docs/laws/core.md, Law 5.2.7)
+  #     Given any order of the Owner's moves and grants, Conductor's own moves, its reads and its restarts
+  #     When Conductor reads the Irreversible Card
+  #     Then Reversible passes only with a grant that is newer than the last move to Draft, and a grant of a counting
+  #     approval with no later move of the Owner still passes
+  property "DraftEndsTheApproval: no Irreversible merge without a grant newer than the last move to Draft" do
+    check all(
+            steps <- StreamData.list_of(approval_step(), max_length: 25),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      world = %{
+        column: "Draft",
+        # The timeline of the Card on Gitea, oldest first, and the Facts of the StateKeeper, empty after a restart.
+        history: [],
+        facts: %{},
+        # The model: a grant came after the last move to Draft; Conductor wrote an approval after the Owner's last
+        # move; a grant came after such an approval.
+        granted?: false,
+        approved?: false,
+        sure?: false
+      }
+
+      # Each case starts with a Card in Build whose approval Conductor wrote.
+      steps = [{:owner, "Build"}, :read] ++ steps ++ [:read]
+      Enum.reduce(steps, world, &approval_step/2)
+    end
+  end
+
+  defp approval_step,
+    do:
+      StreamData.frequency([
+        {3, StreamData.member_of([{:owner, "Draft"}, {:owner, "Build"}, {:owner, nil}])},
+        {1, StreamData.constant({:owner, "Review"})},
+        {2, StreamData.constant(:draft_and_back)},
+        {2, StreamData.constant(:conductor)},
+        {2, StreamData.constant(:grant)},
+        {2, StreamData.constant(:restart)},
+        {5, StreamData.constant(:read)}
+      ])
+
+  # The Owner drags the Card. A drag into the column that holds it is no move on Gitea.
+  defp approval_step({:owner, column}, %{column: column} = world), do: world
+
+  defp approval_step({:owner, column}, world) do
+    granted? = world.granted? and column not in ["Draft", nil]
+
+    write(
+      %{world | column: column, granted?: granted?, approved?: false, sure?: false},
+      "the-owner",
+      nil
+    )
+  end
+
+  # The Owner moves the Card to Draft and into Build again between two reads.
+  defp approval_step(:draft_and_back, world),
+    do: Enum.reduce([{:owner, "Draft"}, {:owner, "Build"}], world, &approval_step/2)
+
+  # Conductor moves a Card forward only: into Build on the Owner's grant line, and into Review.
+  defp approval_step(:conductor, %{column: "Draft"} = world),
+    do: write(%{world | column: "Build"}, "conductor", nil)
+
+  defp approval_step(:conductor, %{column: "Build"} = world),
+    do: write(%{world | column: "Review"}, "conductor", nil)
+
+  defp approval_step(:conductor, world), do: world
+
+  defp approval_step(:grant, world) do
+    sure? = world.sure? or (world.approved? and world.column in ["Build", "Review"])
+
+    write(
+      %{world | granted?: true, sure?: sure?},
+      "conductor",
+      Approval.merge_text("c#1", "merge c#1")
+    )
+  end
+
+  defp approval_step(:restart, world), do: %{world | facts: %{}}
+
+  # In Draft or off the Board, Conductor reads the column of a Card that it holds, and nothing of any other Card.
+  defp approval_step(:read, %{column: column} = world) when column in ["Draft", nil] do
+    if world.facts == %{},
+      do: world,
+      else: %{world | facts: Facts.put(world.facts, %Column{card: "c#1", column: column})}
+  end
+
+  defp approval_step(:read, world) do
+    comments = for %{by: "conductor", comment: text} when text != nil <- world.history, do: text
+
+    facts =
+      world.facts
+      |> Facts.put(%Card{card: "c#1", body: "The Card.", labels: ["change/irreversible"]})
+      |> Facts.put(Approval.marker("c#1", comments, world.history))
+      |> Facts.put(%Column{card: "c#1", column: world.column})
+
+    passes? = Reversible.check(facts) == :pass
+    if passes?, do: assert(world.granted?)
+    if world.sure?, do: assert(passes?)
+
+    # Conductor writes the approval that no comment holds yet.
+    world = %{world | facts: facts}
+
+    case Approval.changes(facts) do
+      [%{input: :approved, text: text}] -> write(%{world | approved?: true}, "conductor", text)
+      [] -> world
+    end
+  end
+
+  defp write(world, by, comment),
+    do: %{world | history: world.history ++ [%{by: by, comment: comment}]}
 
   # conductor#574: the walk decides whether a fix runs, and never its key: the CommandPicker gives the fix every input,
   # and ObanUniqueJob keys it by them. A request to run CodeReviewPassed again stops the walk at ReviewNotFailed and

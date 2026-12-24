@@ -879,7 +879,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   result of its newest commit.
 
   With no link, an open pull request on the Card's branch (`*/<n>-*` or `<n>-*`, ADR 0015) is `unlinked`: the Card has
-  no pull request (`number` nil), and `unlinked` names the one that Gitea does not link. nil when the Card has neither.
+  no pull request (`number` nil), and `unlinked` names the one that Gitea does not link, nil for none.
+
+  `timeline` holds the comments and the moves of the Card, from the same read of its timeline (conductor#740). Gitea
+  writes a `project_board` item at each move into a column, and a `project` item when an issue enters or leaves a
+  project. Neither names the column.
 
   The CI result counts only the statuses that a Gitea Actions job wrote (conductor#103), and never a status that
   Conductor posted, whose context starts with `conductor/` (conductor#54). A status that a person or a
@@ -893,14 +897,24 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   statuses of each commit but the newest. While the result is any other, `failed` is nil, with no call.
   """
   @spec pull_request(String.t()) ::
-          {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
+          {:ok, Conductor.Adapters.GitHost.pull_request()} | {:error, term()}
   def pull_request(card) do
-    case find_pull(card) do
-      {:ok, nil} -> unlinked(card)
-      {:ok, pull} -> with_push(card, pull)
-      error -> error
-    end
+    with {:ok, items} <- timeline(card),
+         {:ok, pull} <- linked_pull(card, items),
+         {:ok, read} <- if(pull, do: with_push(card, pull), else: unlinked(card)),
+         do: {:ok, Map.put(read, :timeline, comments_and_moves(items))}
   end
+
+  # The comments and the moves of a timeline, oldest first (`GitHost.pull_request/1`).
+  defp comments_and_moves(items) do
+    items
+    |> Enum.filter(&comment_or_move?/1)
+    |> Enum.map(fn %{"type" => type, "user" => %{"login" => login}} = item ->
+      %{by: login, comment: if(type == "comment", do: item["body"])}
+    end)
+  end
+
+  defp comment_or_move?(%{"type" => type}), do: type in ~w(comment project project_board)
 
   defp with_ci(card, pull) do
     {repo, _number} = parse(card)
@@ -1175,24 +1189,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp at_head(%{"head" => %{"sha" => newest}}, head),
     do: {:error, {:head_moved, head, newest}}
 
-  # The open pull request on the Card's branch, which Gitea does not link to the Card, or nil.
+  # No pull request of the Card: `unlinked` numbers the open one on its branch that Gitea does not link, nil for none.
   defp unlinked(card) do
     {repo, number} = parse(card)
 
-    case find(
-           "/api/v1/repos/#{setting(:org)}/#{repo}/pulls",
-           [state: "open"],
-           &on_branch?(&1, number)
-         ) do
-      {:ok, nil} ->
-        {:ok, nil}
-
-      {:ok, pull} ->
-        {:ok, %{number: nil, head: nil, ci: nil, merged: false, unlinked: pull["number"]}}
-
-      error ->
-        error
-    end
+    with {:ok, pull} <-
+           find(
+             "/api/v1/repos/#{setting(:org)}/#{repo}/pulls",
+             [state: "open"],
+             &on_branch?(&1, number)
+           ),
+         do: {:ok, %{number: nil, head: nil, ci: nil, merged: false, unlinked: pull["number"]}}
   end
 
   # Whether the pull request's branch is the branch of Card `number`: `<anything>/<number>-<anything>` or
@@ -1429,14 +1436,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # The pull request that Gitea links to the Card (`pull_request/1`), as Gitea's read of one pull request gives it, or
   # nil.
   defp find_pull(card) do
-    {repo, number} = parse(card)
-    base = "/api/v1/repos/#{setting(:org)}/#{repo}"
+    with {:ok, items} <- timeline(card), do: linked_pull(card, items)
+  end
 
-    with {:ok, items} <- all("#{base}/issues/#{number}/timeline") do
-      case items |> Enum.filter(&closes?(&1, "#{setting(:org)}/#{repo}")) |> pick() do
-        nil -> {:ok, nil}
-        linked -> get("#{base}/pulls/#{linked["number"]}", [])
-      end
+  # The same, from `items`, the Card's timeline.
+  defp linked_pull(card, items) do
+    {repo, _number} = parse(card)
+    full_name = "#{setting(:org)}/#{repo}"
+
+    case items |> Enum.filter(&closes?(&1, full_name)) |> pick() do
+      nil -> {:ok, nil}
+      linked -> get("/api/v1/repos/#{full_name}/pulls/#{linked["number"]}", [])
     end
   end
 

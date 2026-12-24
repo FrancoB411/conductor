@@ -40,7 +40,9 @@ defmodule Conductor.Adapters.GitHost do
   (conductor#673). `green_at` is the time CI turned green on
   `head`, in Unix seconds, nil while it is not green (conductor#537). `failed` names each commit of the pull request on
   which CI failed, oldest first, while CI on `head` failed, and is nil otherwise (conductor#544). `red_jobs` holds each
-  CI job that failed on `head`, but a cancelled one (conductor#737). A Git host may leave them out.
+  CI job that failed on `head`, but a cancelled one (conductor#737). `timeline` holds each comment on the Card and each
+  move of it between the columns, oldest first, also for a Card with no pull request (conductor#740). A Git host may
+  leave them out.
   """
   @type pull_request :: %{
           required(:number) => pos_integer() | nil,
@@ -60,8 +62,15 @@ defmodule Conductor.Adapters.GitHost do
           optional(:merge_commit) => String.t() | nil,
           optional(:pushed_at) => integer() | nil,
           optional(:green_at) => integer() | nil,
-          optional(:failed) => [String.t()] | nil
+          optional(:failed) => [String.t()] | nil,
+          optional(:timeline) => timeline()
         }
+
+  @typedoc """
+  The comments on a Card and its moves between the columns, oldest first (conductor#740): the account that did each
+  one, and the text of the comment, nil for a move. The Git host names no column of a move.
+  """
+  @type timeline :: [%{by: String.t(), comment: String.t() | nil}]
 
   @typedoc """
   The statuses of a merge commit on master (conductor#514): their combined state (`success`, `failure` or `pending`;
