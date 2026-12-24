@@ -5,7 +5,8 @@
 # (run as root) is dropped: the root step runs in its test mode. As systemd does, it writes what the Exec lines say into
 # the journal of the unit, the file FAKE_SYSTEMD_JOURNAL, which the journalctl of the test prints. The state of the unit
 # (inactive, active or failed) is the file FAKE_SYSTEMD_STATE.
-#   start: ExecStartPre, then ExecStart, when the unit is not active.   stop: ExecStop.
+#   start: ExecStartPre, then ExecStart, when the unit is not active.
+#   stop: ExecStop, when the unit is active. A failed ExecStop leaves the unit failed, and the call exits 0.
 #   reload-or-restart: ExecReload when the unit is active, else the start.
 #   restart <unit>: another unit of Conductor, such as conductor-metrics: it only sets its state, in a file of its own,
 #     FAKE_SYSTEMD_STATE.<unit>, which is-active <unit> reads.
@@ -39,7 +40,9 @@ case "$1" in
     if [ "$(state)" = active ]; then run ExecReload || { echo "Job for conductor.service failed." >&2; exit 1; }
     else start; fi ;;
   restart) echo active > "$FAKE_SYSTEMD_STATE" ;;
-  stop) run ExecStop; echo inactive > "$FAKE_SYSTEMD_STATE" ;;
+  stop)
+    if [ "$(state)" != active ] || run ExecStop; then echo inactive > "$FAKE_SYSTEMD_STATE"
+    else echo failed > "$FAKE_SYSTEMD_STATE"; fi ;;
   status)
     echo "* conductor.service - $(values Description)"
     echo "     Active: $(state)"

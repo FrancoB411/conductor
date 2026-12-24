@@ -7,8 +7,8 @@
 #   a copy holds the Lock, it names it and starts nothing; else it starts Blue in the tmux session conductor. Before the
 #   first start, Blue is not there yet, and the start runs scripts/start.sh of the clone of the setup, @REPO@.
 # - `conductor start` reloads an active unit, so each start runs the root step and the start again.
-# - The stop (ExecStop) stops the release of the copy that holds the Lock. KillMode=process: systemd ends no other
-#   process, so the tmux sessions of the TechLead and of each Engineer keep running.
+# - The stop (ExecStop) stops the release of each copy that runs, the oldest first (conductor#739), in at most 60 s, less
+#   than TimeoutStopSec. KillMode=process: systemd ends no other process, so the tmux sessions of the TechLead and of each Engineer keep running.
 # The start reads the settings from ~/conductor/.env, so this file names no setting and no secret.
 # **Bound:** the journal of this unit holds the output of each start and stop: one start at boot, at most 10 tries
 # when the Git host does not answer yet (StartLimitBurst), and one start for each `conductor start`. journald removes

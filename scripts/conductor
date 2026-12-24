@@ -6,7 +6,8 @@
 #   conductor start    starts Conductor, or, when the unit runs, runs its root step and its start again. Then it waits,
 #                      for at most 2 minutes, until a copy holds the Lock, and names it (conductor#738). When none
 #                      does, it prints the last lines of the server log and exits with 1.
-#   conductor stop     stops the copy that holds the Lock; the sessions of the TechLead and the Engineers keep running
+#   conductor stop     stops each copy that runs, and fails when one does not end (conductor#739); the sessions of the
+#                      TechLead and the Engineers keep running
 #   conductor status   names the state of the unit, the copy that holds the Lock and its commit, the state of the two
 #                      units of the machine metrics (conductor#668), and the pinned tools;
 #                      when the unit is not active, the last lines of its journal, which name the error of a failed start
@@ -17,8 +18,8 @@
 #
 # The unit, /etc/systemd/system/conductor.service (priv/systemd/conductor.service), runs Conductor as its own user.
 # start and stop run systemctl with sudo: the Owner's own sudo, or the sudo rule of the Conductor user that the root
-# step writes. `stop-copy` is the stop of the unit (ExecStop), as the Conductor user: it ends the release of the copy
-# of the Lock with TERM, and waits until the Lock frees. The command names no port: config/config.exs is the one home of
+# step writes. `stop-copy` is the stop of the unit (ExecStop), as the Conductor user: it ends the release of each copy
+# with TERM, and waits until each is gone. The command names no port: config/config.exs is the one home of
 # each port, and the start writes the address of the start page into the journal of the unit (Conductor.Start.Browser).
 set -euo pipefail
 
@@ -120,30 +121,91 @@ wait_copy() {
   die "the start failed: $why. Conductor does not work."
 }
 
-# ExecStop: TERM to each process of the release of the copy of the Lock, then a wait of at most 60 s for the Lock.
-stop_copy() {
-  local lock copy commit rel pid cmd
-  lock=$(lock_of "$HOME")
-  if ! [ -e "$lock" ] || flock -n "$lock" true; then
-    say "no copy holds the Lock: nothing to stop."
-    return 0
-  fi
-  read -r copy commit < "$lock" || true
-  case "$copy" in blue|green) ;; *) die "the Lock names no copy: $copy" ;; esac
-  rel=$HOME/conductor/$copy/_build/prod/rel/conductor/
+# The process ids of the release of `copy`: each process of this user whose program, or the script that its shell runs,
+# lies in the release folder. A standby that a Deploy just started names that folder relative to its own folder.
+# It reads no later argument: the command line of the tmux server names the release too, and the end of the tmux server
+# would end the sessions of the TechLead and of every Engineer.
+copy_pids() {
+  local dir=$HOME/conductor/$1 rel=_build/prod/rel/conductor p arg argv
   for p in /proc/[0-9]*; do
-    pid=${p#/proc/}
-    cmd=$(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || continue
-    case "$cmd" in *"$rel"*) kill -TERM "$pid" 2>/dev/null || true ;; esac
+    [ -O "$p" ] || continue
+    { mapfile -d '' -n 2 -t argv < "$p/cmdline"; } 2>/dev/null || continue
+    for arg in "${argv[@]}"; do
+      case "$arg" in
+        "$dir/$rel"/*) ;;
+        "$rel"/*) [ "$p/cwd" -ef "$dir" ] || continue ;;
+        *) continue ;;
+      esac
+      echo "${p#/proc/}"
+      break
+    done
   done
-  for _ in $(seq 120); do
-    if flock -n "$lock" true; then
-      say "stopped $copy at commit ${commit:0:7}. The sessions of the TechLead and the Engineers keep running."
-      return 0
+}
+
+# When the process `pid` started, in clock ticks since the boot; nothing for a process that is gone.
+started_at() {
+  local stat
+  { stat=$(< "/proc/$1/stat"); } 2>/dev/null || return 0
+  # The fields after the name of the program, which may hold spaces: the start is field 22 of the line.
+  read -ra stat <<< "${stat##*) }"
+  echo "${stat[19]:-}"
+}
+
+# The copy that started first, and its process ids: "<copy> <pid>...", or nothing when no copy runs.
+oldest_copy() {
+  local copy pids pid at first='' line=''
+  for copy in blue green; do
+    pids=$(copy_pids "$copy")
+    for pid in $pids; do
+      at=$(started_at "$pid")
+      [ -n "$at" ] || continue
+      if [ -z "$first" ] || [ "$at" -lt "$first" ]; then first=$at line="$copy "${pids//$'\n'/ }; fi
+    done
+  done
+  echo "$line"
+}
+
+# ExecStop: ends each copy that runs, the oldest first, and waits until each process of it is gone (conductor#739).
+# - The old copy that watches after a Deploy is older than the copy that holds the Lock. It ends first, so it never sees
+#   the free Lock, takes it back, and records the good commit as failed.
+# - A standby is younger than the copy that deploys it. The deploying copy ends first, so it never records the end of its
+#   standby as a failed Deploy. A standby that it starts while it ends gets its turn next.
+# It ends when no copy runs in two looks in a row: a process can start behind the first look.
+# **Bound:** 60 s for all copies, less than the TimeoutStopSec of the unit. CONDUCTOR_STOP_SECS is that time in the tests.
+stop_copy() {
+  local secs=${CONDUCTOR_STOP_SECS:-60} lock holder='' commit='' copy='' last='' line pid none=0
+  local -a pids
+  local -A sent=()
+  lock=$(lock_of "$HOME")
+  if [ -e "$lock" ]; then read -r holder commit < "$lock" || true; fi
+  SECONDS=0
+  while [ "$none" -lt 2 ]; do
+    line=$(oldest_copy)
+    read -r copy line <<< "$line"
+    read -ra pids <<< "$line"
+    if [ -n "$last" ] && [ "$copy" != "$last" ]; then
+      if [ "$last" = "$holder" ]; then last="$last at commit ${commit:0:7}"; fi
+      say "stopped $last. The sessions of the TechLead and the Engineers keep running."
     fi
-    sleep 0.5
+    if [ -n "$copy" ]; then none=0; else none=$((none + 1)); fi
+    for pid in "${pids[@]}"; do
+      [ -n "${sent[$pid]:-}" ] || kill -TERM "$pid" 2>/dev/null || true
+      sent[$pid]=1
+    done
+    if [ -n "$copy" ] && [ "$SECONDS" -ge "$secs" ]; then
+      die "$copy still runs $secs s after the stop began: process ${pids[*]}."
+    fi
+    last=$copy
+    sleep 0.2
   done
-  die "$copy still holds the Lock 60 s after TERM."
+  [ "${#sent[@]}" -gt 0 ] || say "no copy runs: nothing to stop."
+}
+
+# Fails and names the copy when a copy runs.
+none_runs() {
+  local copy pids
+  read -r copy pids <<< "$(oldest_copy)"
+  [ -z "$copy" ] || die "$copy still runs: process $pids. Conductor did not stop. journalctl -u conductor says why."
 }
 
 case "${1:-}" in
@@ -161,7 +223,13 @@ case "${1:-}" in
     attach_line
     ;;
   stop)
-    sudo systemctl stop conductor
+    # systemctl stop can exit 0 when the ExecStop of the unit fails, and it runs no ExecStop when the unit is not active,
+    # as after a stop that failed. So the command looks at the copies itself, or runs the stop itself.
+    check=stop-copy rc=0
+    if systemctl is-active conductor >/dev/null 2>&1; then check='none-runs'; fi
+    sudo systemctl stop conductor || rc=$?
+    as_conductor "$0" "$check"
+    [ "$rc" = 0 ] || die "systemctl did not stop the unit conductor: exit $rc."
     say "Conductor stopped. The sessions of the TechLead and the Engineers keep running."
     ;;
   status)
@@ -181,5 +249,6 @@ case "${1:-}" in
   lock-line) lock_line ;;
   wait-copy) wait_copy "$2" ;;
   stop-copy) stop_copy ;;
+  none-runs) none_runs ;;
   *) die "usage: conductor start | stop | status | attach [name]" ;;
 esac

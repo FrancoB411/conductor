@@ -1,12 +1,48 @@
 #!/usr/bin/env bash
-# A stand-in for the release of a copy in the tests of `conductor stop` (conductor#622). A test copies it to
-# <home>/conductor/<copy>/_build/prod/rel/conductor/bin/conductor, so its command line names that path, as the
-# release's does. It takes the Lock, the file $1, writes "<copy> <commit>" ($2 and $3) into it, as a copy that works
-# does, says "held", and holds it until TERM ends it. Each sleep closes the Lock's descriptor, so only this shell holds the
-# Lock.
+# A stand-in for the release of a copy in the tests of `conductor stop` (conductor#622, conductor#739). A test copies it
+# to <home>/conductor/<copy>/_build/prod/rel/conductor/bin/conductor, so its command line names that path, as the
+# release's does. $1 is the Lock, $2 the copy, $3 its commit, and $4 its role:
+#   hold     (the default) takes the Lock, writes "<copy> <commit>" into it, as a copy that works does, says "held", and
+#            holds it until TERM ends it.
+#   watch    the old copy after a Deploy: says "watches", waits until the new copy wrote the Lock file, and takes the Lock
+#            back when it is free. It then writes the commit of the Lock file to deploy-failed, as RollBack does.
+#   deaf     watches as `watch` does, and ignores TERM.
+#   deploy   holds the Lock, and at TERM starts the standby of the other copy with the start-copy.sh of its release, as a Deploy
+#            that is at that step does.
+#   standby  the copy that a Deploy starts: waits for the Lock and takes it.
+# At its start and its end it writes "<copy> started <pid>" and "<copy> ended" to <home>/conductor/copies.log. TERM ends
+# it after half a second, as a release that stops its work. Each sleep closes the Lock's descriptor, so only this shell
+# holds the Lock.
 set -eu
-exec 9<>"$1"
-flock -n 9 || { echo "the Lock is held" >&2; exit 1; }
-echo "$2 $3" > "$1"
+lock=$1 copy=$2 commit=$3 role=${4:-hold}
+home=${lock%/lock/conductor.lock}
+start_copy=${0%/bin/conductor}/lib/start-copy.sh
+
+start_standby() {
+  cd "$home/green"
+  "$start_copy" "$home/build-green.log" _build/prod/rel/conductor/bin/conductor "$lock" green standby-commit standby \
+    > /dev/null 9>&-
+}
+end() {
+  sleep 0.5 9>&-
+  if [ "$role" = deploy ]; then start_standby; fi
+  echo "$copy ended" >> "$home/copies.log"
+  exit 0
+}
+if [ "$role" = deaf ]; then trap '' TERM; else trap end TERM; fi
+
+echo "$copy started $$" >> "$home/copies.log"
+exec 9<>"$lock"
+case "$role" in
+  hold|deploy) flock -n 9 || { echo "the Lock is held" >&2; exit 1; } ;;
+  watch|deaf|standby)
+    # The kernel counts the start of a process in hundredths of a second: the next copy starts in a later one.
+    sleep 0.02 9>&-
+    echo watches
+    until [ -s "$lock" ]; do sleep 0.05 9>&-; done
+    until flock -n 9; do sleep 0.05 9>&-; done
+    [ "$role" = standby ] || cut -d' ' -f2 "$lock" > "$home/deploy-failed" ;;
+esac
+echo "$copy $commit" > "$lock"
 echo held
 while :; do sleep 0.2 9>&-; done
