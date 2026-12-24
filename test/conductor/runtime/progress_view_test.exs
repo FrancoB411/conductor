@@ -15,7 +15,9 @@ defmodule Conductor.Runtime.ProgressViewTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Events.DependenciesChanged
   alias Conductor.Core.Events.MeasuresChanged
+  alias Conductor.Core.Facts.Dependencies
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.EngineerRuns
@@ -50,6 +52,7 @@ defmodule Conductor.Runtime.ProgressViewTest do
     assert StateKeeper.roadmap() ==
              {:ok,
               %{
+                read?: true,
                 titles: %{},
                 ready: [],
                 one: [],
@@ -62,6 +65,28 @@ defmodule Conductor.Runtime.ProgressViewTest do
                 draft: {"Draft", :not_running},
                 done: {"Done", :not_running}
               }}
+  end
+
+  # conductor#745: the Progress page says "Loading" while `read?` is false.
+  test "with a roadmap in the config, the roadmap is read only after the first Dependencies Fact, also one with no milestone" do
+    saved = Application.get_env(:conductor, :roadmap)
+    on_exit(fn -> Application.put_env(:conductor, :roadmap, saved) end)
+    Application.put_env(:conductor, :roadmap, repo: "conductor", milestone: "Roadmap")
+    restart()
+    :ok = StateKeeperReads.subscribe_to_events()
+
+    assert {:ok, %{read?: false}} = StateKeeper.roadmap()
+
+    first = %Dependencies{cards: %{}, milestone: %{title: "Roadmap", open: 0, closed: 0}}
+    :ok = StateKeeper.update(first)
+
+    assert {:ok, %{read?: true, milestones: milestones}} = StateKeeper.roadmap()
+    assert milestones == %{}
+    assert_received {:event, %DependenciesChanged{first?: true}}
+
+    # A later change makes no page load again.
+    :ok = StateKeeper.update(%{first | milestone: %{title: "Roadmap", open: 0, closed: 1}})
+    refute_received {:event, %DependenciesChanged{}}
   end
 
   test "a Card whose Stop ended works since the end of that Stop", %{card: card} do

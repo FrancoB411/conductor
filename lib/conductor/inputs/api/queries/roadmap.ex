@@ -5,7 +5,7 @@ defmodule Conductor.Inputs.API.Queries.Roadmap do
 
   - `graph/1`: the roadmap graph from the newest `Dependencies` Fact (`StateKeeper.roadmap/0`): the
     milestone with its count, and its open Cards by how many open Cards each waits on, each with its title. Before the
-    first Fact, no milestone and no Card.
+    first Fact, no milestone and no Card, and `read?` is false (conductor#745).
   """
 
   use Conductor.Query

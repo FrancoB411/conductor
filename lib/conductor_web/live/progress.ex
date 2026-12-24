@@ -37,6 +37,7 @@ defmodule ConductorWeb.Progress do
         owner: [],
         tech_lead: [],
         roadmap: %{
+          read?: false,
           titles: %{},
           ready: [],
           one: [],
