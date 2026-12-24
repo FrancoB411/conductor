@@ -545,6 +545,7 @@ defmodule ConductorWeb.ProgressRowsTest do
       owner: [],
       tech_lead: [],
       roadmap: %{
+        read?: true,
         titles: %{},
         ready: [],
         one: [],
