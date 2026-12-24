@@ -214,6 +214,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       over: Work.over(facts, get_in(known.cards, [card, :walk])),
       ci: pull_request && pull_request.ci,
       pull: pull_request && pull_request.number,
+      pushed_at: pushed_at(pull_request),
       unlinked: unlinked(card, pull_request),
       engineer: known.engineers[card],
       green_since: known.green[card],
@@ -233,6 +234,11 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
     }
     |> Map.merge(known_facts(card, known, pull_request))
   end
+
+  # The Git host's time of the newest push to the open pull request, which ends a wait on the CI of an older push
+  # (conductor#747); nil for no pull request, or a merged or closed one.
+  defp pushed_at(%{pushed_at: at}) when is_integer(at), do: DateTime.from_unix!(at)
+  defp pushed_at(_pull_request), do: nil
 
   # True while the Card's newest read, `read_at`, is older than its newest write (conductor#600): the Engineer's newest
   # hook, or the Card's newest done Command, such as a push, the end of a code review or a merge. Each Fact of the Card

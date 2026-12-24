@@ -1315,10 +1315,117 @@ defmodule Conductor.Core.StopsTest do
           }
         )
 
-      for cause <- ["owner-decision", "ci-running"] do
+      for cause <- ["owner-decision", "tech-lead-decision"] do
         assert Stops.changes(open(cause, @before), view(engineer: woke), @now) ==
                  [{:end, @now, "engineer"}]
       end
+    end
+
+    # conductor#747: a wait on CI belongs to one push. A turn of the Engineer or a Command does not end it.
+    test "A ci-running Stop stays over a turn of the Engineer and a Command, with or without a known push" do
+      open = open("ci-running", @before)
+      works = engineer("UserPromptSubmit", at: @now, from: "tech-lead")
+      idle = engineer("Stop", at: @now, text: "Answered.")
+      acting = %{command: "notify_engineer", since: @now}
+
+      # The push at the second of the start of the Stop is the push that the Stop waits on.
+      for pushed <- [nil, DateTime.add(@before, -10), @before],
+          fields <- [[engineer: works], [engineer: idle], [engineer: idle, acting: acting], []] do
+        card = view([ci: "pending", pull: 12, pushed_at: pushed] ++ fields)
+        assert Stops.changes(open, card, @now) == [], inspect({pushed, fields})
+      end
+
+      # A Command that hangs, a dialog, an API error and a move back to Draft end it, as before.
+      hangs = view(ci: "pending", acting: %{command: "notify_engineer", since: @before})
+
+      assert [{:end, @past, "ci"}, {:start, %{cause: "conductor-error"}}] =
+               Stops.changes(open, hangs, @now)
+
+      asks = view(ci: "pending", engineer: engineer("Notification", at: @now))
+
+      assert [{:end, @now, "ci"}, {:start, %{cause: "owner-decision"}}] =
+               Stops.changes(open, asks, @now)
+
+      failed = view(ci: "pending", engineer: engineer("StopFailure", at: @now))
+
+      assert [{:end, @now, "ci"}, {:start, %{cause: "tech-lead-decision"}}] =
+               Stops.changes(open, failed, @now)
+
+      assert Stops.changes(open, view(stage: :draft, stopped_at: {CIEnded, :wait}), @now) ==
+               [{:end, @now, "ci"}]
+    end
+
+    test "A newer push ends a ci-running Stop at the push, and the wait on the new CI starts then or at the turn's end" do
+      open = open("ci-running", @before)
+      pushed = DateTime.add(@before, 600)
+      card = &view(ci: "pending", pull: 12, pushed_at: pushed, engineer: &1)
+
+      # The Engineer still works: the wait starts at the end of its turn.
+      works = engineer("PostToolUse", at: DateTime.add(@before, 300))
+      assert Stops.changes(open, card.(works), @now) == [{:end, pushed, "ci"}]
+
+      ended = DateTime.add(@before, 660)
+      idle = engineer("Stop", at: ended)
+
+      assert [{:end, ^pushed, "ci"}, {:start, %{cause: "ci-running", began_at: ^ended}}] =
+               Stops.changes(open, card.(idle), @now)
+
+      # Conductor's update_branch pushes while the Engineer is idle, or while none runs.
+      for engineer <- [engineer("Stop"), nil] do
+        assert [{:end, ^pushed, "ci"}, {:start, %{cause: "ci-running", began_at: ^pushed} = next}] =
+                 Stops.changes(open, card.(engineer), @now)
+
+        # The same push ends no second Stop.
+        assert Stops.changes(next, card.(engineer), @now) == []
+        assert Stops.changes(next, card.(works), @now) == []
+      end
+
+      # A push after the Engineer's turn and before the first Clock Fact starts the wait.
+      assert [{:start, %{cause: "ci-running", began_at: ^pushed}}] =
+               Stops.changes(nil, card.(engineer("Stop")), @now)
+
+      # The clock of the Git host is ahead: the push counts once Conductor's clock reaches it.
+      early = DateTime.add(pushed, -1)
+      assert Stops.changes(open, card.(engineer("Stop")), early) == []
+
+      assert [{:end, ^pushed, "ci"}, {:start, _stop}] =
+               Stops.changes(open, card.(engineer("Stop")), pushed)
+    end
+
+    test "CI ends a ci-running Stop at its end, also after or in a later turn of the Engineer" do
+      open = open("ci-running", @before)
+      turn = DateTime.add(@before, 600)
+      works = engineer("UserPromptSubmit", at: turn, from: "tech-lead")
+
+      for ci <- ["success", "failure"] do
+        assert Stops.changes(open, view(ci: ci, pull: 12, engineer: works), @now) ==
+                 [{:end, @now, "ci"}]
+      end
+
+      assert [{:end, @now, "ci"}, {:start, %{cause: "ci-failed", began_at: @now}}] =
+               Stops.changes(
+                 open,
+                 view(ci: "failure", pull: 12, engineer: engineer("Stop", at: turn)),
+                 @now
+               )
+    end
+
+    # conductor#747 leaves the Stop past "No CI started after" as it is: it follows the Engineer.
+    test "A Stop past No CI started ends at the Engineer's next prompt, and a push alone does not end it" do
+      over = DateTime.add(@before, 600)
+      checks = %{commit: "c0ffee1", checks: ["test"], over: over}
+      idle = view(engineer: engineer("Stop"), unreported: checks)
+
+      assert [{:end, ^over, "ci"}, {:start, stalled}] =
+               Stops.changes(open("ci-running", @before), idle, @now)
+
+      assert Stops.ender(stalled) == "tech-lead"
+      assert Stops.changes(stalled, Map.put(idle, :pushed_at, @now), @now) == []
+
+      prompt = engineer("UserPromptSubmit", at: @now, from: "tech-lead")
+
+      assert Stops.changes(stalled, view(engineer: prompt, unreported: checks), @now) ==
+               [{:end, @now, "tech-lead"}]
     end
 
     test "A tool that runs after a dialog ends the asking Stop at its time, by the Owner" do

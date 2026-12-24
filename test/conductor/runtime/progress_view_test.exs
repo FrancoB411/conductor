@@ -98,6 +98,9 @@ defmodule Conductor.Runtime.ProgressViewTest do
     reconcile()
     StopsPass.run(later(@t0, 60))
     HookPass.send(card, "UserPromptSubmit", later(@t0, 120), %{"prompt" => "Go on."})
+    # CI ends the Stop, not the prompt (conductor#747).
+    Fake.ci_failed(card)
+    reconcile()
     StopsPass.run(later(@t0, 180))
 
     {:ok, [%Stop{cause: "ci-running", ended_at: %DateTime{} = ended}]} = Stops.of_card(card)

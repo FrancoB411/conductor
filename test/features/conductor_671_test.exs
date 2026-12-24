@@ -12,7 +12,7 @@ defmodule Conductor.Features.Conductor671Test do
 
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
-  import ConductorWeb.DisplayLoads, only: [loaded: 1]
+  import ConductorWeb.DisplayLoads, only: [loaded: 1, shown: 2]
 
   alias Conductor.BoardActions
   alias Conductor.DeployWorld
@@ -194,16 +194,5 @@ defmodule Conductor.Features.Conductor671Test do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
     view
-  end
-
-  # The value and the unit that the tile of `name` shows.
-  defp shown(view, name) do
-    view
-    |> element("#measure-#{name}-value")
-    |> render()
-    |> LazyHTML.from_fragment()
-    |> LazyHTML.text()
-    |> String.split()
-    |> Enum.join(" ")
   end
 end

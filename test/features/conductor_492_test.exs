@@ -172,14 +172,15 @@ defmodule Conductor.Features.Conductor492Test do
   defwhen ~r/^the Card's state changes at 09:20:05 and the last hook came at 09:12:22\z/,
           _,
           %{card: card} do
-    # Conductor acts at 09:20:05, so the ci-running Stop ends; then CI fails, and no hook came since 09:12:22.
+    # CI fails at 09:20:05 while Conductor runs a Command, so the ci-running Stop ends (conductor#747); then the
+    # Command is done, and no hook came since 09:12:22.
+    Fake.ci_failed(card)
+    reconcile()
     queue(%{command: :update_branch, card: card, fingerprint: "commit-1", head: "commit-1"})
     StopsPass.run(@changed)
     assert [%Stop{cause: "ci-running", ended_at: @changed}] = all_stops(card)
 
     Repo.update_all(Oban.Job, set: [state: "completed"])
-    Fake.ci_failed(card)
-    reconcile()
     StopsPass.run(later(@changed, 10 * 60))
     :ok
   end

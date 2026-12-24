@@ -11,7 +11,7 @@ defmodule ConductorWeb.DisplayLoads do
   `ConductorWeb.LoadInBackground.load_in_background/2` and reads nothing in the page's process.
   """
 
-  import Phoenix.LiveViewTest, only: [render: 1, render_hook: 3]
+  import Phoenix.LiveViewTest, only: [element: 2, render: 1, render_hook: 3]
 
   alias Phoenix.LiveView.Channel
 
@@ -64,6 +64,18 @@ defmodule ConductorWeb.DisplayLoads do
   def open_drawer(view, id) do
     _html = render_hook(view, "draw_graph", %{"id" => id})
     loaded(view)
+  end
+
+  @doc "The value and the unit that the tile of the measure `name` shows in the Performance tray, such as `4min`."
+  @spec shown(Phoenix.LiveViewTest.View.t(), String.t()) :: String.t()
+  def shown(view, name) do
+    view
+    |> element("#measure-#{name}-value")
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.text()
+    |> String.split()
+    |> Enum.join(" ")
   end
 
   @doc "Whether `view` runs a load now."

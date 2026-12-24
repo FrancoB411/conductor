@@ -739,7 +739,9 @@ header `+++ /dev/null` adds nothing until the next `+++ ` header; a line before 
 **Law 7.1.2. `changes/3` gives nothing, or one end followed by at most one start, and the start follows the end at the
 same time.** For any open Stop or nil, any view and any `now`: the result is `[]`, `[{:start, s}]` (only with no open
 Stop), `[{:end, t, by}]` or `[{:end, t, by}, {:start, s}]` with `s.began_at == t`; a start's `cause` is in `@causes`;
-with an open Stop, the result is `[]` if and only if the Cause stays and no later start time is known.
+with an open Stop, the result is `[]` if and only if the Cause stays and no later start time is known. A `ci-running`
+Stop that CI can still end belongs to one push (conductor#747): with no newer push it also stays while the Engineer
+works, and after a newer push the next `s.began_at` can be later than `t`, the time of the push.
 - Where: `stops.ex:117-134,241-253`.
 - Check: property test. Why: the StateKeeper writes these changes to the `stops` table, and a second start or a start
   that precedes its end would break the one-open-Stop index; a generator of views (Stage, hooks, CI, times around
@@ -775,8 +777,8 @@ holds `##<pull>` and `Closes #<number>`.
 - Where: `stops.ex:70,256-264`.
 - Check: unit test over the whole input. Why: a slice and one format string; `stops_test.exs:274` has the slice.
 
-**Law 7.1.7. `ended_by/3` names who ended the Stop.** For any open Stop, next Cause and view: a prompt gives its sender;
-a tool after an asking Stop gives `owner`; a closed Card gives `card-closed`, or `session-ended` for a
+**Law 7.1.7. `ended_by/3` names who ended the Stop.** For any open Stop, next Cause and view: a prompt gives its sender,
+but not for a wait on CI, which gives `ci` (conductor#747); a tool after an asking Stop gives `owner`; a closed Card gives `card-closed`, or `session-ended` for a
 `session-not-ended` Stop; a Cause that CI, the Build queue or Conductor ends gives that ender (`Known.ender/2`,
 conductor#536); a tool otherwise gives `engineer`; an Engineer whose time moved past the start gives `engineer`; else
 `card-changed`.
