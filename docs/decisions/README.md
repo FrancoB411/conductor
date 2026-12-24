@@ -70,6 +70,7 @@ read a record for the why.
 | How the suite runs | [In partitions, one SQLite file each](20261209225301-tests-run-in-partitions.md) |  |
 | The time limit of the Gitea calls in the tests | [No suite-wide timeout](20261204161243-no-suite-wide-gitea-timeout.md) | [0022](0022-gitea-twin.md) |
 | The Owner's two approvals | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md) | [0024](0024-two-owner-approvals.md) |
+| The end of an approval, also over a restart | [A person's move ends it](20261223223246-a-persons-move-ends-the-approval.md) | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md), point 1 |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |
@@ -94,6 +95,7 @@ read a record for the why.
 | A Card whose Engineer ended while its work goes on | [Conductor starts a dead Engineer again](20261221151449-conductor-starts-a-dead-engineer-again.md) | [Engineers start from the Build queue](20261207234749-engineers-start-from-the-build-queue.md), item 3 |
 | Red CI | [Tell the Engineer once](20261202000610-tell-engineer-on-red-ci.md) |  |
 | A red CI that waits on the Owner | [An Owner step is a generic log line](20261221214225-an-owner-step-is-a-generic-log-line.md) |  |
+| When Conductor reads the logs of a red commit | [Each failed job on its own](20261223222539-each-failed-job-is-read-on-its-own.md) | [An Owner step is a generic log line](20261221214225-an-owner-step-is-a-generic-log-line.md), its log read |
 | A merge waits for the Engineer's answer, and a Deploy puts its stopped jobs back | [The turn that read the comment](20261222165842-a-merge-waits-for-the-turn-that-read-the-comment.md) |  |
 | An Input reaches the Engineer | [Once, between turns, by `tell`](20261205222218-inputs-reach-the-engineer.md) |  |
 | A cancelled CI run | [0032](0032-cancelled-ci-run-is-no-result.md) |  |

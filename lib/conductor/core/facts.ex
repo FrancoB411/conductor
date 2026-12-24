@@ -38,7 +38,7 @@ defmodule Conductor.Core.Facts do
   that answers no request does not wake it again. A request with no other Check leaves no `:run_again` key.
 
   An approval marker Fact is the newest approval of the Card and the changes reported after it, from Conductor's
-  comments (`Conductor.Core.Approval.marker/2`, conductor#543). The Card keeps it as its `:approval_marker` Fact.
+  comments (`Conductor.Core.Approval.marker/3`, conductor#543). The Card keeps it as its `:approval_marker` Fact.
 
   After each Fact, the Card's `:approved` Fact records the Owner's approval when the move into Build comes
   (`Conductor.Core.Approval.approve/1`, conductor#84): the approved inputs, from the approval marker once it counts.

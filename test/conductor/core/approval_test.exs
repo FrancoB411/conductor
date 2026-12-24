@@ -79,7 +79,7 @@ defmodule Conductor.Core.ApprovalTest do
       )
 
   # The GitHost Sensor reads `comments`, the texts of Conductor's comments on the Card, oldest first.
-  defp read(facts, comments), do: Facts.put(facts, Approval.marker(facts.card.card, comments))
+  defp read(facts, comments), do: Facts.put(facts, Approval.marker(facts.card.card, comments, []))
 
   # Conductor writes the comment of each InputChanged Event of `facts` after `comments`.
   defp write(facts, comments),
@@ -165,6 +165,25 @@ defmodule Conductor.Core.ApprovalTest do
       assert Approval.changes(build) == []
     end
 
+    # conductor#740: the Owner moved the Card to Draft and into Build again between two reads, so no read saw Draft.
+    test "an approval whose marker a later move ended goes, and the Card as it stands gives a new one" do
+      edited = %{@card | body: String.replace(@text, "reads", "writes")}
+      {facts, comments} = approved()
+
+      history = [
+        %{by: "conductor", comment: hd(comments)},
+        %{by: "the-owner", comment: nil}
+      ]
+
+      read =
+        facts
+        |> Facts.put(edited)
+        |> Facts.put(Approval.marker("c#1", comments, history))
+
+      assert read.approved == inputs(edited)
+      assert [%{input: :approved, key: "approved:2"}] = Approval.changes(read)
+    end
+
     test "the order of the Facts does not count: the column after the text approves too" do
       facts = %{} |> Facts.put(@card) |> Facts.put(%Column{card: "c#1", column: "Build"})
       assert facts.approved == inputs(@card)
@@ -176,7 +195,7 @@ defmodule Conductor.Core.ApprovalTest do
     end
   end
 
-  describe "marker/2" do
+  describe "marker/3" do
     test "the newest approval counts, with the keys of the changes reported after it" do
       {facts, comments} = approved()
       comments = write(Facts.put(facts, labelled(["Building", @irreversible])), comments)
@@ -184,13 +203,13 @@ defmodule Conductor.Core.ApprovalTest do
       old = "<!-- approved-input-changed input=story -->\nA comment written before conductor#543."
 
       assert %{approval: %{key: "approved:1"}, reported: ["label:irreversible"], moves: 1} =
-               Approval.marker("c#1", [old | comments])
+               Approval.marker("c#1", [old | comments], [])
 
       # A second approval: the changes before it count no more.
       second = String.replace(hd(comments), "key=approved:1 ", "key=approved:2 ")
 
       assert %{approval: %{key: "approved:2"}, reported: [], moves: 2} =
-               Approval.marker("c#1", comments ++ [second])
+               Approval.marker("c#1", comments ++ [second], [])
     end
 
     # conductor#652: the Owner's grant of the merge counts for the newest approval only.
@@ -198,20 +217,56 @@ defmodule Conductor.Core.ApprovalTest do
       {_facts, comments} = approved()
       grant = Approval.merge_text("c#1", "merge c#1")
 
-      assert Approval.marker("c#1", [grant]) == %{
+      assert Approval.marker("c#1", [grant], []) == %{
                card: "c#1",
                approval: nil,
                reported: [],
                moves: 0
              }
 
-      assert %{approval: %{merge: true}} = Approval.marker("c#1", comments ++ [grant])
-      assert %{approval: approval} = Approval.marker("c#1", [grant | comments])
+      assert %{approval: %{merge: true}} = Approval.marker("c#1", comments ++ [grant], [])
+      assert %{approval: approval} = Approval.marker("c#1", [grant | comments], [])
       refute Map.has_key?(approval, :merge)
     end
 
+    # conductor#740: Gitea's timeline of the Card holds its comments and its moves in order.
+    test "a person's move after the approval ends it with its grant; a move of Conductor, or before it, does not" do
+      {_facts, [approval]} = approved()
+      comments = [approval, Approval.merge_text("c#1", "merge c#1")]
+      [written, granted] = for text <- comments, do: %{by: "conductor", comment: text}
+      [person, conductor] = for by <- ["the-owner", "conductor"], do: %{by: by, comment: nil}
+      said = %{by: "the-owner", comment: "Looks good."}
+
+      for history <- [
+            [],
+            [person],
+            [person, written, granted],
+            [person, written, said, granted, conductor, said]
+          ] do
+        assert %{approval: %{key: "approved:1", merge: true}} =
+                 Approval.marker("c#1", comments, history)
+      end
+
+      # A copy of the approval after the move, by any account, does not bring it back.
+      for history <- [
+            [person, written, granted, person],
+            [person, written, person, granted],
+            [person, written, granted, conductor, person, person, conductor],
+            [person, written, granted, person, %{written | by: "engineer-740"}],
+            [person, written, granted, person, written]
+          ] do
+        assert Approval.marker("c#1", comments, history) ==
+                 %{card: "c#1", approval: nil, reported: [], moves: 1}
+      end
+    end
+
     test "a Card with no comment of Conductor has no approval" do
-      assert Approval.marker("c#1", []) == %{card: "c#1", approval: nil, reported: [], moves: 0}
+      assert Approval.marker("c#1", [], []) == %{
+               card: "c#1",
+               approval: nil,
+               reported: [],
+               moves: 0
+             }
     end
   end
 

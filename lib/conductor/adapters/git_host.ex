@@ -39,8 +39,10 @@ defmodule Conductor.Adapters.GitHost do
   `head` is pending, and `ended` gives the time each other CI check of `head` ended, by its name, in Unix seconds
   (conductor#673). `green_at` is the time CI turned green on
   `head`, in Unix seconds, nil while it is not green (conductor#537). `failed` names each commit of the pull request on
-  which CI failed, oldest first, while CI on `head` failed, and is nil otherwise (conductor#544). A Git host may leave
-  them out.
+  which CI failed, oldest first, while CI on `head` failed, and is nil otherwise (conductor#544). `red_jobs` holds each
+  CI job that failed on `head`, but a cancelled one (conductor#737). `timeline` holds each comment on the Card and each
+  move of it between the columns, oldest first, also for a Card with no pull request (conductor#740). A Git host may
+  leave them out.
   """
   @type pull_request :: %{
           required(:number) => pos_integer() | nil,
@@ -54,13 +56,21 @@ defmodule Conductor.Adapters.GitHost do
           optional(:ci_commit) => String.t() | nil,
           optional(:base) => String.t() | nil,
           optional(:reported) => [String.t()],
+          optional(:red_jobs) => [red_job()],
           optional(:running) => [String.t()],
           optional(:ended) => %{String.t() => integer()},
           optional(:merge_commit) => String.t() | nil,
           optional(:pushed_at) => integer() | nil,
           optional(:green_at) => integer() | nil,
-          optional(:failed) => [String.t()] | nil
+          optional(:failed) => [String.t()] | nil,
+          optional(:timeline) => timeline()
         }
+
+  @typedoc """
+  The comments on a Card and its moves between the columns, oldest first (conductor#740): the account that did each
+  one, and the text of the comment, nil for a move. The Git host names no column of a move.
+  """
+  @type timeline :: [%{by: String.t(), comment: String.t() | nil}]
 
   @typedoc """
   The statuses of a merge commit on master (conductor#514): their combined state (`success`, `failure` or `pending`;
@@ -73,6 +83,12 @@ defmodule Conductor.Adapters.GitHost do
           required(:failed) => [String.t()],
           optional(:jobs) => %{String.t() => :passed | :failed}
         }
+
+  @typedoc """
+  One failed CI job of a commit (conductor#737): the name of its check, and the address of its run. A new run of the
+  same check has a new address.
+  """
+  @type red_job :: %{name: String.t(), address: String.t()}
 
   @typedoc "The log of one failed CI job: the name of its check and the text of its log (conductor#341)."
   @type job_log :: %{name: String.t(), log: String.t()}
@@ -163,6 +179,13 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback failed_job_logs(card(), commit :: String.t()) ::
               {:ok, [job_log()]} | {:error, term()}
+
+  @doc """
+  The log of the failed CI job `job`, one of the `red_jobs` of `pull_request/1` (conductor#737). So an error of one log
+  hides no other log. A Git host that gives no `red_jobs` leaves it out.
+  """
+  @callback job_log(card(), red_job()) :: {:ok, String.t()} | {:error, term()}
+  @optional_callbacks job_log: 2
 
   @doc """
   The statuses on the merge commit `commit` of the Card's repo, but Conductor's own `conductor/` statuses
@@ -518,6 +541,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The log of each CI job that failed on the commit `commit` of the Card's repo (conductor#341)."
   @spec failed_job_logs(card(), String.t()) :: {:ok, [job_log()]} | {:error, term()}
   def failed_job_logs(card, commit), do: host().failed_job_logs(card, commit)
+
+  @doc "The log of the failed CI job `job` of the Card's repo (conductor#737)."
+  @spec job_log(card(), red_job()) :: {:ok, String.t()} | {:error, term()}
+  def job_log(card, job), do: host().job_log(card, job)
 
   @doc ~s(The Board column of the Card, such as `"Build"`: the Board Sensor reads one Card on a webhook, or a Card that left Build and Review.)
   @spec column(card()) :: {:ok, String.t()} | {:error, term()}

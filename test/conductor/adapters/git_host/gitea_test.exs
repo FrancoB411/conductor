@@ -453,12 +453,23 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
              Route.cassette(fn -> Gitea.failed_job_logs("conductor#1", "c0ffee1") end)
   end
 
+  # dendral/conductor#737: so is a dropped connection at the read of the jobs of the run, which comes first.
+  test "a read of the jobs of a run that gets no answer gives an error, not a crash" do
+    Test.stub(Gitea, &Test.transport_error(&1, :econnrefused))
+    job = %{name: "PR QA / test", address: "/dendral/conductor/actions/runs/5/jobs/9"}
+
+    assert {:error, "Gitea gave no answer: " <> _reason} =
+             Route.cassette(fn -> Gitea.job_log("conductor#1", job) end)
+  end
+
   # dendral/conductor#160: each Card's pull request comes from Gitea's own link, the `pull_ref` item of the Card's
   # timeline with `ref_action` `closes`. Recorded with read-only calls on Fri 2026-12-04.
 
   test "reads the merged pull request that Gitea links to the Card, with the CI result of its newest commit" do
     with_gitea_stub("gitea_pull_request_merged", fn ->
-      assert Gitea.pull_request("conductor#15") ==
+      {:ok, read} = Gitea.pull_request("conductor#15")
+
+      assert {:ok, Map.delete(read, :timeline)} ==
                {:ok,
                 %{
                   number: 16,
@@ -479,6 +490,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
                     "Code Scan / code-scan (pull_request)",
                     "PR QA / test (pull_request)"
                   ],
+                  red_jobs: [],
                   # No CI job of the head runs, and each one ended at the time Gitea stamped on its status
                   # (conductor#673).
                   running: [],
@@ -561,7 +573,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # and its merge did not close conductor#141.
   test "a pull request whose link Gitea set to neutered is not the Card's pull request" do
     with_gitea_stub("gitea_pull_request_neutered", fn ->
-      assert Gitea.pull_request("conductor#141") == {:ok, nil}
+      assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request("conductor#141")
     end)
 
     assert ref_actions("gitea_pull_request_neutered") == ["neutered"]
@@ -570,7 +582,14 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # app-template#28 has two pull requests that Gitea links with `closes`, 29 and 32, and one that only names it (47).
   test "of many linked pull requests, the merged one with the highest number counts, and a mere reference does not" do
     with_gitea_stub("gitea_pull_request_hold", fn ->
-      assert {:ok, %{number: 32}} = Gitea.pull_request("app-template#28")
+      assert {:ok, %{number: 32, timeline: timeline}} = Gitea.pull_request("app-template#28")
+
+      # The recorded timeline names the account of each move and of each comment (conductor#740).
+      assert %{by: "franco", comment: nil} in timeline
+      assert %{by: "dendral-tech-lead", comment: nil} in timeline
+
+      assert %{by: "dendral-tech-lead", comment: "<!-- card-adopted " <> _text} =
+               Enum.find(timeline, & &1.comment)
     end)
 
     assert Enum.sort(ref_actions("gitea_pull_request_hold")) == ["closes", "closes", "none"]
@@ -710,8 +729,12 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       recorded_statuses("gitea_pull_request_cancelled") ++
         recorded_statuses("gitea_pull_request_failed")
 
+    # The red jobs hold the job that failed, and no cancelled one (conductor#737).
     with_statuses(statuses, fn ->
-      assert {:ok, %{ci: "failure"}} = Gitea.pull_request("conductor#108")
+      assert {:ok, %{ci: "failure", red_jobs: [%{name: name}]}} =
+               Gitea.pull_request("conductor#108")
+
+      assert name == "PR current / pr-current (pull_request)"
     end)
   end
 
@@ -803,7 +826,7 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
   # Pull request 74 names conductor#70 with no close keyword: Gitea links it with `none`.
   test "a Card that no pull request closes has no pull request" do
     with_gitea_stub("gitea_pull_request_none", fn ->
-      assert Gitea.pull_request("conductor#70") == {:ok, nil}
+      assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request("conductor#70")
     end)
   end
 

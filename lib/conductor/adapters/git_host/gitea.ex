@@ -879,7 +879,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   result of its newest commit.
 
   With no link, an open pull request on the Card's branch (`*/<n>-*` or `<n>-*`, ADR 0015) is `unlinked`: the Card has
-  no pull request (`number` nil), and `unlinked` names the one that Gitea does not link. nil when the Card has neither.
+  no pull request (`number` nil), and `unlinked` names the one that Gitea does not link, nil for none.
+
+  `timeline` holds the comments and the moves of the Card, from the same read of its timeline (conductor#740). Gitea
+  writes a `project_board` item at each move into a column, and a `project` item when an issue enters or leaves a
+  project. Neither names the column.
 
   The CI result counts only the statuses that a Gitea Actions job wrote (conductor#103), and never a status that
   Conductor posted, whose context starts with `conductor/` (conductor#54). A status that a person or a
@@ -893,14 +897,24 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   statuses of each commit but the newest. While the result is any other, `failed` is nil, with no call.
   """
   @spec pull_request(String.t()) ::
-          {:ok, Conductor.Adapters.GitHost.pull_request() | nil} | {:error, term()}
+          {:ok, Conductor.Adapters.GitHost.pull_request()} | {:error, term()}
   def pull_request(card) do
-    case find_pull(card) do
-      {:ok, nil} -> unlinked(card)
-      {:ok, pull} -> with_push(card, pull)
-      error -> error
-    end
+    with {:ok, items} <- timeline(card),
+         {:ok, pull} <- linked_pull(card, items),
+         {:ok, read} <- if(pull, do: with_push(card, pull), else: unlinked(card)),
+         do: {:ok, Map.put(read, :timeline, comments_and_moves(items))}
   end
+
+  # The comments and the moves of a timeline, oldest first (`GitHost.pull_request/1`).
+  defp comments_and_moves(items) do
+    items
+    |> Enum.filter(&comment_or_move?/1)
+    |> Enum.map(fn %{"type" => type, "user" => %{"login" => login}} = item ->
+      %{by: login, comment: if(type == "comment", do: item["body"])}
+    end)
+  end
+
+  defp comment_or_move?(%{"type" => type}), do: type in ~w(comment project project_board)
 
   defp with_ci(card, pull) do
     {repo, _number} = parse(card)
@@ -925,6 +939,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          ci_commit: status["sha"] || sha,
          base: get_in(pull, ["base", "sha"]),
          reported: reported(statuses),
+         red_jobs: red_jobs(statuses),
          running: running(statuses),
          ended: ended(statuses),
          merge_commit: merge_commit(pull)
@@ -1062,50 +1077,59 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @impl true
   @doc """
   The log of each CI job that failed on the commit `commit` of the Card's repo (conductor#341): each red status of a
-  Gitea Actions job, as `ci/1` counts it, but a cancelled one, by its context. The address of the status
-  names the run and the job by their ids, `/<org>/<repo>/actions/runs/<run>/jobs/<job>`. The read lists the jobs of the
-  run (`/actions/runs/<run>/jobs`), so a job that the run does not hold is an error, then reads the text of the job's
-  log (`/actions/jobs/<job>/logs`) with the read token. Stops at the first read that fails.
+  Gitea Actions job, as `ci/1` counts it, but a cancelled one, by its context. `job_log/2` reads each log. Stops at the
+  first read that fails.
   """
   @spec failed_job_logs(String.t(), String.t()) ::
           {:ok, [Conductor.Adapters.GitHost.job_log()]} | {:error, term()}
   def failed_job_logs(card, commit) do
     {repo, _number} = parse(card)
 
-    with {:ok, red} <- red_jobs(repo, commit),
-         do: red |> Enum.reject(&cancelled?/1) |> job_logs(repo, [])
-  end
-
-  # The red statuses of the Gitea Actions jobs of the commit `commit` of `repo`.
-  defp red_jobs(repo, commit) do
     with {:ok, statuses} <- commit_statuses(repo, commit),
-         do: {:ok, Enum.filter(jobs(statuses), &red?/1)}
+         do: statuses |> red_jobs() |> job_logs(card, [])
   end
 
-  # The log of each job of `statuses`, in order; the first read that fails stops the reads.
-  defp job_logs([], _repo, logs), do: {:ok, Enum.reverse(logs)}
-
-  defp job_logs([status | rest], repo, logs) do
-    with {:ok, log} <- job_log(repo, status), do: job_logs(rest, repo, [log | logs])
+  # The red Gitea Actions jobs of `statuses`, but a cancelled one: the context and the link of each status.
+  defp red_jobs(statuses) do
+    for %{"context" => name, "target_url" => url} = status <- jobs(statuses),
+        red?(status),
+        not cancelled?(status),
+        do: %{name: name, address: url}
   end
 
-  # The log of the job that the status `status` links to, by the context of the status. The link ends in
-  # `/runs/<run>/jobs/<job>`, as `actions_job?/1` checked.
-  defp job_log(repo, %{"context" => name, "target_url" => url}) do
-    ["runs", run, "jobs", job] = url |> String.split("/") |> Enum.take(-4)
+  # The log of each job of `jobs`, in order; the first read that fails stops the reads.
+  defp job_logs([], _card, logs), do: {:ok, Enum.reverse(logs)}
+
+  defp job_logs([%{name: name} = job | rest], card, logs) do
+    with {:ok, log} <- job_log(card, job),
+         do: job_logs(rest, card, [%{name: name, log: log} | logs])
+  end
+
+  @impl true
+  @doc """
+  The log of the red CI job `job` of the Card's repo (conductor#341, conductor#737). Its address names the run and the
+  job by their ids, `/<org>/<repo>/actions/runs/<run>/jobs/<job>`, as `actions_job?/1` checked. The read lists the jobs
+  of the run (`/actions/runs/<run>/jobs`), so a job that the run does not hold is an error, then reads the text of the
+  job's log (`/actions/jobs/<job>/logs`) with the read token. A read that gets no answer is an error too.
+  """
+  @spec job_log(String.t(), Conductor.Adapters.GitHost.red_job()) ::
+          {:ok, String.t()} | {:error, term()}
+  def job_log(card, %{address: address}) do
+    {repo, _number} = parse(card)
+    ["runs", run, "jobs", job] = address |> String.split("/") |> Enum.take(-4)
     actions = "/api/v1/repos/#{setting(:org)}/#{repo}/actions"
 
-    with {:ok, %{"jobs" => jobs}} <- get("#{actions}/runs/#{run}/jobs", []),
+    with {:ok, %{"jobs" => jobs}} <- answer("#{actions}/runs/#{run}/jobs", []),
          true <-
            Enum.any?(jobs, &(to_string(&1["id"]) == job)) ||
              {:error, "Gitea names no job #{job} in the run #{run}"},
-         {:ok, log} <- text("#{actions}/jobs/#{job}/logs"),
-         do: {:ok, %{name: name, log: log}}
+         do: answer("#{actions}/jobs/#{job}/logs", decode_body: false)
   end
 
-  # The text of a Gitea answer that is no JSON, such as the log of a job. No answer at all is an error too.
-  defp text(path) do
-    case Req.get(req(:read_token), url: path, decode_body: false) do
+  # The body of a Gitea answer, read with the Req options `options`: `decode_body: false` gives a text that is no JSON,
+  # such as the log of a job. No answer at all is an error too.
+  defp answer(path, options) do
+    case Req.get(req(:read_token), [url: path] ++ options) do
       {:ok, %{status: 200, body: body}} -> {:ok, body}
       {:ok, response} -> {:error, why(response)}
       {:error, exception} -> {:error, "Gitea gave no answer: #{inspect(exception)}"}
@@ -1165,24 +1189,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp at_head(%{"head" => %{"sha" => newest}}, head),
     do: {:error, {:head_moved, head, newest}}
 
-  # The open pull request on the Card's branch, which Gitea does not link to the Card, or nil.
+  # No pull request of the Card: `unlinked` numbers the open one on its branch that Gitea does not link, nil for none.
   defp unlinked(card) do
     {repo, number} = parse(card)
 
-    case find(
-           "/api/v1/repos/#{setting(:org)}/#{repo}/pulls",
-           [state: "open"],
-           &on_branch?(&1, number)
-         ) do
-      {:ok, nil} ->
-        {:ok, nil}
-
-      {:ok, pull} ->
-        {:ok, %{number: nil, head: nil, ci: nil, merged: false, unlinked: pull["number"]}}
-
-      error ->
-        error
-    end
+    with {:ok, pull} <-
+           find(
+             "/api/v1/repos/#{setting(:org)}/#{repo}/pulls",
+             [state: "open"],
+             &on_branch?(&1, number)
+           ),
+         do: {:ok, %{number: nil, head: nil, ci: nil, merged: false, unlinked: pull["number"]}}
   end
 
   # Whether the pull request's branch is the branch of Card `number`: `<anything>/<number>-<anything>` or
@@ -1419,14 +1436,17 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # The pull request that Gitea links to the Card (`pull_request/1`), as Gitea's read of one pull request gives it, or
   # nil.
   defp find_pull(card) do
-    {repo, number} = parse(card)
-    base = "/api/v1/repos/#{setting(:org)}/#{repo}"
+    with {:ok, items} <- timeline(card), do: linked_pull(card, items)
+  end
 
-    with {:ok, items} <- all("#{base}/issues/#{number}/timeline") do
-      case items |> Enum.filter(&closes?(&1, "#{setting(:org)}/#{repo}")) |> pick() do
-        nil -> {:ok, nil}
-        linked -> get("#{base}/pulls/#{linked["number"]}", [])
-      end
+  # The same, from `items`, the Card's timeline.
+  defp linked_pull(card, items) do
+    {repo, _number} = parse(card)
+    full_name = "#{setting(:org)}/#{repo}"
+
+    case items |> Enum.filter(&closes?(&1, full_name)) |> pick() do
+      nil -> {:ok, nil}
+      linked -> get("/api/v1/repos/#{full_name}/pulls/#{linked["number"]}", [])
     end
   end
 
