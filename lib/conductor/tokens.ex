@@ -85,13 +85,16 @@ defmodule Conductor.Tokens do
   end
 
   # The Endpoint's key, from the app's config: the token of a write before the Endpoint starts checks after it.
-  defp secret, do: Application.fetch_env!(:conductor, ConductorWeb.Endpoint)[:secret_key_base]
+  # Config names the Endpoint, so this module names no module of the web part (conductor#760).
+  defp secret, do: Application.fetch_env!(:conductor, setting(:endpoint))[:secret_key_base]
 
   @doc "The TechLead's token file, `tech-lead` in the token folder, which the hooks of its session read (conductor#72)."
   @spec tech_lead_file() :: Path.t()
   def tech_lead_file, do: Path.join(folder(), "tech-lead")
 
-  defp folder, do: Application.fetch_env!(:conductor, __MODULE__)[:folder]
+  defp folder, do: setting(:folder)
+
+  defp setting(key), do: Application.fetch_env!(:conductor, __MODULE__)[key]
 
   # The TechLead's token file holds `token`. The file is empty and mode 600 before the token goes in.
   # The path is the token folder of config, never text of a request.

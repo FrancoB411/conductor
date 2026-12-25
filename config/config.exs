@@ -308,7 +308,11 @@ config :phoenix, :json_library, Jason
 
 # The token folder (conductor#97): Conductor.Tokens writes each Engineer token and the TechLead token there, inside the
 # Engineer folder. config/runtime.exs moves it with ENGINEER_FOLDER.
-config :conductor, Conductor.Tokens, folder: "/var/lib/conductor/engineers/.tokens"
+# `endpoint` names the module whose config holds the key that signs each token: Conductor.Tokens reads it here, so no
+# compile loop goes from the GitHost Adapter through the Endpoint (conductor#760).
+config :conductor, Conductor.Tokens,
+  folder: "/var/lib/conductor/engineers/.tokens",
+  endpoint: ConductorWeb.Endpoint
 
 # The Authenticator of the API (conductor#97): the Owner's Linux user, who needs no token, comes from CONDUCTOR_OWNER,
 # and the webhook secret of Gitea from GITEA_WEBHOOK_SECRET (config/runtime.exs).

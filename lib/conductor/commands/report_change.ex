@@ -29,8 +29,6 @@ defmodule Conductor.Commands.ReportChange do
   defp write(card, "<!-- approved-input-changed " <> _rest = text),
     do: GitHost.add_marker(card, text)
 
-  defp write(card, "<!-- " <> _rest = text), do: GitHost.add_comment(card, text)
-
   defp write(card, text),
     do: GitHost.add_comment(card, "<!-- from=conductor -->\nConductor: #{text}")
 end
