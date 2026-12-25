@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor339Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.BuildOrder
@@ -178,7 +179,13 @@ defmodule Conductor.Features.Conductor339Test do
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.diff(card, @diff)
     Twin.ci(card, "success")
-    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
+
+    :ok =
+      Gitea.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
+      )
+
     card
   end
 

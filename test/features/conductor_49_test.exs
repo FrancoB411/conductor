@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor49Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Lifecycle.Checks.CIEnded
@@ -210,7 +211,12 @@ defmodule Conductor.Features.Conductor49Test do
     card = card_in_build()
     Twin.ci(card, "success")
     # The code review passed c0ffee1: the review runs before the branch update (conductor#630).
-    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
+    :ok =
+      Gitea.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
+      )
+
     # Another Card merged into master.
     Twin.move_master(card)
     {:ok, %{card: card}}

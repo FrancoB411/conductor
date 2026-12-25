@@ -11,6 +11,7 @@ defmodule Conductor.Features.Conductor531Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
@@ -156,7 +157,10 @@ defmodule Conductor.Features.Conductor531Test do
     :ok =
       Gitea.add_comment(
         card,
-        "A saved review.\n\n<!-- code-review commit=c0ffee1 inputs=saved round=3 blocking=DOD 2 verdict=stop -->"
+        MarkerSignature.sign(
+          card,
+          "A saved review.\n\n<!-- code-review commit=c0ffee1 inputs=saved round=3 blocking=DOD 2 verdict=stop -->"
+        )
       )
 
     tick(card)

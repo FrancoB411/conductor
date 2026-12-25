@@ -9,6 +9,7 @@ defmodule Conductor.Features.Conductor40Test do
   use Cabbage.Feature, async: false, file: "conductor-40.feature"
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.Adapters.Shell
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
@@ -195,7 +196,12 @@ defmodule Conductor.Features.Conductor40Test do
 
     # A Card in Review passed the code review of its newest commit (conductor#630): the review comes before Review.
     # The reconcile cancels the merge, so the Card stays in Review, and Blue does not merge it (conductor#652).
-    :ok = Fake.add_comment(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
+    :ok =
+      Fake.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "c0ffee1", "v1:inputs"))
+      )
+
     :ok = reconcile_holding_merge(card)
     assert StateKeeperReads.stage(card) == :review
     world = DeployWorld.home(tmp)

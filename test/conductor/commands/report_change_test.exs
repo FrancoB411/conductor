@@ -24,7 +24,7 @@ defmodule Conductor.Commands.ReportChangeTest do
     for text <- ["Moved back to Build: NoConflicts gave Fail.", marked],
         do: assert(ReportChange.run(Scope.system(), %{card: card, text: text}) == :ok)
 
-    assert [moved_back, ^marked] = Twin.comments(card)
+    assert [moved_back, ^marked <> "\n\n<!-- signature=" <> _token] = Twin.comments(card)
     assert moved_back =~ "Moved back to Build: NoConflicts gave Fail."
 
     {:ok, comments} = Gitea.discussion(card, nil)

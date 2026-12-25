@@ -68,6 +68,10 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   @spec new() :: t()
   def new, do: %{reads: ToDoReads.new(), line: nil, restored: false}
 
+  @doc "Marks that the Board Sensor read the Board since the start (`Conductor.Core.ToDoReads.board_read/1`)."
+  @spec board_read(t()) :: t()
+  def board_read(to_do), do: %{to_do | reads: ToDoReads.board_read(to_do.reads)}
+
   @doc """
   At a Clock Fact at `now`, with `stops` what the StopRecorder keeps: the new value, and the Events of the TechLead's
   list. A read of the list that fails changes nothing, and the next Clock Fact tries again.

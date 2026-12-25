@@ -36,6 +36,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
   restart each Sensor is reachable until two of its reads fail again.
 
+  It keeps the ids of the comments of each open Card that hold a marker with no valid signature, from the newest
+  unsigned comments Fact of the Card, in memory only (conductor#760). At each Clock Fact it drops those of a Card that
+  is Done or that the StateKeeper does not keep. After a restart the next read of the Card gives them again.
+
   It also keeps the state of each capacity signal from the newest `CapacityRead` Fact through its helper
   `StateKeeper.CapacityRecorder` (conductor#669), in memory only.
 
@@ -93,6 +97,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:now) => term()}
           | %{required(:log_tail) => term()}
           | %{required(:sensor) => atom(), required(:result) => atom()}
+          | %{required(:card) => binary(), required(:unsigned) => [pos_integer()]}
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the ids of
@@ -117,6 +122,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           sensors: ToDoRecorder.sensor_reads(),
           capacity: ToDoRecorder.capacity(),
           to_do: ToDoRecorder.t(),
+          unsigned: %{binary() => [pos_integer()]},
           engineers_at: DateTime.t() | nil,
           booted_at: DateTime.t() | nil,
           refusals: ScoreRecorder.refusals(),
@@ -142,6 +148,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       sensors: %{},
       capacity: %{},
       to_do: ToDoRecorder.new(),
+      unsigned: %{},
       engineers_at: nil,
       booted_at: nil,
       refusals: %{},
@@ -225,6 +232,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()
   def keep_sensor_read(stops, fact),
     do: %{stops | sensors: ToDoRecorder.put_read(stops.sensors, fact)}
+
+  @doc "Keeps the comments of the unsigned comments Fact of a Card, for the TechLead's to-do list (conductor#760)."
+  @spec keep_unsigned(t(), %{required(:card) => binary(), required(:unsigned) => [pos_integer()]}) ::
+          t()
+  def keep_unsigned(stops, %{card: card, unsigned: ids}),
+    do: put_in(stops.unsigned[card], ids)
 
   @doc """
   Keeps the state of each capacity signal of `fact`, a `CapacityRead` Fact, and gives the Event of the read, for the
@@ -337,10 +350,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   Marks that a `BuildOrder` Fact came since the start (conductor#545): the Board Sensor read each Card of the Board, so
-  the daily delete of the Action log knows the open Cards.
+  the daily delete of the Action log knows the open Cards, and the TechLead's list holds each comment with no valid
+  signature again (conductor#760).
   """
   @spec keep_order(t()) :: t()
-  def keep_order(stops), do: %{stops | ordered?: true}
+  def keep_order(stops),
+    do: %{stops | ordered?: true, to_do: ToDoRecorder.board_read(stops.to_do)}
 
   @doc """
   At a `Clock` Fact, writes the changes to the Stops at its time of each Card that `cards` (the StateKeeper's Cards)
@@ -364,7 +379,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
         ) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards, queue) do
-    stops = %{stops | booted_at: stops.booted_at || now}
+    stops = %{
+      stops
+      | booted_at: stops.booted_at || now,
+        unsigned: of_open(stops.unsigned, open(cards))
+    }
+
     engineers = by_card(with_states(stops, stops.engineers))
     times = times(stops, queue)
 
@@ -383,6 +403,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
      }, events ++ to_do_events}
   end
 
+  # The comments with no valid signature of the open Cards only (conductor#760).
+  defp of_open(unsigned, open),
+    do: for({card, ids} <- unsigned, card in open, into: %{}, do: {card, ids})
+
   # What the helper gives the view of each Card at a Clock Fact, besides the Facts, the Engineers and the tables
   # (`StateKeeper.StopView.known/3`): the time of the newest `Engineers` Fact, the first Clock Fact since the start
   # (conductor#649), the newest today `MeasureInputs` Fact,
@@ -397,8 +421,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.ToDoRecorder`): the unreachable Sensors
-  (conductor#205), the last failed Deploy (conductor#213) and the capacity signals (conductor#669) first, then the open
-  Stops at the time of the last Clock Fact, none before the first one. The Owner's list ends with each Wait that the TechLead did not see in time
+  (conductor#205), the last failed Deploy (conductor#213), the capacity signals (conductor#669) and the comments with no
+  valid signature (conductor#760) first, then the open Stops at the time of the last Clock Fact, none before the first
+  one. The Owner's list ends with each Wait that the TechLead did not see in time
   (`not-acknowledged`, conductor#275). `:error` when the read fails.
   """
   @spec to_do(t(), ToDoRecorder.role()) :: {:ok, [ToDoRecorder.item() | map()]} | :error

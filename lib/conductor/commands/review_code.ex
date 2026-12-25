@@ -4,7 +4,7 @@ defmodule Conductor.Commands.ReviewCode do
   (conductor#165; guides/architecture/validation-and-review.md, section 5). It is the fix Command of the Check
   `CodeReviewPassed`. The CommandPicker picks it once for each commit, and ObanUniqueJob drops a repeat.
 
-  It reads the Card's comments first, and runs no review when one of that commit exists already: without a request, a
+  It reads the Card's signed review comments first (`GitHost.markers/1`, conductor#760), and runs no review when one of that commit exists already: without a request, a
   saved result is never sampled again. A request to run `CodeReviewPassed` again names its key in the job (`again`,
   conductor#322): the time of a person's request, or the digest of a changed Card text (conductor#707). With it,
   ReviewCode reviews the commit once more, the judge reads the history as it is, and the marker names that key, so the
@@ -54,7 +54,7 @@ defmodule Conductor.Commands.ReviewCode do
         }) :: :ok | {:error, term()}
   def run(%Scope{} = scope, %{card: card, head: head} = params) do
     with :ok <- Authorizer.authorize(scope, :review_code, card),
-         {:ok, comments} <- GitHost.comments(card),
+         {:ok, %{texts: comments}} <- GitHost.markers(card),
          history = Comment.reviews(card, comments),
          false <- reviewed?(history, params),
          {:ok, %{number: number, head: ^head}} <- GitHost.pull_request(card) do
@@ -82,7 +82,7 @@ defmodule Conductor.Commands.ReviewCode do
 
   # Writes the pass `pass` again for the commit, or calls the Reviewer when no pass carries (conductor#590).
   defp carry_or_review(%{} = pass, %{card: card, head: head}, prepared, _history),
-    do: GitHost.add_comment(card, Comment.carried(pass, head, prepared.fingerprint))
+    do: GitHost.add_marker(card, Comment.carried(pass, head, prepared.fingerprint))
 
   defp carry_or_review(nil, %{card: card, head: head} = params, prepared, history) do
     with {:ok, answer} <- Reviewer.review(card, prepared.inputs),
@@ -110,7 +110,7 @@ defmodule Conductor.Commands.ReviewCode do
       |> CodeReview.judge(items, inputs, history, rule_guides)
       |> CodeReview.with_spec(inputs.spec)
 
-    GitHost.add_comment(card, Comment.text(result, head, fingerprint, params[:again]))
+    GitHost.add_marker(card, Comment.text(result, head, fingerprint, params[:again]))
   end
 
   # The checklist of the Card text of the job and of the RULE rows, the fingerprint of the review (the Card spec and the

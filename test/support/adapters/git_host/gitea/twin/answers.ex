@@ -265,17 +265,32 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   # Gitea stamps each pull request and each push with its own clock.
   defp now, do: DateTime.truncate(DateTime.utc_now(), :second)
 
-  @doc "The state with a comment `body` on the Card that the account `author` wrote."
-  @spec put_comment(map(), String.t(), String.t(), String.t()) :: map()
-  def put_comment(state, card, body, author) do
+  @doc "The state with a comment `body` on the Card that the account `author` wrote at `at`."
+  @spec put_comment(map(), String.t(), String.t(), String.t(), DateTime.t()) :: map()
+  def put_comment(state, card, body, author, at) do
     {repo, number} = parse(card)
 
     state
     |> update_in(
       [:repos, repo, :issues, number, :comments],
-      &(&1 ++ [%{body: body, author: author}])
+      &(&1 ++ [%{body: body, author: author, at: at}])
     )
     |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
+  end
+
+  @doc """
+  The state with `body` as the new text of the comment `id` of the Card, edited at `at` (conductor#760): Gitea keeps
+  the account and the place of an edited comment, and stamps the time of the edit as `updated_at`.
+  """
+  @spec edit_comment(map(), String.t(), pos_integer(), String.t(), DateTime.t()) :: map()
+  def edit_comment(state, card, id, body, at) do
+    {repo, number} = parse(card)
+
+    update_in(
+      state,
+      [:repos, repo, :issues, number, :comments, Access.at!(id - 1)],
+      &%{&1 | body: body, at: at}
+    )
   end
 
   defp update_newest_pull(state, card, fun) do
@@ -988,7 +1003,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         {@not_found, state}
 
       issue ->
-        comments = issue.comments ++ [%{body: body, author: @login}]
+        comments = issue.comments ++ [%{body: body, author: @login, at: now()}]
         state = put_in(state, [:repos, repo, :issues, issue.number, :comments], comments)
         {{201, %{"id" => length(comments), "body" => body}}, state}
     end
@@ -1011,7 +1026,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         {{200,
           for(
             {comment, id} <- Enum.with_index(issue.comments, 1),
-            do: %{"id" => id, "body" => comment.body, "user" => %{"login" => comment.author}}
+            do: %{
+              "id" => id,
+              "body" => comment.body,
+              "user" => %{"login" => comment.author},
+              "updated_at" => DateTime.to_iso8601(comment.at)
+            }
           )}, state}
     end
   end

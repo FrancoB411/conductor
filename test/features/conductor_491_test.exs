@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor491Test do
   import Plug.Conn, only: [put_req_header: 3]
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.RequiredChecks
@@ -216,7 +217,12 @@ defmodule Conductor.Features.Conductor491Test do
 
     # The code review passed commit-1 in Build, so the Card goes into Review (conductor#630). The walk queues the
     # merge at once; the test cancels it before ObanUniqueJob runs it, so the steps run the merge themselves.
-    :ok = Fake.add_comment(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+    :ok =
+      Fake.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+      )
+
     :ok = Board.read_all()
     :ok = CommandJobs.cancel(card, "merge_pull_request")
     Oban.drain_queue(queue: :default)

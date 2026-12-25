@@ -28,9 +28,14 @@ defmodule Conductor.Core.ToDoReads do
   An item is done when its Stop ends (`Conductor.Core.Stops`): an item that leaves the list leaves each record here
   too, so the value holds no more keys than the TechLead's list.
 
+  After a restart, the item of a comment with no valid signature comes back only when the GitHost Sensor reads its Card
+  (conductor#760). So the read key of such a comment stays until the Board Sensor read the Board (`board_read/1`). From
+  then on it leaves with its item, as each other key does: when the comment goes, or when its Card is Done.
+
   **Bound:** in memory, a few keys for each item of the TechLead's list. A restart forgets it, except the keys that the
   TechLead read, which the StateKeeper reads back from the Action log (`restore/2`, conductor#534). Each item whose key
-  no read row holds waits for a read again from the restart. The 30-day delete of the Action log bounds that read.
+  no read row holds waits for a read again from the restart. The 30-day delete of the Action log bounds that read, and
+  so the keys that wait for the first read of the Board.
   """
 
   alias Conductor.Core.Events.ToDoChanged
@@ -41,7 +46,8 @@ defmodule Conductor.Core.ToDoReads do
   @typedoc """
   The list handed on, by its fingerprint and the keys of its items that need action; the list typed, with the time; the
   time each item waits for a read since, by key; the keys read; the keys that alerted the Owner; the fingerprint of the
-  prompt of the TechLead's turn; the items of the last Clock Fact; and the fingerprint of the last list read.
+  prompt of the TechLead's turn; the items of the last Clock Fact; the fingerprint of the last list read; and whether
+  the Board Sensor read the Board since the start.
   """
   @type t :: %{
           handed: %{fingerprint: String.t(), keys: [String.t()]} | nil,
@@ -51,7 +57,8 @@ defmodule Conductor.Core.ToDoReads do
           alerted: MapSet.t(String.t()),
           turn: String.t() | nil,
           items: [map()],
-          last_read: String.t() | nil
+          last_read: String.t() | nil,
+          board_read?: boolean()
         }
 
   @typedoc "The TechLead's state line, as the Engineers Sensor reads it: its hook, its time and the list its prompt names."
@@ -74,15 +81,24 @@ defmodule Conductor.Core.ToDoReads do
       alerted: MapSet.new(),
       turn: nil,
       items: [],
-      last_read: nil
+      last_read: nil,
+      board_read?: false
     }
 
   @doc """
   The value after a restart, with `keys` the key of each item that the TechLead read, from the Action log: each item
-  of the TechLead's list with one of these keys counts as seen. The next Clock Fact drops each key that no item holds.
+  of the TechLead's list with one of these keys counts as seen. The next Clock Fact drops each key that no item holds,
+  but the key of a comment with no valid signature waits for `board_read/1`.
   """
   @spec restore(t(), [String.t()]) :: t()
   def restore(reads, keys), do: %{reads | seen: MapSet.union(reads.seen, MapSet.new(keys))}
+
+  @doc """
+  The value once the Board Sensor read the Board since the start: each comment with no valid signature on it has its
+  item again, so the next Clock Fact drops the key of each other one (conductor#760).
+  """
+  @spec board_read(t()) :: t()
+  def board_read(reads), do: %{reads | board_read?: true}
 
   @doc """
   At a Clock Fact at `now`, with `items` the TechLead's list and `line` its state line: the new value, the
@@ -112,11 +128,14 @@ defmodule Conductor.Core.ToDoReads do
     %{
       reads
       | waiting: Map.take(reads.waiting, keys),
-        seen: MapSet.intersection(reads.seen, set),
+        seen: MapSet.filter(reads.seen, &(MapSet.member?(set, &1) or comes_back?(reads, &1))),
         alerted: MapSet.intersection(reads.alerted, set),
         items: items
     }
   end
+
+  # True for the key of a comment whose item may come back with the first read of the Board after a restart.
+  defp comes_back?(reads, key), do: not reads.board_read? and ToDo.unsigned_key?(key)
 
   # The keys of the items that need the TechLead to act (conductor#446).
   defp action_keys(items),

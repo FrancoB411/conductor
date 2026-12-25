@@ -191,6 +191,11 @@ config :conductor, :tech_lead_handoffs, "/var/lib/conductor/handoffs"
 # item that no read list holds by then goes on the Owner's list as `not-acknowledged` (conductor#275).
 config :conductor, :ack_within, 600
 
+# From this time, a marker comment counts only with Conductor's signature (conductor#760). It lies after the Deploy of
+# conductor#760: the version before it writes its comments with no signature, and those still count.
+config :conductor, Conductor.Adapters.GitHost.MarkerSignature,
+  signed_from: ~U[2026-12-28 00:00:00Z]
+
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git (ENGINEER_REPO_BASE,
 # config/runtime.exs). claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.
@@ -314,7 +319,11 @@ config :phoenix, :json_library, Jason
 
 # The token folder (conductor#97): Conductor.Tokens writes each Engineer token and the TechLead token there, inside the
 # Engineer folder. config/runtime.exs moves it with ENGINEER_FOLDER.
-config :conductor, Conductor.Tokens, folder: "/var/lib/conductor/engineers/.tokens"
+# `endpoint` names the module whose config holds the key that signs each token: Conductor.Tokens reads it here, so no
+# compile loop goes from the GitHost Adapter through the Endpoint (conductor#760).
+config :conductor, Conductor.Tokens,
+  folder: "/var/lib/conductor/engineers/.tokens",
+  endpoint: ConductorWeb.Endpoint
 
 # The Authenticator of the API (conductor#97): the Owner's Linux user, who needs no token, comes from CONDUCTOR_OWNER,
 # and the webhook secret of Gitea from GITEA_WEBHOOK_SECRET (config/runtime.exs).

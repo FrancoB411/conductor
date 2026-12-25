@@ -970,8 +970,14 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
     with_gitea_stub("gitea_discussion", fn ->
       assert {:ok, comments} = Gitea.discussion("conductor#212", 268)
 
-      assert [%{id: 47_861, on: :card, body: "Approved: \"Yes, add them.\"" <> _rest} | _more] =
+      assert [
+               %{id: 47_861, on: :card, body: "Approved: \"Yes, add them.\"" <> _rest} = first
+               | _more
+             ] =
                comments
+
+      # The time of the last write of the comment (conductor#760).
+      assert first.written_at == "2026-12-05T19:08:41Z"
 
       assert Enum.all?(comments, &(&1.on == :card))
       assert Enum.any?(comments, &(&1.body =~ "<!-- from=engineer conductor#212 -->"))

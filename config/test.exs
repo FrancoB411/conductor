@@ -10,6 +10,10 @@ config :conductor, Conductor.Runtime.Storage.Repo,
   # lock past Exqlite's default wait of 2 seconds. The next writer waits up to 10 seconds, not "Database busy".
   busy_timeout: 10_000
 
+# Each marker comment of a test needs Conductor's signature, whatever the day (conductor#760).
+config :conductor, Conductor.Adapters.GitHost.MarkerSignature,
+  signed_from: ~U[2026-01-01 00:00:00Z]
+
 # We don't run a server during test. If one is required,
 # you can enable the server option below.
 config :conductor, ConductorWeb.Endpoint,
