@@ -178,8 +178,8 @@ defmodule Conductor.Inputs.API.RefusalCountsTest do
     test "the Owner and the TechLead read it, and an Engineer may not", conns do
       owner = as(build_conn(), LinuxUserHeader.owner(), nil)
 
-      for conn <- [owner, conns.tech_lead] do
-        reply = get(conn, "/api/queries/refusals", %{days: "56"})
+      for conn <- [owner, conns.tech_lead], days <- ["1", "56"] do
+        reply = get(conn, "/api/queries/refusals", %{days: days})
         assert %{"refusals" => lines} = json_response(reply, 200)
         assert is_list(lines)
       end

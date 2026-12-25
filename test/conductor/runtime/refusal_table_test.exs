@@ -1,7 +1,8 @@
 defmodule Conductor.Runtime.RefusalTableTest do
   @moduledoc """
   The counts of the refusals (lib/conductor/runtime/state_keeper/refusal_table.ex, conductor#761): the saved sum of
-  each rule equals its refusals, a failed write loses none, and the daily remover deletes the old days.
+  each rule equals its refusals, a failed write loses none, and the daily remover deletes the old days, also after a
+  failed delete.
   """
 
   # Not async: the StateKeeper is a named process.
@@ -9,6 +10,7 @@ defmodule Conductor.Runtime.RefusalTableTest do
   use ExUnitProperties
 
   import Conductor.Test.APIRequests, only: [clock_fact: 1]
+  import ExUnit.CaptureLog, only: [with_log: 1]
 
   alias Conductor.Core.Facts.BuildOrder
   alias Conductor.Runtime.StateKeeper
@@ -28,6 +30,20 @@ defmodule Conductor.Runtime.RefusalTableTest do
 
   defp on_day(days_ago), do: DateTime.add(@now, -days_ago, :day)
 
+  # Saves one refusal on each of the days `days_ago` before today.
+  defp save_on(days_ago) do
+    for days <- days_ago do
+      counts = count([{"stop", ["checked"], :tech_lead}])
+      assert RefusalTable.save(counts, on_day(days)) == %{}
+    end
+  end
+
+  # The days that the table holds, the oldest first.
+  defp saved_days do
+    days = for {{day, _hook, _rule, _role}, _count} <- RefusalCounts.saved(), do: day
+    Enum.sort(days, Date)
+  end
+
   # The refusals of one day: each one with its hook, the rules that it broke, and its Role.
   defp refusals do
     list_of(
@@ -43,7 +59,7 @@ defmodule Conductor.Runtime.RefusalTableTest do
     )
   end
 
-  property "for any set of refusals, the sum of each hook, rule and Role equals its refusals" do
+  property "many: for any set of refusals, the sum of each hook, rule and Role equals its refusals" do
     check all(days <- list_of(tuple({integer(0..6), refusals()}), max_length: 6)) do
       Repo.delete_all(RefusalCount)
 
@@ -69,7 +85,7 @@ defmodule Conductor.Runtime.RefusalTableTest do
     assert RefusalTable.last(@now, 1) == {:ok, %{from: @today, to: @today, refusals: []}}
   end
 
-  test "the line with the highest count comes first, and a day before the first one does not count" do
+  test "many: the line with the highest count comes first, and a day before the first one does not count" do
     push = {"pre_tool_use", ["push_master"], :engineer}
     title = {"stop", ["card-title"], :tech_lead}
     assert RefusalTable.save(count([title, title, title, push]), on_day(1)) == %{}
@@ -82,7 +98,7 @@ defmodule Conductor.Runtime.RefusalTableTest do
              RefusalTable.last(@now, 2)
   end
 
-  test "a failed write keeps the counts, and the next one saves them with the newer ones" do
+  test "exceptions: a failed write keeps the counts, and the next one saves them with the newer ones" do
     push = {"pre_tool_use", ["push_master"], :engineer}
     RefusalCounts.refuse_writes()
     pending = RefusalTable.save(count([push]), @now)
@@ -96,6 +112,33 @@ defmodule Conductor.Runtime.RefusalTableTest do
            }
   end
 
+  test "zero: a delete with no old count deletes nothing" do
+    assert RefusalTable.delete_before(@now) == :ok
+    save_on([0])
+    assert RefusalTable.delete_before(@now) == :ok
+    assert saved_days() == [@today]
+  end
+
+  test "exceptions: a failed delete gives :error and keeps the rows, and the next one deletes them" do
+    save_on([1, 0])
+    RefusalCounts.refuse_deletes()
+    {result, log} = with_log(fn -> RefusalTable.delete_before(@now) end)
+    assert result == :error
+    assert log =~ "could not delete the old counts of the refusals"
+    assert saved_days() == [Date.add(@today, -1), @today]
+    RefusalCounts.allow_deletes()
+
+    assert RefusalTable.delete_before(@now) == :ok
+    assert saved_days() == [@today]
+  end
+
+  test "exceptions: a failed read gives :error" do
+    RefusalCounts.refuse_reads()
+    {result, log} = with_log(fn -> RefusalTable.last(@now, 7) end)
+    assert result == :error
+    assert log =~ "could not read the counts of the refusals"
+  end
+
   describe "the StateKeeper" do
     setup do
       :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
@@ -103,21 +146,30 @@ defmodule Conductor.Runtime.RefusalTableTest do
       :ok
     end
 
-    test "deletes the days older than 56 days once a day" do
-      for days_ago <- [57, 56, 0] do
-        counts = count([{"stop", ["checked"], :tech_lead}])
-        assert RefusalTable.save(counts, on_day(days_ago)) == %{}
-      end
+    test "boundaries: deletes the days older than 56 days once a day" do
+      save_on([57, 56, 0])
 
       # The daily delete waits for the order of the Build column (conductor#545).
       :ok = StateKeeper.update(%BuildOrder{order: []})
       clock_fact(@now)
 
-      days = for {{day, _hook, _rule, _role}, _count} <- RefusalCounts.saved(), do: day
-      assert Enum.sort(days, Date) == [Date.add(@today, -56), @today]
+      assert saved_days() == [Date.add(@today, -56), @today]
     end
 
-    test "keeps a refusal that comes before the first Clock Fact, and gives no count before it" do
+    test "exceptions: a failed daily delete runs again at the next Clock Fact of the same day" do
+      save_on([57, 0])
+      RefusalCounts.refuse_deletes()
+      :ok = StateKeeper.update(%BuildOrder{order: []})
+      {_result, log} = with_log(fn -> clock_fact(@now) end)
+      assert log =~ "could not delete the old counts of the refusals"
+      assert saved_days() == [Date.add(@today, -57), @today]
+      RefusalCounts.allow_deletes()
+
+      clock_fact(DateTime.add(@now, 1))
+      assert saved_days() == [@today]
+    end
+
+    test "zero: keeps a refusal that comes before the first Clock Fact, and gives no count before it" do
       :ok = StateKeeper.count_refusals("stop", ["checked"], :tech_lead)
       assert StateKeeper.refusals(7) == {:error, :read_failed}
       clock_fact(@now)
