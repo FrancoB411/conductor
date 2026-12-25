@@ -221,7 +221,8 @@ defmodule Conductor.Core.ApprovalTest do
                card: "c#1",
                approval: nil,
                reported: [],
-               moves: 0
+               moves: 0,
+               irreversible: false
              }
 
       assert %{approval: %{merge: true}} = Approval.marker("c#1", comments ++ [grant], [])
@@ -256,7 +257,7 @@ defmodule Conductor.Core.ApprovalTest do
             [person, written, granted, person, written]
           ] do
         assert Approval.marker("c#1", comments, history) ==
-                 %{card: "c#1", approval: nil, reported: [], moves: 1}
+                 %{card: "c#1", approval: nil, reported: [], moves: 1, irreversible: false}
       end
     end
 
@@ -265,8 +266,58 @@ defmodule Conductor.Core.ApprovalTest do
                card: "c#1",
                approval: nil,
                reported: [],
-               moves: 0
+               moves: 0,
+               irreversible: false
              }
+    end
+
+    # conductor#759: a change of a label by any account is no move, so it ends no approval.
+    test "a label change after the approval keeps the approval, and marks the Card as once Irreversible" do
+      {_facts, [approval]} = approved()
+      written = %{by: "conductor", comment: approval}
+      changed = %{by: "the-owner", label: @irreversible}
+
+      assert %{approval: %{key: "approved:1"}, irreversible: true} =
+               Approval.marker("c#1", [approval], [written, changed])
+
+      assert %{approval: %{key: "approved:1"}, irreversible: false} =
+               Approval.marker("c#1", [approval], [written, %{changed | label: "Building"}])
+    end
+
+    # conductor#759: after a rename of the label, the history names it by its new name.
+    test "after a rename of the label, Conductor's own comments still prove that the Card had it" do
+      renamed = [%{by: "conductor", label: "change/renamed"}]
+      {_facts, [approval]} = pass({Facts.put(%{column: "Build"}, labelled([@irreversible])), []})
+      assert %{irreversible: true} = Approval.marker("c#1", [approval], renamed)
+
+      # The label came after the approval: the comment of that change proves it, also after a later approval.
+      {facts, comments} = approved()
+      [first, change] = write(Facts.put(facts, labelled([@irreversible])), comments)
+      second = String.replace(first, "key=approved:1 ", "key=approved:2 ")
+      assert %{irreversible: true} = Approval.marker("c#1", [first, change], renamed)
+
+      assert %{irreversible: true, reported: []} =
+               Approval.marker("c#1", [first, change, second], renamed)
+    end
+  end
+
+  # conductor#759: once Irreversible, the Owner approves the merge.
+  describe "irreversible?/1" do
+    test "is true for the label now, at the approval or in the history, and false for a Card that never had it" do
+      history = Approval.marker("c#1", [], [%{by: "conductor", label: @irreversible}])
+
+      refute Approval.irreversible?(%{})
+      refute Approval.irreversible?(moved())
+      assert Approval.irreversible?(%{card: labelled([@irreversible])})
+      assert Approval.irreversible?(%{approved: inputs(labelled([@irreversible])), card: @card})
+      assert Approval.irreversible?(%{approval_marker: history, card: @card})
+      assert Approval.irreversible?(%{approval_marker: history})
+    end
+
+    test "Facts.put/2 keeps the answer as the :irreversible Fact, and no key for a Card that never had the label" do
+      refute Map.has_key?(moved(), :irreversible)
+      history = Approval.marker("c#1", [], [%{by: "conductor", label: @irreversible}])
+      assert %{irreversible: true} = Facts.put(moved(), history)
     end
   end
 

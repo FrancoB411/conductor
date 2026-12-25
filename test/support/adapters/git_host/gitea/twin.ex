@@ -171,6 +171,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec label(String.t(), String.t()) :: :ok
   def label(card, name), do: update(&{:ok, Answers.put_label(&1, card, name)})
 
+  @doc "An account gives the label `from` of the Card's repo the name `to` (conductor#759)."
+  @spec rename_label(String.t(), String.t(), String.t()) :: :ok
+  def rename_label(card, from, to),
+    do: update(&{:ok, Answers.rename_label(&1, card, from, to)})
+
   @doc """
   The Engineer opens a pull request of the Card, with `head` as its newest commit, that changes the files `files`. Its
   body closes the Card, `Closes #<n>`, unless the option `body` gives another. The option `branch` names its branch

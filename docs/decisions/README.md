@@ -71,6 +71,7 @@ read a record for the why.
 | How the suite runs | [In partitions, one SQLite file each](20261209225301-tests-run-in-partitions.md) |  |
 | The time limit of the Gitea calls in the tests | [No suite-wide timeout](20261204161243-no-suite-wide-gitea-timeout.md) | [0022](0022-gitea-twin.md) |
 | The Owner's two approvals | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md) | [0024](0024-two-owner-approvals.md) |
+| A Card that had the Irreversible label | [Once Irreversible, the Owner approves the merge](20261225201947-once-irreversible-the-owner-approves-the-merge.md) |  |
 | The end of an approval, also over a restart | [A person's move ends it](20261223223246-a-persons-move-ends-the-approval.md) | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md), point 1 |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
@@ -125,7 +126,7 @@ read a record for the why.
 | The shell shapes that the tool policy reads, and a command that hides its words | [A written grammar](20261209230237-the-tool-policy-reads-a-written-grammar.md) | [0034](0034-tool-policy-build.md) |
 | A refusal by the AI Coding Tool's own guard | [A refusal holds only while the Engineer is stuck](20261217230830-a-refusal-holds-only-while-the-engineer-is-stuck.md) | [A guard refusal is a Wait](20261205191436-a-guard-refusal-is-a-wait.md) |
 | The scan of each reply and tool output | [A hook scans each reply and tool output](20261206000126-scan-each-reply-and-tool-output.md) |  |
-| The forms of the secret filter | [The whole login header and the Elixir map](20261224142211-the-secret-filter-knows-the-whole-header-and-the-elixir-map.md) |  |
+| The forms of the secret filter | [Escaped quotes](20261225182933-the-secret-filter-reads-escaped-quotes.md) | [The whole login header and the Elixir map](20261224142211-the-secret-filter-knows-the-whole-header-and-the-elixir-map.md), its item 4 |
 | A long command of the TechLead | [In the background](20261205060630-long-command-in-the-background.md) |  |
 | Shell scripts | [On the Owner's allowed list](20261205053910-shell-scripts-on-an-allowed-list.md) |  |
 | The checks that keep the code simple | [0006](0006-code-simple-checks.md) |  |

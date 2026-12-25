@@ -38,6 +38,26 @@ defmodule Conductor.Adapters.GitHost.Gitea.LinkTest do
     assert {:ok, %{head: "c0ffee1", timeline: ^timeline}} = Gitea.pull_request(card)
   end
 
+  # conductor#759: an add and a removal of a label both prove that the Card had it.
+  test "Many: the timeline holds each add and each removal of a label, and a rename changes the older items",
+       %{card: card} do
+    Twin.label(card, "change/irreversible")
+    :ok = Gitea.remove_label(card, "change/irreversible")
+
+    timeline = [
+      %{by: "the-owner", comment: nil},
+      %{by: "the-owner", comment: nil},
+      %{by: "the-owner", label: "change/irreversible"},
+      %{by: "conductor", label: "change/irreversible"}
+    ]
+
+    assert {:ok, %{timeline: ^timeline}} = Gitea.pull_request(card)
+
+    Twin.rename_label(card, "change/irreversible", "change/renamed")
+    assert {:ok, %{timeline: renamed}} = Gitea.pull_request(card)
+    assert for(%{label: label} <- renamed, do: label) == ["change/renamed", "change/renamed"]
+  end
+
   test "Zero: a Card with no pull request has none", %{card: card} do
     assert {:ok, %{number: nil, unlinked: nil}} = Gitea.pull_request(card)
   end

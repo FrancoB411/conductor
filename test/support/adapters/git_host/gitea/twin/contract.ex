@@ -13,7 +13,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   alias Conductor.Adapters.GitHost.Gitea.Twin.Router
 
   # The fields of each answer that the Gitea Adapter reads (lib/conductor/adapters/git_host/gitea.ex). In a list, the
-  # fields of its first item; in a timeline, of its first `pull_ref` item. An error answer: its message.
+  # fields of its first item; in a timeline, of its first `pull_ref` item, and of its first `label` item
+  # (`@label_item`). An error answer: its message.
   @reads %{
     projects: [["id"], ["title"]],
     columns: [["id"], ["title"], ["sorting"]],
@@ -108,6 +109,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   # The fields of the search of the org's Cards that the Gitea Adapter reads (`merged_since/1`, conductor#537).
   @card_search [["number"], ["repository", "full_name"], ["labels"]]
 
+  # The fields of a `label` item of a timeline that the Gitea Adapter reads (`pull_request/1`, conductor#759).
+  @label_item [["type"], ["user", "login"], ["label", "name"]]
+
   @doc "Each recorded real Gitea call and its answer, from every cassette, with its route (nil for an unknown call)."
   @spec recorded() :: [map()]
   def recorded do
@@ -149,14 +153,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   def differences(%{status: status} = recorded, {_status, body}) when status >= 400,
     do: field_differences(recorded, [["message"]], recorded.body, body)
 
-  def differences(%{route: {:timeline, _params}} = recorded, {_status, body}),
-    do:
-      field_differences(
-        recorded,
-        @reads.timeline,
-        first(pull_refs(recorded.body)),
-        first(pull_refs(body))
-      )
+  def differences(%{route: {:timeline, _params}} = recorded, {_status, body}) do
+    for {type, fields} <- [{"pull_ref", @reads.timeline}, {"label", @label_item}],
+        difference <-
+          field_differences(
+            recorded,
+            fields,
+            first(of_type(recorded.body, type)),
+            first(of_type(body, type))
+          ),
+        do: difference
+  end
 
   def differences(
         %{route: {:search_issues, _params}, type: "issues"} = recorded,
@@ -167,8 +174,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   def differences(%{route: {route, _params}} = recorded, {_status, body}),
     do: field_differences(recorded, @reads[route], first(recorded.body), first(body))
 
-  defp pull_refs(items) when is_list(items), do: Enum.filter(items, &(&1["type"] == "pull_ref"))
-  defp pull_refs(_empty_page), do: []
+  # The items of the type `type` of a timeline; none for an empty page.
+  defp of_type(items, type) when is_list(items), do: Enum.filter(items, &(&1["type"] == type))
+  defp of_type(_empty_page, _type), do: []
 
   defp field_differences(_recorded, _fields, nil, _twin), do: []
 

@@ -20,8 +20,8 @@ defmodule Conductor.Inputs.Sensors.GitHost.MarkerReader do
 
   @doc """
   The newest code review of `card`, or nil, the Score rows of all its reviews, its `Shortcuts` Fact from `body`, its
-  text, and its approval marker Fact, from one read of Conductor's comments and from `timeline`, the comments and the
-  moves of the Card (conductor#740).
+  text, and its approval marker Fact, from one read of Conductor's comments and from `timeline`, the comments, the
+  moves and the label changes of the Card (conductor#740, conductor#759).
   """
   @spec read(String.t(), String.t(), GitHost.timeline()) ::
           {:ok,

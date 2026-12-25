@@ -1,6 +1,7 @@
 defmodule Conductor.Core.Helpers.RedactTest do
   # The secret check refuses each key value and lets a reference to a variable through (conductor#518). It hides the
-  # whole value of an Authorization header, and the value after the `=>` of an Elixir map (conductor#743).
+  # whole value of an Authorization header, and the value after the `=>` of an Elixir map (conductor#743). The table of
+  # test/conductor/conductor_command_test.exs holds each spelling with quotes, for both filters (conductor#756).
   use ExUnit.Case, async: true
   use ExUnitProperties
 
@@ -16,6 +17,7 @@ defmodule Conductor.Core.Helpers.RedactTest do
             "export NEW_API_TOKEN=$OLD_API_TOKEN",
             "export NEW_API_TOKEN=${OLD_API_TOKEN}",
             ~s(GITEA_TOKEN="$GITEA_TOKEN_2" make start),
+            ~S("GITEA_TOKEN=\"$GITEA_TOKEN_2\" make start"),
             "SECRET_KEY_BASE=$_BASE; echo ok"
           ] do
         assert Redact.scan(line, @paths) == [], line
@@ -66,6 +68,13 @@ defmodule Conductor.Core.Helpers.RedactTest do
           do: assert(Redact.redact(text) == shown)
     end
 
+    test "in an inspected string ends at its own closing quote" do
+      value = ~S(token made-up-1\\\"made-up-2)
+
+      assert Redact.redact(~s("-H \\"Authorization: #{value}\\" /api")) ==
+               ~S("-H \"Authorization: [REDACTED]\" /api")
+    end
+
     test "with no value, or with a hidden value, holds no secret" do
       for line <- [
             "Authorization:",
@@ -73,6 +82,8 @@ defmodule Conductor.Core.Helpers.RedactTest do
             "curl -H 'Authorization: ' /api",
             "Authorization: [REDACTED]",
             "Authorization: token [REDACTED]",
+            ~s({"authorization": ""}),
+            ~s({"authorization", "token [REDACTED]"}),
             "curl -H 'Authorization: Bearer [REDACTED]' /api"
           ] do
         assert Redact.scan(line, @paths) == [], line
@@ -117,6 +128,14 @@ defmodule Conductor.Core.Helpers.RedactTest do
     end
   end
 
+  test "a value of 1 MB with quotes and backslashes is hidden whole" do
+    for part <- ["made up ", ~S(made\"up ), ~S(\\), "made'up"],
+        open <- [~s({"authorization", "), ~s(%{"token" => "), ~s("Authorization: )] do
+      value = String.duplicate(part, div(1_000_000, byte_size(part)))
+      assert byte_size(Redact.redact(open <> value <> ~s("))) < 100
+    end
+  end
+
   # Each form of a secret, as the text before and after the secret (docs/laws/core.md, Laws 9.1.1 and 9.1.2).
   @forms [
     {"Authorization: ", ""},
@@ -131,6 +150,11 @@ defmodule Conductor.Core.Helpers.RedactTest do
     {~s("api_key": "), ~s(")},
     {~s(%{"token" => "), ~s("})},
     {"%{secret: '", "'}"},
+    {~s([{"authorization", "token ), ~s("}])},
+    {~s({"Authorization": "), ~s("})},
+    {~S("%{\"token\" => \"), ~S(\"}")},
+    {~S("%{\"token\" => \"a\\\"b ), ~S(\"}")},
+    {~S(password: "a\"b ), ~s(")},
     {"GET /api?token=", "&page=2"},
     {"git clone https://bot:", "@gitea:3000/x.git"}
   ]
