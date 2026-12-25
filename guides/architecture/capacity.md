@@ -63,6 +63,12 @@ The StateKeeper keeps the Action log in the table `actions`: one entry for each 
 
 ---
 
+### The Counts of the Refusals
+
+The StateKeeper keeps the counts of the refusals in the table `refusals`: one row for each day, hook, rule and role, at under 200 B. About 40 rules, 2 roles and 56 days give at most 4,480 rows, under 1 MB, however many Cards run. The counts wait in memory for the next Clock Fact, one number for each hook, rule and role. Once a day the StateKeeper deletes the rows of each day older than 56 days (kept by `test/conductor/runtime/refusal_table_test.exs`).
+
+---
+
 ### The Engineers and CI Share the Cores
 
 On Sat 2026-12-12 six Engineers and the CI runner kept the workstation's 14 threads 95 to 99% busy, with over 200,000 context switches a second, and four pull requests waited 15 to 30 minutes each for CI. Each BEAM started one scheduler for each thread, and an idle scheduler busy-waits (spins) before it sleeps, so ten runtimes on 14 threads burned the CPU on spinning ([conductor#456](https://git.dendral.net/dendral/conductor/issues/456)). So each runtime takes a fixed share:

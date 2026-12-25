@@ -579,6 +579,7 @@ defmodule Conductor.Laws.StopsTest do
       sensors: %{},
       to_do: ToDoRecorder.new(),
       engineers_at: nil,
+      refusals: %{},
       ordered?: false
     }
 

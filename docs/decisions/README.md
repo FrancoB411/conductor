@@ -45,6 +45,7 @@ read a record for the why.
 | The key that signs the tokens | [The Endpoint's key](20261207164419-tokens-signed-with-the-endpoint-key.md) | [0029](0029-api-and-authenticator.md) |
 | The first build of the loop | [0003](0003-walking-skeleton-loop.md) |  |
 | Where Conductor keeps state | [Gitea, then the job queue](20261220230244-state-from-gitea-and-the-job-queue.md) | [0011](0011-facts-in-sqlite.md), [0003](0003-walking-skeleton-loop.md), [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md) |
+| The counts of the refusals | [One count for each day, hook, rule and Role](20261225200520-each-refusal-adds-one-to-a-daily-count.md) |  |
 | The home of each table | [Each table names its home](20261221001814-each-table-names-its-home.md) |  |
 | The Fingerprinter | [A fix is keyed by its Command's params](20261219075802-a-fix-is-keyed-by-its-command-params.md) | [0021](0021-fingerprinter.md), [0003](0003-walking-skeleton-loop.md) |
 | One word for one test: Check | [Check and the Check template](20261205071115-check-and-check-template.md) |  |
@@ -70,6 +71,7 @@ read a record for the why.
 | How the suite runs | [In partitions, one SQLite file each](20261209225301-tests-run-in-partitions.md) |  |
 | The time limit of the Gitea calls in the tests | [No suite-wide timeout](20261204161243-no-suite-wide-gitea-timeout.md) | [0022](0022-gitea-twin.md) |
 | The Owner's two approvals | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md) | [0024](0024-two-owner-approvals.md) |
+| A Card that had the Irreversible label | [Once Irreversible, the Owner approves the merge](20261225201947-once-irreversible-the-owner-approves-the-merge.md) |  |
 | The end of an approval, also over a restart | [A person's move ends it](20261223223246-a-persons-move-ends-the-approval.md) | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md), point 1 |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |

@@ -66,7 +66,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       edits: 0,
       # The moves of the issue between the Board's columns, oldest first (conductor#122): its timeline holds one
       # item for its add to the Board and one for each move. Each move names its type, its account and the count of
-      # the comments before it, so the timeline holds the moves and the comments in order (conductor#740).
+      # the comments before it, so the timeline holds the moves and the comments in order (conductor#740). Each add and
+      # each removal of a label is an item here too, of the type `label` (conductor#759).
       moves: [%{type: "project_board", by: @owner, comments: 0}]
     }
 
@@ -153,14 +154,47 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
   end
 
-  @doc "The state with the label `name` on the Card."
+  @doc "The state with the label `name` on the Card, which the Owner adds."
   @spec put_label(map(), String.t(), String.t()) :: map()
   def put_label(state, card, name) do
     {repo, number} = parse(card)
 
     state
-    |> update_in([:repos, repo, :issues, number, :labels], &Enum.uniq(&1 ++ [name]))
+    |> update_in(
+      [:repos, repo, :issues, number],
+      &relabel(&1, Enum.uniq(&1.labels ++ [name]), @owner)
+    )
     |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
+  end
+
+  @doc """
+  The state with the label `from` named `to` on every Card of the Card's repo. Gitea keeps the id of the label, so the
+  older items of each timeline name it `to` too (conductor#759).
+  """
+  @spec rename_label(map(), String.t(), String.t(), String.t()) :: map()
+  def rename_label(state, card, from, to) do
+    {repo, _number} = parse(card)
+    name = &if(&1 == from, do: to, else: &1)
+
+    update_in(state, [:repos, repo, :issues], fn issues ->
+      Map.new(issues, fn {number, issue} -> {number, rename_labels(issue, name)} end)
+    end)
+  end
+
+  defp rename_labels(issue, name) do
+    moves = Enum.map(issue.moves, &Map.replace(&1, :label, name.(&1[:label])))
+    %{issue | labels: Enum.map(issue.labels, name), moves: moves}
+  end
+
+  # The issue with the labels `labels`, set by the account `by`: Gitea writes one timeline item for each label that
+  # comes, with the body "1", and one for each label that goes, with an empty body (conductor#759).
+  defp relabel(issue, labels, by) do
+    items =
+      for {names, body} <- [{labels -- issue.labels, "1"}, {issue.labels -- labels, ""}],
+          name <- names,
+          do: %{type: "label", by: by, comments: length(issue.comments), label: name, body: body}
+
+    %{issue | labels: labels, moves: issue.moves ++ items}
   end
 
   @doc """
@@ -752,7 +786,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
       issue ->
         labels = Enum.uniq(issue.labels ++ names)
-        state = put_in(state, [:repos, repo, :issues, issue.number, :labels], labels)
+        issue = relabel(issue, labels, @login)
+        state = put_in(state, [:repos, repo, :issues, issue.number], issue)
         {{200, Enum.map(labels, &label_json(state, repo, &1))}, state}
     end
   end
@@ -765,7 +800,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
       issue ->
         labels = Enum.reject(issue.labels, &(label_id(&1) == String.to_integer(id)))
-        {{204, ""}, put_in(state, [:repos, repo, :issues, issue.number, :labels], labels)}
+        issue = relabel(issue, labels, @login)
+        {{204, ""}, put_in(state, [:repos, repo, :issues, issue.number], issue)}
     end
   end
 
@@ -1490,14 +1526,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "base" => %{"sha" => state.repos[repo].master, "ref" => "master", "label" => "master"}
     }
 
-  # Gitea's timeline of an issue holds its moves and its comments in the order of their writes (conductor#740). The twin
-  # adds each new Card to Draft on Tue 2026-12-01, and makes each move one second later than the one before. A comment
-  # has the time of the move before it.
-  defp history_json(issue) do
+  # Gitea's timeline of an issue holds its moves, the changes of its labels and its comments in the order of their
+  # writes (conductor#740, conductor#759). The twin adds each new Card to Draft on Tue 2026-12-01. It makes each move
+  # and each change of a label one second later than the one before. A comment has the time of the item before it.
+  defp history_json(state, repo, issue) do
     ends = Enum.map(tl(issue.moves), & &1.comments) ++ [length(issue.comments)]
 
     for {{move, to}, second} <- issue.moves |> Enum.zip(ends) |> Enum.with_index(),
-        item <- [move_json(move) | comments_json(issue, move.comments, to)],
+        item <- [move_json(state, repo, move) | comments_json(issue, move.comments, to)],
         do:
           Map.put(
             item,
@@ -1506,7 +1542,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           )
   end
 
-  defp move_json(move),
+  defp move_json(state, repo, %{type: "label"} = item),
+    do: %{
+      "type" => "label",
+      "user" => %{"login" => item.by},
+      "body" => item.body,
+      "label" => label_json(state, repo, item.label)
+    }
+
+  defp move_json(_state, _repo, move),
     do: %{"type" => move.type, "user" => %{"login" => move.by}, "project_id" => @project_id}
 
   # The comments of the issue after its first `from` comments, up to its comment number `to`.
@@ -1530,7 +1574,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
             pull.link != nil,
             do: pull_ref_json(state, repo, pull)
 
-      {{200, page(history_json(issue) ++ pulls, params)}, state}
+      {{200, page(history_json(state, repo, issue) ++ pulls, params)}, state}
     end)
   end
 

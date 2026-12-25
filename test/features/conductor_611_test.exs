@@ -36,7 +36,7 @@ defmodule Conductor.Features.Conductor611Test do
   # Mon 2026-12-07 in the Owner's time zone, America/New_York: today starts at midnight EST, 05:00 UTC.
   @midnight ~U[2026-12-07 05:00:00Z]
 
-  @values %{"card" => "conductor#1", "period" => nil}
+  @values %{"card" => "conductor#1", "period" => nil, "days" => 56}
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)

@@ -66,31 +66,47 @@ defmodule Conductor.Core.ReplyScan do
   """
   @type files :: %{{String.t(), String.t()} => String.t() | nil}
 
+  @typedoc """
+  What the scan found: the reason that the hook gives to the session, and the name of each rule that the text broke,
+  once each (conductor#761). A name never holds a part of the text.
+  """
+  @type found :: %{reason: String.t(), rules: [String.t()]}
+
   @doc ~S"""
-  The reason that the Stop hook gives to refuse `reply`, a reply of a session of `role`; nil when it keeps every rule.
+  What the Stop hook found in `reply`, a reply of a session of `role`, which it refuses; nil when it keeps every rule.
   `session_paths` are the paths that no reply shows; `allowed` are the command prefixes that the session's settings
   allow (used for the TechLead only).
 
       iex> Conductor.Core.ReplyScan.stop("All done.", :engineer, ["/home/s"], [])
       nil
-      iex> Conductor.Core.ReplyScan.stop("Set API_TOKEN=x9y8z7.", :engineer, ["/home/s"], []) =~ "the value of a secret name"
+      iex> found = Conductor.Core.ReplyScan.stop("Set API_TOKEN=x9y8z7.", :engineer, ["/home/s"], [])
+      iex> found.reason =~ "the reply holds the value of a secret name"
       true
+      iex> found.rules
+      ["the value of a secret name"]
   """
-  @spec stop(String.t(), atom(), [String.t()], [String.t()], files()) :: String.t() | nil
+  @spec stop(String.t(), atom(), [String.t()], [String.t()], files()) :: found() | nil
   def stop(reply, role, session_paths, allowed, files \\ %{}) do
-    found =
-      Enum.map(Redact.scan(reply, session_paths), &"- secret scan: the reply holds #{&1}.") ++
-        rule_lines(role, reply, allowed, files)
+    secrets =
+      for form <- Redact.scan(reply, session_paths),
+          do: {form, "- secret scan: the reply holds #{form}."}
+
+    found = secrets ++ rule_lines(role, reply, allowed, files)
 
     if found != [] do
-      Enum.join(
-        [
-          "The Stop hook of Conductor refused this reply (conductor#226). The Owner may have read it already. " <>
-            "Write it again without these, then end the turn:"
-          | found
-        ],
-        "\n"
-      )
+      {rules, lines} = Enum.unzip(found)
+
+      reason =
+        Enum.join(
+          [
+            "The Stop hook of Conductor refused this reply (conductor#226). The Owner may have read it already. " <>
+              "Write it again without these, then end the turn:"
+            | lines
+          ],
+          "\n"
+        )
+
+      %{reason: reason, rules: Enum.uniq(rules)}
     end
   end
 
@@ -116,23 +132,26 @@ defmodule Conductor.Core.ReplyScan do
   def cited(_reply, _role), do: []
 
   @doc ~S"""
-  The reason that the PostToolUse hook gives to the session for the tool output `text`: it holds a secret form or a
-  session path, which the session must not show the Owner. nil for an output with none.
+  What the PostToolUse hook found in the tool output `text`: a secret form or a session path, which the session must not
+  show the Owner. nil for an output with none.
 
-      iex> Conductor.Core.ReplyScan.tool_output("/home/s/x.ex", ["/home/s"]) =~ "a session path"
-      true
+      iex> Conductor.Core.ReplyScan.tool_output("/home/s/x.ex", ["/home/s"]).rules
+      ["a session path"]
       iex> Conductor.Core.ReplyScan.tool_output("ok", ["/home/s"])
       nil
   """
-  @spec tool_output(String.t(), [String.t()]) :: String.t() | nil
+  @spec tool_output(String.t(), [String.t()]) :: found() | nil
   def tool_output(text, session_paths) do
     case Redact.scan(text, session_paths) do
       [] ->
         nil
 
       found ->
-        "This tool output holds #{Enum.join(found, ", ")} (conductor#226). Never show it to the Owner: " <>
-          "leave the secret out of each reply, and give a file as a link or a path relative to its repo."
+        reason =
+          "This tool output holds #{Enum.join(found, ", ")} (conductor#226). Never show it to the Owner: " <>
+            "leave the secret out of each reply, and give a file as a link or a path relative to its repo."
+
+        %{reason: reason, rules: found}
     end
   end
 
@@ -169,11 +188,12 @@ defmodule Conductor.Core.ReplyScan do
       "the reply has a prose sentence of more than #{@max_words} words. Split it into sentences of at most #{@max_words} words."
   }
 
+  # Each rule that `reply` breaks, with its line of the reason: the rule `checked` can have more than one line.
   defp rule_lines(:tech_lead, reply, allowed, files) do
     for(
       {rule, found} <- reply_rules(reply, allowed),
-      do: ~s(- #{rule}: #{@messages[rule]} Found: "#{shown(found)}".)
-    ) ++ checked_lines(reply, files)
+      do: {rule, ~s(- #{rule}: #{@messages[rule]} Found: "#{shown(found)}".)}
+    ) ++ for(line <- checked_lines(reply, files), do: {"checked", line})
   end
 
   defp rule_lines(_role, _reply, _allowed, _files), do: []

@@ -10,9 +10,13 @@ defmodule Conductor.Runtime.StateKeeper.ScoreRecorder do
   `StateKeeper.RefactorTable`, which records a row once. Then it runs the weekly pass: at the first `Clock` Fact of a
   week, the table saves the list of the week before, once. The pass gives no Event, so no Command runs for it. When a
   write fails, the rows wait for the next `Clock` Fact.
+
+  It also records the counts of the refusals of Conductor's rules through `StateKeeper.RefusalTable` (conductor#761).
+  They wait in memory for the next `Clock` Fact too.
   """
 
   alias Conductor.Runtime.StateKeeper.RefactorTable
+  alias Conductor.Runtime.StateKeeper.RefusalTable
 
   @typedoc "The newest `ReviewScores` Fact of each Card whose rows wait for the next `Clock` Fact."
   @type t :: %{String.t() => %{card: String.t(), scores: [map()]}}
@@ -56,4 +60,19 @@ defmodule Conductor.Runtime.StateKeeper.ScoreRecorder do
 
   @doc "The newest refactor list (`StateKeeper.RefactorTable.newest/0`)."
   defdelegate newest(), to: RefactorTable
+
+  @typedoc "The counts of the refusals that wait for the next `Clock` Fact (conductor#761)."
+  @type refusals :: RefusalTable.pending()
+
+  @doc "Adds one refusal of each rule to the counts that wait (`StateKeeper.RefusalTable.count/4`)."
+  defdelegate count_refusals(pending, hook, rules, role), to: RefusalTable, as: :count
+
+  @doc "Saves the counts that wait, and gives those that still wait (`StateKeeper.RefusalTable.save/2`)."
+  defdelegate save_refusals(pending, now), to: RefusalTable, as: :save
+
+  @doc "The saved counts of the last `days` days at `now` (`StateKeeper.RefusalTable.last/2`)."
+  defdelegate refusals(now, days), to: RefusalTable, as: :last
+
+  @doc "Deletes the counts of each day before the day of `oldest` (`StateKeeper.RefusalTable.delete_before/1`)."
+  defdelegate delete_refusals(oldest), to: RefusalTable, as: :delete_before
 end
