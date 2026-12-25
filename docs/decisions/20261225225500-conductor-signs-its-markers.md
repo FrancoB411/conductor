@@ -24,6 +24,8 @@ session could write a merge approval or a passed review, and Conductor believed 
 4. **An old comment with no signature counts by its time.** Conductor's account wrote it, and its last write is before
    `signed_from`, Mon 2026-12-28 00:00 UTC. That time lies after the Deploy, because the old version writes unsigned
    comments until then. An old merge approval never counts.
+   [Card 769: Conductor counts no approval or review comment without its signature, instead of still counting the old ones](https://git.dendral.net/dendral/conductor/issues/769)
+   deletes this rule.
 
 ## Alternatives
 

@@ -16,8 +16,7 @@ defmodule Conductor.Adapters.GitHost.MarkerSignature do
 
   **Old comments:** the version before conductor#760 signed nothing. A marker with no signature counts when Conductor's
   account wrote it and its last write is before `signed_from` (config). An old merge approval never counts: it opens
-  the merge of an Irreversible Card, so the Owner writes the line again. A Contract Card deletes this rule when no open
-  Card holds such a comment.
+  the merge of an Irreversible Card, so the Owner writes the line again. `old?/1` holds the rule and its shortcut tag.
 
   **Bound:** one signature for each marker, under 200 bytes.
   """
@@ -50,6 +49,9 @@ defmodule Conductor.Adapters.GitHost.MarkerSignature do
     text <> "\n\n<!-- signature=" <> Tokens.marker(digest(card, text)) <> " -->"
   end
 
+  # shortcut: [sc-760a1c3e] a marker with no signature counts when it is older than `signed_from`, so the open Cards
+  # keep the approvals and the reviews of the version before conductor#760. A session can forge one until that time; the
+  # upgrade path is the Contract Card that deletes this rule once no open Card holds such a comment, conductor#769
   @doc "True for a comment with a marker and no signature line that the version before conductor#760 could write."
   @spec old?(comment()) :: boolean()
   def old?(%{written_at: at} = comment),
