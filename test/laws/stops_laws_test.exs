@@ -569,6 +569,7 @@ defmodule Conductor.Laws.StopsTest do
     do: %{
       engineers: [],
       sessions: %{},
+      session_ids: %{},
       cleaned_on: nil,
       shown: MapSet.new(),
       now: nil,
