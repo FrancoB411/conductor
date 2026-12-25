@@ -18,11 +18,15 @@ defmodule Conductor.Inputs.API.OutputScanRoute do
 
   Every other reply is `{"checked": ...}`, which the hook script never prints. The scan is in
   `Conductor.Inputs.OutputScan`.
+
+  Each refusal and each warning adds one to the count of each rule that it names (`StateKeeper.count_refusals/3`,
+  conductor#761). The reply never waits for the count.
   """
 
   alias Conductor.Authorizer
   alias Conductor.Inputs.API.Reply
   alias Conductor.Inputs.OutputScan
+  alias Conductor.Runtime.StateKeeper
 
   @doc "Scans the reply or the tool output that the body holds; or refuses the request."
   @spec call(Plug.Conn.t(), term()) :: Plug.Conn.t()
@@ -58,11 +62,13 @@ defmodule Conductor.Inputs.API.OutputScanRoute do
   # `decision` first: the hook script prints a reply that starts with it, so the order of the keys is fixed. The conn
   # keeps the mark `refused`, so the hook route records no end of a turn that goes on (conductor#121): a server that
   # sent the reply no longer holds its body.
-  defp decide(conn, reason),
-    do:
-      conn
-      |> Plug.Conn.assign(:refused, true)
-      |> Reply.json(200, Jason.OrderedObject.new(decision: "block", reason: reason))
+  defp decide(conn, %{reason: reason, rules: rules}) do
+    :ok = StateKeeper.count_refusals(conn.path_params["name"], rules, conn.assigns.scope.role)
+
+    conn
+    |> Plug.Conn.assign(:refused, true)
+    |> Reply.json(200, Jason.OrderedObject.new(decision: "block", reason: reason))
+  end
 
   defp passed(conn, why), do: Reply.json(conn, 200, %{checked: false, why: why})
 

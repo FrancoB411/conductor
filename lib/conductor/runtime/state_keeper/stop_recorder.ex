@@ -55,6 +55,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   `Engineers` Fact after it still finds the session (conductor#491). A move or a put in Draft gives a `Column` Fact,
   which `log_action/2` hands back to the StateKeeper. So a restart gives the same Stops.
 
+  It keeps the counts of the refusals (conductor#761) in memory until the next Clock Fact, and has
+  `StateKeeper.ScoreRecorder` save them then. A failed write keeps them for the Clock Fact after it. The daily delete
+  removes the counts older than 56 days (`Conductor.Runtime.Storage.RefusalCount` states the size).
+
   It follows the TechLead's to-do list in the TechLead's session through its helper `StateKeeper.ToDoRecorder`
   (conductor#275), in memory only: at each Clock Fact the list to type and the Waits that the TechLead did not see, at
   each `Engineers` Fact the lists that the TechLead read, and at each entry of the Action log the lists that
@@ -71,7 +75,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   alias Conductor.Runtime.StateKeeper.StopWrites
   alias Conductor.Runtime.StateKeeper.ToDoRecorder
 
-  # The days that the table keeps a Stop after its end.
+  # The days that the tables keep a Stop after its end, and the count of a refusal.
   @keep_days 56
 
   # The days that the Action log keeps the entries of a Card that is not open after its newest, and an entry of a key
@@ -96,7 +100,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   the last delete, the Card and the id of each open Stop that showed, the time of the last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
   failed reads in a row of each pull Sensor, what it knows of the TechLead's list in the TechLead's session, the time of
   the Clock Fact before the newest `Engineers` Fact (`engineers_at`), the time of the first Clock Fact since the start
-  (`booted_at`, conductor#649), and whether a `BuildOrder` Fact came since the
+  (`booted_at`, conductor#649), the counts of the refusals that wait for the next Clock Fact (conductor#761), and whether a `BuildOrder` Fact came since the
   start (`ordered?`): the daily delete of the Action log waits for it, so it deletes no log of a Card that the
   StateKeeper did not read yet (conductor#545).
   """
@@ -114,6 +118,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           unsigned: %{binary() => [pos_integer()]},
           engineers_at: DateTime.t() | nil,
           booted_at: DateTime.t() | nil,
+          refusals: ScoreRecorder.refusals(),
           ordered?: boolean()
         }
 
@@ -137,6 +142,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       unsigned: %{},
       engineers_at: nil,
       booted_at: nil,
+      refusals: %{},
       ordered?: false
     }
 
@@ -259,6 +265,15 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @doc "The Action log of `card`, oldest first, read through `StateKeeper.ActionTable`; `:error` when the read fails."
   defdelegate actions_of(card), to: ActionTable, as: :of_card
 
+  @doc "Adds one to the count of each rule of `rules`, for the next Clock Fact (`StateKeeper.ScoreRecorder`)."
+  @spec count_refusals(t(), binary(), [binary()], atom()) :: t()
+  def count_refusals(stops, hook, rules, role),
+    do: %{stops | refusals: ScoreRecorder.count_refusals(stops.refusals, hook, rules, role)}
+
+  @doc "The counts of the refusals of the last `days` days at the last Clock Fact (`StateKeeper.ScoreRecorder`)."
+  @spec refusals(t(), pos_integer()) :: {:ok, map()} | :error
+  def refusals(stops, days), do: ScoreRecorder.refusals(stops.now, days)
+
   @typedoc "One hook of an AI session, an `EngineerHook` Fact (conductor#121)."
   @type hook :: struct()
 
@@ -357,6 +372,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
          shown: shown,
          now: now,
          scores: ScoreRecorder.update(stops.scores, now, cards),
+         refusals: ScoreRecorder.save_refusals(stops.refusals, now),
          to_do: to_do
      }, events ++ to_do_events}
   end
@@ -436,7 +452,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   defp by_card(engineers),
     do: for(engineer <- engineers, into: %{}, do: {engineer.card, engineer})
 
-  # Deletes the Stops that ended more than 56 days before `now`, and the old Action log (conductor#59), once a day: it
+  # Deletes the Stops that ended more than 56 days before `now`, the counts of the refusals older than 56 days
+  # (conductor#761), and the old Action log (conductor#59), once a day: it
   # returns the day of the last delete that worked, so a failed delete runs again at the next Clock Fact. It waits for
   # the first BuildOrder Fact after the start, which tells the open Cards (conductor#545).
   defp clean(%{ordered?: false, cleaned_on: cleaned_on}, _now, _cards), do: cleaned_on
@@ -452,9 +469,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   end
 
   defp deleted?(now, open) do
-    stops = StopTable.delete_ended_before(DateTime.add(now, -@keep_days, :day))
+    oldest = DateTime.add(now, -@keep_days, :day)
+    stops = StopTable.delete_ended_before(oldest)
+    refusals = ScoreRecorder.delete_refusals(oldest)
     actions = ActionTable.delete_old(open, DateTime.add(now, -@keep_log_days, :day))
-    stops == :ok and actions == :ok
+    stops == :ok and refusals == :ok and actions == :ok
   end
 
   # The open Cards of `cards`, the StateKeeper's Cards: each one that is not Done.

@@ -37,6 +37,6 @@ defmodule Conductor.Inputs.OutputScanTest do
   end
 
   test "a file of no repo fails its item", %{scope: scope} do
-    assert OutputScan.stop(scope, @reply) =~ "is not a line of a file of a repo"
+    assert OutputScan.stop(scope, @reply).reason =~ "is not a line of a file of a repo"
   end
 end

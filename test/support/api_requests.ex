@@ -13,6 +13,7 @@ defmodule Conductor.Test.APIRequests do
       Conductor.Runtime,
       Conductor.Scope,
       Conductor.Test.LinuxUserHeader,
+      Conductor.Test.TokenFiles,
       Conductor.Tokens,
       ConductorWeb
     ],
@@ -25,6 +26,7 @@ defmodule Conductor.Test.APIRequests do
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
   alias Conductor.Test.LinuxUserHeader
+  alias Conductor.Test.TokenFiles
   alias Conductor.Tokens
   alias Phoenix.ConnTest
 
@@ -155,6 +157,29 @@ defmodule Conductor.Test.APIRequests do
         fields
       )
     )
+  end
+
+  @doc """
+  The answer to the hook `name` of a session with the input `params`, as the hook script sends it, through the real
+  Endpoint (conductor#761).
+  """
+  @spec hook(Plug.Conn.t(), String.t(), map()) :: map()
+  def hook(conn, name, params),
+    do: conn |> post_json("/api/hooks/#{name}", params) |> ConnTest.json_response(200)
+
+  @doc """
+  The TechLead's session and the Engineer's session of a new Card in Build, as the requests of their hooks
+  (conductor#761).
+  """
+  @spec sessions() :: %{tech_lead: Plug.Conn.t(), engineer: Plug.Conn.t()}
+  def sessions do
+    card = card_in("Build")
+    conn = ConnTest.build_conn()
+
+    %{
+      tech_lead: as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead()),
+      engineer: as(conn, LinuxUserHeader.card_user(card), TokenFiles.engineer(card))
+    }
   end
 
   @doc "The result of the MCP tool call `name` with `arguments`, through the real Endpoint's MCP route."

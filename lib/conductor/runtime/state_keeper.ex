@@ -112,6 +112,11 @@ defmodule Conductor.Runtime.StateKeeper do
   The log of an open Card stays whole; in its daily delete the helper deletes the log of each Card that is not open 30
   days after its newest entry, and each entry of a key that is not a Card when it is 30 days old.
 
+  It counts each refusal and each warning of a session by its rule, in the `refusals` table (conductor#761). A route of
+  the API hands it the rules and goes on (`count_refusals/3`), so no hook waits for a count. Its helper
+  `StateKeeper.StopRecorder` saves the counts at the next `Clock` Fact, with the Stops, and the TechLead reads them
+  (`refusals/1`).
+
   The result of each run is a Fact of its Card at once (conductor#491; `Conductor.Core.CommandResults`), so no column
   waits for the next read of a Sensor: a move or a put in Draft gives the Card's `Column` Fact, which the `card` query
   reads. The Stops read the merge and the ask to end the session from the job queue (conductor#545).
@@ -325,6 +330,22 @@ defmodule Conductor.Runtime.StateKeeper do
   """
   @spec actions_of(binary()) :: {:ok, [map()]} | {:error, term()}
   def actions_of(card), do: read_stops({:actions_of, card})
+
+  @doc """
+  Adds one to the count of each rule of `rules`, which the hook `hook` refused or warned a session of `role` with
+  (conductor#761). It never waits for the StateKeeper, so the answer of a hook waits for no write.
+  """
+  @spec count_refusals(binary(), [binary()], atom()) :: :ok
+  def count_refusals(hook, rules, role),
+    do: GenServer.cast(__MODULE__, {:count_refusals, hook, rules, role})
+
+  @doc """
+  The count of the refusals of each hook, rule and Role in the last `days` days in UTC, today included, the highest
+  count first (conductor#761). It holds each refusal up to the last `Clock` Fact. A failed read gives
+  `{:error, reason}`, as `stops_of/1` does, and so does a read before the first `Clock` Fact.
+  """
+  @spec refusals(pos_integer()) :: {:ok, map()} | {:error, term()}
+  def refusals(days), do: read_stops({:refusals, days})
 
   @doc """
   The lane of each Card in Build or Review whose Engineer runs, at the time of the last Clock Fact (conductor#182;
@@ -662,6 +683,9 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call({:actions_of, card}, _from, state),
     do: {:reply, StopRecorder.actions_of(card), state}
 
+  def handle_call({:refusals, days}, _from, state),
+    do: {:reply, StopRecorder.refusals(state.stops, days), state}
+
   # The to-do list of one Role, for to_do/1.
   def handle_call({:to_do, role}, _from, state),
     do: {:reply, StopRecorder.to_do(state.stops, role), state}
@@ -702,6 +726,10 @@ defmodule Conductor.Runtime.StateKeeper do
   # (conductor#575).
   defp waiting(%{waiting: waiting}), do: waiting
   defp waiting(_queue), do: []
+
+  @impl true
+  def handle_cast({:count_refusals, hook, rules, role}, state),
+    do: {:noreply, %{state | stops: StopRecorder.count_refusals(state.stops, hook, rules, role)}}
 
   @impl true
   def handle_continue({:stops, fact}, state) do

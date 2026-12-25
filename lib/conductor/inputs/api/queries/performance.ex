@@ -14,6 +14,9 @@ defmodule Conductor.Inputs.API.Queries.Performance do
     with its value, its goal (Speed or Reliability) and its target. The period is a day of the Owner's time zone, such
     as `2026-12-06`, or an ISO week, such as `2026-W49`; with no period, the newest saved week. A measure with no data
     has the value `"not measured"`. The Measures Sensor and the StateKeeper compute every value; no Command writes one.
+  - `refusals/2` (conductor#761): how often each rule of Conductor refused or warned a session in the last days: the hook,
+    the rule, the Role and the count, the highest count first. The Owner decides from it which rules to keep. No line
+    holds a command, a reply or a secret.
   - `today/1` (conductor#581, conductor#619): the nine measures of the last 24 hours by the hour, for the Progress
     page. The StateKeeper computes them at each read. It gives the window and each hour of it with its measures. A
     measure with no data has the value `:not_measured`.
@@ -60,6 +63,17 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   def measures(%Scope{} = scope, period) do
     with :ok <- Authorizer.authorize(scope, :read_measures, :measures),
          do: StateKeeper.measures(period)
+  end
+
+  @doc """
+  The first and the last day, and the count of each rule that refused or warned a session on them, when the Authorizer
+  allows `scope` to read them; `{:error, reason}` when the StateKeeper cannot read them. The last `days` days in UTC
+  end with today. A rule that refused nothing has no line.
+  """
+  @spec refusals(Scope.t(), pos_integer()) :: {:ok, map()} | {:error, term()}
+  def refusals(%Scope{} = scope, days) do
+    with :ok <- Authorizer.authorize(scope, :read_refusals, :refusals),
+         do: StateKeeper.refusals(days)
   end
 
   @doc """

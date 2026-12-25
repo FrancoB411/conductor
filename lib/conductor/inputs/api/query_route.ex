@@ -10,6 +10,10 @@ defmodule Conductor.Inputs.API.QueryRoute do
   alias Conductor.Inputs.API.Reply
   alias Conductor.Scope
 
+  # Each value of the parameter days of the Query refusals: the table keeps 56 days. An AI session can send the number
+  # with no quotes.
+  @days for days <- 1..56, text <- ["#{days}", days], into: %{}, do: {text, days}
+
   @doc false
   @spec init(term()) :: term()
   def init(opts), do: opts
@@ -40,6 +44,12 @@ defmodule Conductor.Inputs.API.QueryRoute do
     period = if is_binary(params["period"]), do: params["period"]
     answer(scope, Performance.measures(scope, period), "read_measures")
   end
+
+  def run(scope, "refusals", %{"days" => text}) when is_map_key(@days, text),
+    do: answer(scope, Performance.refusals(scope, @days[text]), "read_refusals")
+
+  def run(_scope, "refusals", _params),
+    do: Reply.refusal(422, "the Query refusals needs days, a whole number from 1 to 56")
 
   def run(scope, "card", %{"card" => card}) when is_binary(card),
     do: answer(scope, Card.run(scope, card), "read_card on #{card}")

@@ -10,7 +10,8 @@ defmodule Conductor.Inputs.API.PreToolUseRoute do
   Claude Code PreToolUse hook, which the hook script prints as it is.
 
   A refused call is marked `refused`: the tool never runs, so the hook changes no state of the session, and an
-  Engineer's refused question dialog never makes it wait on the Owner (conductor#650).
+  Engineer's refused question dialog never makes it wait on the Owner (conductor#650). It adds one to the count of its
+  rule (`StateKeeper.count_refusals/3`, conductor#761), and the reply never waits for the count.
 
   An Engineer's comment write that the Authorizer allows gets its input with the mark from=engineer
   (`Conductor.Inputs.API.EngineerComment`, conductor#350): with `answer=claude_code`, as the `updatedInput` of an
@@ -51,11 +52,14 @@ defmodule Conductor.Inputs.API.PreToolUseRoute do
 
   # The tool never runs, so the hook opens no dialog: the mark `refused` tells `Conductor.Inputs.API.SessionHooks` to
   # record nothing (conductor#650).
-  defp refuse(conn, rule, use),
-    do:
-      conn
-      |> Plug.Conn.assign(:refused, true)
-      |> Reply.json(200, deny(conn.query_params, rule, use))
+  defp refuse(conn, rule, use) do
+    :ok =
+      StateKeeper.count_refusals("pre_tool_use", [Atom.to_string(rule)], conn.assigns.scope.role)
+
+    conn
+    |> Plug.Conn.assign(:refused, true)
+    |> Reply.json(200, deny(conn.query_params, rule, use))
+  end
 
   # The hook script of Claude Code asks with `answer=claude_code`, and prints the reply as it is: Claude Code then runs
   # no such command and shows the `use` line to the session. So the script needs no JSON tool.
