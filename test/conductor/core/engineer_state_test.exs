@@ -396,6 +396,77 @@ defmodule Conductor.Core.EngineerStateTest do
     end
   end
 
+  # conductor#764, the rule "A tool call proves that a session with no state works"
+  # (guides/architecture/loop-and-state.md, section 3): a Deploy can lose any hook, and the first one is the prompt.
+  describe "a session whose first hook is lost (conductor#764)" do
+    # The hooks between the prompt of a turn and its next tool end: none of them opens a dialog or ends the turn.
+    @turn_hooks [
+      {"SessionStart", []},
+      {"PreToolUse", [tool: "Bash"]},
+      {"PreToolUse", [tool: "Bash", agent_id: "agent-1"]},
+      {"SubagentStart", [agent_id: "agent-1"]},
+      {"PostToolUse", [tool: "Read"]},
+      {"PostToolUse", [tool: "Read", agent_id: "agent-1"]},
+      {"PostToolUse", [tool: "Bash", background?: true]}
+    ]
+
+    test "Zero: a hook that is no tool end proves nothing" do
+      assert EngineerState.state(run([hook("PreToolUse", 0, tool: "Bash")])) == nil
+    end
+
+    test "One: the end of a tool call works from its time, and names no sender" do
+      state = run([hook("PreToolUse", 0, tool: "Bash"), hook("PostToolUse", 3, tool: "Bash")])
+
+      assert %Engineer{hook: "PostToolUse", from: nil, list: nil, text: nil, jobs: 0, seq: 2} =
+               state
+
+      assert state.at == DateTime.add(@t0, 3)
+      assert EngineerState.state(state) == :working
+      refute EngineerState.between_turns?(state)
+    end
+
+    test "Many: a later tool call keeps the start of the work, and the next prompt names its sender" do
+      state = run([hook("PostToolUse", 3, tool: "Bash"), hook("PostToolUse", 9, tool: "Bash")])
+      assert state.at == DateTime.add(@t0, 3)
+
+      assert %Engineer{hook: "UserPromptSubmit", from: "owner"} =
+               EngineerState.next(state, hook("UserPromptSubmit", 12, from: "owner"))
+    end
+
+    test "Boundaries: a background job counts for the main agent, never for a subagent" do
+      job = [tool: "Bash", background?: true]
+      assert %Engineer{hook: "PostToolUse", jobs: 1} = run([hook("PostToolUse", 0, job)])
+
+      assert %Engineer{hook: "PostToolUse", jobs: 0} =
+               run([hook("PostToolUse", 0, [agent_id: "agent-1"] ++ job)])
+    end
+
+    test "Boundaries: an idle session stays idle at a late tool end" do
+      idle = run([hook("Stop", 0, text: "Done.")])
+
+      for fields <- [[tool: "Bash"], [tool: "Bash", agent_id: "agent-1"]] do
+        assert %{EngineerState.next(idle, hook("PostToolUse", 1, fields)) | seq: 1} == idle
+      end
+    end
+
+    property "any turn with any one hook dropped, the prompt too: it works after the next tool end" do
+      check all(
+              hooks <- list_of(member_of(@turn_hooks), max_length: 10),
+              dropped <- integer(0..10),
+              agent <- member_of([nil, "agent-1"])
+            ) do
+        turn =
+          for {{name, fields}, at} <-
+                Enum.with_index([{"UserPromptSubmit", [from: "conductor"]} | hooks]),
+              do: hook(name, at, fields)
+
+        last = hook("PostToolUse", 20, tool: "Bash", agent_id: agent)
+        state = run(List.delete_at(turn, dropped) ++ [last])
+        assert EngineerState.state(state) == :working, inspect({hooks, dropped})
+      end
+    end
+  end
+
   # conductor#524, the rule "One rule names the sender of a prompt" (guides/architecture/loop-and-state.md, section 3):
   # the EngineerState Sensor, the hook route of the TechLead's chat and the Measures Sensor each call `from/2`.
   describe "from/2: who sent a prompt (conductor#524)" do

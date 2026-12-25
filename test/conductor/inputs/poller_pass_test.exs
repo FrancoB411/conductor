@@ -65,6 +65,7 @@ defmodule Conductor.Inputs.PollerPassTest do
       every: 10_000,
       clock_every: 1_000,
       measures_every: 600_000,
+      capacity_every: 600_000,
       timeout: 60_000
     ]
 
@@ -95,6 +96,13 @@ defmodule Conductor.Inputs.PollerPassTest do
                timeout: 60_000,
                on_overlap: :ignore,
                telemetry_id: :conductor_sensor_measures
+             },
+             # The Capacity Sensor reads every 10 minutes (conductor#669).
+             conductor_sensor_capacity: %{
+               every: 600_000,
+               timeout: 60_000,
+               on_overlap: :ignore,
+               telemetry_id: :conductor_sensor_capacity
              },
              conductor_sensor_clock: %{
                every: 1_000,

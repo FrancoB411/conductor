@@ -41,6 +41,7 @@ defmodule Conductor.Inputs.Sensors.EngineerStateTest do
 
     assert fact(input) == %EngineerHook{
              session: @card,
+             session_id: "464a7e4d-84db-4a6e-bbd0-3873511d833a",
              hook: "Stop",
              at: @at,
              text: "pong",
@@ -156,6 +157,7 @@ defmodule Conductor.Inputs.Sensors.EngineerStateTest do
 
     assert fact(input) == %EngineerHook{
              session: @card,
+             session_id: "928ab3d4-c799-4869-b163-27f4a07dd0d4",
              hook: "StopFailure",
              at: @at,
              error: "authentication_failed",

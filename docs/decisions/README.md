@@ -93,6 +93,7 @@ read a record for the why.
 | Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
 | The state of an AI session: working, idle or asking | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md) |  |
+| A session with no known state, and a late hook of an older session | [A tool call proves that a session works](20261225220024-a-tool-call-proves-that-a-session-works.md) | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md), a part of item 2 |
 | A turn that ends on an API error | [A Stop of the TechLead](20261224130803-an-api-error-is-a-stop-of-the-tech-lead.md) |  |
 | A CI round, and what ends a wait on CI | [A `ci-running` Stop belongs to one push](20261224144746-a-ci-running-stop-belongs-to-one-push.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
@@ -146,6 +147,7 @@ read a record for the why.
 | The unit conductor when the memory is full | [The unit keeps running](20261223025924-a-full-memory-stops-no-other-card.md) |  |
 | The Podman of the Engineers | [The root step builds Podman from Conductor's flake](20261221081335-the-root-step-builds-podman-from-conductors-flake.md) |  |
 | The machine metrics | [One VictoriaMetrics on the workstation](20261222045614-victoriametrics-on-the-workstation-keeps-the-machine-metrics.md) |  |
+| The capacity budgets | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md) |  |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | The stop of Conductor | [The oldest copy first](20261223222855-the-stop-ends-the-oldest-copy-first.md) | [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md), its Decision 3 |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |

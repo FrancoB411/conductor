@@ -28,31 +28,34 @@ defmodule Conductor.Inputs.API.SessionHooks do
   def recorded(conn, _name), do: conn
 
   @doc """
-  Records the hook of `conn` and replies with what the Sensor recorded: its session, hook, sequence number and time. A
+  Records the hook of `conn` and replies with what the Sensor recorded: its session, hook, sequence number and time, or
+  null for a late hook of an older session of the Card (conductor#764). A
   Role with no session gets 403, and a hook input with no hook name gets 422.
   """
   @spec reply(Plug.Conn.t()) :: Plug.Conn.t()
-  def reply(%{assigns: %{scope: scope}} = conn) do
-    case session(scope) && record(conn) do
-      nil ->
-        Reply.refuse(
-          conn,
-          403,
-          "the Role #{scope.role} has no session to send #{conn.path_params["name"]}"
-        )
+  def reply(conn), do: answer(conn, record(conn))
 
-      %{} = hook ->
-        conn
-        |> Plug.Conn.assign(:recorded, hook)
-        |> Reply.json(200, %{recorded: json(hook)})
+  defp answer(%{assigns: %{scope: scope}} = conn, nil),
+    do:
+      Reply.refuse(
+        conn,
+        403,
+        "the Role #{scope.role} has no session to send #{conn.path_params["name"]}"
+      )
 
-      :ignored ->
-        Reply.refuse(conn, 422, "the hook needs the field hook_event_name")
-
-      :no_time ->
-        Reply.refuse(conn, 503, "Conductor has no time from its Clock yet: send the hook again")
-    end
+  defp answer(conn, %{} = hook) do
+    conn
+    |> Plug.Conn.assign(:recorded, hook)
+    |> Reply.json(200, %{recorded: json(hook)})
   end
+
+  defp answer(conn, :late), do: Reply.json(conn, 200, %{recorded: nil})
+
+  defp answer(conn, :ignored),
+    do: Reply.refuse(conn, 422, "the hook needs the field hook_event_name")
+
+  defp answer(conn, :no_time),
+    do: Reply.refuse(conn, 503, "Conductor has no time from its Clock yet: send the hook again")
 
   defp record(conn) do
     case session(conn.assigns.scope) do

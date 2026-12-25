@@ -60,22 +60,30 @@ async function openFresh(page, path) {
   return open(page, path)
 }
 
-// Presses the icon and records, in each frame from the press until 600 ms later, the left edge of the side menu and of
-// the main column: [[menuLeft, mainLeft], ...].
+// Presses the icon and records, in each frame until the menu is at rest, the left edge of the side menu and of the main
+// column: [[menuLeft, mainLeft], ...]. The record ends 600 ms after the page gets the press, not after the test asks for
+// it: a busy CI runner can press later than that. It also holds three frames after the press, as the hook changes the
+// menu's classes in the frame after it, and it goes on while the menu slides.
 async function press(page) {
   await page.evaluate(() => {
     window.frames383 = []
+    window.atRest383 = false
+    let pressedAt = null
+    let framesAfter = 0
+    document.getElementById("nav-toggle").addEventListener("click", () => (pressedAt = performance.now()), { once: true })
     const menu = document.getElementById("side-menu")
     const main = document.getElementById("main")
-    const end = performance.now() + 600
     const tick = () => {
       window.frames383.push([menu, main].map((el) => Math.round(el.getBoundingClientRect().left)))
-      if (performance.now() < end) requestAnimationFrame(tick)
+      if (pressedAt !== null) framesAfter += 1
+      const waited = framesAfter >= 3 && performance.now() - pressedAt >= 600
+      if (waited && menu.getAnimations().length === 0) window.atRest383 = true
+      else requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
   })
   await page.locator("#nav-toggle").click()
-  await page.waitForTimeout(700)
+  await page.waitForFunction(() => window.atRest383)
   return page.evaluate(() => window.frames383)
 }
 

@@ -66,7 +66,9 @@ defmodule Conductor.Runtime.StateKeeper do
   Conductor, in memory only, through the helper, which puts it first on the TechLead's list (conductor#213). The check
   of Deploy sends it at each of its passes, so after a restart the next pass gives it again. From each `SensorRead`
   Fact the helper counts the failed reads in a row of each pull Sensor, in memory only, and puts each Sensor with two
-  or more first on the Owner's list, as unreachable (conductor#205).
+  or more first on the Owner's list, as unreachable (conductor#205). From each `CapacityRead` Fact the helper keeps the
+  state of each capacity signal, in memory only, for the two lists, and gives the `CapacityChanged` Event of a list that
+  changed or a signal that crossed its budget (conductor#669).
 
   It keeps the newest unsigned comments Fact of each Card, in memory only, through the same helper, which puts each
   comment on the TechLead's list (conductor#760).
@@ -404,8 +406,9 @@ defmodule Conductor.Runtime.StateKeeper do
   session, and gives the Fact with the sequence number that it got: the next one of its session. The StateKeeper is
   one process, so two hooks that arrive at once get two numbers, one after the other, and both count. Each hook gets
   the time of the last `Clock` Fact; before the first one, it records nothing and gives `:no_time`.
+  A late hook of an older session of the Card records nothing either, and gives `:late` (conductor#764).
   """
-  @spec record_hook(StopRecorder.hook()) :: {:ok, StopRecorder.hook()} | :no_time
+  @spec record_hook(StopRecorder.hook()) :: {:ok, StopRecorder.hook()} | :no_time | :late
   def record_hook(%{session: _session, hook: _name} = hook),
     do: GenServer.call(__MODULE__, {:record_hook, hook})
 
@@ -559,7 +562,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # One hook of an AI session: no Fact of a walk (conductor#121).
   def handle_call({:record_hook, hook}, _from, state) do
     case StopRecorder.record_hook(state.stops, hook) do
-      {stops, :no_time} -> {:reply, :no_time, %{state | stops: stops}}
+      {stops, none} when none in [:no_time, :late] -> {:reply, none, %{state | stops: stops}}
       {stops, hook} -> {:reply, {:ok, hook}, turn_ended(%{state | stops: stops}, hook)}
     end
   end
@@ -617,6 +620,14 @@ defmodule Conductor.Runtime.StateKeeper do
   # the Fact by its field `sensor`, which no other Fact has.
   def handle_call({:update, %{sensor: _sensor} = fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_sensor_read(state.stops, fact)}}
+
+  # The capacity signals of the machines: a Fact of no one Card (conductor#669). It names the Fact by its field
+  # `signals`, which no other Fact has.
+  def handle_call({:update, %{signals: _signals} = fact}, _from, state) do
+    {stops, events} = StopRecorder.keep_capacity(state.stops, fact)
+    publish_all(events)
+    {:reply, :ok, %{state | stops: stops}}
+  end
 
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
   # It names the Fact by its field `cards`, which no other Fact has.

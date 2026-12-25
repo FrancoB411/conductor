@@ -40,8 +40,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   unsigned comments Fact of the Card, in memory only (conductor#760). At each Clock Fact it drops those of a Card that
   is Done or that the StateKeeper does not keep. After a restart the next read of the Card gives them again.
 
+  It also keeps the state of each capacity signal from the newest `CapacityRead` Fact through its helper
+  `StateKeeper.CapacityRecorder` (conductor#669), in memory only.
+
   It keeps the state of each running AI session from its hooks through its helper `StateKeeper.SessionStates`
-  (conductor#121). At each Clock Fact the state of each running Engineer of the newest `Engineers` Fact goes into the
+  (conductor#121), which drops a late hook of an older session (conductor#764). At each
+  Clock Fact the state of each running Engineer of the newest `Engineers` Fact goes into the
   view of its Card, and at each `Engineers` Fact the state of the TechLead's running session goes to
   `StateKeeper.ToDoRecorder`.
 
@@ -96,9 +100,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:card) => binary(), required(:unsigned) => [pos_integer()]}
 
   @typedoc """
-  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the day of
+  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the ids of
+  those sessions, the day of
   the last delete, the Card and the id of each open Stop that showed, the time of the last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
-  failed reads in a row of each pull Sensor, what it knows of the TechLead's list in the TechLead's session, the time of
+  failed reads in a row of each pull Sensor, the state of each capacity signal, what it knows of the TechLead's list in the TechLead's session, the time of
   the Clock Fact before the newest `Engineers` Fact (`engineers_at`), the time of the first Clock Fact since the start
   (`booted_at`, conductor#649), the counts of the refusals that wait for the next Clock Fact (conductor#761), and whether a `BuildOrder` Fact came since the
   start (`ordered?`): the daily delete of the Action log waits for it, so it deletes no log of a Card that the
@@ -107,6 +112,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @type t :: %{
           engineers: list(),
           sessions: SessionStates.t(),
+          session_ids: SessionStates.ids(),
           cleaned_on: term(),
           shown: StopWrites.shown(),
           now: DateTime.t() | nil,
@@ -114,6 +120,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           today: struct() | nil,
           scores: ScoreRecorder.t(),
           sensors: ToDoRecorder.sensor_reads(),
+          capacity: ToDoRecorder.capacity(),
           to_do: ToDoRecorder.t(),
           unsigned: %{binary() => [pos_integer()]},
           engineers_at: DateTime.t() | nil,
@@ -131,6 +138,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     do: %{
       engineers: [],
       sessions: SessionStates.new(),
+      session_ids: %{},
       cleaned_on: nil,
       shown: StopWrites.none_shown(),
       now: nil,
@@ -138,6 +146,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       today: nil,
       scores: ScoreRecorder.new(),
       sensors: %{},
+      capacity: %{},
       to_do: ToDoRecorder.new(),
       unsigned: %{},
       engineers_at: nil,
@@ -230,6 +239,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   def keep_unsigned(stops, %{card: card, unsigned: ids}),
     do: put_in(stops.unsigned[card], ids)
 
+  @doc """
+  Keeps the state of each capacity signal of `fact`, a `CapacityRead` Fact, and gives the Event of the read, for the
+  StateKeeper to publish (`StateKeeper.CapacityRecorder.put/2`, conductor#669).
+  """
+  @spec keep_capacity(t(), %{required(:signals) => list()}) :: {t(), [struct()]}
+  def keep_capacity(stops, fact) do
+    {capacity, events} = ToDoRecorder.put_capacity(stops.capacity, fact)
+    {%{stops | capacity: capacity}, events}
+  end
+
   @doc "Keeps the `ReviewScores` Fact `fact` of a Card, for the next Clock Fact (conductor#210)."
   @spec keep_scores(t(), ScoreRecorder.fact()) :: t()
   def keep_scores(stops, fact), do: %{stops | scores: ScoreRecorder.keep(stops.scores, fact)}
@@ -279,20 +298,26 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   Records `hook` in the state of its session (`StateKeeper.SessionStates.record/2`) at the time of the last Clock
-  Fact, and gives it with its time and its number. Before the first Clock Fact, nothing is recorded (`:no_time`).
+  Fact, and gives it with its time and its number. Before the first Clock Fact, nothing is recorded (`:no_time`), and
+  no late hook of an older session is (`:late`, `StateKeeper.SessionIds`, conductor#764).
   """
-  @spec record_hook(t(), hook()) :: {t(), hook() | :no_time}
+  @spec record_hook(t(), hook()) :: {t(), hook() | :no_time | :late}
   def record_hook(%{now: nil} = stops, _hook), do: {stops, :no_time}
 
   def record_hook(stops, hook) do
-    {sessions, hook} = SessionStates.record(stops.sessions, %{hook | at: stops.now})
-    {%{stops | sessions: sessions}, hook}
+    {sessions, hook} = SessionStates.record(sessions(stops), %{hook | at: stops.now})
+    {put_sessions(stops, sessions), hook}
   end
 
   @doc "Removes the state of the session of `card`, whose session ended (a `SessionEnd` Fact, conductor#121)."
   @spec forget_session(t(), binary()) :: t()
   def forget_session(stops, card),
-    do: %{stops | sessions: SessionStates.forget(stops.sessions, card)}
+    do: put_sessions(stops, SessionStates.forget(sessions(stops), card, stops.now))
+
+  defp sessions(stops), do: {stops.sessions, stops.session_ids}
+
+  defp put_sessions(stops, {sessions, ids}),
+    do: %{stops | sessions: sessions, session_ids: ids}
 
   @doc "The state of the session of `card` from its hooks (`StateKeeper.SessionStates`), or nil."
   @spec session(t(), binary()) :: map() | nil
@@ -313,12 +338,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec keep_engineers(t(), %{required(:engineers) => list(), optional(:tech_lead) => term()}) ::
           t()
   def keep_engineers(stops, %{engineers: engineers} = fact) do
-    {sessions, tech_lead} = SessionStates.keep_running(stops.sessions, fact)
+    {sessions, tech_lead} = SessionStates.keep_running(sessions(stops), fact, stops.now)
 
     %{
-      stops
+      put_sessions(stops, sessions)
       | engineers: engineers,
-        sessions: sessions,
         to_do: ToDoRecorder.line(stops.to_do, tech_lead),
         engineers_at: stops.now
     }
@@ -397,14 +421,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.ToDoRecorder`): the unreachable Sensors
-  (conductor#205), the last failed Deploy (conductor#213) and the comments with no valid signature (conductor#760)
-  first, then the open Stops at the time of the last Clock
-  Fact, none before the first one. The Owner's list ends with each Wait that the TechLead did not see in time
+  (conductor#205), the last failed Deploy (conductor#213), the capacity signals (conductor#669) and the comments with no
+  valid signature (conductor#760) first, then the open Stops at the time of the last Clock Fact, none before the first
+  one. The Owner's list ends with each Wait that the TechLead did not see in time
   (`not-acknowledged`, conductor#275). `:error` when the read fails.
   """
   @spec to_do(t(), ToDoRecorder.role()) :: {:ok, [ToDoRecorder.item() | map()]} | :error
   def to_do(stops, role) do
-    with {:ok, items} <- ToDoRecorder.to_do(stops.now, stops, role),
+    with {:ok, items} <- ToDoRecorder.to_do(stops, role),
          do: {:ok, items ++ not_acknowledged(stops, role)}
   end
 

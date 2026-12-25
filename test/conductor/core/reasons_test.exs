@@ -217,6 +217,11 @@ defmodule Conductor.Core.ReasonsTest do
     end
   end
 
+  test "the message of a capacity signal past its budget names the signal (conductor#669)" do
+    assert Reasons.of(%{command: :report_delay, card: "server swap"}, %{crossed: []}) ==
+             "Alerted the Owner: the capacity signal server swap passed its budget."
+  end
+
   describe "the Reason of a move back" do
     test "a failed code review names the earlier Stage and the blocking rows" do
       facts = %{

@@ -4,8 +4,10 @@ defmodule Conductor.Core.CommandPickerTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Conductor.Core.Capacity.Crossings
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Events.BuildQueue
+  alias Conductor.Core.Events.CapacityChanged
   alias Conductor.Core.Events.CardChanged
   alias Conductor.Core.Events.EngineerEnded
   alias Conductor.Core.Events.InputArrived
@@ -550,6 +552,38 @@ defmodule Conductor.Core.CommandPickerTest do
 
     assert CommandPicker.show(event.(:shown)) == []
     assert CommandPicker.show(event.(:ended)) == []
+  end
+
+  # conductor#669: a capacity signal past its budget alerts the Owner once, however often the Sensor reads it.
+  # The signal also moves around its budget of 85, and stays over 90% of it (76.5): it is one crossing.
+  test "over_budget/1 picks ReportDelay once for an :over signal read 6 times that moves around its budget" do
+    samples =
+      for {value, n} <- Enum.with_index([90.0, 90.0, 90.0, 80.0, 86.0, 77.0], 1),
+          do: {n * 600, value}
+
+    {_kept, commands} =
+      Enum.reduce(1..6, {%{}, []}, fn count, {kept, commands} ->
+        signal = %{id: "server memory", kind: :memory, samples: Enum.take(samples, count)}
+        {kept, events} = Crossings.put(kept, %{signals: [signal], missing: []}, %{})
+        {kept, commands ++ Enum.flat_map(events, &CommandPicker.over_budget/1)}
+      end)
+
+    assert [
+             %{
+               command: :report_delay,
+               card: "server memory",
+               fingerprint: "server memory:over:600",
+               text: "Conductor read server memory at 90% of 85%" <> _
+             }
+           ] = commands
+  end
+
+  test "over_budget/1 gives no Command for a warning, and one for each signal that crossed" do
+    assert CommandPicker.over_budget(%CapacityChanged{crossed: []}) == []
+    crossed = for signal <- ["a", "b"], do: %{signal: signal, text: "Go.", at: 1}
+
+    assert [%{card: "a"}, %{card: "b"}] =
+             CommandPicker.over_budget(%CapacityChanged{crossed: crossed})
   end
 
   # conductor#564: a lost login that Conductor ends restarts the Engineer once for each Stop; the restart writes the

@@ -277,10 +277,11 @@ defmodule ConductorWeb.ProgressRows do
   # One row of a to-do list. A Delay is red, a Wait amber. An item names its Card in its id, the repo too, since two
   # repos can each hold a Card of the same number: `conductor#182` gives `owner-to-do-conductor-182`. An item of no
   # Card, of a failed Deploy, of an unreachable Sensor or of either that the TechLead did not see in time
-  # (`Conductor.Core.ToDo`), names its Cause in its id.
+  # (`Conductor.Core.ToDo`), names its Cause in its id. A capacity signal names itself in it too, since a list can hold
+  # many of them (conductor#669).
   defp to_do(%{card: nil} = item, role, _titles, _now),
     do: %{
-      dom_id: "#{list_id(role)}-#{item.cause}" <> comment_id(item),
+      dom_id: "#{list_id(role)}-#{no_card_id(item)}",
       card: nil,
       title: item.waits_on,
       reason: no_card_reason(item),
@@ -299,8 +300,9 @@ defmodule ConductorWeb.ProgressRows do
     }
 
   # A list can hold several comments with no valid signature (conductor#760): each one names its comment in its id.
-  defp comment_id(%{comment: comment}), do: "-" <> String.replace(comment, ["#", "/"], "-")
-  defp comment_id(_item), do: ""
+  defp no_card_id(%{cause: cause, comment: comment}), do: dom("#{cause} #{comment}")
+  defp no_card_id(%{cause: cause, signal: signal}), do: dom("#{cause} #{signal}")
+  defp no_card_id(%{cause: cause}), do: cause
 
   defp list_id(:owner), do: "owner-to-do"
   defp list_id(:tech_lead), do: "tech-lead-to-do"
@@ -317,6 +319,9 @@ defmodule ConductorWeb.ProgressRows do
     do: item[:text] || "Find who wrote or changed #{comment}, then delete it"
 
   defp no_card_reason(%{failures: failures}), do: "#{failures} reads in a row failed"
+
+  defp no_card_reason(%{signal: _signal}),
+    do: "The TechLead brings a solution before the machine fails"
 
   # An item that the TechLead did not see in time (`Conductor.Core.ToDo.not_acknowledged/2`) keeps no commit and no
   # failures: its text names what waits (conductor#358).

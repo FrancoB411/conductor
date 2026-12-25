@@ -177,6 +177,9 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :report_delay}, %{comment: comment}),
     do: "Alerted the Owner of a Delay: #{first_sentence(comment)}."
 
+  defp sentence(%{command: :report_delay, card: signal}, %{crossed: _crossed}),
+    do: "Alerted the Owner: the capacity signal #{signal} passed its budget."
+
   defp sentence(%{command: :stop_engineer}, %{why: why, found?: true}),
     do:
       "Stopped the Engineer and deleted the Card's Linux user: Conductor found it running after its work ended, as #{route(why)}."

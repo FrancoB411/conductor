@@ -323,6 +323,26 @@ defmodule ConductorWeb.ProgressRowsTest do
         Map.new(held, fn {card, entry} -> {card, %{entry | open: false}} end)
       end)
 
+  # conductor#669: a list can hold many capacity signals, so each row has an id of its own.
+  test "a capacity signal shows its line, and each row names its signal in its id" do
+    items =
+      for signal <- ["server memory", "server disk /"],
+          do: %{card: nil, cause: "capacity", waits_on: "#{signal} at 70% of 85%", signal: signal}
+
+    rows = ProgressRows.of(%{read() | owner: items, tech_lead: items})
+
+    assert [
+             %{
+               dom_id: "owner-to-do-capacity-server-memory",
+               title: "server memory at 70% of 85%"
+             },
+             %{dom_id: "owner-to-do-capacity-server-disk-"}
+           ] = rows.owner
+
+    assert [%{dom_id: "tech-lead-to-do-capacity-server-memory", state: :warning}, _disk] =
+             rows.tech_lead
+  end
+
   test "a to-do item of no Card names its failed Deploy or its unreachable Sensor" do
     deploy = %{
       card: nil,

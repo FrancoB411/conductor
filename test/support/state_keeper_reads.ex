@@ -42,6 +42,10 @@ defmodule Conductor.StateKeeperReads do
   @spec sensor_reads() :: %{atom() => %{failures: non_neg_integer(), result: atom()}}
   def sensor_reads, do: :sys.get_state(@state_keeper).stops.sensors
 
+  @doc "The state and the line of each capacity signal of the newest `CapacityRead` Fact, by its name (conductor#669)."
+  @spec capacity() :: %{String.t() => map()}
+  def capacity, do: :sys.get_state(@state_keeper).stops.capacity
+
   @doc """
   The state of the AI session `session` (a Card, or `:tech_lead`) from its hooks, as the StateKeeper keeps it: an
   `Engineer`, or nil before its first hook (conductor#121).
