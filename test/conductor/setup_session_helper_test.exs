@@ -514,6 +514,16 @@ defmodule Conductor.SetupSessionHelperTest do
     assert out =~ warning <> "Blue"
     refute out =~ warning <> "Green"
 
+    # Both smoke files have the same time: the root step reads one copy, Blue, and never both.
+    same = System.os_time(:second) - 20
+
+    for name <- ~w(blue green),
+        do: File.touch!(Path.join(tmp, "home/conductor/conductor/smoke-#{name}"), same)
+
+    assert {out, 0} = root_step(tmp)
+    assert out =~ warning <> "Blue"
+    refute out =~ warning <> "Green"
+
     # Blue failed its newest smoke test, so it never worked: Green is the newest copy that did.
     other_copy(tmp, "blue", "error: its web page: the page answered HTTP 500", 10)
     assert {out, 0} = root_step(tmp)
