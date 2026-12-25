@@ -68,7 +68,9 @@ conductor#72 built sections 1 to 4. conductor#117 and [card 121: Conductor knows
   tool, for a session that cooperates. It is not the only lock of each rule. Gitea refuses a push to the protected
   master, and each Engineer runs as its Card's Linux user, which cannot read the files of Conductor. Two rules have no
   such lock behind them: the rule for the label `change/irreversible`, and each rule of the TechLead, which runs as
-  Conductor's own Linux user until conductor#271.
+  Conductor's own Linux user until conductor#271. A session that takes the label off gains no merge: "Once
+  Irreversible, the Owner approves the merge" ([Card Lifecycle](card-lifecycle.md#the-owners-two-approvals)) (kept by
+  `test/conductor/core/lifecycle/reversible_test.exs` and `test/laws/lifecycle_laws_test.exs`).
 - **A rule reads a written set of shell shapes.** Seven rules read the command line of a Bash call. A shell line
   cannot be fully read without running it, so the moduledoc of `Conductor.Authorizer.ShellLine` writes the grammar of
   the shapes that the rules read. A rule refuses its command in each of those shapes, and lets a near miss pass, such

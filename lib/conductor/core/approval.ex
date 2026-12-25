@@ -27,8 +27,13 @@ defmodule Conductor.Core.Approval do
 
   `changes/1` compares the Card's newest inputs with the approval. Each change goes on the Card as one comment with its
   key, and the Card goes on: the Owner stops it with a move back to Draft. `Conductor.Core.Events.InputChanged` reports
-  no key that a change marker since the approval holds. The Check `Reversible` reads the newest label, so a Card that
-  becomes Irreversible waits on the Owner's merge.
+  no key that a change marker since the approval holds.
+
+  Once Irreversible, the Owner approves the merge (conductor#759). `irreversible?/1` alone says whether the Card ever
+  had the label: now, at its approval, or in its history on the Git host. So no change of a label lowers the approval
+  that a merge needs. `Conductor.Core.Facts` keeps that one answer as the `:irreversible` Fact, which the Check
+  `Reversible` and the Stop of the Card read. A label item of the history names the label by its name of today, so after
+  a rename only Conductor's own comments on the Card still prove the label.
 
   `unnamed_locked_files/2` gives the locked files that the Card's Implementation Plan does not name: the tool policy
   denies an Engineer each of them (guides/architecture/tool-policy.md, section 1; conductor#126).
@@ -62,21 +67,26 @@ defmodule Conductor.Core.Approval do
 
   @typedoc """
   The `:approval_marker` Fact of a Card, from Conductor's comments on it: the newest approval, or nil for none and for
-  one that a later move of a person ended (conductor#740); the keys of the changes reported after it; and the count of
-  approvals, one for each move into Build.
+  one that a later move of a person ended (conductor#740); the keys of the changes reported after it; the count of
+  approvals, one for each move into Build; and whether the history of the Card holds the Irreversible label
+  (conductor#759).
   """
   @type marker :: %{
           card: String.t(),
           approval: inputs() | nil,
           reported: [String.t()],
-          moves: non_neg_integer()
+          moves: non_neg_integer(),
+          irreversible: boolean()
         }
 
   @typedoc """
-  The comments on a Card and its moves between the columns, oldest first (conductor#740): the account that did each
-  one, and the text of the comment, nil for a move.
+  The comments on a Card, its moves between the columns and the changes of its labels, oldest first (conductor#740,
+  conductor#759): the account that did each one, and the text of the comment, nil for a move, or the name of the label
+  that came or went.
   """
-  @type timeline :: [%{by: String.t(), comment: String.t() | nil}]
+  @type timeline :: [
+          %{by: String.t(), comment: String.t() | nil} | %{by: String.t(), label: String.t()}
+        ]
 
   # The columns of a Card that the Owner has not moved out of Draft: Draft, and no column of the Board. Every other
   # column comes after Draft: the one rule of the Owner's approval (conductor#560).
@@ -150,21 +160,41 @@ defmodule Conductor.Core.Approval do
     do: %{
       key: nil,
       story: digest(story(body)),
-      irreversible: irreversible?(fact),
+      irreversible: labelled?(fact),
       named: Enum.filter(locked_files(card), &String.contains?(body, &1))
     }
 
   @doc """
+  True when the Card of `facts` has the `change/irreversible` label, or ever had it (conductor#759): at its approval,
+  or in the history that `marker/3` read. So once Irreversible, a Card stays Irreversible, whoever takes the label off.
+  """
+  @spec irreversible?(map()) :: boolean()
+  def irreversible?(%{card: %Card{} = card} = facts), do: labelled?(card) or had_label?(facts)
+  def irreversible?(facts), do: had_label?(facts)
+
+  defp had_label?(%{approved: %{irreversible: true}}), do: true
+  defp had_label?(%{approval_marker: %{irreversible: true}}), do: true
+  defp had_label?(_facts), do: false
+
+  @doc """
   The `:approval_marker` Fact of `card` from `comments`, the texts of Conductor's comments on it, oldest first, and from
-  `timeline`, all the comments on it and its moves. A comment written before conductor#543 holds no key, and counts as
-  no marker. The newest approval counts no more when `timeline` holds a move after it by another account than the one
-  that wrote it (conductor#740). An approval that `timeline` does not hold is newer than its read, so it counts.
+  `timeline`, all the comments on it, its moves and its label changes. A comment written before conductor#543 holds no
+  key, and counts as no marker. The newest approval counts no more when `timeline` holds a move after it by another
+  account than the one that wrote it (conductor#740). An approval that `timeline` does not hold is newer than its read,
+  so it counts.
+
+  `irreversible` is true when a label item of `timeline`, or an approval or a label change in `comments`, names the
+  Irreversible label (conductor#759): an add and a removal of the label both prove that the Card had it. No later move
+  and no later approval ends it.
   """
   @spec marker(String.t(), [String.t()], timeline()) :: marker()
   def marker(card, comments, timeline) do
+    irreversible = Card.irreversible?(for %{label: label} <- timeline, do: label)
+    none = %{card: card, approval: nil, reported: [], moves: 0, irreversible: irreversible}
+
     comments
     |> Enum.flat_map(&Regex.scan(@marker, &1, capture: :all_but_first))
-    |> Enum.reduce(%{card: card, approval: nil, reported: [], moves: 0}, &read_marker/2)
+    |> Enum.reduce(none, &read_marker/2)
     |> end_by_move(timeline)
   end
 
@@ -173,7 +203,7 @@ defmodule Conductor.Core.Approval do
   defp end_by_move(%{approval: %{key: key}} = marker, timeline) do
     case Enum.drop_while(timeline, &(not approves?(&1, key))) do
       [%{by: conductor} | later] ->
-        if Enum.any?(later, &(&1.comment == nil and &1.by != conductor)),
+        if Enum.any?(later, &moved_by_person?(&1, conductor)),
           do: %{marker | approval: nil, reported: []},
           else: marker
 
@@ -184,10 +214,14 @@ defmodule Conductor.Core.Approval do
 
   defp end_by_move(marker, _timeline), do: marker
 
-  defp approves?(%{comment: nil}, _key), do: false
+  # A change of a label is no move, so it ends no approval.
+  defp moved_by_person?(%{comment: nil, by: by}, conductor), do: by != conductor
+  defp moved_by_person?(_comment_or_label, _conductor), do: false
 
-  defp approves?(%{comment: comment}, key),
+  defp approves?(%{comment: comment}, key) when is_binary(comment),
     do: String.contains?(comment, "input=approved key=#{key} ")
+
+  defp approves?(_move_or_label, _key), do: false
 
   defp read_marker(["approved", key, fields], marker) do
     fields =
@@ -200,7 +234,13 @@ defmodule Conductor.Core.Approval do
       named: String.split(fields["named"] || "", ",", trim: true)
     }
 
-    %{marker | approval: approval, reported: [], moves: marker.moves + 1}
+    %{
+      marker
+      | approval: approval,
+        reported: [],
+        moves: marker.moves + 1,
+        irreversible: marker.irreversible or approval.irreversible
+    }
   end
 
   # The Owner's grant of the merge counts for the newest approval only: a merge marker before any approval counts not.
@@ -208,6 +248,10 @@ defmodule Conductor.Core.Approval do
     do: %{marker | approval: Map.put(approval, :merge, true)}
 
   defp read_marker(["merge", _key, _fields], marker), do: marker
+
+  # Each change of the label that Conductor reported, on or off, proves that the Card had it (conductor#759).
+  defp read_marker(["label", key, _fields], marker),
+    do: %{marker | reported: marker.reported ++ [key], irreversible: true}
 
   defp read_marker([_input, key, _fields], marker),
     do: %{marker | reported: marker.reported ++ [key]}
@@ -234,8 +278,8 @@ defmodule Conductor.Core.Approval do
   counts, the one change is the approval itself, keyed by its move number.
   """
   @spec changes(map()) :: [change()]
-  def changes(%{approved: %{key: nil} = approved, approval_marker: %{moves: moves}}),
-    do: [approval(approved, moves + 1)]
+  def changes(%{approved: %{key: nil} = approved, approval_marker: marker}),
+    do: [approval(approved, marker)]
 
   def changes(%{approved: approved, approval_marker: _marker, card: %Card{} = card} = facts),
     do:
@@ -244,7 +288,8 @@ defmodule Conductor.Core.Approval do
 
   def changes(_facts), do: []
 
-  defp approval(approved, move) do
+  defp approval(approved, marker) do
+    move = marker.moves + 1
     label = if approved.irreversible, do: "irreversible", else: "reversible"
     files = for file <- approved.named, do: "`#{file}`"
 
@@ -257,9 +302,17 @@ defmodule Conductor.Core.Approval do
           "Conductor: the Owner moved this Card into Build, and that move approved the Card as it stands: " <>
           "its Story (digest #{approved.story}), its label (#{String.capitalize(label)}), and " <>
           named(files) <>
-          ". Conductor writes one comment for each later change of them. " <> @goes_on
+          ". " <>
+          had_before(approved, marker) <>
+          "Conductor writes one comment for each later change of them. " <> @goes_on
     }
   end
+
+  # The label went off before the move (conductor#759): the approval says that the Card had it.
+  defp had_before(%{irreversible: false}, %{irreversible: true, card: card}),
+    do: "Before the move, the Card had the Irreversible label. #{once_irreversible(card)} "
+
+  defp had_before(_approved, _marker), do: ""
 
   defp named([]), do: "no locked file"
   defp named(files), do: "the locked files that it names: " <> Enum.join(files, ", ")
@@ -279,7 +332,7 @@ defmodule Conductor.Core.Approval do
   end
 
   defp label_change(approved, card) do
-    case {approved.irreversible, irreversible?(card)} do
+    case {approved.irreversible, labelled?(card)} do
       {same, same} ->
         []
 
@@ -297,7 +350,8 @@ defmodule Conductor.Core.Approval do
           change(
             :label,
             "label:reversible",
-            "The Irreversible label went off this Card after the move. Conductor merges the Card when its checks pass."
+            "The Irreversible label went off this Card after the move. " <>
+              once_irreversible(card.card)
           )
         ]
     end
@@ -379,6 +433,10 @@ defmodule Conductor.Core.Approval do
   defp digest(text),
     do: :crypto.hash(:sha256, text) |> Base.encode16(case: :lower) |> binary_part(0, 12)
 
-  # True when the Card has the `change/irreversible` label (conductor#216).
-  defp irreversible?(%Card{labels: labels}), do: Card.irreversible?(labels)
+  # What the merge of `card` waits on after its Irreversible label went off (conductor#759).
+  defp once_irreversible(card),
+    do: "Conductor merges the Card only on the Owner's line \"merge #{card}\"."
+
+  # True when the Card has the `change/irreversible` label now (conductor#216).
+  defp labelled?(%Card{labels: labels}), do: Card.irreversible?(labels)
 end

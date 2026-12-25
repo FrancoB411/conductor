@@ -588,8 +588,11 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
       assert %{by: "franco", comment: nil} in timeline
       assert %{by: "dendral-tech-lead", comment: nil} in timeline
 
+      # A recorded label item names its label, with the account that set it (conductor#759).
+      assert %{by: "dendral-tech-lead", label: "Building"} in timeline
+
       assert %{by: "dendral-tech-lead", comment: "<!-- card-adopted " <> _text} =
-               Enum.find(timeline, & &1.comment)
+               Enum.find(timeline, & &1[:comment])
     end)
 
     assert Enum.sort(ref_actions("gitea_pull_request_hold")) == ["closes", "closes", "none"]

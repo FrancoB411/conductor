@@ -499,6 +499,33 @@ defmodule Conductor.Core.StopsTest do
                {"merge-not-run", DateTime.add(green, 600)}
     end
 
+    # conductor#759: the text says why a Card with no Irreversible label waits, and names the line that ends the wait.
+    test "the Stop of a Card whose Irreversible label went off says so, also when the label goes off while it is open" do
+      waits =
+        view(stage: :build, engineer: engineer("Stop", text: "Done."), irreversible?: true)
+        |> Map.merge(%{label_off: "conductor#1", stopped_at: {Reversible, :wait}})
+
+      said =
+        "The Irreversible label went off this Card. Conductor still merges it only on the Owner's line " <>
+          ~s("merge conductor#1".)
+
+      assert [{:start, %{cause: "owner-decision", text: ^said} = stop}] =
+               Stops.changes(nil, waits, @now)
+
+      # The Stop that was open before the label went off gets the new text once.
+      assert Stops.changes(%{stop | text: "Done."}, waits, @now) == [{:text, said}]
+      assert Stops.changes(stop, waits, @now) == []
+
+      # With the label on, an open Stop keeps its text.
+      assert Stops.changes(%{stop | text: "Done."}, %{waits | label_off: nil}, @now) == []
+
+      # An open dialog of the Engineer keeps its own text.
+      asks = %{waits | engineer: engineer("Notification", text: "May I run it?")}
+
+      assert [{:start, %{cause: "owner-decision", text: "May I run it?"}}] =
+               Stops.changes(nil, asks, @now)
+    end
+
     test "the merge budget is the 90th percentile of the newest 100 merges, and 10 minutes before 20" do
       assert Stops.merge_budget([]) == 600
       assert Stops.merge_budget(List.duplicate(60, 19)) == 600

@@ -595,6 +595,14 @@ after a restart, while the Owner moves the Card no more
 - Check: property test (`test/laws/lifecycle_laws_test.exs`). Why: the rule spans many reads and restarts in any order,
   and Lynx does not translate `Enum` and `Regex`.
 
+**Law 5.2.8. Once Irreversible, the Owner approves the merge.** For any order of label changes by any account, the
+Owner's moves, Conductor's reads and its restarts: `Reversible` gives Wait to a Card that had the label
+`change/irreversible` once and has no grant of its merge, and Pass to a Card that never had it
+([conductor#759](https://git.dendral.net/dendral/conductor/issues/759)).
+- Where: `approval.ex`, `irreversible?/1` and `marker/3`; `reversible.ex`.
+- Check: property test (`test/laws/lifecycle_laws_test.exs`). Why: the rule spans many reads and restarts in any order,
+  and Lynx does not translate `Enum` and `Regex`.
+
 ---
 
 ## 6. The code review
