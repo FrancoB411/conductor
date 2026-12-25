@@ -8,9 +8,9 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
 
   It takes the time from the Clock: the StateKeeper stamps each Fact with the time of its last `Clock` Fact as it
   records it. Never the time of the Engineer's machine or of its hook. Before the first `Clock` Fact it records
-  nothing. From the hook input of Claude Code it keeps the hook's name,
-  the subagent that ran it (`agent_id`), the tool, the type of a `Notification`, what the session said (its last
-  message at `Stop` and at `StopFailure`, the message of a `Notification`, the first question of an `AskUserQuestion`
+  nothing. From the hook input of Claude Code it keeps the hook's name, the id of the session (`session_id`,
+  conductor#764), the subagent that ran it (`agent_id`), the tool, the type of a `Notification`, what the session said
+  (its last message at `Stop` and at `StopFailure`, the message of a `Notification`, the first question of an `AskUserQuestion`
   dialog), the error of a `StopFailure`, which ends a turn on an error such as a lost login (conductor#564), and the
   sender of a prompt, as the one rule `Conductor.Core.EngineerState.from/2` names it (conductor#524). It keeps no tool input and no tool output (file
   contents, command output, secrets), but two counts of background jobs (conductor#492): whether a Bash call runs in
@@ -32,14 +32,23 @@ defmodule Conductor.Inputs.Sensors.EngineerState do
 
   @doc """
   Records the hook of Claude Code whose input is `input` for `session`, a Card or `:tech_lead`, at the time of the
-  last Clock Fact. Gives the Fact with its time and its sequence number; `:ignored` for an input with no hook name, and
-  `:no_time` before the first Clock Fact.
+  last Clock Fact. Gives the Fact with its time and its sequence number; `:ignored` for an input with no hook name,
+  `:no_time` before the first Clock Fact; and `:late` for a hook of an older session of the Card, which changes nothing
+  (conductor#764).
   """
-  @spec record(EngineerHook.session(), map()) :: {:ok, EngineerHook.t()} | :ignored | :no_time
+  @spec record(EngineerHook.session(), map()) ::
+          {:ok, EngineerHook.t()} | :ignored | :no_time | :late
   def record(session, input) do
     case fact(session, input) do
-      nil -> :ignored
-      fact -> StateKeeper.record_hook(%{fact | refusal: refusal(session, fact.hook, input)})
+      nil ->
+        :ignored
+
+      fact ->
+        StateKeeper.record_hook(%{
+          fact
+          | session_id: string(input["session_id"]),
+            refusal: refusal(session, fact.hook, input)
+        })
     end
   end
 

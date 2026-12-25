@@ -403,8 +403,9 @@ defmodule Conductor.Runtime.StateKeeper do
   session, and gives the Fact with the sequence number that it got: the next one of its session. The StateKeeper is
   one process, so two hooks that arrive at once get two numbers, one after the other, and both count. Each hook gets
   the time of the last `Clock` Fact; before the first one, it records nothing and gives `:no_time`.
+  A late hook of an older session of the Card records nothing either, and gives `:late` (conductor#764).
   """
-  @spec record_hook(StopRecorder.hook()) :: {:ok, StopRecorder.hook()} | :no_time
+  @spec record_hook(StopRecorder.hook()) :: {:ok, StopRecorder.hook()} | :no_time | :late
   def record_hook(%{session: _session, hook: _name} = hook),
     do: GenServer.call(__MODULE__, {:record_hook, hook})
 
@@ -558,7 +559,7 @@ defmodule Conductor.Runtime.StateKeeper do
   # One hook of an AI session: no Fact of a walk (conductor#121).
   def handle_call({:record_hook, hook}, _from, state) do
     case StopRecorder.record_hook(state.stops, hook) do
-      {stops, :no_time} -> {:reply, :no_time, %{state | stops: stops}}
+      {stops, none} when none in [:no_time, :late] -> {:reply, none, %{state | stops: stops}}
       {stops, hook} -> {:reply, {:ok, hook}, turn_ended(%{state | stops: stops}, hook)}
     end
   end

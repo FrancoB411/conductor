@@ -92,6 +92,7 @@ read a record for the why.
 | Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
 | The state of an AI session: working, idle or asking | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md) |  |
+| A session with no known state, and a late hook of an older session | [A tool call proves that a session works](20261225220024-a-tool-call-proves-that-a-session-works.md) | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md), a part of item 2 |
 | A turn that ends on an API error | [A Stop of the TechLead](20261224130803-an-api-error-is-a-stop-of-the-tech-lead.md) |  |
 | A CI round, and what ends a wait on CI | [A `ci-running` Stop belongs to one push](20261224144746-a-ci-running-stop-belongs-to-one-push.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
