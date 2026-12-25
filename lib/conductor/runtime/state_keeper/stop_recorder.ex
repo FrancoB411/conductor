@@ -37,7 +37,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   restart each Sensor is reachable until two of its reads fail again.
 
   It keeps the state of each running AI session from its hooks through its helper `StateKeeper.SessionStates`
-  (conductor#121). At each Clock Fact the state of each running Engineer of the newest `Engineers` Fact goes into the
+  (conductor#121), which drops a late hook of an older session (conductor#764). At each
+  Clock Fact the state of each running Engineer of the newest `Engineers` Fact goes into the
   view of its Card, and at each `Engineers` Fact the state of the TechLead's running session goes to
   `StateKeeper.ToDoRecorder`.
 
@@ -87,7 +88,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:sensor) => atom(), required(:result) => atom()}
 
   @typedoc """
-  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the day of
+  What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the ids of
+  those sessions, the day of
   the last delete, the Card and the id of each open Stop that showed, the time of the last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
   failed reads in a row of each pull Sensor, what it knows of the TechLead's list in the TechLead's session, the time of
   the Clock Fact before the newest `Engineers` Fact (`engineers_at`), the time of the first Clock Fact since the start
@@ -98,6 +100,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @type t :: %{
           engineers: list(),
           sessions: SessionStates.t(),
+          session_ids: SessionStates.ids(),
           cleaned_on: term(),
           shown: StopWrites.shown(),
           now: DateTime.t() | nil,
@@ -120,6 +123,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     do: %{
       engineers: [],
       sessions: SessionStates.new(),
+      session_ids: %{},
       cleaned_on: nil,
       shown: StopWrites.none_shown(),
       now: nil,
@@ -251,20 +255,26 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   Records `hook` in the state of its session (`StateKeeper.SessionStates.record/2`) at the time of the last Clock
-  Fact, and gives it with its time and its number. Before the first Clock Fact, nothing is recorded (`:no_time`).
+  Fact, and gives it with its time and its number. Before the first Clock Fact, nothing is recorded (`:no_time`), and
+  no late hook of an older session is (`:late`, `StateKeeper.SessionIds`, conductor#764).
   """
-  @spec record_hook(t(), hook()) :: {t(), hook() | :no_time}
+  @spec record_hook(t(), hook()) :: {t(), hook() | :no_time | :late}
   def record_hook(%{now: nil} = stops, _hook), do: {stops, :no_time}
 
   def record_hook(stops, hook) do
-    {sessions, hook} = SessionStates.record(stops.sessions, %{hook | at: stops.now})
-    {%{stops | sessions: sessions}, hook}
+    {sessions, hook} = SessionStates.record(sessions(stops), %{hook | at: stops.now})
+    {put_sessions(stops, sessions), hook}
   end
 
   @doc "Removes the state of the session of `card`, whose session ended (a `SessionEnd` Fact, conductor#121)."
   @spec forget_session(t(), binary()) :: t()
   def forget_session(stops, card),
-    do: %{stops | sessions: SessionStates.forget(stops.sessions, card)}
+    do: put_sessions(stops, SessionStates.forget(sessions(stops), card, stops.now))
+
+  defp sessions(stops), do: {stops.sessions, stops.session_ids}
+
+  defp put_sessions(stops, {sessions, ids}),
+    do: %{stops | sessions: sessions, session_ids: ids}
 
   @doc "The state of the session of `card` from its hooks (`StateKeeper.SessionStates`), or nil."
   @spec session(t(), binary()) :: map() | nil
@@ -285,12 +295,11 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec keep_engineers(t(), %{required(:engineers) => list(), optional(:tech_lead) => term()}) ::
           t()
   def keep_engineers(stops, %{engineers: engineers} = fact) do
-    {sessions, tech_lead} = SessionStates.keep_running(stops.sessions, fact)
+    {sessions, tech_lead} = SessionStates.keep_running(sessions(stops), fact, stops.now)
 
     %{
-      stops
+      put_sessions(stops, sessions)
       | engineers: engineers,
-        sessions: sessions,
         to_do: ToDoRecorder.line(stops.to_do, tech_lead),
         engineers_at: stops.now
     }

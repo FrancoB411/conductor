@@ -53,6 +53,20 @@ defmodule Conductor.Inputs.API.EngineerStateRouteTest do
     assert %{hook: "UserPromptSubmit", from: "owner"} = StateKeeperReads.session(card)
   end
 
+  # conductor#764: a prompt of the older session of a Card, which arrives after the first hook of the newer one.
+  test "a late prompt of an older session is taken, and nothing is recorded", %{
+    card: card,
+    engineer: engineer
+  } do
+    for id <- ["older", "newer"],
+        do: hook(engineer, "user_prompt_submit", Map.put(prompt("Go."), "session_id", id))
+
+    before = StateKeeperReads.session(card)
+    late = hook(engineer, "user_prompt_submit", Map.put(prompt("Go on."), "session_id", "older"))
+    assert json_response(late, 200) == %{"recorded" => nil}
+    assert StateKeeperReads.session(card) == before
+  end
+
   # conductor#650: the tool policy refuses an Engineer's question dialog, so its refused hook opens no dialog. The
   # TechLead still asks the Owner with the question tool.
   test "a question of the TechLead before its tool runs opens a dialog; an Engineer's refused question opens none",

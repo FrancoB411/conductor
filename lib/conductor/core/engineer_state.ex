@@ -12,8 +12,11 @@ defmodule Conductor.Core.EngineerState do
     its time and its text (conductor#536): Claude Code sends it about 6 s after the question, for the same dialog.
   - A dialog closes only at `UserPromptSubmit`, or at the `PostToolUse` of the main agent: the Owner answered, and the
     tool ran.
-  - A hook of a subagent (its input has an `agent_id`) changes no state. So the end of a subagent's tool never closes a
-    dialog of the main agent.
+  - The end of a tool call (`PostToolUse`), of the main agent or of a subagent, proves that a session with no known
+    state works (conductor#764): a Deploy can lose the prompt hook before it. The state names no sender, because the
+    prompt is unknown.
+  - Each other hook of a subagent (its input has an `agent_id`) changes no state. So the end of a subagent's tool never
+    closes a dialog of the main agent.
   - The session's own background jobs (conductor#492): the `PostToolUse` of a Bash call of the main agent with
     `run_in_background: true` opens one job. The `Stop` that ends a turn gives the number of background tasks that
     still run, so the `Stop` of the turn that Claude Code starts at the end of a job closes it. Claude Code sends no
@@ -32,8 +35,9 @@ defmodule Conductor.Core.EngineerState do
     is idle, and its text names the error, then gives its last message
     (`test/fixtures/hooks/stop_failure_rate_limit.json`). Conductor may type into it, as after a `Stop`. It moves past a
     refusal of the guard, so the Card's Stop names the error.
-  - Every other hook, such as a `PreToolUse` of another tool, a `PostToolUse` while no dialog is open, or a
-    `Notification` of an idle prompt, changes no state. So a tool call never hides the sender of the prompt before it.
+  - Every other hook, such as a `PreToolUse` of another tool, a `PostToolUse` of a session with a known state and
+    no open dialog, or a `Notification` of an idle prompt, changes no state. So a tool call never
+    hides the sender of the prompt before it.
 
   Each hook counts in `seq`, also one that changes no state.
   """
@@ -142,7 +146,11 @@ defmodule Conductor.Core.EngineerState do
   def api_error?(%Engineer{hook: "StopFailure", logged_out: false}), do: true
   def api_error?(_engineer), do: false
 
-  # A subagent's hook changes no state.
+  # A tool that ran proves the work of a session with no known state, also a subagent's tool (conductor#764).
+  defp state(%Engineer{hook: nil} = engineer, %EngineerHook{hook: "PostToolUse"} = hook),
+    do: ran(engineer, hook)
+
+  # Any other hook of a subagent changes no state.
   defp state(engineer, %EngineerHook{agent_id: agent}) when is_binary(agent), do: engineer
 
   defp state(engineer, %EngineerHook{hook: "UserPromptSubmit"} = hook),
@@ -185,12 +193,16 @@ defmodule Conductor.Core.EngineerState do
 
   defp state(%Engineer{hook: open} = engineer, %EngineerHook{hook: "PostToolUse"} = hook)
        when open in @asking,
-       do: put(engineer, hook, text: nil, from: nil, list: nil, jobs: jobs(engineer, hook))
+       do: ran(engineer, hook)
 
   defp state(engineer, %EngineerHook{hook: "PostToolUse", background?: true}),
     do: %{engineer | jobs: engineer.jobs + 1}
 
   defp state(engineer, _hook), do: engineer
+
+  # The session works from the end of the tool of `hook`, for no known sender.
+  defp ran(engineer, hook),
+    do: put(engineer, hook, text: nil, from: nil, list: nil, jobs: jobs(engineer, hook))
 
   # The text of a turn that ended on an API error: the error, then the last message of the session.
   defp failed(%EngineerHook{error: error, text: text}) do
@@ -199,8 +211,8 @@ defmodule Conductor.Core.EngineerState do
     |> Enum.join(" ")
   end
 
-  # The jobs of the session after a tool's end: one more for a Bash call in the background.
-  defp jobs(engineer, %EngineerHook{background?: true}), do: engineer.jobs + 1
+  # The jobs of the session after a tool's end: one more for a Bash call of the main agent in the background.
+  defp jobs(engineer, %EngineerHook{background?: true, agent_id: nil}), do: engineer.jobs + 1
   defp jobs(engineer, _hook), do: engineer.jobs
 
   # The kind of a hook for the refusal that the session is stuck on (conductor#512).

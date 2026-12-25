@@ -14,18 +14,25 @@ defmodule Conductor.Runtime.StateKeeper.SessionStates do
   only the sequence number writes no row, so after a restart the numbers count on from the last state that a hook
   changed.
 
+  It takes the ids of the sessions with the states (`StateKeeper.SessionIds`), and drops a late hook of an older session
+  of a Card (conductor#764).
+
   **Bound:** one state for each running session. **Remover:** the `SessionEnd` Fact of a Card removes its state
-  (`forget/2`), and an `Engineers` Fact removes the state of each session that no longer runs (`keep_running/2`).
+  (`forget/3`), and an `Engineers` Fact removes the state of each session that no longer runs (`keep_running/3`).
   """
 
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Facts.Engineer
   alias Conductor.Core.Facts.EngineerHook
+  alias Conductor.Runtime.StateKeeper.SessionIds
   alias Conductor.Runtime.StateKeeper.SessionTable
   alias Conductor.Turns
 
   @typedoc "The state of each running session, by session."
   @type t :: %{EngineerHook.session() => Engineer.t()}
+
+  @typedoc "The ids of the sessions."
+  @type ids :: SessionIds.t()
 
   @doc """
   The saved state of each session, read back from the `session_states` table, or none when the read fails. Makes the
@@ -47,9 +54,23 @@ defmodule Conductor.Runtime.StateKeeper.SessionStates do
     states
   end
 
-  @doc "Records `hook` in the state of its session, and gives the hook with its sequence number."
-  @spec record(t(), EngineerHook.t()) :: {t(), EngineerHook.t()}
-  def record(states, %EngineerHook{session: session} = hook) do
+  @doc """
+  Records `hook` in the state of its session, and gives the hook with its sequence number, or `:late` for a late hook of
+  an older session, which changes nothing.
+  """
+  @spec record({t(), ids()}, EngineerHook.t()) :: {{t(), ids()}, EngineerHook.t() | :late}
+  def record({states, ids}, %EngineerHook{} = hook) do
+    case SessionIds.take(ids, hook) do
+      :late ->
+        {{states, ids}, :late}
+
+      {:ok, ids} ->
+        {states, hook} = put(states, hook)
+        {{states, ids}, hook}
+    end
+  end
+
+  defp put(states, %EngineerHook{session: session} = hook) do
     before = states[session]
     hook = %{hook | seq: if(before, do: before.seq, else: 0) + 1}
     engineer = EngineerState.next(before, hook)
@@ -58,9 +79,12 @@ defmodule Conductor.Runtime.StateKeeper.SessionStates do
     {Map.put(states, session, engineer), hook}
   end
 
-  @doc "Removes the state of `session`, whose session ended."
-  @spec forget(t(), EngineerHook.session()) :: t()
-  def forget(states, session) do
+  @doc "Removes the state of `session`, whose session ended at `now`."
+  @spec forget({t(), ids()}, EngineerHook.session(), DateTime.t() | nil) :: {t(), ids()}
+  def forget({states, ids}, session, now),
+    do: {remove(states, session), SessionIds.ended(ids, session, now)}
+
+  defp remove(states, session) do
     :ok = Turns.delete(session)
     if Map.has_key?(states, session), do: SessionTable.delete(session)
     Map.delete(states, session)
@@ -71,19 +95,23 @@ defmodule Conductor.Runtime.StateKeeper.SessionStates do
   other. Gives the states and the state of the TechLead's running session, as `Conductor.Core.ToDoReads` reads it: an
   `Engineer` of the key `tech-lead`, or nil.
   """
-  @spec keep_running(t(), %{
-          required(:engineers) => [Engineer.t()],
-          optional(:tech_lead) => term()
-        }) ::
-          {t(), Engineer.t() | nil}
-  def keep_running(states, %{engineers: engineers} = fact) do
-    tech_lead? = Map.get(fact, :tech_lead) == :running
+  @spec keep_running(
+          {t(), ids()},
+          %{required(:engineers) => [Engineer.t()], optional(:tech_lead) => term()},
+          DateTime.t() | nil
+        ) :: {{t(), ids()}, Engineer.t() | nil}
+  def keep_running({states, ids}, fact, now) do
+    running = running(fact)
+    states = Enum.reduce(Map.keys(states) -- running, states, &remove(&2, &1))
 
-    running =
-      for(engineer <- engineers, do: engineer.card) ++ if(tech_lead?, do: [:tech_lead], else: [])
+    {{states, SessionIds.keep_running(ids, running, now)},
+     if(:tech_lead in running, do: tech_lead(states))}
+  end
 
-    states = Enum.reduce(Map.keys(states) -- running, states, &forget(&2, &1))
-    {states, if(tech_lead?, do: tech_lead(states))}
+  # The sessions that an `Engineers` Fact names as running: the Card of each Engineer, and `:tech_lead`.
+  defp running(%{engineers: engineers} = fact) do
+    cards = for engineer <- engineers, do: engineer.card
+    if Map.get(fact, :tech_lead) == :running, do: [:tech_lead | cards], else: cards
   end
 
   @doc """

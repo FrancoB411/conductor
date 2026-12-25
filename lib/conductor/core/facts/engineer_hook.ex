@@ -6,6 +6,8 @@ defmodule Conductor.Core.Facts.EngineerHook do
   the other.
 
   - `session`: the Card of the Engineer, or `:tech_lead` for the TechLead's session.
+  - `session_id`: the id that the AI Coding Tool gives the session, which tells a late hook of an older session of the
+    Card from a hook of the newer one (conductor#764); nil when the input has none.
   - `hook`: the name of the hook in the AI Coding Tool, such as `Stop` or `PostToolUse`.
   - `at`: the time that the API got the hook, from the Clock: the StateKeeper stamps the time of its last `Clock` Fact
     when it records the hook, so it is nil until then. Never the Engineer's own time.
@@ -32,6 +34,7 @@ defmodule Conductor.Core.Facts.EngineerHook do
 
   @type t :: %__MODULE__{
           session: session(),
+          session_id: String.t() | nil,
           hook: String.t(),
           at: DateTime.t() | nil,
           agent_id: String.t() | nil,
@@ -50,6 +53,7 @@ defmodule Conductor.Core.Facts.EngineerHook do
   @enforce_keys [:session, :hook]
   defstruct [
     :session,
+    :session_id,
     :hook,
     :at,
     :agent_id,

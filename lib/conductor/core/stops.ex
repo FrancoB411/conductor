@@ -144,7 +144,7 @@ defmodule Conductor.Core.Stops do
   ended by the Engineer (conductor#512).
 
   The state of the Engineer comes from the hooks of its session (`Conductor.Core.EngineerState.state/1`, conductor#121,
-  conductor#536): it works after a prompt, it is idle after the end of its turn, also on an API error, and it
+  conductor#536): it works after a prompt or a tool call, it is idle after the end of its turn, also on an API error, and it
   asks while a dialog is open. An Engineer whose session sent no hook that sets its state gives no Stop from Rule 11 on while it starts (Rule 10), and
   `engineer-not-started` after the start budget.
 
