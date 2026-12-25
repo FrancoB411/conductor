@@ -139,6 +139,7 @@ read a record for the why.
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The start at boot, the command conductor, and the root step | [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md) | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md), [make boot-off and the lingering step](20261206065354-boot-start-off-and-the-root-step.md), [0009](0009-start-command.md) |
 | The end of `conductor start` | [The command waits for the Lock](20261223222526-the-start-command-waits-for-the-lock.md) |  |
+| The copy that the setup compares with the root copy | [The newest copy](20261225182525-the-setup-compares-with-the-newest-copy.md) |  |
 | The unit conductor when the memory is full | [The unit keeps running](20261223025924-a-full-memory-stops-no-other-card.md) |  |
 | The Podman of the Engineers | [The root step builds Podman from Conductor's flake](20261221081335-the-root-step-builds-podman-from-conductors-flake.md) |  |
 | The machine metrics | [One VictoriaMetrics on the workstation](20261222045614-victoriametrics-on-the-workstation-keeps-the-machine-metrics.md) |  |

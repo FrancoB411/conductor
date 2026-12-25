@@ -59,8 +59,10 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 - Before each start, the root step runs as root. It installs each part of the Card users' setup that is missing: the
   group, the helper, the tool pins, the sudo rule and the command. So a script that deleted the sudo rule stops no
   Engineer after the next start. When a garbage collection deleted a pinned tool, the root step builds it again.
-  When that build fails, the start fails. Then `conductor status` shows the error. When the root copy differs from
-  the newest master, the root step warns. Then run the one-time setup again.
+  When that build fails, the start fails. Then `conductor status` shows the error.
+- The setup compares the root copy with the newest copy. (kept by `test/conductor/setup_session_helper_test.exs`)
+  The newest copy is Blue or Green: the one that passed its smoke test last. When a file differs, the root step warns,
+  and names the file and the copy. Then run the one-time setup again.
 - The start checks that the program of the AI coding tool runs. When it does not, the start stops, and names
   `AI_TOOL_PROGRAM` and the program. The old Conductor keeps running.
 - The start stops and gives the name of each setting that has no value. It also stops when no Nix is on `PATH`.

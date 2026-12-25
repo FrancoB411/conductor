@@ -12,6 +12,9 @@ defmodule Conductor.SetupSessionHelperTest do
   others can write. It also
   checks that the script states the bound of the root step: four files and one group (guides/architecture/capacity.md).
 
+  It keeps the rule "The setup compares the root copy with the newest copy" (conductor#755): of Blue and Green, the copy
+  with the newest smoke file that says "ok".
+
   The test runs the script in its test mode, which needs no root and writes under a temporary folder, with the stand-in
   systemctl (test/fixtures/shell/systemd/systemctl) and the stand-in nix (test/fixtures/shell/nix/nix) first on PATH. The
   stand-in nix builds a stand-in of each tool in the folder FAKE_NIX_STORE, and fails its build with FAKE_NIX_FAIL. The
@@ -482,14 +485,59 @@ defmodule Conductor.SetupSessionHelperTest do
              File.read_link(Path.join(user, "default.target.wants/conductor.service"))
   end
 
-  test "the root step warns when the root copy differs from the copy Blue", %{tmp_dir: tmp} do
+  # The copy `name` with another command than the root copy, and its smoke file: `result`, written `age` seconds ago.
+  defp other_copy(tmp, name, result, age) do
+    conductor = Path.join(tmp, "home/conductor/conductor")
+    File.mkdir_p!(Path.join(conductor, "#{name}/scripts"))
+    File.write!(Path.join(conductor, "#{name}/scripts/conductor"), "#!/bin/sh\n# #{name}\n")
+
+    if result do
+      smoke = Path.join(conductor, "smoke-#{name}")
+      File.write!(smoke, "3f2a9c1\n#{result}\n")
+      File.touch!(smoke, System.os_time(:second) - age)
+    end
+  end
+
+  test "the setup compares the root copy with the newest copy: the newest smoke file that says ok",
+       %{tmp_dir: tmp} do
     assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
-    blue = Path.join(tmp, "home/conductor/conductor/blue/scripts")
-    File.mkdir_p!(blue)
-    File.write!(Path.join(blue, "conductor"), "#!/bin/sh\n# a newer master\n")
+    warning = "warning: the root copy of scripts/conductor differs from the copy "
+
+    other_copy(tmp, "blue", "ok", 600)
+    other_copy(tmp, "green", "ok", 60)
+    assert {out, 0} = root_step(tmp)
+    assert out =~ warning <> "Green"
+    refute out =~ warning <> "Blue"
+
+    other_copy(tmp, "blue", "ok", 30)
+    assert {out, 0} = root_step(tmp)
+    assert out =~ warning <> "Blue"
+    refute out =~ warning <> "Green"
+
+    # Both smoke files have the same time: the root step reads one copy, Blue, and never both.
+    same = System.os_time(:second) - 20
+
+    for name <- ~w(blue green),
+        do: File.touch!(Path.join(tmp, "home/conductor/conductor/smoke-#{name}"), same)
 
     assert {out, 0} = root_step(tmp)
-    assert out =~ "warning: the root copy of scripts/conductor differs from the copy Blue"
+    assert out =~ warning <> "Blue"
+    refute out =~ warning <> "Green"
+
+    # Blue failed its newest smoke test, so it never worked: Green is the newest copy that did.
+    other_copy(tmp, "blue", "error: its web page: the page answered HTTP 500", 10)
+    assert {out, 0} = root_step(tmp)
+    assert out =~ warning <> "Green"
+    refute out =~ warning <> "Blue"
+  end
+
+  test "the root step prints no warning and ends well when no copy has a smoke file, as at the first start",
+       %{tmp_dir: tmp} do
+    assert {_out, 0} = setup_helper(tmp, ["on", "conductor"])
+    other_copy(tmp, "blue", nil, 0)
+
+    assert {"setup-session-helper: root step: each part matches the root copy\n", 0} =
+             root_step(tmp)
   end
 
   test "off removes the units, the command, the rule, the helper and the root copy", %{

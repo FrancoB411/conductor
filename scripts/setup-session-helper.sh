@@ -32,8 +32,9 @@
 #     the helper as root, pinned by its sha256, so sudo refuses a changed copy; act as any member of dendral-cards
 #     (sudo -u); and start, stop and read the unit conductor.
 #  5. the command /usr/local/bin/conductor, mode 755.
-#  It warns when the root copy differs from the copy Blue, the newest master that Conductor runs: the Owner runs `on`
-#  again to bring the change to root.
+#  It warns when the root copy differs from the newest copy of Conductor, and names that copy: the Owner runs `on` again
+#  to bring the change to root. Each Deploy goes to the other copy, so the newest copy is Blue or Green: the one with the
+#  newest smoke file that says "ok" (conductor#755). With no such file, as at the first start, it compares nothing.
 # **Bound:** the root step writes at most four files (the helper, the tool pins, the sudo rule and the command) and
 #   one group, at each start; it writes nothing when each part matches. Only when a pinned tool is gone does it build
 #   the tools again, and replace the out-links and the root copy's pins: one store path for each tool, kept by one
@@ -214,10 +215,21 @@ put() {
   wrote=1
 }
 
+# The copy of Conductor in the folder `dir` that passed its smoke test last, blue or green; nothing when none passed. A
+# Deploy writes smoke-<copy>: the commit, then `ok` or the error (Conductor.Runtime.Deploy.Tester). It only reads.
+newest_copy() {
+  local dir=$1 copy newest=
+  for copy in blue green; do
+    [ -f "$dir/smoke-$copy" ] && [ "$(sed -n 2p "$dir/smoke-$copy")" = ok ] || continue
+    if [ -z "$newest" ] || [ "$dir/smoke-$copy" -nt "$dir/smoke-$newest" ]; then newest=$copy; fi
+  done
+  echo "$newest"
+}
+
 repair() {
   check_user
   # Only a root-owned file that no group and no other user can write runs as root.
-  local owner=0 home run sha pinned tool name bin label gone=
+  local owner=0 home copy run sha pinned tool name bin label gone=
   [ -z "$test_mode" ] || owner=${SETUP_HELPER_OWNER:-$(id -u)}
   # The flake too: root builds it.
   for f in "$self" "$here" "$here/flake" "$here/flake/flake.nix" "$here/flake/flake.lock"; do
@@ -262,7 +274,9 @@ repair() {
   [ -n "$wrote" ] || say "root step: each part matches the root copy"
 
   home=$(home_of)
-  run=$home/conductor/blue
+  copy=$(newest_copy "$home/conductor")
+  [ -n "$copy" ] || return 0
+  run=$home/conductor/$copy
   for pair in setup-session-helper.sh:scripts/setup-session-helper.sh \
               session-user-root.sh:priv/adapters/shell/session-user-root.sh \
               conductor:scripts/conductor conductor.service:priv/systemd/conductor.service \
@@ -271,7 +285,7 @@ repair() {
               conductor-node-exporter.service:priv/systemd/conductor-node-exporter.service \
               flake/flake.nix:flake.nix flake/flake.lock:flake.lock; do
     if [ -f "$run/${pair#*:}" ] && ! cmp -s "$here/${pair%%:*}" "$run/${pair#*:}"; then
-      say "warning: the root copy of ${pair#*:} differs from the copy Blue. Run sudo scripts/setup-session-helper.sh on $user in the conductor repo."
+      say "warning: the root copy of ${pair#*:} differs from the copy ${copy^}, the newest copy. Run sudo scripts/setup-session-helper.sh on $user in the conductor repo."
     fi
   done
 }
