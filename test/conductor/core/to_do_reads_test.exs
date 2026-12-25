@@ -335,4 +335,23 @@ defmodule Conductor.Core.ToDoReadsTest do
     assert {_reads, [_typed], []} =
              ToDoReads.clock(reads, [item, other], stop(-10), {at(1), @within})
   end
+
+  # conductor#760: the bound of the read keys of the unsigned comments.
+  test "Once the Board was read, the key of an unsigned comment leaves with its item" do
+    items = ToDo.unsigned(%{"c#1" => Enum.to_list(1..100)}, :tech_lead)
+    [kept | _gone] = items
+
+    # The keys that the TechLead read before a restart: the comment of `kept` is still on its Card.
+    reads = ToDoReads.restore(ToDoReads.new(), Enum.map(items, &ToDo.key/1))
+    {reads, [], []} = ToDoReads.clock(reads, [], stop(-10), {@t0, @within})
+    assert MapSet.size(reads.seen) == 100
+
+    reads = ToDoReads.board_read(reads)
+    {reads, [], []} = ToDoReads.clock(reads, [kept], stop(-10), {at(1), @within})
+    assert reads.seen == MapSet.new([ToDo.key(kept)])
+
+    # Its Card is Done, or a person deleted the comment.
+    {reads, [], []} = ToDoReads.clock(reads, [], stop(-10), {at(2), @within})
+    assert reads.seen == MapSet.new()
+  end
 end

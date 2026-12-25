@@ -264,8 +264,9 @@ defmodule Conductor.Core.ToDo do
   end
 
   @doc """
-  The key of `item`, an item of the TechLead's list: its Card, its Cause and its start, or for a failed Deploy its
-  commit, or for a comment with no valid signature the comment. A Stop that ends and starts again gives a new key, so the TechLead hears of it again (conductor#275).
+  The key of `item`, an item of the TechLead's list: its Card, its Cause and its start. The key of a failed Deploy holds
+  its commit, and the key of a comment with no valid signature holds the comment. A Stop that ends and starts again
+  gives a new key, so the TechLead hears of it again (conductor#275).
 
       iex> Conductor.Core.ToDo.key(%{card: "conductor#1", cause: "ci-failed", since: ~U[2026-12-05 20:00:00Z]})
       "conductor#1 ci-failed 2026-12-05T20:00:00Z"

@@ -326,10 +326,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   Marks that a `BuildOrder` Fact came since the start (conductor#545): the Board Sensor read each Card of the Board, so
-  the daily delete of the Action log knows the open Cards.
+  the daily delete of the Action log knows the open Cards, and the TechLead's list holds each comment with no valid
+  signature again (conductor#760).
   """
   @spec keep_order(t()) :: t()
-  def keep_order(stops), do: %{stops | ordered?: true}
+  def keep_order(stops),
+    do: %{stops | ordered?: true, to_do: ToDoRecorder.board_read(stops.to_do)}
 
   @doc """
   At a `Clock` Fact, writes the changes to the Stops at its time of each Card that `cards` (the StateKeeper's Cards)
