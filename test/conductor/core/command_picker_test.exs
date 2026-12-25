@@ -555,13 +555,16 @@ defmodule Conductor.Core.CommandPickerTest do
   end
 
   # conductor#669: a capacity signal past its budget alerts the Owner once, however often the Sensor reads it.
-  test "over_budget/1 picks ReportDelay once for an :over signal read 3 times" do
-    samples = for n <- 1..3, do: {n * 600, 90.0}
+  # The signal also moves around its budget of 85, and stays over 90% of it (76.5): it is one crossing.
+  test "over_budget/1 picks ReportDelay once for an :over signal read 6 times that moves around its budget" do
+    samples =
+      for {value, n} <- Enum.with_index([90.0, 90.0, 90.0, 80.0, 86.0, 77.0], 1),
+          do: {n * 600, value}
 
     {_kept, commands} =
-      Enum.reduce(1..3, {%{}, []}, fn count, {kept, commands} ->
+      Enum.reduce(1..6, {%{}, []}, fn count, {kept, commands} ->
         signal = %{id: "server memory", kind: :memory, samples: Enum.take(samples, count)}
-        {kept, events} = Crossings.put(kept, [signal], %{})
+        {kept, events} = Crossings.put(kept, %{signals: [signal], missing: []}, %{})
         {kept, commands ++ Enum.flat_map(events, &CommandPicker.over_budget/1)}
       end)
 

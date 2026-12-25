@@ -18,7 +18,8 @@ the numbers, but nobody compared them with a limit.
    `Conductor.Core.Capacity` compares each signal with its budget.
 2. **The TechLead hears first.** A signal at 80% of its budget, or with a trend that crosses it within 24 hours, goes on
    the TechLead's to-do list. The Owner hears only of a signal past its budget.
-3. **One message for each crossing.** The Action log keeps the time of each message, so a Deploy sends no second one.
+3. **One message for each crossing.** A signal past its budget stays so until it falls under 90% of it, so a noisy
+   load sends no row of messages. The Action log keeps the time of each message, so a Deploy sends no second one.
 4. **A trend needs samples of 12 hours.** The first minutes of a new container would else give a false warning.
 
 Rejected alternative:
@@ -27,7 +28,6 @@ Rejected alternative:
 
 ## Consequences
 
-- A signal that moves around its budget sends one message at each crossing.
 - A TechLead that does not read a warning gives no `not-acknowledged` item: the Owner hears of the signal past its budget.
 - After a restart, Conductor types each open warning into the TechLead's session once more.
-- A machine that sends no count of its CPU threads has no load signal.
+- A machine that sends no count of its CPU threads has no load signal. An item on the TechLead's list says so.

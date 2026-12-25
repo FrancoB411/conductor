@@ -167,7 +167,7 @@ config :conductor, Conductor.Core.Stops,
 # but `load` is the 15-minute load of a machine for each of its CPU threads. `container` is the memory of a container, of
 # its own limit. Conductor warns the TechLead at 80% of a budget, and tells the Owner past it.
 config :conductor, Conductor.Core.Capacity,
-  budgets: %{memory: 85, swap: 50, disk: 85, load: 0.9, container: 90}
+  budgets: %{memory: 85, swap: 50, disk: 85, load: 1.5, container: 90}
 
 # The HTTP API of the store of the machine metrics on this machine (priv/systemd/conductor-metrics.service, conductor#668).
 config :conductor, Conductor.Adapters.MetricsStore, url: "http://localhost:8428/api/v1"

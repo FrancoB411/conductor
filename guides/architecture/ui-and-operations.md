@@ -150,6 +150,7 @@ Conductor warns of a full machine before the machine fails. Every 10 minutes it 
 
 - "Every capacity signal has a budget": the used memory and swap of each machine, the used disk of each file system, the load for each CPU thread, and the memory of each container that has a limit (kept by `test/conductor/core/capacity_test.exs`).
 - **The TechLead hears of a signal near its budget.** The signal is at 80% of its budget, or its 24-hour trend crosses the budget within the next 24 hours. It leaves the TechLead's to-do list under 75% of the budget, when no such trend is left (kept by `test/features/conductor_669_test.exs`).
+- **A signal with no data does not look healthy.** When the store does not hold the memory, disk or load of a machine, one item on the TechLead's to-do list says so until the data comes (kept by `test/features/conductor_669_test.exs`).
 - "The Owner hears only of a signal past its budget": a warning that the TechLead did not read stays off the Owner's list (kept by `test/conductor/core/to_do_test.exs`).
-- **The Owner gets one message for each crossing of a budget.** A restart sends no second message (kept by `test/laws/one_message_for_each_crossing_test.exs` and `test/conductor/runtime/capacity_recorder_test.exs`).
+- **The Owner gets one message for each crossing of a budget.** The signal stays past its budget until it falls under 90% of it. So a signal that moves around its budget sends one message, and a restart sends no second one (kept by `test/laws/one_message_for_each_crossing_test.exs` and `test/conductor/runtime/capacity_recorder_test.exs`).
 - **A store that does not answer shows on the Owner's list, as each unreachable Sensor does** (kept by `test/features/conductor_669_test.exs`).

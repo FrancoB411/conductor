@@ -27,7 +27,7 @@ defmodule Conductor.Core.ToDo do
     one such item for each Sensor. One read that ends takes the item off.
 
   - **Each capacity signal goes on one list by its state** (conductor#669; `Conductor.Core.Capacity`): a signal near its
-    budget (`:warn`) on the TechLead's list, and a signal past its budget (`:over`) on the Owner's. The Owner hears only
+    budget (`:warn`) or with no data (`:no_data`) on the TechLead's list, and a signal past its budget (`:over`) on the Owner's. The Owner hears only
     of a signal past its budget. Each list holds a signal once at most.
 
   - **The TechLead's list goes into the TechLead's session** (conductor#275): `key/1` names each item, `fingerprint/1`
@@ -203,7 +203,7 @@ defmodule Conductor.Core.ToDo do
 
   @doc """
   The items of the capacity signals of `kept` (`Conductor.Core.Capacity.Crossings.put/3`) on the list of `role`, in order of name:
-  each signal near its budget for the TechLead, and each signal past it for the Owner.
+  each signal near its budget or with no data for the TechLead, and each signal past it for the Owner.
 
       iex> kept = %{"server swap" => %{state: :over, words: "server swap at 80% of 50% (160% of budget)", told: 1}}
       iex> [item] = Conductor.Core.ToDo.capacity(kept, :owner)
@@ -214,9 +214,10 @@ defmodule Conductor.Core.ToDo do
   """
   @spec capacity(Crossings.kept(), role()) :: [capacity_item()]
   def capacity(kept, role) do
-    shown = if role == :owner, do: :over, else: :warn
+    shown = if role == :owner, do: [:over], else: [:warn, :no_data]
 
-    for {signal, %{state: ^shown, words: words}} <- Enum.sort(kept),
+    for {signal, %{state: state, words: words}} <- Enum.sort(kept),
+        state in shown,
         do: %{card: nil, cause: "capacity", waits_on: words, signal: signal}
   end
 

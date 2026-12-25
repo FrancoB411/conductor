@@ -35,7 +35,7 @@ defmodule Conductor.Features.Conductor669Test do
   end
 
   defgiven ~r/^the store of card conductor#668 shows the server at 70% used\z/, _, _context do
-    Store.answer([{:memory, @server, Store.line(70, 70)}])
+    answer([{:memory, @server, Store.line(70, 70)}])
   end
 
   defwhen ~r/^the Capacity Sensor reads the store\z/, _, %{loop: loop} do
@@ -64,7 +64,7 @@ defmodule Conductor.Features.Conductor669Test do
            _,
            _context do
     assert Capacity.budget(:disk) == 85
-    Store.answer([{:disk, @disk, Store.line(40, 66)}])
+    answer([{:disk, @disk, Store.line(40, 66)}])
   end
 
   defthen ~r/^the TechLead's list holds an item that says the disk reaches 85% in about 18 hours\z/,
@@ -80,7 +80,7 @@ defmodule Conductor.Features.Conductor669Test do
 
   defgiven ~r/^the server's swap is 80% used and its budget is 50%\z/, _, _context do
     assert Capacity.budget(:swap) == 50
-    Store.answer([{:swap, @server, Store.line(80, 80)}])
+    answer([{:swap, @server, Store.line(80, 80)}])
   end
 
   defthen ~r/^the Owner's list holds one item for it, and Conductor sends the Owner one message for it\z/,
@@ -109,7 +109,7 @@ defmodule Conductor.Features.Conductor669Test do
   # Scenario: The signal falls back
 
   defgiven ~r/^a warning item for the server's memory\z/, _, %{loop: loop} do
-    Store.answer([{:memory, @server, Store.line(70, 70)}])
+    answer([{:memory, @server, Store.line(70, 70)}])
     assert read(loop) == {:ok, :normal}
     assert [%{signal: "dendral-server memory"}] = capacity(:tech_lead)
     :ok
@@ -119,7 +119,7 @@ defmodule Conductor.Features.Conductor669Test do
           _,
           %{loop: loop} do
     # 75% of 85% is 63.75%.
-    Store.answer([{:memory, @server, Store.line(70, 63)}])
+    answer([{:memory, @server, Store.line(70, 63)}])
     assert read(loop) == {:ok, :normal}
     :ok
   end
@@ -151,6 +151,32 @@ defmodule Conductor.Features.Conductor669Test do
              for(%{cause: "sensor-unreachable"} = item <- items, do: item)
 
     :ok
+  end
+
+  # The TechLead's answer of 2026-12-25: a signal with no data must not look healthy.
+  test "a machine that sends no count of its CPU threads gives one item on the TechLead's list",
+       %{
+         loop: loop
+       } do
+    Store.answer([{:memory, @server, Store.line(10, 10)}, {:disk, @disk, Store.line(10, 10)}])
+    for _read <- 1..2, do: assert(read(loop) == {:ok, :normal})
+
+    assert [%{waits_on: "dendral-server load has no data" <> _}] = capacity(:tech_lead)
+    assert capacity(:owner) == []
+  end
+
+  # The store holds `signals`, and a healthy signal of each other kind that a machine has.
+  defp answer([{kind, _labels, _samples}] = signals) do
+    healthy =
+      for {other, labels, value} <- [
+            {:memory, @server, 10},
+            {:disk, @disk, 10},
+            {:load, @server, 0.1}
+          ],
+          other != kind,
+          do: {other, labels, Store.line(value, value)}
+
+    Store.answer(signals ++ healthy)
   end
 
   # Ticks the loop once, and waits until the StateKeeper has the Facts of the read.

@@ -13,6 +13,9 @@ defmodule Conductor.Inputs.Sensors.Capacity do
   with their last values, until the store has no sample of the last 24 hours. So a warning does not end because the
   machine went down.
 
+  Each machine has a memory, a disk and a load signal. The Fact names each one that the store does not hold, so a signal
+  with no data does not look healthy. A machine with no swap, or with no container, is no lost data.
+
   A query that fails, or a store with no signal at all, sends no Fact, and `read/0` gives the error.
   """
 
@@ -26,11 +29,14 @@ defmodule Conductor.Inputs.Sensors.Capacity do
   # The seconds that the newest sample of a signal may be older than the newest one of its machine: two samples.
   @gone_after 600
 
+  # The kinds that each machine has.
+  @each_machine [:memory, :disk, :load]
+
   @doc "Reads the signals once, and sends them to the StateKeeper as one Fact."
   @spec read() :: :ok | {:error, String.t()}
   def read do
     case signals() do
-      {:ok, [_ | _] = signals} -> StateKeeper.update(%CapacityRead{signals: running(signals)})
+      {:ok, [_ | _] = signals} -> StateKeeper.update(fact(running(signals)))
       {:ok, []} -> failed("the metrics store holds no capacity signal of the last 24 hours")
       {:error, why} -> failed(why)
     end
@@ -39,6 +45,18 @@ defmodule Conductor.Inputs.Sensors.Capacity do
   defp failed(why) do
     Logger.error("The Capacity Sensor could not read: #{why}")
     {:error, why}
+  end
+
+  defp fact(signals) do
+    kinds = MapSet.new(signals, &{&1.host, &1.kind})
+
+    missing =
+      for host <- signals |> Enum.map(& &1.host) |> Enum.uniq() |> Enum.sort(),
+          kind <- @each_machine,
+          not MapSet.member?(kinds, {host, kind}),
+          do: "#{host} #{kind}"
+
+    %CapacityRead{signals: Enum.map(signals, &Map.delete(&1, :host)), missing: missing}
   end
 
   # The signals of each kind, or the error of the first query that fails.
@@ -78,7 +96,7 @@ defmodule Conductor.Inputs.Sensors.Capacity do
 
     for signal <- signals,
         newest(signal) >= newest[signal.host] - @gone_after,
-        do: Map.delete(signal, :host)
+        do: signal
   end
 
   defp newest(%{samples: samples}), do: samples |> List.last() |> elem(0)

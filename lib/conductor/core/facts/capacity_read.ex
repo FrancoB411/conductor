@@ -6,10 +6,12 @@ defmodule Conductor.Core.Facts.CapacityRead do
 
   - `signals`: each signal with its name (`id`), such as `server memory`, its `kind`, the key of its budget, and its
     `samples` of the last 24 hours, each `{Unix seconds, value}`, the oldest first, at least one.
+  - `missing`: the name of each signal that each machine should have and that the store does not hold, such as the load of
+    a machine that sends no count of its CPU threads. Such a signal must not look healthy.
   """
 
-  @type t :: %__MODULE__{signals: [Conductor.Core.Capacity.signal()]}
+  @type t :: %__MODULE__{signals: [Conductor.Core.Capacity.signal()], missing: [String.t()]}
 
   @enforce_keys [:signals]
-  defstruct [:signals]
+  defstruct [:signals, missing: []]
 end

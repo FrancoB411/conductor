@@ -8,7 +8,7 @@ defmodule Conductor.Inputs.Sensors.Capacity.Queries do
   - `disk`: the used share of each file system, in percent. A file system in memory, an image and the driver share of
     WSL are no disk. The space that the file system keeps for root counts as used.
   - `load`: the 15-minute load of each machine, for each of its CPU threads. A machine that sends no
-    `node_cpu_seconds_total` has no load signal, as no other metric tells its CPU threads.
+    `node_cpu_seconds_total` has no load signal, as no other metric tells its CPU threads: the TechLead's list then says so.
   - `container`: the memory in use of each container with a memory limit, in percent of its limit.
   """
 

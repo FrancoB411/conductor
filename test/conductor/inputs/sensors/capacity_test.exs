@@ -29,6 +29,8 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
     StateKeeperReads.capacity()
   end
 
+  defp with_data(signals), do: for({id, %{state: state}} <- signals, state != :no_data, do: id)
+
   defp disk(device, mountpoint),
     do:
       {:disk, %{"host" => "server", "device" => device, "mountpoint" => mountpoint},
@@ -41,7 +43,8 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
         kind <- ["memory", "swap", "disk /"],
         do: assert(Map.has_key?(signals, "#{host} #{kind}"), "no #{host} #{kind}")
 
-    # The server sends no count of its CPU threads, so only the workstation has a load signal.
+    # The server sends no count of its CPU threads, so its load has no data, and no other signal misses any.
+    assert ["dendral-server load data"] = for({id, %{state: :no_data}} <- signals, do: id)
     assert Map.has_key?(signals, "Workstation-1 load")
 
     assert Enum.any?(signals, fn {id, _entry} ->
@@ -63,7 +66,7 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
       disk("/dev/sdb", "/data")
     ])
 
-    assert Map.keys(read()) == ["server disk /", "server disk /data"]
+    assert with_data(read()) == ["server disk /", "server disk /data"]
   end
 
   test "a container that ended leaves, and a machine that sends nothing any more keeps its signals" do
@@ -76,7 +79,7 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
       {:memory, %{"host" => "down"}, ended}
     ])
 
-    assert Map.keys(read()) == ["down memory", "server container new memory"]
+    assert with_data(read()) == ["down memory", "server container new memory"]
   end
 
   test "Zero: a store with no signal is a failed read, and the signals stay as they were" do

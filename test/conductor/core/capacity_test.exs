@@ -22,6 +22,9 @@ defmodule Conductor.Core.CapacityTest do
     for n <- 0..steps, do: {now - (steps - n) * 300, from + (to - from) * n / steps}
   end
 
+  defp put(kept, signals, told, missing \\ []),
+    do: Crossings.put(kept, %{signals: signals, missing: missing}, told)
+
   # The enforced rule of the Card: "Every capacity signal has a budget".
   test "each signal of the Capacity Sensor has a budget, and each budget has a signal" do
     budgets = Application.fetch_env!(:conductor, Capacity)[:budgets]
@@ -41,12 +44,18 @@ defmodule Conductor.Core.CapacityTest do
     end
 
     test "Boundaries: a warning ends only under 75% of the budget" do
-      # 63.75 is 75% of 85.
+      # 63.75 is 75% of 85, and 76.5 is 90% of it.
       for before <- [:warn, :over],
           do: assert(Capacity.state(signal(line(63.75, 63.75)), before) == :warn)
 
       assert Capacity.state(signal(line(63.7, 63.7)), :warn) == :ok
       assert Capacity.state(signal(line(63.75, 63.75)), :ok) == :ok
+    end
+
+    test "Boundaries: a signal past its budget stays so down to 90% of it" do
+      assert Capacity.state(signal(line(76.5, 76.5)), :over) == :over
+      assert Capacity.state(signal(line(76.4, 76.4)), :over) == :warn
+      assert Capacity.state(signal(line(76.5, 76.5)), :warn) == :warn
     end
 
     test "a trend that crosses the budget within 24 hours warns, and a slower one does not" do
@@ -82,6 +91,7 @@ defmodule Conductor.Core.CapacityTest do
 
         cond do
           value > budget -> assert state == :over
+          before == :over and value >= budget * 0.9 -> assert state == :over
           value >= budget * 0.8 -> assert state == :warn
           Capacity.crosses_in(signal) != nil -> assert state == :warn
           before in [:warn, :over] and value >= budget * 0.75 -> assert state == :warn
@@ -96,22 +106,22 @@ defmodule Conductor.Core.CapacityTest do
 
   describe "Crossings.put/3" do
     test "Zero: no signal keeps nothing and gives no Event" do
-      assert Crossings.put(%{}, [], %{}) == {%{}, []}
+      assert put(%{}, [], %{}) == {%{}, []}
     end
 
     test "the same :over signal tells the Owner once, and each new crossing once more" do
       over = signal(line(60, 60, 24) ++ [{@now + 300, 90.0}])
-      {kept, [%CapacityChanged{crossed: [crossing]}]} = Crossings.put(%{}, [over], %{})
+      {kept, [%CapacityChanged{crossed: [crossing]}]} = put(%{}, [over], %{})
       assert crossing.signal == "server memory"
       assert crossing.at == @now + 300
 
       # Three more samples past the budget: nothing new.
       still = signal(over.samples ++ for(n <- 2..4, do: {@now + n * 300, 91.0}))
-      assert {kept, []} = Crossings.put(kept, [still], %{})
+      assert {kept, []} = put(kept, [still], %{})
 
       # It fell back between two reads, and crossed again: the next read sees both.
-      again = signal(still.samples ++ [{@now + 1500, 80.0}, {@now + 1800, 92.0}])
-      assert {_kept, [%{crossed: [%{at: at}]}]} = Crossings.put(kept, [again], %{})
+      again = signal(still.samples ++ [{@now + 1500, 76.0}, {@now + 1800, 92.0}])
+      assert {_kept, [%{crossed: [%{at: at}]}]} = put(kept, [again], %{})
       assert at == @now + 1800
     end
 
@@ -121,51 +131,88 @@ defmodule Conductor.Core.CapacityTest do
 
       # The Owner heard of it 3 days ago, and the signal never fell back.
       told = %{"server memory" => @now - 3 * @day}
-      assert {kept, [%{crossed: []}]} = Crossings.put(%{}, [over], told)
+      assert {kept, [%{crossed: []}]} = put(%{}, [over], told)
       assert kept["server memory"].state == :over
       assert Crossings.untold(kept, [over]) == []
 
       # It fell back after the Owner heard of it: this is a new crossing.
       fell = signal(List.replace_at(line(90, 90), 100, {@now - 188 * 300, 20.0}))
-      assert {_kept, [%{crossed: [_one]}]} = Crossings.put(%{}, [fell], told)
+      assert {_kept, [%{crossed: [_one]}]} = put(%{}, [fell], told)
+    end
+
+    test "a signal that moves around its budget sends one message, also over a restart between 90% and 100% of it" do
+      read = fn samples, value -> samples ++ [{elem(List.last(samples), 0) + 600, value}] end
+      first = line(60, 60) ++ [{@now + 600, 86.0}]
+      {kept, [%{crossed: [%{at: at}]}]} = put(%{}, [signal(first)], %{})
+
+      under = read.(first, 78.0)
+      assert {kept, []} = put(kept, [signal(under)], %{})
+      assert kept["server memory"].state == :over
+      assert {_kept, []} = put(kept, [signal(read.(under, 86.0))], %{})
+
+      # A restart while the signal is at 78%: the Action log tells of the message, so the signal stays `:over`.
+      assert Crossings.untold(%{}, [signal(under)]) == ["server memory"]
+      assert {kept, [%{crossed: []}]} = put(%{}, [signal(under)], %{"server memory" => at})
+      assert kept["server memory"].state == :over
+      assert {_kept, []} = put(kept, [signal(read.(under, 86.0))], %{})
+    end
+
+    test "a signal that rests near its budget for more than a day after it fell back sends a message when it crosses" do
+      {kept, [%{crossed: [_one]}]} = put(%{}, [signal(line(90, 90))], %{})
+      {kept, _events} = put(kept, [signal(line(70, 70, 24, @now + @day))], %{})
+      {kept, _events} = put(kept, [signal(line(80, 80, 24, @now + 3 * @day))], %{})
+      crossed = line(80, 80, 24, @now + 3 * @day) ++ [{@now + 3 * @day + 300, 86.0}]
+      assert {_kept, [%{crossed: [_two]}]} = put(kept, [signal(crossed)], %{})
+    end
+
+    test "a signal with no data is kept under its own name, gives one Event, and leaves when the data comes" do
+      {kept, [%{crossed: []}]} = put(%{}, [], %{}, ["server load"])
+
+      assert %{"server load data" => %{state: :no_data, words: "server load has no data" <> _}} =
+               kept
+
+      assert {^kept, []} = put(kept, [], %{}, ["server load"])
+      load = %{id: "server load", kind: :load, samples: line(0.5, 0.5)}
+      assert {%{"server load" => %{state: :ok}} = kept, [%{crossed: []}]} = put(kept, [load], %{})
+      assert map_size(kept) == 1
     end
 
     test "Exceptions: a failed read of what the Owner heard sends nothing, and the next read asks again" do
       over = signal(line(90, 90))
-      {kept, [%{crossed: []}]} = Crossings.put(%{}, [over], %{"server memory" => :unknown})
+      {kept, [%{crossed: []}]} = put(%{}, [over], %{"server memory" => :unknown})
       assert Crossings.untold(kept, [over]) == ["server memory"]
 
       assert {_kept, [%{crossed: [_one]}]} =
-               Crossings.put(kept, [over], %{"server memory" => nil})
+               put(kept, [over], %{"server memory" => nil})
     end
 
     test "a signal under its budget asks for nothing, and a signal that is gone leaves" do
       ok = signal(line(10, 10))
       assert Crossings.untold(%{}, [ok]) == []
-      {kept, []} = Crossings.put(%{}, [ok], %{})
-      {warned, [%{crossed: []}]} = Crossings.put(kept, [signal(line(70, 70))], %{})
-      assert {%{}, [%{crossed: []}]} = Crossings.put(warned, [], %{})
+      {kept, []} = put(%{}, [ok], %{})
+      {warned, [%{crossed: []}]} = put(kept, [signal(line(70, 70))], %{})
+      assert {%{}, [%{crossed: []}]} = put(warned, [], %{})
     end
 
     test "Many: the words of a load and of a container show their own budget" do
-      load = %{id: "server load", kind: :load, samples: line(0.93, 0.93)}
+      load = %{id: "server load", kind: :load, samples: line(1.62, 1.62)}
 
-      {kept, [%{crossed: [crossing]}]} = Crossings.put(%{}, [load], %{})
+      {kept, [%{crossed: [crossing]}]} = put(%{}, [load], %{})
 
       assert kept["server load"].words ==
-               "server load at 0.93 of 0.9 per CPU thread (103% of budget)"
+               "server load at 1.62 of 1.5 per CPU thread (108% of budget)"
 
-      assert crossing.text =~ "server load at 0.93 of 0.9"
+      assert crossing.text =~ "server load at 1.62 of 1.5"
 
       container = %{id: "server container app memory", kind: :container, samples: line(80, 80)}
-      {kept, _events} = Crossings.put(%{}, [container], %{})
+      {kept, _events} = put(%{}, [container], %{})
 
       assert kept["server container app memory"].words ==
                "server container app memory at 80% of 90% (89% of budget)"
     end
 
     test "Boundaries: a trend that crosses within the hour reads about 1 hour" do
-      {kept, _events} = Crossings.put(%{}, [signal(line(5, 84.9))], %{})
+      {kept, _events} = put(%{}, [signal(line(5, 84.9))], %{})
       assert kept["server memory"].words =~ "reaches 85% in about 1 hour"
       refute kept["server memory"].words =~ "hours"
     end
