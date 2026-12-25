@@ -26,8 +26,8 @@ defmodule Conductor.Architecture.WorkBudgetTest do
   @t0 ~U[2026-12-07 15:00:00Z]
 
   # The value of each argument of a Query after the Scope, by its name in the Query's docs: a Card of the full-size
-  # data, and no period, which reads the newest saved week.
-  @values %{"card" => "conductor#1", "period" => nil}
+  # data, no period, which reads the newest saved week, and each day of the refusals that the table keeps.
+  @values %{"card" => "conductor#1", "period" => nil, "days" => 56}
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)

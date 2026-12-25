@@ -223,6 +223,12 @@ defmodule Conductor.Authorizer.Policy do
       allow role: :tech_lead
     end
 
+    # The Query of the counts of the refusals by rule (conductor#761).
+    action :read_refusals do
+      allow role: :owner
+      allow role: :tech_lead
+    end
+
     # The Query of the Performance measures of a day or a week (conductor#94).
     action :read_measures do
       allow role: :owner

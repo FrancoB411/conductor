@@ -24,6 +24,9 @@ defmodule Conductor.Architecture.OnlyStateKeeperStoresTest do
     # The StateKeeper's helper for the `actions` table, the Action log: only the StateKeeper and its StopRecorder call
     # it (conductor#59).
     "lib/conductor/runtime/state_keeper/action_table.ex",
+    # The StateKeeper's helper for the `refusals` table, the counts of the refusals: only the StateKeeper's
+    # ScoreRecorder calls it (conductor#761).
+    "lib/conductor/runtime/state_keeper/refusal_table.ex",
     # The StateKeeper's helper for the `session_states` table, the state of each AI session from its hooks: only the
     # StateKeeper's SessionStates calls it (conductor#121).
     "lib/conductor/runtime/state_keeper/session_table.ex",

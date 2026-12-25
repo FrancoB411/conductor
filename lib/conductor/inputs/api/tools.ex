@@ -104,6 +104,13 @@ defmodule Conductor.Inputs.API.Tools do
       ]
     },
     %{
+      name: "refusals",
+      kind: :query,
+      action: :read_refusals,
+      args: [days: "how many days to count, today included: a whole number from 1 to 56"],
+      optional: []
+    },
+    %{
       name: "who_am_i",
       kind: :query,
       action: :who_am_i,
