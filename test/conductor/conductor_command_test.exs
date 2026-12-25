@@ -12,6 +12,48 @@ defmodule Conductor.ConductorCommandTest do
   alias Conductor.Test.StartCopy
 
   @moduletag :tmp_dir
+  # Each spelling of a secret that both filters must hide, and what each filter shows (conductor#756). Each value holds
+  # the word "hidden". A new spelling is a new line here.
+  @spellings [
+    # The login header as an entry, with its name in quotes.
+    {~S([{"authorization", "token hidden-1"}, {"id", "7"}]),
+     ~S([{"authorization", [REDACTED]}, {"id", "7"}])},
+    {~S([{~c"authorization", ~c"hidden-1"}]), ~S([{~c"authorization", ~c[REDACTED]}])},
+    {~S({"Authorization": "token hidden-1", "id": 7}),
+     ~S({"Authorization": [REDACTED], "id": 7})},
+    {~S({'Authorization': 'token hidden-1', 'id': 7}),
+     ~S({'Authorization': [REDACTED], 'id': 7})},
+    {~S(%{"authorization" => ["Bearer hidden-1"], "id" => 7}),
+     ~S(%{"authorization" => [[REDACTED]], "id" => 7})},
+    {~S(%{:authorization => "hidden-1", id: 7}), "%{:authorization => [REDACTED], id: 7}"},
+    {~S("authorization": token hidden-1, "id": 7), ~S("authorization": [REDACTED], "id": 7)},
+    {~S({"authorization": "token hidden-1 hidden-2), ~S({"authorization": [REDACTED])},
+    {~S({"authorization", "token hidden-1 hidden-2), ~S({"authorization", [REDACTED])},
+    {~s(%{"authorization" =>\n  "token hidden-1"}), ~s(%{"authorization" =>\n  [REDACTED]})},
+    # A map or a list inside a string that Elixir inspected, once and twice.
+    {~S(got: "%{\"token\" => \"hidden-1\", \"id\" => 7}"),
+     ~S(got: "%{\"token\" => [REDACTED], \"id\" => 7}")},
+    {~S(got: "%{\\\"token\\\" => \\\"hidden 1 hidden-1\\\", \\\"id\\\" => 7}"),
+     ~S(got: "%{\\\"token\\\" => [REDACTED], \\\"id\\\" => 7}")},
+    {~S(got: "[{\"authorization\", \"token hidden-1\"}, {\"id\", 7}]"),
+     ~S(got: "[{\"authorization\", [REDACTED]}, {\"id\", 7}]")},
+    # An escaped quote inside the value.
+    {~S(password: "hidden\"hidden 1" ok), "password: [REDACTED] ok"},
+    {~S(password: 'hidden\'hidden 1' ok), "password: [REDACTED] ok"},
+    {~S('password': "hidden-1\\" ok), "'password': [REDACTED] ok"},
+    {~S(password: "hidden\"hidden-1), "password: [REDACTED]"},
+    {~S({"token": "Bearer hidden-1\"hidden-2", "id": 7}), ~S({"token": [REDACTED], "id": 7})},
+    {~S({"authorization": "token hidden\"hidden-1", "id": 7}),
+     ~S({"authorization": [REDACTED], "id": 7})},
+    {~S(got: "%{\"token\" => \"hidden\\\"hidden 1\", \"id\" => 7}"),
+     ~S(got: "%{\"token\" => [REDACTED], \"id\" => 7}")},
+    {~S(%{"token" => ["hidden 1"], "id" => 7}), ~S(%{"token" => [[REDACTED]], "id" => 7})},
+    # A sentence that names the header stays.
+    {~S(Send "authorization", "accept" and "host".),
+     ~S(Send "authorization", "accept" and "host".)},
+    {"the authorization of the session ended", "the authorization of the session ended"}
+  ]
+
   @attach "Open the TechLead: conductor attach tech-lead"
 
   setup %{tmp_dir: tmp}, do: {:ok, ConductorCommand.setup(tmp)}
@@ -87,6 +129,22 @@ defmodule Conductor.ConductorCommandTest do
 
     assert last_line(out) ==
              "conductor: the start failed: the new copy ended before it held the Lock. Conductor does not work."
+  end
+
+  test "both filters hide each spelling of a secret, and give the same result", ctx do
+    for {line, shown} <- @spellings do
+      assert Redact.redact(line) == shown
+      assert Redact.redact(shown) == shown
+      assert Redact.scan(shown, []) == []
+    end
+
+    # The command shows the last 20 lines of the log, so each start gets a part of the table.
+    for part <- Enum.chunk_every(@spellings, 12) do
+      unit(ctx, StartCopy.crashes(ctx.home, ctx.sessions, Enum.map(part, &elem(&1, 0))))
+      {out, 1} = conductor(ctx, "start")
+      assert out =~ Enum.map_join(part, &(elem(&1, 1) <> "\n"))
+      refute out =~ "hidden"
+    end
   end
 
   test "a start whose copy never takes the Lock fails at the end of the wait", ctx do

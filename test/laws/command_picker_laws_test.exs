@@ -140,10 +140,14 @@ defmodule Conductor.Laws.CommandPickerTest do
             number <- positive_integer(),
             why <- member_of([:done, :off_board, :closed]),
             engineer? <- boolean(),
-            sessions <- uniq_list_of(one_of([nil, integer(1..100_000)]), length: 2),
+            id <- integer(1..100_000),
+            # `nil` or a later session, so the two always differ: a `uniq_list_of` with `nil` in half of its draws
+            # raised TooManyDuplicatesError at random (conductor#756).
+            other <- one_of([nil, map(integer(1..100_000), &(id + &1))]),
             max_runs: LawCases.max_runs(500)
           ) do
       card = "conductor##{number}"
+      sessions = [id, other]
       picked = CommandPicker.stop(%WorkEnded{card: card, why: why, engineer?: engineer?})
 
       [first, second] =

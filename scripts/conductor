@@ -78,12 +78,30 @@ lock_line() { holder_line || echo "conductor: no copy holds the Lock: Conductor 
 # Hides each secret and the home folder in the lines of a log. The forms are those of Conductor.Core.Helpers.Redact,
 # which needs Elixir; test/conductor/conductor_command_test.exs runs both on the same lines and asks for the same
 # result. The moduledoc of Redact names the rare lines of which this one hides more.
+# A value in quotes opens with n backslashes and a quote, and the rules read n = 0, 1 and 3: a plain text, an inspected
+# string, and a string inspected twice (conductor#756). Inside the value, 2n+1 backslashes before the quote are an
+# escaped quote. `sed -z` reads the whole text at once, so a value on the line after its name is hidden too.
 hide_secrets() {
-  local line
-  LC_ALL=C sed -E \
-    -e 's/\b(Authorization[[:space:]]*:[[:space:]]*).*/\1[REDACTED]/I' \
+  local line n q unit s='[[:space:]]*' quoted='' open='' pre='((\[|~c)*)' q1="\\\\*[\"']"
+  local word="([^[:space:]\"',;&\\\\]|\\\\+[^[:space:]\"',;&\\\\])[^[:space:]\"',;&]*"
+  for n in 0 1 3; do
+    for q in '"' "'"; do
+      # An escaped backslash, an escaped quote, or backslashes before another sign.
+      unit="\\\\{$((2 * n + 2))}|\\\\{$((2 * n + 1))}$q|\\\\{1,$((2 * n + 1))}"
+      quoted+="|\\\\{$n}$q([^\\\\$q\n]|${unit}[^\\\\$q\n])*\\\\{$n}$q"
+      # A value with no closing quote.
+      open+="|\\\\{$n}$q([^[:space:]\"',;&\\\\]|${unit}[^[:space:]\"',;&\\\\])+\\\\*"
+    done
+  done
+  quoted=${quoted#|}
+  LC_ALL=C sed -zE \
+    -e 's/\b(Authorization[[:space:]]*:[^[:graph:]\n]*)[^[:space:]][^\n]*/\1[REDACTED]/Ig' \
+    -e "s/([[{](~c)?${q1}Authorization$q1$s,$s$pre)($quoted)/\1[REDACTED]/Ig" \
+    -e "s/([[{](~c)?${q1}Authorization$q1$s,$s$pre)$q1[^\n]+/\1[REDACTED]/Ig" \
+    -e "s/(Authorization($q1$s(=>|:)|$s=>)$s)($pre($quoted)|((Bearer|Basic|token)[[:blank:]]+)?$word)/\1\5[REDACTED]/Ig" \
+    -e "s/(Authorization($q1$s(=>|:)|$s=>)$s$pre)$q1[^\n]+/\1[REDACTED]/Ig" \
     -e 's/\b(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+\/=-]*[0-9._~+\/=-][A-Za-z0-9._~+\/=-]*[A-Za-z0-9=]/\1 [REDACTED]/g' \
-    -e 's/((token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*"?[[:space:]]*(=>|[=:])[[:space:]]*)("[^"]*"|'\''[^'\'']*'\''|["'\'']?[^[:space:]"'\'',;&]+)/\1[REDACTED]/Ig' \
+    -e "s/((token|secret|password|passwd|api_?key|key_base)[A-Za-z0-9_.-]*($q1)?$s(=>|[=:])$s)($pre($quoted$open)|$word)/\1\6[REDACTED]/Ig" \
     -e 's/(\b[a-z][a-z0-9+.-]*:\/\/[^[:space:]:\/@]+:)[^[:space:]@\/]+@/\1[REDACTED]@/Ig' |
     while IFS= read -r line; do printf '%s\n' "${line//"$HOME"/\~}"; done
 }
