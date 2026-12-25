@@ -67,6 +67,57 @@ defmodule Conductor.Runtime.StateKeeper.CapacityRecorderTest do
     assert [_one] = messages()
   end
 
+  # The samples of the day that ends `days` after the first read, all at `value`.
+  defp day(days, value), do: later(days * 24 * 60, Store.line(value, value))
+
+  test "a new crossing sends a message after a restart, also when the signal fell back more than 24 hours ago" do
+    send_read(later(0))
+    assert [_one] = messages()
+
+    # The swap fell back. Three days later its samples show only values between 90% and 100% of its budget.
+    send_read(day(1, 20))
+    restart()
+    send_read(day(4, 48))
+    assert messages() == []
+    assert {:ok, []} = StateKeeper.to_do(:owner)
+
+    # It crosses again after one more restart, and the samples do not show the fall back.
+    restart()
+    send_read(day(5, 80))
+    assert [_two] = messages()
+
+    # The new message counts over a restart.
+    restart()
+    send_read(day(7, 80))
+    assert messages() == []
+  end
+
+  test "a signal that fell back while Conductor was down sends a message at its next crossing, after one more restart" do
+    send_read(later(0))
+    assert [_one] = messages()
+
+    restart()
+    send_read(day(1, 20))
+    restart()
+    send_read(day(4, 80))
+    assert [_two] = messages()
+  end
+
+  @tag :capture_log
+  test "a failed write of a fall back runs again at the next read" do
+    send_read(later(0))
+    assert [_one] = messages()
+
+    Repo.query!("ALTER TABLE actions RENAME TO actions_away")
+    send_read(day(1, 20))
+    Repo.query!("ALTER TABLE actions_away RENAME TO actions")
+    send_read(later(24 * 60 + 10, Store.line(20, 20)))
+
+    restart()
+    send_read(day(4, 80))
+    assert [_two] = messages()
+  end
+
   @tag :capture_log
   test "a failed read of the Action log sends no message, and the next read sends it" do
     Repo.query!("ALTER TABLE actions RENAME TO actions_away")

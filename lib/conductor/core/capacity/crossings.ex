@@ -30,22 +30,36 @@ defmodule Conductor.Core.Capacity.Crossings do
         }
 
   @doc """
-  The names of the signals of `signals` that may still be past their budget from before a restart, as `kept` does not
-  know them: the StateKeeper reads the time of the newest message to the Owner about each from its Action log, and gives
-  it to `put/3`. So a restart sends no second message.
+  The names of the signals of `signals` whose message to the Owner `kept` does not know, as after a restart: the
+  StateKeeper reads the time of the message that still counts for each from its Action log, and gives it to `ended/3` and
+  `put/3`. So a restart sends no second message. A signal under its budget counts too: it may have fallen back while
+  Conductor was down, and `ended/3` must tell that while the samples still show it.
   """
   @spec untold(kept(), [Capacity.signal()]) :: [String.t()]
   def untold(kept, signals) do
-    for %{id: id, kind: kind} = signal <- signals,
-        {_at, value} = Capacity.newest(signal),
-        not Capacity.fell_back?(kind, value),
+    for %{id: id} <- signals,
         not match?(%{^id => %{told: told}} when told != :unknown, kept),
         do: id
   end
 
   @doc """
+  Each signal of `signals` whose message to the Owner counts no more, with the time of the first sample after the message
+  that fell back under 90% of the budget. `kept` and `told` are those of `put/3`.
+
+  The samples hold 24 hours only. So the StateKeeper writes each fall back into its Action log, and the old message does
+  not count again after a later restart.
+  """
+  @spec ended(kept(), [Capacity.signal()], %{String.t() => integer() | nil | :unknown}) ::
+          [{String.t(), integer()}]
+  def ended(kept, signals, told) do
+    for %{id: id} = signal <- signals,
+        at = fell_back_at(signal, told(kept[id], told[id])),
+        do: {id, at}
+  end
+
+  @doc """
   What to keep of `read`, the newest read, after `kept`, and the Event of the read, none when nothing changed. `told`
-  holds the time of the newest message about each signal of `untold/2`: nil for never, `:unknown` for a read that failed.
+  holds the time of the message that still counts for each signal of `untold/2`: nil for none, `:unknown` for a read that failed.
 
   A signal past its budget gives a message when the Owner got none since the signal last fell back under 90% of its
   budget. A signal that fell back and crossed again between two reads counts too. While the time is unknown, no message
@@ -102,13 +116,16 @@ defmodule Conductor.Core.Capacity.Crossings do
   defp told(_before, told), do: told
 
   # A message counts until a sample after it fell back.
-  defp still_told(%{kind: kind, samples: samples}, told) when is_integer(told) do
-    if Enum.any?(samples, fn {at, value} -> at > told and Capacity.fell_back?(kind, value) end),
-      do: nil,
-      else: told
+  defp still_told(signal, told), do: if(fell_back_at(signal, told), do: nil, else: told)
+
+  # The time of the first sample after the message at `told` that fell back: nil for none, or for no message.
+  defp fell_back_at(%{kind: kind, samples: samples}, told) when is_integer(told) do
+    Enum.find_value(samples, fn {at, value} ->
+      if at > told and Capacity.fell_back?(kind, value), do: at
+    end)
   end
 
-  defp still_told(_signal, told), do: told
+  defp fell_back_at(_signal, _told), do: nil
 
   # A signal whose message still counts is `:over`, also after a restart. One that fell back between two reads is not.
   defp state_before(told, _before) when is_integer(told), do: :over

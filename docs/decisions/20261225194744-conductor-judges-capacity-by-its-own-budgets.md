@@ -19,8 +19,11 @@ the numbers, but nobody compared them with a limit.
 2. **The TechLead hears first.** A signal at 80% of its budget, or with a trend that crosses it within 24 hours, goes on
    the TechLead's to-do list. The Owner hears only of a signal past its budget.
 3. **One message for each crossing.** A signal past its budget stays so until it falls under 90% of it, so a noisy
-   load sends no row of messages. The Action log keeps the time of each message, so a Deploy sends no second one.
-4. **A trend needs samples of 12 hours.** The first minutes of a new container would else give a false warning.
+   load sends no row of messages. The Action log keeps the time of each message and of each fall back. So a Deploy
+   sends no second message, and a new crossing always sends its own.
+4. **The start budget of the load is 1.5 for each CPU thread.** The TechLead chose it on 2026-12-25. The load of
+   Workstation-1 passes 0.9 in normal work, while several Engineers and CI run.
+5. **A trend needs samples of 12 hours.** The first minutes of a new container would else give a false warning.
 
 Rejected alternative:
 

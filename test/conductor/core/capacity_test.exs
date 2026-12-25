@@ -186,10 +186,29 @@ defmodule Conductor.Core.CapacityTest do
                put(kept, [over], %{"server memory" => nil})
     end
 
-    test "a signal under its budget asks for nothing, and a signal that is gone leaves" do
+    test "ended/3 gives the first fall back after the message, once, also for a signal under its budget" do
+      told = %{"server memory" => @now}
+
+      fell =
+        signal([{@now - 300, 10.0}, {@now + 300, 76.5}, {@now + 600, 20.0}, {@now + 900, 9.0}])
+
+      assert Crossings.ended(%{}, [fell], told) == [{"server memory", @now + 600}]
+
+      {kept, _events} = put(%{}, [fell], told)
+      assert Crossings.ended(kept, [fell], %{}) == []
+
+      # No fall back, no message, or an unknown one: nothing ended.
+      assert Crossings.ended(%{}, [signal(line(90, 90))], told) == []
+
+      for none <- [nil, :unknown],
+          do: assert(Crossings.ended(%{}, [fell], %{"server memory" => none}) == [])
+    end
+
+    test "Conductor asks once for a signal under its budget, and a signal that is gone leaves" do
       ok = signal(line(10, 10))
-      assert Crossings.untold(%{}, [ok]) == []
+      assert Crossings.untold(%{}, [ok]) == ["server memory"]
       {kept, []} = put(%{}, [ok], %{})
+      assert Crossings.untold(kept, [ok]) == []
       {warned, [%{crossed: []}]} = put(kept, [signal(line(70, 70))], %{})
       assert {%{}, [%{crossed: []}]} = put(warned, [], %{})
     end
