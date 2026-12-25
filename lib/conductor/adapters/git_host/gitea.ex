@@ -881,9 +881,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   With no link, an open pull request on the Card's branch (`*/<n>-*` or `<n>-*`, ADR 0015) is `unlinked`: the Card has
   no pull request (`number` nil), and `unlinked` names the one that Gitea does not link, nil for none.
 
-  `timeline` holds the comments and the moves of the Card, from the same read of its timeline (conductor#740). Gitea
-  writes a `project_board` item at each move into a column, and a `project` item when an issue enters or leaves a
-  project. Neither names the column.
+  `timeline` holds the comments, the moves and the label changes of the Card, from the same read of its timeline
+  (conductor#740, conductor#759). Gitea writes a `project_board` item at each move into a column, and a `project` item
+  when an issue enters or leaves a project. Neither names the column. It writes a `label` item when a label comes, with
+  the body "1", and when a label goes, with an empty body. The item gives the label its name of today.
 
   The CI result counts only the statuses that a Gitea Actions job wrote (conductor#103), and never a status that
   Conductor posted, whose context starts with `conductor/` (conductor#54). A status that a person or a
@@ -902,19 +903,21 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     with {:ok, items} <- timeline(card),
          {:ok, pull} <- linked_pull(card, items),
          {:ok, read} <- if(pull, do: with_push(card, pull), else: unlinked(card)),
-         do: {:ok, Map.put(read, :timeline, comments_and_moves(items))}
+         do: {:ok, Map.put(read, :timeline, history(items))}
   end
 
-  # The comments and the moves of a timeline, oldest first (`GitHost.pull_request/1`).
-  defp comments_and_moves(items) do
+  # The comments, the moves and the label changes of a timeline, oldest first (`GitHost.pull_request/1`).
+  defp history(items) do
     items
-    |> Enum.filter(&comment_or_move?/1)
-    |> Enum.map(fn %{"type" => type, "user" => %{"login" => login}} = item ->
-      %{by: login, comment: if(type == "comment", do: item["body"])}
-    end)
+    |> Enum.filter(&history_item?/1)
+    |> Enum.map(&history_item(&1["type"], &1["user"]["login"], &1))
   end
 
-  defp comment_or_move?(%{"type" => type}), do: type in ~w(comment project project_board)
+  defp history_item?(%{"type" => type}), do: type in ~w(comment project project_board label)
+
+  defp history_item("label", login, item), do: %{by: login, label: item["label"]["name"]}
+  defp history_item("comment", login, item), do: %{by: login, comment: item["body"]}
+  defp history_item(_move, login, _item), do: %{by: login, comment: nil}
 
   defp with_ci(card, pull) do
     {repo, _number} = parse(card)

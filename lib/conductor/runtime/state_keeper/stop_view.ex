@@ -219,6 +219,7 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
       engineer: known.engineers[card],
       green_since: known.green[card],
       irreversible?: irreversible?(facts),
+      label_off: label_off(card, facts),
       merge_budget: known.merge_budget,
       conductor_error: failed_text(current(known.errors[card], pull_request)),
       stopped_at: stopped_at(known.cards[card]),
@@ -300,11 +301,17 @@ defmodule Conductor.Runtime.StateKeeper.StopView do
   defp merged?(%{head: head}, merged), do: head == merged
   defp merged?(nil, _merged), do: true
 
-  # True when the Card has the label that marks it irreversible, and the Owner has not granted its merge: it waits on
-  # the Owner (conductor#94). After the grant, Conductor merges it as a reversible Card (conductor#652).
+  # True when the Card has or ever had the label that marks it irreversible (conductor#759), and the Owner has not
+  # granted its merge: it waits on the Owner (conductor#94). After the grant, Conductor merges it as a reversible Card
+  # (conductor#652).
   defp irreversible?(%{approved: %{merge: true}}), do: false
-  defp irreversible?(%{card: %Card{labels: labels}}), do: Card.irreversible?(labels)
-  defp irreversible?(_facts), do: false
+  defp irreversible?(facts), do: facts[:irreversible] == true
+
+  # The Card, when it is `irreversible?` and the label went off it (conductor#759); else nil.
+  defp label_off(card, %{card: %Card{labels: labels}} = facts),
+    do: if(irreversible?(facts) and not Card.irreversible?(labels), do: card)
+
+  defp label_off(_card, _facts), do: nil
 
   # The time from which the start budget of the Card's Engineer runs (conductor#533): the start that Conductor queued,
   # moved later by the time that the API refused the Engineer's hooks (conductor#649). The API refuses them from the

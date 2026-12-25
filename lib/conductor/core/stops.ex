@@ -52,9 +52,9 @@ defmodule Conductor.Core.Stops do
      `CodeReviewPassed` with Fail: `tech-lead-decision` (conductor#165, conductor#650). The TechLead reads the review
      and decides. An Irreversible Card with no grant of its merge stops its walk at `Reversible` with Wait, in Build:
      `owner-decision`, the Owner's own approval (conductor#652).
-  8. The Card is in Review, its CI is green, and it has the label `change/irreversible` with no grant of its merge:
-     `owner-decision` from the green CI. Only the Owner approves the merge of an irreversible Card, so it gets no
-     merge budget (conductor#94, conductor#652).
+  8. The Card is in Review, its CI is green, and it has or had the label `change/irreversible` (conductor#759) with no
+     grant of its merge: `owner-decision` from the green CI. Only the Owner approves the merge of an irreversible Card,
+     so it gets no merge budget (conductor#94, conductor#652).
   9. The Card is in Review, its CI is green, and nobody merged it within the merge budget: `merge-not-run`. A merge
      that Conductor ran comes first (`merged?`, conductor#491): the Card then waits on nothing, before the GitHost
      Sensor reads the merge, and has no `merge-not-run`, `owner-decision` or `no-reason` Stop. The job queue holds the
@@ -283,8 +283,9 @@ defmodule Conductor.Core.Stops do
   - `unreported`: the required checks with no status on the newest commit of a Card in Build. It holds that commit
     and the time "No CI started after" passes for it. It is `:unknown` when the required checks name an older commit
     than the pull request's head.
-  - `irreversible?`: whether the Card has the label `change/irreversible` and the Owner has not granted its merge
-    (conductor#652).
+  - `irreversible?`: whether the Card has or ever had the label `change/irreversible` (conductor#759), and the Owner has
+    not granted its merge (conductor#652).
+  - `label_off`: the Card, when it is `irreversible?` and the label went off it (conductor#759).
   - `merge_budget`: the merge budget in seconds from the merges that Gitea holds (`merge_budget/1`). 10 minutes when
     it is missing. `:unknown` before the Measures Sensor reads them (conductor#537).
   - `waiting?`: whether the newest Build queue holds the Card, so it waits its turn for an Engineer. `:unknown`
@@ -323,6 +324,7 @@ defmodule Conductor.Core.Stops do
           optional(:blockers) => [blocker()],
           optional(:unreported) => unreported() | :unknown | nil,
           optional(:irreversible?) => boolean(),
+          optional(:label_off) => String.t() | nil,
           optional(:merge_budget) => pos_integer() | :unknown,
           optional(:waiting?) => boolean() | :unknown,
           optional(:place) => non_neg_integer() | nil,
@@ -1041,6 +1043,16 @@ defmodule Conductor.Core.Stops do
     if asking?(view.engineer), do: text(nil, view), else: String.slice(step, 0, @text_length)
   end
 
+  # The Irreversible label went off a Card that waits on the Owner's grant of its merge (conductor#759): the text says
+  # so, and names the line that ends the wait. An open dialog of the Engineer keeps its own text.
+  defp text("owner-decision", %{label_off: card} = view) when is_binary(card) do
+    if asking?(view.engineer),
+      do: text(nil, view),
+      else:
+        "The Irreversible label went off this Card. Conductor still merges it only on the Owner's line " <>
+          "\"merge #{card}\"."
+  end
+
   # An Engineer's open question (conductor#650): the TechLead's to-do list quotes it, unless the Engineer's turn ended
   # on an API error, which its own text names (conductor#746).
   defp text("tech-lead-decision", %{question: question, engineer: engineer} = view)
@@ -1073,15 +1085,21 @@ defmodule Conductor.Core.Stops do
   defp last_command(_view), do: "."
 
   # The new text of an open `conductor-error` Stop whose failed Command or error changed, of an open `merge-waiting`
-  # Stop whose place changed (conductor#548), and of an open `engineer-waiting` Stop whose place in the build queue
-  # changed (conductor#575); no change for any other Stop.
+  # Stop whose place changed (conductor#548), of an open `engineer-waiting` Stop whose place in the build queue
+  # changed (conductor#575), and of an open `owner-decision` Stop whose Card lost its Irreversible label
+  # (conductor#759); no change for any other Stop.
   defp new_text(%{cause: cause} = open, view)
-       when cause in ["conductor-error", "merge-waiting", "engineer-waiting"] do
-    text = text(cause, view)
-    if text == Map.get(open, :text), do: [], else: [{:text, text}]
-  end
+       when cause in ["conductor-error", "merge-waiting", "engineer-waiting"],
+       do: changed_text(open, text(cause, view))
+
+  defp new_text(%{cause: "owner-decision" = cause} = open, %{label_off: card} = view)
+       when is_binary(card),
+       do: changed_text(open, text(cause, view))
 
   defp new_text(_open, _view), do: []
+
+  defp changed_text(open, text),
+    do: if(text == Map.get(open, :text), do: [], else: [{:text, text}])
 
   # Who or what ended `open`: the Engineer, which moved past the refusal of a `guard-refused` Stop (conductor#512); the
   # sender of the prompt that started a turn; the Owner, who answered the dialog of an

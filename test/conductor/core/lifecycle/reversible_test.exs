@@ -6,7 +6,10 @@ defmodule Conductor.Core.Lifecycle.ReversibleTest do
   """
 
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
+  alias Conductor.Core.Approval
+  alias Conductor.Core.Facts
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.PullRequest
@@ -72,6 +75,38 @@ defmodule Conductor.Core.Lifecycle.ReversibleTest do
              approved: Map.delete(granted, :merge),
              pull_request: @open
            }) == :wait
+  end
+
+  # conductor#759: once Irreversible, the Owner approves the merge, whoever takes the label off.
+  test "a Card whose Irreversible label went off waits on the Owner's grant of its merge" do
+    off = %{card: %Card{card: "c#1", labels: []}, irreversible: true, pull_request: @open}
+    granted = %{key: "approved:1", story: "s", irreversible: false, named: [], merge: true}
+
+    assert Reversible.check(off) == :wait
+    assert Reversible.check(Map.put(off, :approved, Map.delete(granted, :merge))) == :wait
+    assert Reversible.check(Map.put(off, :approved, granted)) == :pass
+    assert Reversible.check(%{off | pull_request: %{@open | merged: true}}) == :pass
+  end
+
+  # Any order of label changes that holds the label once, whichever account made them (conductor#759).
+  property "no order of label changes with the Irreversible label once passes Reversible without a grant" do
+    label = member_of([@irreversible, "Building", "change/reversible", "irreversible"])
+
+    check all(
+            before <- list_of(label, max_length: 5),
+            later <- list_of(label, max_length: 5),
+            by <- member_of(["conductor", "the-owner"]),
+            now <- member_of([[], ["Building"], [@irreversible]])
+          ) do
+      history = for name <- before ++ [@irreversible | later], do: %{by: by, label: name}
+
+      facts =
+        %{column: "Build", pull_request: @open}
+        |> Facts.put(%Card{card: "c#1", labels: now})
+        |> Facts.put(Approval.marker("c#1", [], history))
+
+      assert Reversible.check(facts) == :wait
+    end
   end
 
   test "an Irreversible Card whose every other Check passes stops at Reversible, with no merge" do
