@@ -36,7 +36,8 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
     "ci_log" => :read_ci_log,
     "action_log" => :read_action_log,
     "punch_list" => :read_punch_list,
-    "measures" => :read_measures
+    "measures" => :read_measures,
+    "refusals" => :read_refusals
   }
 
   setup tags do
@@ -98,7 +99,7 @@ defmodule Conductor.Inputs.API.MCPRouteTest do
 
     assert Enum.sort(names(tech_lead)) ==
              ~w(action_log approve_merge card ci_log link_blocker measures move_into_build punch_list put_in_draft refactor_list
-                restart_engineer restart_tech_lead run_check_again set_setting to_do unlink_blocker who_am_i)
+                refusals restart_engineer restart_tech_lead run_check_again set_setting to_do unlink_blocker who_am_i)
 
     assert Enum.sort(names(engineer)) == ~w(card ci_log who_am_i)
   end

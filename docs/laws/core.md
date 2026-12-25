@@ -595,6 +595,14 @@ after a restart, while the Owner moves the Card no more
 - Check: property test (`test/laws/lifecycle_laws_test.exs`). Why: the rule spans many reads and restarts in any order,
   and Lynx does not translate `Enum` and `Regex`.
 
+**Law 5.2.8. Once Irreversible, the Owner approves the merge.** For any order of label changes by any account, the
+Owner's moves, Conductor's reads and its restarts: `Reversible` gives Wait to a Card that had the label
+`change/irreversible` once and has no grant of its merge, and Pass to a Card that never had it
+([conductor#759](https://git.dendral.net/dendral/conductor/issues/759)).
+- Where: `approval.ex`, `irreversible?/1` and `marker/3`; `reversible.ex`.
+- Check: property test (`test/laws/lifecycle_laws_test.exs`). Why: the rule spans many reads and restarts in any order,
+  and Lynx does not translate `Enum` and `Regex`.
+
 ---
 
 ## 6. The code review
@@ -871,11 +879,12 @@ with `drawn: ""`; two Facts with equal `cards` render one text; the fingerprint 
 
 **Law 9.1.2. The secret value of each form is gone from the result.** For any secret value `s` of the signs each form
 allows, and any surrounding text: `redact/1` of the text with `Bearer s`, `Basic s`, `Authorization: s`,
-`Authorization: token s`, `TOKEN=s`, `"api_key": "s"`, `%{"token" => "s"}`, `?token=s` or
+`Authorization: token s`, `{"authorization", "s"}`, `TOKEN=s`, `"api_key": "s"`, `%{"token" => "s"}`, `?token=s` or
 `https://u:s@h/` does not contain `s`, and the text around it is unchanged.
 - Where: `rules/0` of `redact.ex`.
 - Check: property test, `test/conductor/core/helpers/redact_test.exs`. Why: the Owner reads the result in the
   to-do list; a generator of values from each rule's own sign class is the proof that no value of that class leaks (the five doctests list one each).
+- A quote of these forms can have backslashes before it, and a value in quotes can hold an escaped quote (conductor#756).
 - Limit, not a bug: a value with a sign the form does not allow is cut at that sign: `redact("TOKEN=ab,cd;ef&gh")`
   gives `"TOKEN=[REDACTED],cd;ef&gh"`. The doc says a secret of no listed form stays; the law's generator uses the
   rule's class.

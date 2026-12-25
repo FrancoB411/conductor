@@ -3,6 +3,7 @@ defmodule Conductor.Runtime.StopViewTest do
   # of its Stops counts it as reversible, so no `owner-decision` Stop holds it.
   use ExUnit.Case, async: true
 
+  alias Conductor.Core.Facts
   alias Conductor.Core.Facts.Card
   alias Conductor.Runtime.StateKeeper.StopView
 
@@ -27,14 +28,39 @@ defmodule Conductor.Runtime.StopViewTest do
       started: %{}
     }
 
-  defp irreversible?(facts), do: StopView.of(@card, known(facts)).irreversible?
+  # The view of the Card in Build with `labels`, whose approval marker gives `marker`.
+  defp view(labels, marker) do
+    facts =
+      %{column: "Build"}
+      |> Facts.put(%Card{card: @card, labels: labels})
+      |> Facts.put(marker)
+
+    StopView.of(@card, known(facts))
+  end
+
+  # The approval marker Fact of an approval with the Irreversible label, or with none.
+  defp marker(irreversible, merge \\ []) do
+    approval =
+      Map.new([key: "approved:1", story: "s", irreversible: irreversible, named: []] ++ merge)
+
+    %{card: @card, approval: approval, reported: [], moves: 1, irreversible: irreversible}
+  end
 
   test "an Irreversible Card waits on the Owner until the Owner grants its merge" do
-    card = %Card{card: @card, labels: ["change/irreversible"]}
-    approved = %{key: "approved:1", story: "s", irreversible: true, named: []}
+    label = ["change/irreversible"]
+    assert %{irreversible?: true, label_off: nil} = view(label, marker(true))
+    assert %{irreversible?: false, label_off: nil} = view(label, marker(true, merge: true))
+    assert %{irreversible?: false, label_off: nil} = view([], marker(false))
+  end
 
-    assert irreversible?(%{card: card, approved: approved})
-    refute irreversible?(%{card: card, approved: Map.put(approved, :merge, true)})
-    refute irreversible?(%{card: %Card{card: @card, labels: []}, approved: approved})
+  # conductor#759: the view names the Card, so the text of its Stop says that the label went off.
+  test "a Card whose Irreversible label went off waits on the Owner until the Owner grants its merge" do
+    assert %{irreversible?: true, label_off: @card} = view([], marker(true))
+    assert %{irreversible?: false, label_off: nil} = view([], marker(true, merge: true))
+  end
+
+  test "a Card with no Facts waits on no Owner" do
+    assert %{irreversible?: false, label_off: nil} =
+             StopView.of(@card, %{known(%{}) | cards: %{}})
   end
 end

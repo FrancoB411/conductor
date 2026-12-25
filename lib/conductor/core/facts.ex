@@ -43,6 +43,10 @@ defmodule Conductor.Core.Facts do
   After each Fact, the Card's `:approved` Fact records the Owner's approval when the move into Build comes
   (`Conductor.Core.Approval.approve/1`, conductor#84): the approved inputs, from the approval marker once it counts.
   `:withdrawn` holds the key of an approval marker that a read of the Card in Draft withdrew.
+
+  `:irreversible` is true when the Card has or ever had the Irreversible label
+  (`Conductor.Core.Approval.irreversible?/1`, conductor#759), for the Check `Reversible`, which calls no module. A Card
+  that never had it has no `:irreversible` key, so its Facts stay as before.
   """
 
   alias Conductor.Core.Approval
@@ -60,6 +64,7 @@ defmodule Conductor.Core.Facts do
           optional(:approved) => Approval.inputs(),
           optional(:approval_marker) => Approval.marker(),
           optional(:withdrawn) => String.t(),
+          optional(:irreversible) => true,
           optional(:spec) => [String.t()],
           optional(:smoke) => true,
           optional(:column) => String.t() | nil,
@@ -155,7 +160,15 @@ defmodule Conductor.Core.Facts do
   recorded when the move into Build comes.
   """
   @spec put(t(), fact()) :: t()
-  def put(facts, fact), do: facts |> put_fact(fact) |> Approval.approve()
+  def put(facts, fact),
+    do: facts |> put_fact(fact) |> Approval.approve() |> put_irreversible()
+
+  # `:irreversible` true once the Card had the Irreversible label, and no such key otherwise (conductor#759).
+  defp put_irreversible(facts) do
+    if Approval.irreversible?(facts),
+      do: Map.put(facts, :irreversible, true),
+      else: Map.delete(facts, :irreversible)
+  end
 
   defp put_fact(facts, %Card{} = card),
     do: facts |> Map.put(:card, card) |> put_spec() |> put_smoke()

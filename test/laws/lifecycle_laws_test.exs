@@ -35,6 +35,10 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     over a restart. No Irreversible Card passes `Reversible` without a grant of its merge that is newer than its last
     move to Draft, with a restart at any step, and whether or not Conductor read the Card in Draft. A grant with no
     later move of the Owner still counts after a restart.
+  - `OnceIrreversibleTheOwnerApproves` (conductor#759; docs/laws/core.md, Law 5.2.8): once Irreversible, the Owner
+    approves the merge. No order of label changes, by any account, makes `Reversible` pass a Card that had the label
+    once and has no grant of its merge, with a restart or a move at any step. A Card that never had the label passes. The
+    walk of a Card whose label went off is the walk of the same Card with the label.
   """
 
   use ExUnit.Case, async: true
@@ -284,8 +288,16 @@ defmodule Conductor.Laws.LifecycleLawsTest do
       {walk, _results} = Lifecycle.walk(card, waiting, saved)
       refute match?(%{check: MasterCurrent}, walk), inspect(walk)
 
-      # Where the walk of the same Card with no label reaches MasterCurrent, the Irreversible Card waits at Reversible.
-      unlabeled = Facts.put(waiting, %Card{card: card, body: @valid_text, labels: []})
+      # An account takes the label off: the walk stays the same (conductor#759, `OnceIrreversibleTheOwnerApproves`).
+      history = Approval.marker(card, [], [%{by: "any", label: "change/irreversible"}])
+      no_label = %Card{card: card, body: @valid_text, labels: []}
+      label_off = waiting |> Facts.put(history) |> Facts.put(no_label)
+      {walk_off, _results} = Lifecycle.walk(card, label_off, saved)
+      assert walk_off == walk
+
+      # Where the walk of the same Card that never had the label reaches MasterCurrent, the Irreversible Card waits at
+      # Reversible.
+      unlabeled = waiting |> never_irreversible() |> Facts.put(no_label)
       {walk_unlabeled, _results} = Lifecycle.walk(card, unlabeled, saved)
 
       if match?(%{check: MasterCurrent}, walk_unlabeled),
@@ -350,6 +362,12 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     do: %{facts | approved: Map.delete(approved, :merge)}
 
   defp without_merge_grant(facts), do: facts
+
+  # `facts` whose approval holds no Irreversible label; facts with no approval stay as they are.
+  defp never_irreversible(%{approved: %{} = approved} = facts),
+    do: %{facts | approved: %{approved | irreversible: false}}
+
+  defp never_irreversible(facts), do: facts
 
   # `facts` with an open pull request whose CI passed on `head`, with every required check of `head` reported, and
   # that lacks a commit of master.
@@ -539,6 +557,69 @@ defmodule Conductor.Laws.LifecycleLawsTest do
 
   defp write(world, by, comment),
     do: %{world | history: world.history ++ [%{by: by, comment: comment}]}
+
+  #   Rule: Once Irreversible, the Owner approves the merge (conductor#759; docs/laws/core.md, Law 5.2.8)
+  #     Given any order of label changes by any account, moves of the Owner, reads of Conductor and its restarts
+  #     When Conductor reads the Card after its move into Build, with no grant of its merge
+  #     Then Reversible waits if the Card had the Irreversible label once, and passes if it never had it
+  property "OnceIrreversibleTheOwnerApproves: no change of a label makes a Card merge with less approval" do
+    check all(
+            steps <- StreamData.list_of(label_step(), max_length: 25),
+            max_runs: LawCases.max_runs(2_000)
+          ) do
+      world = %{column: "Draft", labels: [], history: [], facts: %{}, had?: false}
+      steps = steps ++ [{:move, "Build"}, :read, :restart, :read]
+      Enum.reduce(steps, world, &label_step/2)
+    end
+  end
+
+  defp label_step,
+    do:
+      StreamData.frequency([
+        {3,
+         StreamData.tuple({
+           StreamData.member_of([:on, :off]),
+           StreamData.member_of(["change/irreversible", "Building"]),
+           StreamData.member_of(["conductor", "the-owner"])
+         })},
+        {2, StreamData.tuple({StreamData.constant(:move), CoreGenerators.column_name()})},
+        {1, StreamData.constant(:restart)},
+        {4, StreamData.constant(:read)}
+      ])
+
+  # An account puts a label on, or takes it off. Gitea writes an item only for a change.
+  defp label_step({change, label, by}, world) do
+    labels =
+      if change == :on, do: Enum.uniq([label | world.labels]), else: world.labels -- [label]
+
+    if labels == world.labels do
+      world
+    else
+      had? = world.had? or label == "change/irreversible"
+      %{world | labels: labels, had?: had?, history: world.history ++ [%{by: by, label: label}]}
+    end
+  end
+
+  defp label_step({:move, column}, world), do: write(%{world | column: column}, "the-owner", nil)
+  defp label_step(:restart, world), do: %{world | facts: %{}}
+
+  defp label_step(:read, world) do
+    comments = for %{by: "conductor", comment: text} when text != nil <- world.history, do: text
+
+    facts =
+      world.facts
+      |> Facts.put(%Card{card: "c#1", body: "The Card.", labels: world.labels})
+      |> Facts.put(Approval.marker("c#1", comments, world.history))
+      |> Facts.put(%Column{card: "c#1", column: world.column})
+
+    assert Reversible.check(facts) == if(world.had?, do: :wait, else: :pass)
+
+    # Conductor writes a comment for each change that no comment holds yet.
+    for %{text: text, key: key} <- Approval.changes(facts),
+        key not in facts.approval_marker.reported,
+        reduce: %{world | facts: facts},
+        do: (world -> write(world, "conductor", text))
+  end
 
   # conductor#574: the walk decides whether a fix runs, and never its key: the CommandPicker gives the fix every input,
   # and ObanUniqueJob keys it by them. A request to run CodeReviewPassed again stops the walk at ReviewNotFailed and

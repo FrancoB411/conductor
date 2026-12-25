@@ -5,22 +5,10 @@ defmodule Conductor.Features.Conductor743Test do
   # Not async: the named StateKeeper holds the failed Deploy.
   use Cabbage.Feature, async: false, file: "conductor-743.feature"
 
-  import Conductor.Test.APIRequests, only: [as: 3]
-  import Phoenix.ConnTest
-
-  alias Conductor.Core.Facts.DeployFailed
   alias Conductor.Core.Helpers.Redact
-  alias Conductor.Runtime.StateKeeper
-  alias Conductor.Test.LinuxUserHeader
-  alias Conductor.Tokens
+  alias Conductor.Test.FailedDeploy
 
-  @endpoint ConductorWeb.Endpoint
-
-  setup tags do
-    Conductor.DataCase.setup_sandbox(tags)
-    on_exit(fn -> StateKeeper.update(%DeployFailed{}) end)
-    {:ok, %{conn: build_conn()}}
-  end
+  setup tags, do: FailedDeploy.setup(tags)
 
   # Scenario: The header of Gitea
 
@@ -45,12 +33,7 @@ defmodule Conductor.Features.Conductor743Test do
   end
 
   defwhen ~r/^Conductor puts the text into a to-do list\z/, _, %{conn: conn, text: text} do
-    failed = %DeployFailed{commit: "3f2a9c1", step: "build", error: text, log_tail: text}
-    :ok = StateKeeper.update(failed)
-    tech_lead = as(conn, LinuxUserHeader.conductor(), Tokens.tech_lead())
-    %{"items" => items} = json_response(get(tech_lead, "/api/queries/to_do"), 200)
-    assert [item] = Enum.filter(items, &(&1["cause"] == "deploy-failed"))
-    {:ok, %{item: item}}
+    {:ok, %{item: FailedDeploy.item(conn, text)}}
   end
 
   defthen ~r/^the text shows \[REDACTED\] in the place of the secret\z/,

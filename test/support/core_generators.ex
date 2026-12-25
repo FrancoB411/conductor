@@ -129,16 +129,19 @@ defmodule Conductor.Test.CoreGenerators do
   @doc "The Board column of the Card: one of the four, or nil (off the Board)."
   @spec column() :: StreamData.t(Column.t())
   def column do
-    gen all(
-          column <-
-            frequency([
-              {4, member_of(["Build", "Review", "Done"])},
-              {1, member_of(["Draft", nil])}
-            ])
-        ) do
+    gen all(column <- column_name()) do
       %Column{card: @card, column: column}
     end
   end
+
+  @doc "The name of a Board column: one of the four, or nil (off the Board)."
+  @spec column_name() :: StreamData.t(String.t() | nil)
+  def column_name,
+    do:
+      frequency([
+        {4, member_of(["Build", "Review", "Done"])},
+        {1, member_of(["Draft", nil])}
+      ])
 
   @doc """
   The `Card` Fact: a text that passes the rules, one that also names a smoke test (conductor#514), or an empty one,

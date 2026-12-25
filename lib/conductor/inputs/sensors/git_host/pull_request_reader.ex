@@ -23,8 +23,9 @@ defmodule Conductor.Inputs.Sensors.GitHost.PullRequestReader do
   @doc """
   The `PullRequest` Fact, the `Epic` Fact, the `Comments` Fact and the `RequiredChecks` Fact of `card`, whose text is
   `body`, and which is in the milestone with the id `milestone`, or in none for nil. The `RequiredChecks` Fact is nil
-  for a Card with no open pull request. The last element is the timeline of the Card, its comments and its moves
-  (`t:Conductor.Adapters.GitHost.timeline/0`, conductor#740), [] from a Git host that gives none.
+  for a Card with no open pull request. The last element is the timeline of the Card, its comments, its moves and
+  its label changes (`t:Conductor.Adapters.GitHost.timeline/0`, conductor#740, conductor#759), [] from a Git host that
+  gives none.
   """
   @spec read(String.t(), String.t(), pos_integer() | nil) ::
           {PullRequest.t(), Conductor.Core.Facts.Epic.t(), Comments.t(), RequiredChecks.t() | nil,

@@ -26,15 +26,15 @@ defmodule Conductor.Features.Conductor448Test do
   end
 
   defwhen ~r/^the Stop hook scans the reply\z/, _, %{reply: reply} do
-    {:ok, %{reason: ReplyScan.stop(reply, :tech_lead, ["/home/s"], [])}}
+    {:ok, %{found: ReplyScan.stop(reply, :tech_lead, ["/home/s"], [])}}
   end
 
-  defthen ~r/^it finds no card-title problem\z/, _, %{reason: reason} do
-    assert reason == nil
+  defthen ~r/^it finds no card-title problem\z/, _, %{found: found} do
+    assert found == nil
   end
 
-  defthen ~r/^it refuses the reply for card-title\z/, _, %{reason: reason} do
-    assert reason =~ ~s(- card-title: )
-    assert reason =~ ~s(Found: "card 447")
+  defthen ~r/^it refuses the reply for card-title\z/, _, %{found: found} do
+    assert found.reason =~ ~s(- card-title: )
+    assert found.reason =~ ~s(Found: "card 447")
   end
 end
