@@ -92,7 +92,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     contents: [["name"], ["path"], ["type"], ["content"], ["sha"], ["last_commit_sha"]],
     comments: [],
     user: [["login"]],
-    issue_comments: [["id"], ["body"], ["user", "login"]],
+    issue_comments: [["id"], ["body"], ["user", "login"], ["updated_at"]],
     pull_diff: [],
     archive: [],
     labels: [],

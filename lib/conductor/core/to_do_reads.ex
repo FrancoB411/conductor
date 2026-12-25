@@ -25,7 +25,8 @@ defmodule Conductor.Core.ToDoReads do
      TechLead session that is gone, a turn that never ends, or a job that ObanUniqueJob dropped.
 
   An item is done when its Stop ends (`Conductor.Core.Stops`): an item that leaves the list leaves each record here
-  too, so the value holds no more keys than the TechLead's list.
+  too, so the value holds no more keys than the TechLead's list, and the key of each comment with no valid signature
+  that the TechLead read (conductor#760).
 
   **Bound:** in memory, a few keys for each item of the TechLead's list. A restart forgets it, except the keys that the
   TechLead read, which the StateKeeper reads back from the Action log (`restore/2`, conductor#534). Each item whose key
@@ -104,14 +105,15 @@ defmodule Conductor.Core.ToDoReads do
     {reads, changed, late}
   end
 
-  # The records of the items of `items` only: an item whose Stop ended is done.
+  # The records of the items of `items` only: an item whose Stop ended is done. A read comment with no valid signature
+  # stays read: after a restart its item comes back only at the next read of its Card (conductor#760).
   defp keep(reads, items, keys) do
     set = MapSet.new(keys)
 
     %{
       reads
       | waiting: Map.take(reads.waiting, keys),
-        seen: MapSet.intersection(reads.seen, set),
+        seen: MapSet.filter(reads.seen, &(MapSet.member?(set, &1) or ToDo.unsigned_key?(&1))),
         alerted: MapSet.intersection(reads.alerted, set),
         items: items
     }

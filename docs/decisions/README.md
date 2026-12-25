@@ -72,6 +72,7 @@ read a record for the why.
 | The Owner's two approvals | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md) | [0024](0024-two-owner-approvals.md) |
 | A Card that had the Irreversible label | [Once Irreversible, the Owner approves the merge](20261225201947-once-irreversible-the-owner-approves-the-merge.md) |  |
 | The end of an approval, also over a restart | [A person's move ends it](20261223223246-a-persons-move-ends-the-approval.md) | [The Owner approves an Irreversible merge by grant](20261221064136-the-owner-approves-an-irreversible-merge-by-grant.md), point 1 |
+| The marker comments that count | [Conductor signs its markers](20261225225500-conductor-signs-its-markers.md) |  |
 | The locked files of each repo | [0037](0037-locked-files-per-repo.md) | [0024](0024-two-owner-approvals.md) |
 | Everything that stops a Card is a bug | [0026](0026-record-stops-before-checks.md) |  |
 | The Stop of a starting Engineer | [Each wait runs from a saved time](20261219174516-each-wait-runs-from-a-saved-time.md) | [A starting Engineer has no Stop](20261215224349-a-starting-engineer-has-no-stop.md) |

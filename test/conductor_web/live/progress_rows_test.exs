@@ -598,4 +598,23 @@ defmodule ConductorWeb.ProgressRowsTest do
       |> LazyHTML.from_fragment()
 
   defp count(page, selector), do: page |> LazyHTML.query(selector) |> Enum.count()
+
+  test "each unsigned comment has a row of its own, also when the TechLead did not see it (conductor#760)" do
+    items = ToDo.unsigned(%{"conductor#1" => [7, 8]}, :tech_lead)
+    late = Enum.map(items, &ToDo.not_acknowledged(&1, ~U[2026-12-25 12:00:00Z]))
+    rows = ProgressRows.of(%{read() | owner: late, tech_lead: items})
+
+    assert Enum.map(rows.tech_lead, & &1.dom_id) == [
+             "tech-lead-to-do-unsigned-comment-conductor-1-7",
+             "tech-lead-to-do-unsigned-comment-conductor-1-8"
+           ]
+
+    assert [%{reason: "Find who wrote or changed conductor#1/7, then delete it"} | _rest] =
+             rows.tech_lead
+
+    assert [%{dom_id: "owner-to-do-not-acknowledged-conductor-1-7", reason: reason} | _rest] =
+             rows.owner
+
+    assert reason =~ "The TechLead did not see this: the comment 7 on conductor#1"
+  end
 end

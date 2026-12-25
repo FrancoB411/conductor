@@ -5,8 +5,8 @@ defmodule Conductor.Tokens do
 
   Conductor signs each token with `Phoenix.Token` and the Endpoint's `secret_key_base` (conductor#311). Each copy loads
   that key from `~/conductor/secret-key-base` at its start (`Conductor.Start.Release`), so a token holds after a start
-  by hand and after a Deploy: both copies load the same key. The two kinds have their own salt, so a token checks only
-  as its own kind. An Engineer token names one Card. No token ends on a clock: the Authenticator refuses an Engineer
+  by hand and after a Deploy: both copies load the same key. Each kind has its own salt, so a token checks only as its
+  own kind. An Engineer token names one Card. No token ends on a clock: the Authenticator refuses an Engineer
   token when its Card is not in Build or Review.
 
   `write_tech_lead/0` writes the TechLead token at each start of Conductor to the file `tech-lead` of its token folder
@@ -14,6 +14,9 @@ defmodule Conductor.Tokens do
   `tech_lead_token` also signs a TechLead token. `engineer/1` signs an Engineer token at each start of an Engineer: the
   ClaudeCode Adapter has the Card's Linux user write it to its own home (conductor#107), so no other Engineer can read
   it. The Authenticator checks each token. The Tokens are their own top-level boundary, so each of them may call it.
+
+  `marker/1` signs a marker comment of Conductor, and `marker?/2` checks it (conductor#760;
+  `Conductor.Adapters.GitHost.MarkerSignature`). Such a token opens no API call: it has a salt of its own.
 
   The key is safe from each Engineer: each one runs as its Card's Linux user, which cannot read the files, the memory or
   the environment of Conductor's user. The tool policy refuses the key file to the TechLead (the rule `secret_file`).
@@ -37,6 +40,7 @@ defmodule Conductor.Tokens do
 
   @engineer "conductor engineer token"
   @tech_lead "conductor tech lead token"
+  @marker "conductor marker"
 
   @doc "Writes a new TechLead token to the file `tech-lead` of the token folder, for the TechLead's session."
   @spec write_tech_lead() :: :ok | {:error, File.posix()}
@@ -63,6 +67,14 @@ defmodule Conductor.Tokens do
       true -> {:error, :invalid}
     end
   end
+
+  @doc "The signature of a marker comment whose Card and text have the digest `digest` (conductor#760)."
+  @spec marker(binary()) :: String.t()
+  def marker(digest), do: Token.sign(secret(), @marker, digest)
+
+  @doc "True when `token` is a signature of `marker/1` for `digest`."
+  @spec marker?(String.t(), binary()) :: boolean()
+  def marker?(token, digest), do: signed(@marker, token) == digest
 
   # The data of `token` when this copy signed it with `salt`; nil when not.
   defp signed(salt, token) do

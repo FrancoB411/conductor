@@ -84,7 +84,9 @@ defmodule Conductor.Core.Shortcuts do
     lines =
       for %{tag: tag, path: path, line: line} <- found do
         {repo, id} = split(tag)
-        "- [#{id}] (#{repo}): #{path}:#{line}"
+
+        # An Engineer names the file: its path starts no marker in a comment that Conductor signs (conductor#760).
+        "- [#{id}] (#{repo}): #{String.replace(path, "<!--", "&lt;!--")}:#{line}"
       end
 
     """

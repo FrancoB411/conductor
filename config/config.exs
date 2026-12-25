@@ -180,6 +180,11 @@ config :conductor, :tech_lead_handoffs, "/var/lib/conductor/handoffs"
 # item that no read list holds by then goes on the Owner's list as `not-acknowledged` (conductor#275).
 config :conductor, :ack_within, 600
 
+# From this time, a marker comment counts only with Conductor's signature (conductor#760). It lies after the Deploy of
+# conductor#760: the version before it writes its comments with no signature, and those still count.
+config :conductor, Conductor.Adapters.GitHost.MarkerSignature,
+  signed_from: ~U[2026-12-28 00:00:00Z]
+
 # The clone of each Card is <folder>/<repo>-<n>, cloned from <repo_base>/<repo>.git (ENGINEER_REPO_BASE,
 # config/runtime.exs). claude_settings is the settings
 # file of Claude Code for the Linux user of Conductor, where the Engineer folder is trusted before each start.

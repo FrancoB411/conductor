@@ -280,7 +280,7 @@ defmodule ConductorWeb.ProgressRows do
   # (`Conductor.Core.ToDo`), names its Cause in its id.
   defp to_do(%{card: nil} = item, role, _titles, _now),
     do: %{
-      dom_id: "#{list_id(role)}-#{item.cause}",
+      dom_id: "#{list_id(role)}-#{item.cause}" <> comment_id(item),
       card: nil,
       title: item.waits_on,
       reason: no_card_reason(item),
@@ -298,6 +298,10 @@ defmodule ConductorWeb.ProgressRows do
       state: if(role == :owner, do: :error, else: :warning)
     }
 
+  # A list can hold several comments with no valid signature (conductor#760): each one names its comment in its id.
+  defp comment_id(%{comment: comment}), do: "-" <> String.replace(comment, ["#", "/"], "-")
+  defp comment_id(_item), do: ""
+
   defp list_id(:owner), do: "owner-to-do"
   defp list_id(:tech_lead), do: "tech-lead-to-do"
 
@@ -308,6 +312,9 @@ defmodule ConductorWeb.ProgressRows do
 
   defp no_card_reason(%{step: step, commit: commit}),
     do: "Deploy of #{String.slice(commit, 0, 7)} failed at #{step}"
+
+  defp no_card_reason(%{comment: comment, waits_on: _words} = item),
+    do: item[:text] || "Find who wrote or changed #{comment}, then delete it"
 
   defp no_card_reason(%{failures: failures}), do: "#{failures} reads in a row failed"
 

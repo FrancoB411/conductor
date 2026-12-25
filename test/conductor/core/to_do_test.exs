@@ -3,10 +3,20 @@ defmodule Conductor.Core.ToDoTest do
   use ExUnit.Case, async: true
 
   alias Conductor.Core.Facts.DeployFailed
+  alias Conductor.Core.Stops
   alias Conductor.Core.ToDo
 
   doctest ToDo,
-    only: [deploy: 2, put_read: 2, sensors: 2, key: 1, fingerprint_in: 1, text: 1, with_links: 2]
+    only: [
+      deploy: 2,
+      put_read: 2,
+      sensors: 2,
+      key: 1,
+      fingerprint_in: 1,
+      text: 1,
+      unsigned: 2,
+      with_links: 2
+    ]
 
   @now ~U[2026-12-04 15:30:00Z]
 
@@ -274,5 +284,20 @@ defmodule Conductor.Core.ToDoTest do
     owner = ToDo.not_acknowledged(item, @now)
     assert %{card: "conductor#1", cause: "not-acknowledged", since: @now} = owner
     assert owner.text =~ "The TechLead did not see this"
+  end
+
+  # conductor#760: a comment with a marker that Conductor did not sign.
+  test "Many: each unsigned comment has its own key, needs the TechLead, and names itself in the list" do
+    items = ToDo.unsigned(%{"c#2" => [9], "c#1" => [7, 8]}, :tech_lead)
+
+    assert Enum.map(items, &ToDo.key/1) ==
+             ["unsigned-comment c#1/7", "unsigned-comment c#1/8", "unsigned-comment c#2/9"]
+
+    assert Enum.all?(items, &Stops.needs_action?/1)
+
+    assert ToDo.text([Map.put(hd(items), :new, true)]) =~
+             "1. NEW the comment 7 on c#1 holds a marker"
+
+    assert %{comment: "c#1/7", card: nil} = ToDo.not_acknowledged(hd(items), @now)
   end
 end

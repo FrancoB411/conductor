@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor615Test do
   import Conductor.MergeBudgetSteps, only: [merge_not_run: 1, restart: 0]
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.ContractCardSteps
   alias Conductor.FakeAISession
@@ -128,7 +129,7 @@ defmodule Conductor.Features.Conductor615Test do
   # A Card in Review whose CI turned green at `green_at`, which the GitHost Sensor reads at that time.
   defp in_review(green_at) do
     card = Twin.green_in_review(CardText.valid(), green_at)
-    :ok = Gitea.add_comment(card, @passed)
+    :ok = Gitea.add_comment(card, MarkerSignature.sign(card, @passed))
     :ok = Sensors.GitHost.read(card)
     :ok = BoardActions.read_column(card)
     CommandJobs.cancel(card, "merge_pull_request")

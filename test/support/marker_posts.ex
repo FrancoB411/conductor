@@ -3,7 +3,7 @@ defmodule Conductor.MarkerPosts do
   The marker posts check (guides/architecture/modules.md, sections 2 and 10; conductor#209): only a Command posts a
   comment on a Card, so each marker comment that the GitHost Sensor reads back comes from a Command that ObanUniqueJob
   ran. A Command is a module under `Conductor.Commands`. The check finds each call of the GitHost Adapter's
-  `add_comment` in lib/, with its alias resolved, by the walk of the Credo checks (`Conductor.Check.Calls`, which
+  `add_comment` or `add_marker` in lib/, with its alias resolved, by the walk of the Credo checks (`Conductor.Check.Calls`, which
   test/test_helper.exs loads).
 
   `test/architecture/marker_posts_test.exs` runs it on this clone.
@@ -51,7 +51,7 @@ defmodule Conductor.MarkerPosts do
   defp post?(call),
     do:
       String.starts_with?(call, "Conductor.Adapters.GitHost") and
-        String.ends_with?(call, ".add_comment")
+        String.ends_with?(call, [".add_comment", ".add_marker"])
 
   defp command?(nil), do: false
   defp command?(module), do: String.starts_with?(module, "Conductor.Commands.")

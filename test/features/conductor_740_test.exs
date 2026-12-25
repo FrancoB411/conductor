@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor740Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.Approval
   alias Conductor.Core.CodeReview.Comment
@@ -135,7 +136,7 @@ defmodule Conductor.Features.Conductor740Test do
     assert [_first, second] = approvals(card)
     assert second =~ "key=approved:2 "
 
-    grant(card)
+    grant(card, "approved:2")
     pass(card)
     assert StateKeeperReads.results(card)[Reversible].result == :pass
     :ok
@@ -150,7 +151,13 @@ defmodule Conductor.Features.Conductor740Test do
     Twin.move(card, "Build")
     Twin.open_pull_request(card, "a000001", ["lib/report.ex"])
     Twin.ci(card, "success")
-    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "a000001", "v1:inputs"))
+
+    :ok =
+      Gitea.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "a000001", "v1:inputs"))
+      )
+
     pass(card)
     pass(card)
     assert StateKeeperReads.results(card)[Reversible].result == :wait
@@ -164,8 +171,13 @@ defmodule Conductor.Features.Conductor740Test do
   end
 
   # The comment that the Command ApproveMerge writes for the Owner's grant line (conductor#652).
-  defp grant(card),
-    do: :ok = Gitea.add_comment(card, Approval.merge_text(card, "merge #{card}"))
+  defp grant(card, approval \\ "approved:1"),
+    do:
+      :ok =
+        Gitea.add_comment(
+          card,
+          MarkerSignature.sign(card, Approval.merge_text(card, approval, "merge #{card}"))
+        )
 
   # One Poller pass over `card`: the Board Sensor reads it, the Build order names it, and ObanUniqueJob runs each
   # Command picked.

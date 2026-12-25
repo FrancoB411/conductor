@@ -321,4 +321,18 @@ defmodule Conductor.Core.ToDoReadsTest do
       assert ended.waiting == %{}
     end
   end
+
+  # conductor#760: after a restart, the item comes back only when the GitHost Sensor reads its Card.
+  test "After a restart, an unsigned comment that the TechLead read is not typed again" do
+    [item] = ToDo.unsigned(%{"c#1" => [7]}, :tech_lead)
+    reads = ToDoReads.restore(ToDoReads.new(), [ToDo.key(item)])
+
+    assert {reads, [], []} = ToDoReads.clock(reads, [], stop(-10), {@t0, @within})
+    assert {_reads, [], []} = ToDoReads.clock(reads, [item], stop(-10), {at(1), @within})
+
+    [other] = ToDo.unsigned(%{"c#1" => [8]}, :tech_lead)
+
+    assert {_reads, [_typed], []} =
+             ToDoReads.clock(reads, [item, other], stop(-10), {at(1), @within})
+  end
 end

@@ -18,6 +18,7 @@ defmodule Conductor.Architecture.MarkerPostsTest do
       alias Conductor.Adapters.GitHost, as: Host
       def a(card), do: Host.add_comment(card, "a")
       def b, do: &Conductor.Adapters.GitHost.add_comment/2
+      def c(card), do: Host.add_marker(card, "c")
     end
 
     defmodule Conductor.Commands.ReportDelay do
@@ -32,6 +33,7 @@ defmodule Conductor.Architecture.MarkerPostsTest do
              "lib/x.ex:3: Conductor.Inputs.Sensors.Board calls Conductor.Adapters.GitHost.add_comment"
 
     assert message =~ "lib/x.ex:4: Conductor.Inputs.Sensors.Board"
+    assert message =~ "lib/x.ex:5: Conductor.Inputs.Sensors.Board"
     refute message =~ "ReportDelay"
   end
 

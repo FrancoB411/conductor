@@ -8,6 +8,7 @@ defmodule Conductor.Features.Conductor53Test do
   use Cabbage.Feature, async: false, file: "conductor-53.feature"
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.StateKeeper.Stops
   import Ecto.Query, only: [from: 2]
@@ -249,7 +250,12 @@ defmodule Conductor.Features.Conductor53Test do
   # into Review, and the walk queues the merge at once (conductor#630). The test cancels that merge before
   # ObanUniqueJob runs it: no merge runs and no failed Command shows.
   defp reconcile_unmerged(card) do
-    :ok = Fake.add_comment(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+    :ok =
+      Fake.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+      )
+
     :ok = Board.read_all()
     CommandJobs.cancel(card, "merge_pull_request")
     Oban.drain_queue(queue: :default)

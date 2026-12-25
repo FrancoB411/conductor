@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor492Test do
   import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.Card
@@ -72,7 +73,12 @@ defmodule Conductor.Features.Conductor492Test do
     assert Fake.column(card) == {:ok, "Review"}
 
     # The Reviewer writes its failed review of the newest commit on the Card, as Conductor's code review does.
-    :ok = Fake.add_comment(card, Comment.text(@failed_review, "commit-1", "v1:inputs"))
+    :ok =
+      Fake.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@failed_review, "commit-1", "v1:inputs"))
+      )
+
     :ok
   end
 

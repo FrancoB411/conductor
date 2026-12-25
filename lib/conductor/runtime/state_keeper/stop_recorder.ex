@@ -36,6 +36,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
   restart each Sensor is reachable until two of its reads fail again.
 
+  It keeps the ids of the comments of each open Card that hold a marker with no valid signature, from the newest
+  unsigned comments Fact of the Card, in memory only (conductor#760). At each Clock Fact it drops those of a Card that
+  is Done or that the StateKeeper does not keep. After a restart the next read of the Card gives them again.
+
   It keeps the state of each running AI session from its hooks through its helper `StateKeeper.SessionStates`
   (conductor#121). At each Clock Fact the state of each running Engineer of the newest `Engineers` Fact goes into the
   view of its Card, and at each `Engineers` Fact the state of the TechLead's running session goes to
@@ -85,6 +89,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:now) => term()}
           | %{required(:log_tail) => term()}
           | %{required(:sensor) => atom(), required(:result) => atom()}
+          | %{required(:card) => binary(), required(:unsigned) => [pos_integer()]}
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the day of
@@ -106,6 +111,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           scores: ScoreRecorder.t(),
           sensors: ToDoRecorder.sensor_reads(),
           to_do: ToDoRecorder.t(),
+          unsigned: %{binary() => [pos_integer()]},
           engineers_at: DateTime.t() | nil,
           booted_at: DateTime.t() | nil,
           ordered?: boolean()
@@ -128,6 +134,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       scores: ScoreRecorder.new(),
       sensors: %{},
       to_do: ToDoRecorder.new(),
+      unsigned: %{},
       engineers_at: nil,
       booted_at: nil,
       ordered?: false
@@ -210,6 +217,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()
   def keep_sensor_read(stops, fact),
     do: %{stops | sensors: ToDoRecorder.put_read(stops.sensors, fact)}
+
+  @doc "Keeps the comments of the unsigned comments Fact of a Card, for the TechLead's to-do list (conductor#760)."
+  @spec keep_unsigned(t(), %{required(:card) => binary(), required(:unsigned) => [pos_integer()]}) ::
+          t()
+  def keep_unsigned(stops, %{card: card, unsigned: ids}),
+    do: put_in(stops.unsigned[card], ids)
 
   @doc "Keeps the `ReviewScores` Fact `fact` of a Card, for the next Clock Fact (conductor#210)."
   @spec keep_scores(t(), ScoreRecorder.fact()) :: t()
@@ -325,7 +338,12 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
         ) ::
           {t(), [StopWrites.event() | ToDoRecorder.event()]}
   def update(stops, %{now: now}, cards, queue) do
-    stops = %{stops | booted_at: stops.booted_at || now}
+    stops = %{
+      stops
+      | booted_at: stops.booted_at || now,
+        unsigned: of_open(stops.unsigned, open(cards))
+    }
+
     engineers = by_card(with_states(stops, stops.engineers))
     times = times(stops, queue)
 
@@ -343,6 +361,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
      }, events ++ to_do_events}
   end
 
+  # The comments with no valid signature of the open Cards only (conductor#760).
+  defp of_open(unsigned, open),
+    do: for({card, ids} <- unsigned, card in open, into: %{}, do: {card, ids})
+
   # What the helper gives the view of each Card at a Clock Fact, besides the Facts, the Engineers and the tables
   # (`StateKeeper.StopView.known/3`): the time of the newest `Engineers` Fact, the first Clock Fact since the start
   # (conductor#649), the newest today `MeasureInputs` Fact,
@@ -357,13 +379,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.ToDoRecorder`): the unreachable Sensors
-  (conductor#205) and the last failed Deploy (conductor#213) first, then the open Stops at the time of the last Clock
+  (conductor#205), the last failed Deploy (conductor#213) and the comments with no valid signature (conductor#760)
+  first, then the open Stops at the time of the last Clock
   Fact, none before the first one. The Owner's list ends with each Wait that the TechLead did not see in time
   (`not-acknowledged`, conductor#275). `:error` when the read fails.
   """
   @spec to_do(t(), ToDoRecorder.role()) :: {:ok, [ToDoRecorder.item() | map()]} | :error
   def to_do(stops, role) do
-    with {:ok, items} <- ToDoRecorder.to_do(stops.now, stops.deploy_failed, stops.sensors, role),
+    with {:ok, items} <- ToDoRecorder.to_do(stops.now, stops, role),
          do: {:ok, items ++ not_acknowledged(stops, role)}
   end
 

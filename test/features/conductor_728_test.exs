@@ -9,6 +9,7 @@ defmodule Conductor.Features.Conductor728Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.FakeAISession
@@ -90,7 +91,13 @@ defmodule Conductor.Features.Conductor728Test do
 
   defwhen ~r/^the CI of the commit B is green\z/, _, %{card: card} do
     Twin.ci(card, "success")
-    :ok = Gitea.add_comment(card, Comment.text(@passed_review, @commit_b, "v1:inputs"))
+
+    :ok =
+      Gitea.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, @commit_b, "v1:inputs"))
+      )
+
     for _tick <- 1..3, do: tick(card)
     :ok
   end
@@ -116,7 +123,13 @@ defmodule Conductor.Features.Conductor728Test do
     tick(card)
     Twin.open_pull_request(card, @commit_a, ["lib/report.ex"])
     Twin.ci(card, "success")
-    :ok = Gitea.add_comment(card, Comment.text(@passed_review, @commit_a, "v1:inputs"))
+
+    :ok =
+      Gitea.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, @commit_a, "v1:inputs"))
+      )
+
     read(card)
     assert StateKeeperReads.stage(card) == :review
     assert [%{state: "available", args: %{"head" => @commit_a}}] = merges(card)

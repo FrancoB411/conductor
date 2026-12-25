@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor516Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.BuildOrder
@@ -156,7 +157,12 @@ defmodule Conductor.Features.Conductor516Test do
     Fake.open_pull_request(card, "commit-1")
     Fake.set_ci(card, nil)
     # The code review passed commit-1, so the walk reaches MasterCurrent (conductor#630).
-    :ok = Fake.add_comment(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+    :ok =
+      Fake.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+      )
+
     reconcile()
 
     # The GitHost Sensor reads the pull request green on commit-1, behind master-2, whose CI files add a job.
@@ -202,7 +208,12 @@ defmodule Conductor.Features.Conductor516Test do
 
     # The code review passed commit-1 in Build, so the Card goes into Review (conductor#630). Nobody merges the pull
     # request in these scenarios, so the test cancels the merge that the walk queues before ObanUniqueJob runs it.
-    :ok = Fake.add_comment(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+    :ok =
+      Fake.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "commit-1", "v1:inputs"))
+      )
+
     :ok = Board.read_all()
     CommandJobs.cancel(card, "merge_pull_request")
     Oban.drain_queue(queue: :default)
