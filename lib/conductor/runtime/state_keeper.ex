@@ -66,7 +66,9 @@ defmodule Conductor.Runtime.StateKeeper do
   Conductor, in memory only, through the helper, which puts it first on the TechLead's list (conductor#213). The check
   of Deploy sends it at each of its passes, so after a restart the next pass gives it again. From each `SensorRead`
   Fact the helper counts the failed reads in a row of each pull Sensor, in memory only, and puts each Sensor with two
-  or more first on the Owner's list, as unreachable (conductor#205).
+  or more first on the Owner's list, as unreachable (conductor#205). From each `CapacityRead` Fact the helper keeps the
+  state of each capacity signal, in memory only, for the two lists, and gives the `CapacityChanged` Event of a list that
+  changed or a signal that crossed its budget (conductor#669).
 
   It keeps the newest `ReviewScores` Fact of each Card, in memory only, and at the next `Clock` Fact records its Score
   rows at that time (conductor#210): its helper `StateKeeper.StopRecorder` keeps the Fact, as it keeps each Fact that
@@ -610,6 +612,14 @@ defmodule Conductor.Runtime.StateKeeper do
   # the Fact by its field `sensor`, which no other Fact has.
   def handle_call({:update, %{sensor: _sensor} = fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_sensor_read(state.stops, fact)}}
+
+  # The capacity signals of the machines: a Fact of no one Card (conductor#669). It names the Fact by its field
+  # `signals`, which no other Fact has.
+  def handle_call({:update, %{signals: _signals} = fact}, _from, state) do
+    {stops, events} = StopRecorder.keep_capacity(state.stops, fact)
+    publish_all(events)
+    {:reply, :ok, %{state | stops: stops}}
+  end
 
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
   # It names the Fact by its field `cards`, which no other Fact has.

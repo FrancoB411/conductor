@@ -27,6 +27,8 @@ defmodule Conductor.Core do
       Reasons,
       Lifecycle,
       Approval,
+      Capacity,
+      Capacity.Crossings,
       Stops,
       CommandResults,
       # The laws of conductor#491 read the last step of the Rules of the Stops (test/laws/support/stops_laws.ex).

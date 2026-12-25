@@ -58,6 +58,8 @@ config :conductor, Conductor.Runtime.Poller,
   measures_every: 600_000,
   # A read of the Measures Sensor that fails runs again after 30 seconds (conductor#722).
   measures_retry: 30_000,
+  # The Capacity Sensor reads every 10 minutes (conductor#669).
+  capacity_every: 600_000,
   timeout: 60_000
 
 # The login watch (conductor#564) waits 500 ms after an event of the login file. So the events of one write give one
@@ -160,6 +162,15 @@ config :conductor, Conductor.Core.Stops,
   # The seconds that a Command of a Card may stay queued or run, and that a Card may wait on Conductor's next Command,
   # before the Card gets `conductor-error` (conductor#492). Within it the Card has no Stop: "Conductor acts".
   acting_budget: 600
+
+# The budget of each capacity signal (conductor#669): the one list. The Owner changes a value here. Each is a percentage,
+# but `load` is the 15-minute load of a machine for each of its CPU threads. `container` is the memory of a container, of
+# its own limit. Conductor warns the TechLead at 80% of a budget, and tells the Owner past it.
+config :conductor, Conductor.Core.Capacity,
+  budgets: %{memory: 85, swap: 50, disk: 85, load: 1.5, container: 90}
+
+# The HTTP API of the store of the machine metrics on this machine (priv/systemd/conductor-metrics.service, conductor#668).
+config :conductor, Conductor.Adapters.MetricsStore, url: "http://localhost:8428/api/v1"
 
 # The AI Session Adapter: the module of the AI coding tool that each Card's Engineer runs. It builds its commands in
 # Elixir, so config names the module only.

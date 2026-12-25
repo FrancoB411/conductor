@@ -36,6 +36,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   (`Conductor.Core.ToDo.put_read/2`, conductor#205), and puts each unreachable Sensor first on the Owner's list. After a
   restart each Sensor is reachable until two of its reads fail again.
 
+  It also keeps the state of each capacity signal from the newest `CapacityRead` Fact through its helper
+  `StateKeeper.CapacityRecorder` (conductor#669), in memory only.
+
   It keeps the state of each running AI session from its hooks through its helper `StateKeeper.SessionStates`
   (conductor#121), which drops a late hook of an older session (conductor#764). At each
   Clock Fact the state of each running Engineer of the newest `Engineers` Fact goes into the
@@ -95,7 +98,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the ids of
   those sessions, the day of
   the last delete, the Card and the id of each open Stop that showed, the time of the last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
-  failed reads in a row of each pull Sensor, what it knows of the TechLead's list in the TechLead's session, the time of
+  failed reads in a row of each pull Sensor, the state of each capacity signal, what it knows of the TechLead's list in the TechLead's session, the time of
   the Clock Fact before the newest `Engineers` Fact (`engineers_at`), the time of the first Clock Fact since the start
   (`booted_at`, conductor#649), the counts of the refusals that wait for the next Clock Fact (conductor#761), and whether a `BuildOrder` Fact came since the
   start (`ordered?`): the daily delete of the Action log waits for it, so it deletes no log of a Card that the
@@ -112,6 +115,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           today: struct() | nil,
           scores: ScoreRecorder.t(),
           sensors: ToDoRecorder.sensor_reads(),
+          capacity: ToDoRecorder.capacity(),
           to_do: ToDoRecorder.t(),
           engineers_at: DateTime.t() | nil,
           booted_at: DateTime.t() | nil,
@@ -136,6 +140,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       today: nil,
       scores: ScoreRecorder.new(),
       sensors: %{},
+      capacity: %{},
       to_do: ToDoRecorder.new(),
       engineers_at: nil,
       booted_at: nil,
@@ -220,6 +225,16 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec keep_sensor_read(t(), %{required(:sensor) => atom(), required(:result) => atom()}) :: t()
   def keep_sensor_read(stops, fact),
     do: %{stops | sensors: ToDoRecorder.put_read(stops.sensors, fact)}
+
+  @doc """
+  Keeps the state of each capacity signal of `fact`, a `CapacityRead` Fact, and gives the Event of the read, for the
+  StateKeeper to publish (`StateKeeper.CapacityRecorder.put/2`, conductor#669).
+  """
+  @spec keep_capacity(t(), %{required(:signals) => list()}) :: {t(), [struct()]}
+  def keep_capacity(stops, fact) do
+    {capacity, events} = ToDoRecorder.put_capacity(stops.capacity, fact)
+    {%{stops | capacity: capacity}, events}
+  end
 
   @doc "Keeps the `ReviewScores` Fact `fact` of a Card, for the next Clock Fact (conductor#210)."
   @spec keep_scores(t(), ScoreRecorder.fact()) :: t()
@@ -382,13 +397,13 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`, through `StateKeeper.ToDoRecorder`): the unreachable Sensors
-  (conductor#205) and the last failed Deploy (conductor#213) first, then the open Stops at the time of the last Clock
-  Fact, none before the first one. The Owner's list ends with each Wait that the TechLead did not see in time
+  (conductor#205), the last failed Deploy (conductor#213) and the capacity signals (conductor#669) first, then the open
+  Stops at the time of the last Clock Fact, none before the first one. The Owner's list ends with each Wait that the TechLead did not see in time
   (`not-acknowledged`, conductor#275). `:error` when the read fails.
   """
   @spec to_do(t(), ToDoRecorder.role()) :: {:ok, [ToDoRecorder.item() | map()]} | :error
   def to_do(stops, role) do
-    with {:ok, items} <- ToDoRecorder.to_do(stops.now, stops.deploy_failed, stops.sensors, role),
+    with {:ok, items} <- ToDoRecorder.to_do(stops, role),
          do: {:ok, items ++ not_acknowledged(stops, role)}
   end
 

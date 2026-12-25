@@ -22,7 +22,8 @@ defmodule Conductor.Core.ToDoReads do
      that passes its time budget needs action then, and the TechLead hears of it (`Conductor.Core.Stops.needs_action?/1`,
      conductor#650); an item that the Owner ends reaches the Owner as a Delay. An item that no read list holds `ack_within` seconds later goes on the Owner's list as
      `not-acknowledged`, and alerts the Owner once. So the Owner hears of it also when Conductor never typed it: a
-     TechLead session that is gone, a turn that never ends, or a job that ObanUniqueJob dropped.
+     TechLead session that is gone, a turn that never ends, or a job that ObanUniqueJob dropped. A capacity warning
+     never goes there: the Owner hears only of a signal past its budget (conductor#669).
 
   An item is done when its Stop ends (`Conductor.Core.Stops`): an item that leaves the list leaves each record here
   too, so the value holds no more keys than the TechLead's list.
@@ -224,6 +225,7 @@ defmodule Conductor.Core.ToDoReads do
   # `now`.
   defp unread(reads, now, ack_within) do
     for item <- reads.items,
+        item.cause != "capacity",
         at = reads.waiting[ToDo.key(item)],
         at != nil,
         DateTime.diff(now, at) >= ack_within,

@@ -3,7 +3,7 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   The helper of `StateKeeper.StopRecorder` that follows the TechLead's to-do list in the TechLead's session
   (conductor#275), with the pure rules of `Conductor.Core.ToDoReads`. Only the StopRecorder calls it.
 
-  - At each Clock Fact (`clock/3`) it reads the TechLead's list (`StateKeeper.ToDoView.to_do/4`), and gives the
+  - At each Clock Fact (`clock/3`) it reads the TechLead's list (`StateKeeper.ToDoView.to_do/2`), and gives the
     `ToDoChanged` Event of a list to type, and one `StopChanged` Event (`:not_acknowledged`) for each Wait that the
     TechLead did not read `ack_within` seconds after it joined the TechLead's list. Its comment is the Delay comment of
     the Cause `not-acknowledged` (`Conductor.Core.Stops.alert/1`). At its first Clock Fact it reads back the key of
@@ -17,8 +17,9 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
     result is `read <fingerprint>` on its first line, then the key of each Wait of the list that needs action, one on
     each line.
   - It gives the `not-acknowledged` items of the Owner's list (`owner_items/2`).
-  - `to_do/4` and `put_read/2`: the to-do list of a Role and the reads of each pull Sensor, from its helper
+  - `to_do/2` and `put_read/2`: the to-do list of a Role and the reads of each pull Sensor, from its helper
     `StateKeeper.ToDoView`, for the StopRecorder.
+  - `put_capacity/2`: the state of each capacity signal, from `StateKeeper.ToDoView` too (conductor#669).
 
   `ack_within` is the setting `config :conductor, :ack_within`, in seconds: 600 in config/config.exs.
   """
@@ -54,8 +55,14 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   @doc "Puts the result of one read of a pull Sensor into `reads` (`StateKeeper.ToDoView.put_read/2`)."
   defdelegate put_read(reads, read), to: ToDoView
 
-  @doc "The to-do list of `role` (`StateKeeper.ToDoView.to_do/4`)."
-  defdelegate to_do(now, deploy_failed, sensors, role), to: ToDoView
+  @typedoc "The state of each capacity signal (`StateKeeper.ToDoView`, conductor#669)."
+  @type capacity :: ToDoView.capacity()
+
+  @doc "Puts the capacity signals of `fact` into `kept` (`StateKeeper.ToDoView.put_capacity/2`)."
+  defdelegate put_capacity(kept, fact), to: ToDoView
+
+  @doc "The to-do list of `role` (`StateKeeper.ToDoView.to_do/2`)."
+  defdelegate to_do(stops, role), to: ToDoView
 
   @doc "What the helper keeps before its first Fact."
   @spec new() :: t()
@@ -69,7 +76,7 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   def clock(to_do, stops, now) do
     to_do = restore(to_do)
 
-    case ToDoView.to_do(now, stops.deploy_failed, stops.sensors, :tech_lead) do
+    case ToDoView.to_do(%{stops | now: now}, :tech_lead) do
       {:ok, items} ->
         {reads, changed, late} =
           ToDoReads.clock(to_do.reads, items, to_do.line, {now, ack_within()})

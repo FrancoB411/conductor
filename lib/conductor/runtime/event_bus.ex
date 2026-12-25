@@ -33,6 +33,9 @@ defmodule Conductor.Runtime.EventBus do
   `MeasuresChanged` Event, a new today Fact of the Measures Sensor, goes to the subscribers only, such as the Progress
   page (conductor#582).
 
+  A `CapacityChanged` Event goes to the subscribers, such as the Progress page, and to the CommandPicker, which picks one
+  message to the Owner for each signal that crossed its budget (`CommandPicker.over_budget/1`, conductor#669).
+
   A `TechLeadMissing` Event goes to the CommandPicker only, which picks the start of the TechLead (conductor#291). A
   `ToDoChanged` Event goes to the CommandPicker only, which picks the typing of the TechLead's to-do list into its
   session (conductor#275).
@@ -91,6 +94,7 @@ defmodule Conductor.Runtime.EventBus do
             }
           | %{required(:reason) => binary(), optional(atom()) => term()}
           | %{required(:checks) => [map()], optional(atom()) => term()}
+          | %{required(:crossed) => [map()], optional(atom()) => term()}
           | %{required(:commands) => [CommandPicker.command()], optional(atom()) => term()}
         ) :: :ok
   def publish(%CardChanged{} = event) do
@@ -133,6 +137,12 @@ defmodule Conductor.Runtime.EventBus do
   # CommandPicker only.
   def publish(%{checks: _checks} = event),
     do: hand_all(CommandPicker.post(event), event)
+
+  # The CapacityChanged Event, named by its field `crossed`, which no other Event has (conductor#669).
+  def publish(%{crossed: _crossed} = event) do
+    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
+    hand_all(CommandPicker.over_budget(event), event)
+  end
 
   # The MovedBack Event, named by its fields `from`, `to` and `reason`, which no other Event has (conductor#59): it
   # posts the Reason of the move back as one comment.
