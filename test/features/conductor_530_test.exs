@@ -4,6 +4,8 @@ defmodule Conductor.Features.Conductor530Test do
   # conductor#528 (guides/architecture/changing-code.md, "When Conductor Needs Two Cards"). Each scenario runs the real
   # migrations of priv/repo/migrations on a new SQLite file in a tmp folder, through a dynamic Repo, so the shared test
   # database keeps its schema.
+  # conductor#761 adds a new table of the name refusals, which holds counts, in a later migration. So the scenarios of
+  # the drop stop at the migration of this Card, and the old copy finds none of the old columns in the new table.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-530.feature"
 
@@ -61,7 +63,7 @@ defmodule Conductor.Features.Conductor530Test do
   end
 
   defwhen ~r/^Conductor runs its migrations\z/, _, context do
-    assert @dropped in migrate(context, :up, all: true)
+    assert @dropped in migrate(context, :up, to: @dropped)
   end
 
   defthen ~r/^stops has no columns engineer and last_hook\z/, _, context do
@@ -84,13 +86,12 @@ defmodule Conductor.Features.Conductor530Test do
   # Scenario: The migration rolls back
 
   defgiven ~r/^a database after the migration of this Card\z/, _, %{repo: repo} = context do
-    migrate(context, :up, all: true)
+    migrate(context, :up, to: @dropped)
     refute Migrations.table?(repo, "refusals")
   end
 
   defwhen ~r/^Conductor rolls back the newest migration\z/, _, context do
-    # A newer migration rolls back first, once a later Card adds one; the drop of this Card rolls back last.
-    assert List.last(migrate(context, :down, to: @dropped)) == @dropped
+    assert migrate(context, :down, to: @dropped) == [@dropped]
   end
 
   defthen ~r/^the two columns, the column and the table exist again with their old types and no rows\z/,
@@ -118,9 +119,9 @@ defmodule Conductor.Features.Conductor530Test do
     {:ok, %{files: Path.wildcard("lib/**/*.{ex,exs,heex}")}}
   end
 
-  defwhen ~r/^the standby runs the migration of this Card\z/, _, %{repo: repo} = context do
+  defwhen ~r/^the standby runs the migration of this Card\z/, _, context do
     migrate(context, :up, all: true)
-    refute Migrations.table?(repo, "refusals")
+    refute "refused_at" in names(context, "refusals")
   end
 
   defthen ~r/^the old copy keeps writing Stops and session states, because it reads and writes none of the four\z/,
@@ -128,7 +129,7 @@ defmodule Conductor.Features.Conductor530Test do
           %{files: files, repo: repo} do
     assert length(files) > 100
 
-    assert for(file <- files, File.read!(file) =~ ~r/last_hook|prompted_at|refusals/, do: file) ==
+    assert for(file <- files, File.read!(file) =~ ~r/last_hook|prompted_at|refused_at/, do: file) ==
              []
 
     refute :engineer in Stop.__schema__(:fields)

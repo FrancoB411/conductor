@@ -45,6 +45,7 @@ read a record for the why.
 | The key that signs the tokens | [The Endpoint's key](20261207164419-tokens-signed-with-the-endpoint-key.md) | [0029](0029-api-and-authenticator.md) |
 | The first build of the loop | [0003](0003-walking-skeleton-loop.md) |  |
 | Where Conductor keeps state | [Gitea, then the job queue](20261220230244-state-from-gitea-and-the-job-queue.md) | [0011](0011-facts-in-sqlite.md), [0003](0003-walking-skeleton-loop.md), [A Fact of the Card](20261205192255-run-a-check-again-is-a-fact.md) |
+| The counts of the refusals | [One count for each day, hook, rule and Role](20261225200520-each-refusal-adds-one-to-a-daily-count.md) |  |
 | The home of each table | [Each table names its home](20261221001814-each-table-names-its-home.md) |  |
 | The Fingerprinter | [A fix is keyed by its Command's params](20261219075802-a-fix-is-keyed-by-its-command-params.md) | [0021](0021-fingerprinter.md), [0003](0003-walking-skeleton-loop.md) |
 | One word for one test: Check | [Check and the Check template](20261205071115-check-and-check-template.md) |  |

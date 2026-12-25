@@ -17,6 +17,9 @@ defmodule Conductor.Core.OwnerTimeTest do
     "lib/conductor/core/owner_time.ex" => 1,
     # The ISO week of each refactor round, a key for the TechLead's ranking that no person reads as a date.
     "lib/conductor/core/refactor_list.ex" => 2,
+    # The day of each count of the refusals: card conductor#761 asks for the day in UTC, and the TechLead reads the
+    # sum of whole days, not the date of an event.
+    "lib/conductor/runtime/state_keeper/refusal_table.ex" => 3,
     # The once-a-day delete of old Stops and the old Action log: a guard against a second delete, not a date to read.
     "lib/conductor/runtime/state_keeper/stop_recorder.ex" => 1
   }

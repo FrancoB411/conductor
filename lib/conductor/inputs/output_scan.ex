@@ -19,9 +19,10 @@ defmodule Conductor.Inputs.OutputScan do
   @wait 1_000
 
   @doc """
-  The reason to refuse `reply`, the last message of a turn of the session of `scope`; nil to let it reach the Owner.
+  Why the hook refuses `reply`, the last message of a turn of the session of `scope`: the reason and the rules that it
+  breaks; nil to let it reach the Owner.
   """
-  @spec stop(Scope.t(), String.t()) :: String.t() | nil
+  @spec stop(Scope.t(), String.t()) :: ReplyScan.found() | nil
   def stop(%Scope{role: :tech_lead}, reply),
     do:
       ReplyScan.stop(
@@ -34,8 +35,11 @@ defmodule Conductor.Inputs.OutputScan do
 
   def stop(%Scope{role: role}, reply), do: ReplyScan.stop(reply, role, session_paths(), [])
 
-  @doc "The reason that tells the session not to show the tool output `text` to the Owner; nil for a clean output."
-  @spec tool_output(String.t()) :: String.t() | nil
+  @doc """
+  Why the session must not show the tool output `text` to the Owner: the reason and the forms that it holds; nil for a
+  clean output.
+  """
+  @spec tool_output(String.t()) :: ReplyScan.found() | nil
   def tool_output(text), do: ReplyScan.tool_output(text, session_paths())
 
   # The text of each cited file at master: nil for no file of a repo, and no key for a file that was not read.

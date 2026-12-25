@@ -29,10 +29,11 @@ defmodule Conductor.Core.ReplyScanTest do
     test "each secret form and the session path match, and the message names the form, never the value" do
       for {name, text, value} <- @samples do
         assert name in Redact.scan(text, @paths), text
-        reason = ReplyScan.stop(text, :engineer, @paths, [])
+        %{reason: reason, rules: rules} = ReplyScan.stop(text, :engineer, @paths, [])
+        assert name in rules, text
         assert reason =~ name, text
         refute reason =~ value, text
-        output = ReplyScan.tool_output(text, @paths)
+        %{reason: output, rules: ^rules} = ReplyScan.tool_output(text, @paths)
         assert output =~ name, text
         refute output =~ value, text
       end
@@ -104,7 +105,8 @@ defmodule Conductor.Core.ReplyScanTest do
 
     test "each bad reply is refused and the reason names its rule and the words found" do
       for {rule, reply} <- @bad do
-        reason = ReplyScan.stop(reply, :tech_lead, @paths, @allowed)
+        %{reason: reason, rules: rules} = ReplyScan.stop(reply, :tech_lead, @paths, @allowed)
+        assert rules == [rule], reply
 
         assert [line] = Enum.filter(String.split(reason, "\n"), &String.starts_with?(&1, "- ")),
                reply
@@ -141,7 +143,7 @@ defmodule Conductor.Core.ReplyScanTest do
             {"card 446: The board shows each Stop is done. To start card 447, move it in.",
              "card 447"}
           ] do
-        reason = ReplyScan.stop(reply, :tech_lead, @paths, [])
+        %{reason: reason} = ReplyScan.stop(reply, :tech_lead, @paths, [])
         assert reason =~ "- card-title: ", reply
         assert reason =~ ~s(Found: "#{found}"), reply
       end
@@ -149,7 +151,7 @@ defmodule Conductor.Core.ReplyScanTest do
 
     test "the words found show no secret" do
       reply = "Please delete the user sessions of TOKEN=ab12cd34."
-      reason = ReplyScan.stop(reply, :tech_lead, @paths, [])
+      %{reason: reason} = ReplyScan.stop(reply, :tech_lead, @paths, [])
       assert reason =~ "- cleanup: "
       refute reason =~ "ab12cd34"
     end
@@ -167,7 +169,7 @@ defmodule Conductor.Core.ReplyScanTest do
             "Short first. " <> words(26) <> "? Short last.",
             "## Status\n\n- the login card\n- " <> words(26) <> "\n- the backup card"
           ] do
-        reason = scan_length(reply)
+        %{reason: reason} = scan_length(reply)
         assert reason =~ "- sentence-length: ", reply
         assert reason =~ ~s(Found: "w1 w2 w3), reply
       end
@@ -234,7 +236,9 @@ defmodule Conductor.Core.ReplyScanTest do
         ~s(#{@proposal}\n\nChecked: conductor/lib/x.ex:3 "defp"; conductor/lib/x.ex:9 "x"; handoff/note.md:1 "y"; ) <>
           ~s(https://x.org/a "z")
 
-      reason = scan(reply)
+      %{reason: reason, rules: rules} = scan(reply)
+      # Four wrong items break one rule.
+      assert rules == ["checked"]
 
       assert reason =~
                ~s(conductor/lib/x.ex:3 "defp": line 3 of conductor/lib/x.ex at master does not hold)
@@ -249,7 +253,7 @@ defmodule Conductor.Core.ReplyScanTest do
     end
 
     test "a Checked line with no item is refused" do
-      assert scan(@proposal <> "\nChecked:") =~ "the Checked line names no item"
+      assert scan(@proposal <> "\nChecked:").reason =~ "the Checked line names no item"
     end
 
     test "only the last non-blank line counts as the Checked line" do
@@ -260,7 +264,7 @@ defmodule Conductor.Core.ReplyScanTest do
             checked <> "\n\n" <> @proposal,
             @proposal <> "\n" <> checked <> "\nThat is all."
           ] do
-        assert scan(reply) =~ "does not end with a Checked line", reply
+        assert scan(reply).reason =~ "does not end with a Checked line", reply
       end
     end
 
@@ -276,7 +280,7 @@ defmodule Conductor.Core.ReplyScanTest do
 
     test "each word of a proposal needs a Checked line" do
       for word <- ~w(fix propose proposal recommend recommendation suggest suggestion) do
-        assert scan("My #{word} is short.") =~ "- checked: ", word
+        assert scan("My #{word} is short.").reason =~ "- checked: ", word
       end
     end
   end

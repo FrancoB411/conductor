@@ -28,17 +28,17 @@ defmodule Conductor.Features.Conductor540Test do
   end
 
   defwhen ~r/^the Stop hook scans the reply\z/, _, %{reply: reply} do
-    {:ok, %{reason: ReplyScan.stop(reply, :tech_lead, ["/home/s"], [])}}
+    {:ok, %{found: ReplyScan.stop(reply, :tech_lead, ["/home/s"], [])}}
   end
 
   defthen ~r/^the scan refuses it and quotes the start of the long sentence\z/, _, %{
-    reason: reason
+    found: found
   } do
-    assert reason =~ "- sentence-length: "
-    assert reason =~ ~s(Found: "The scan reads each line of the reply)
+    assert found.reason =~ "- sentence-length: "
+    assert found.reason =~ ~s(Found: "The scan reads each line of the reply)
   end
 
-  defthen ~r/^the scan passes\z/, _, %{reason: reason} do
-    assert reason == nil
+  defthen ~r/^the scan passes\z/, _, %{found: found} do
+    assert found == nil
   end
 end
