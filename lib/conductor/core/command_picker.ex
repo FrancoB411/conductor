@@ -37,7 +37,8 @@ defmodule Conductor.Core.CommandPicker do
   a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of an Epic when the merge
   of a Card of the Epic meets it (conductor#201). `start_tech_lead/1` picks the start of the TechLead when its session
   is missing (conductor#291). `tell_tech_lead/1` picks the typing of the TechLead's to-do list when it got
-  a new item that needs the TechLead to act (conductor#275, conductor#446).
+  a new item that needs the TechLead to act (conductor#275, conductor#446). `over_budget/1` picks the message to the
+  Owner of each capacity signal that crossed its budget (conductor#669).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
@@ -512,6 +513,29 @@ defmodule Conductor.Core.CommandPicker do
       do: [%{command: @restart_engineer, card: card, fingerprint: "#{card}:logged-out:#{stop}"}]
 
   def show(%StopChanged{}), do: []
+
+  @doc """
+  The Commands for `event`, a `CapacityChanged` Event (conductor#669): `:report_delay` for each capacity signal that
+  crossed its budget, with the text of the message to the Owner. Its key is the name of the signal, which is no Card, and
+  its fingerprint is `<signal>:over:<time of the crossing>`, so each crossing gives one message. A signal near its budget
+  gives no Command: it stays on the TechLead's to-do list. `pick/1` does not call it, so the laws of `pick/1` stay as
+  they are.
+  """
+  @spec over_budget(%{
+          required(:crossed) => [%{signal: binary(), text: binary(), at: integer()}],
+          optional(atom()) => term()
+        }) :: [command()]
+  def over_budget(%{crossed: crossed}),
+    do:
+      for(
+        %{signal: signal, text: text, at: at} <- crossed,
+        do: %{
+          command: @report_delay,
+          card: signal,
+          fingerprint: "#{signal}:over:#{at}",
+          text: text
+        }
+      )
 
   @doc """
   `commands` with the Card text and the Epic of their Card from `event`, which holds them from the Facts

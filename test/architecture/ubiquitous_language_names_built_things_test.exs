@@ -77,6 +77,10 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Performance measure" => "card 94 adds it: the Owner approved the measures on 2026-12-04",
     "CI round" =>
       "card 671 adds it: the measures CI rounds per Card and Minutes per CI round count them",
+    "Capacity Sensor" => "card 669 adds it: it reads each capacity signal",
+    "Capacity signal" =>
+      "card 669 adds it: the two to-do lists name each one near or past its budget",
+    "Capacity budget" => "card 669 adds it: Conductor compares each capacity signal with it",
     "Failed change" => "card 671 adds it: the change failure rate counts them",
     "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them",
     "Display" => "card 182 adds it back: the Progress page is the first one",

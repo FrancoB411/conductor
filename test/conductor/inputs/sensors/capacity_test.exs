@@ -1,0 +1,128 @@
+defmodule Conductor.Inputs.Sensors.CapacityTest do
+  @moduledoc """
+  The Capacity Sensor and its Adapter (conductor#669), against the recorded real answers of the store, and against a
+  stand-in for the states that no recording holds.
+  """
+
+  # Not async: the StateKeeper is a named process, and the test changes the store in the app's config.
+  use ExUnit.Case, async: false
+
+  import ExUnit.CaptureLog, only: [capture_log: 1]
+
+  alias Conductor.Adapters.MetricsStore
+  alias Conductor.Adapters.MetricsStore.Store
+  alias Conductor.BoardActions
+  alias Conductor.Inputs.Sensors.Capacity
+  alias Conductor.StateKeeperReads
+  alias Req.Test
+
+  @host %{"host" => "server"}
+
+  setup tags do
+    Conductor.DataCase.setup_sandbox(tags)
+    {:ok, _card} = BoardActions.start_board()
+    :ok
+  end
+
+  defp read do
+    assert Capacity.read() == :ok
+    StateKeeperReads.capacity()
+  end
+
+  defp disk(device, mountpoint),
+    do:
+      {:disk, %{"host" => "server", "device" => device, "mountpoint" => mountpoint},
+       Store.line(10, 10)}
+
+  test "Interfaces: the recorded answers give each kind of signal of the two machines" do
+    signals = Store.with_recording(&read/0)
+
+    for host <- ["Workstation-1", "dendral-server"],
+        kind <- ["memory", "swap", "disk /"],
+        do: assert(Map.has_key?(signals, "#{host} #{kind}"), "no #{host} #{kind}")
+
+    # The server sends no count of its CPU threads, so only the workstation has a load signal.
+    assert Map.has_key?(signals, "Workstation-1 load")
+
+    assert Enum.any?(signals, fn {id, _entry} ->
+             id =~ ~r/^dendral-server container .+ memory\z/
+           end)
+
+    # A mount in memory is no disk, a second mount point of a disk is no second signal, and the Card bounds one read.
+    refute Enum.any?(signals, fn {id, _entry} -> id =~ "/run" or id =~ "/mnt/wslg" end)
+    assert map_size(signals) <= 30
+
+    # On 2026-12-25 the server's swap was 95% used.
+    assert %{state: :over} = signals["dendral-server swap"]
+  end
+
+  test "Many: a disk with two mount points is one signal, by its shortest mount point" do
+    Store.answer([
+      disk("/dev/sda1", "/mnt/copy"),
+      disk("/dev/sda1", "/"),
+      disk("/dev/sdb", "/data")
+    ])
+
+    assert Map.keys(read()) == ["server disk /", "server disk /data"]
+  end
+
+  test "a container that ended leaves, and a machine that sends nothing any more keeps its signals" do
+    ended = Enum.filter(Store.line(80, 80), fn {at, _value} -> at < Store.now() - 600 end)
+    container = &{:container, %{"host" => "server", "name" => &1}, &2}
+
+    Store.answer([
+      container.("old", ended),
+      container.("new", Store.line(80, 80)),
+      {:memory, %{"host" => "down"}, ended}
+    ])
+
+    assert Map.keys(read()) == ["down memory", "server container new memory"]
+  end
+
+  test "Zero: a store with no signal is a failed read, and the signals stay as they were" do
+    Store.answer([{:memory, @host, Store.line(70, 70)}])
+    before = read()
+    Store.answer([])
+
+    log =
+      capture_log(fn ->
+        assert {:error, "the metrics store holds no capacity signal" <> _} = Capacity.read()
+      end)
+
+    assert log =~ "The Capacity Sensor could not read"
+    assert StateKeeperReads.capacity() == before
+  end
+
+  describe "last_day/1" do
+    test "Interfaces: a value that is no number is no sample, and a series with no sample is left out" do
+      Store.put_plug(fn conn ->
+        Test.json(conn, %{
+          status: "success",
+          data: %{
+            result: [
+              %{
+                metric: @host,
+                values: [[300, "NaN"], [600.5, "13"], [900, "+Inf"], [1200, "1e+01"]]
+              },
+              %{metric: %{"host" => "none"}, values: [[300, "NaN"]]}
+            ]
+          }
+        })
+      end)
+
+      assert MetricsStore.last_day("up") ==
+               {:ok, [%{labels: @host, samples: [{600, 13.0}, {1200, 10.0}]}]}
+    end
+
+    test "Exceptions: an HTTP error, another shape and no answer each give an error" do
+      Store.down()
+      assert {:error, "the metrics store answered HTTP 503" <> _} = MetricsStore.last_day("up")
+
+      Store.put_plug(&Test.json(&1, %{status: "error"}))
+      assert {:error, "the metrics store answered HTTP 200" <> _} = MetricsStore.last_day("up")
+
+      Store.put_plug(&Test.transport_error(&1, :econnrefused))
+      assert {:error, "the metrics store did not answer" <> _} = MetricsStore.last_day("up")
+    end
+  end
+end

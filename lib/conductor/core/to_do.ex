@@ -26,6 +26,10 @@ defmodule Conductor.Core.ToDo do
     memory only. One item for each Sensor, with its last result and its failures in a row, so the list holds at most
     one such item for each Sensor. One read that ends takes the item off.
 
+  - **Each capacity signal goes on one list by its state** (conductor#669; `Conductor.Core.Capacity`): a signal near its
+    budget (`:warn`) on the TechLead's list, and a signal past its budget (`:over`) on the Owner's. The Owner hears only
+    of a signal past its budget. Each list holds a signal once at most.
+
   - **The TechLead's list goes into the TechLead's session** (conductor#275): `key/1` names each item, `fingerprint/1`
     names the list, and `text/1` writes its items, one numbered block for each item, with `NEW` before each item that
     the TechLead did not read (conductor#329).
@@ -34,6 +38,7 @@ defmodule Conductor.Core.ToDo do
   the Owner's list holds at most one Delay for each Card.
   """
 
+  alias Conductor.Core.Capacity.Crossings
   alias Conductor.Core.Facts.DeployFailed
   alias Conductor.Core.Fingerprinter
   alias Conductor.Core.Helpers.Redact
@@ -87,12 +92,24 @@ defmodule Conductor.Core.ToDo do
           failures: pos_integer()
         }
 
+  @typedoc """
+  The item of a capacity signal near or past its budget (conductor#669): no Card, the Cause `capacity`, its line, such as
+  `server memory at 70% of 85% (82% of budget)`, and the name of the signal.
+  """
+  @type capacity_item :: %{
+          card: nil,
+          cause: String.t(),
+          waits_on: String.t(),
+          signal: String.t()
+        }
+
   @typedoc "The last result and the failed reads in a row of each pull Sensor, by name: one entry for each Sensor."
   @type sensor_reads :: %{atom() => %{failures: non_neg_integer(), result: atom()}}
 
   # The name of each pull Sensor on the Owner's list.
   @sensor_names %{
     board: "Board",
+    capacity: "Capacity",
     ci_log: "CILog",
     engineers: "Engineers",
     git_host: "GitHost",
@@ -184,6 +201,25 @@ defmodule Conductor.Core.ToDo do
 
   def deploy(_failed, _role), do: []
 
+  @doc """
+  The items of the capacity signals of `kept` (`Conductor.Core.Capacity.Crossings.put/3`) on the list of `role`, in order of name:
+  each signal near its budget for the TechLead, and each signal past it for the Owner.
+
+      iex> kept = %{"server swap" => %{state: :over, words: "server swap at 80% of 50% (160% of budget)", told: 1}}
+      iex> [item] = Conductor.Core.ToDo.capacity(kept, :owner)
+      iex> {item.cause, item.signal, item.waits_on}
+      {"capacity", "server swap", "server swap at 80% of 50% (160% of budget)"}
+      iex> Conductor.Core.ToDo.capacity(kept, :tech_lead)
+      []
+  """
+  @spec capacity(Crossings.kept(), role()) :: [capacity_item()]
+  def capacity(kept, role) do
+    shown = if role == :owner, do: :over, else: :warn
+
+    for {signal, %{state: ^shown, words: words}} <- Enum.sort(kept),
+        do: %{card: nil, cause: "capacity", waits_on: words, signal: signal}
+  end
+
   @doc "The to-do list of `role` from `open`, the open Stops, at `now`."
   @spec for_role([Stops.open()], role(), DateTime.t()) :: [item()]
   def for_role(open, :owner, now) do
@@ -219,16 +255,19 @@ defmodule Conductor.Core.ToDo do
   end
 
   @doc """
-  The key of `item`, an item of the TechLead's list: its Card, its Cause and its start, or for a failed Deploy its
-  commit. A Stop that ends and starts again gives a new key, so the TechLead hears of it again (conductor#275).
+  The key of `item`, an item of the TechLead's list: its Card, its Cause and its start, for a failed Deploy its
+  commit, or for a capacity signal its name. A Stop that ends and starts again gives a new key, so the TechLead hears of it again (conductor#275).
 
       iex> Conductor.Core.ToDo.key(%{card: "conductor#1", cause: "ci-failed", since: ~U[2026-12-05 20:00:00Z]})
       "conductor#1 ci-failed 2026-12-05T20:00:00Z"
       iex> Conductor.Core.ToDo.key(%{card: nil, cause: "deploy-failed", commit: "abc"})
       "deploy-failed abc"
+      iex> Conductor.Core.ToDo.key(%{card: nil, cause: "capacity", signal: "server memory"})
+      "capacity server memory"
   """
-  @spec key(item() | deploy_item()) :: String.t()
+  @spec key(item() | deploy_item() | capacity_item()) :: String.t()
   def key(%{card: nil, cause: cause, commit: commit}), do: cause <> " " <> commit
+  def key(%{card: nil, cause: cause, signal: signal}), do: cause <> " " <> signal
 
   def key(%{card: card, cause: cause, since: since}),
     do: Enum.join([card, cause, DateTime.to_iso8601(since)], " ")
@@ -238,7 +277,7 @@ defmodule Conductor.Core.ToDo do
   order (`Conductor.Core.Fingerprinter.hash/1`). The same items give the same fingerprint, also after a restart, and an
   item that comes, goes or starts again gives a new one. The time left of an item does not change it.
   """
-  @spec fingerprint([item() | deploy_item()]) :: String.t()
+  @spec fingerprint([item() | deploy_item() | capacity_item()]) :: String.t()
   def fingerprint(items), do: Fingerprinter.hash(Enum.map(items, &key/1))
 
   @doc ~S"""
@@ -276,7 +315,7 @@ defmodule Conductor.Core.ToDo do
       iex> Conductor.Core.ToDo.text([%{item | new: false}, %{item | card: "conductor#2", text: nil, new: false}])
       "1. conductor#1 CI failed (ci-failed), 10 min left:\nRed\nlog\n\n2. conductor#2 CI failed (ci-failed), 10 min left."
   """
-  @spec text([item() | deploy_item()]) :: String.t()
+  @spec text([item() | deploy_item() | capacity_item()]) :: String.t()
   def text(items) do
     items
     |> Enum.with_index(1)
@@ -316,6 +355,8 @@ defmodule Conductor.Core.ToDo do
 
   defp block(%{card: nil, commit: commit, step: step, error: error}),
     do: with_text("a failed Deploy of Conductor at commit #{commit}, step #{step}", error)
+
+  defp block(%{card: nil, signal: _signal, waits_on: words}), do: words <> "."
 
   defp block(%{card: card, cause: cause, waits_on: words} = item),
     do: with_text("#{card} #{words} (#{cause}), #{left(item[:time_left])}", item[:text])

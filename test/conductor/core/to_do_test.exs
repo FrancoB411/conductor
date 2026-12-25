@@ -6,7 +6,16 @@ defmodule Conductor.Core.ToDoTest do
   alias Conductor.Core.ToDo
 
   doctest ToDo,
-    only: [deploy: 2, put_read: 2, sensors: 2, key: 1, fingerprint_in: 1, text: 1, with_links: 2]
+    only: [
+      capacity: 2,
+      deploy: 2,
+      put_read: 2,
+      sensors: 2,
+      key: 1,
+      fingerprint_in: 1,
+      text: 1,
+      with_links: 2
+    ]
 
   @now ~U[2026-12-04 15:30:00Z]
 
@@ -162,6 +171,44 @@ defmodule Conductor.Core.ToDoTest do
       ]
 
       assert owner_sensors(results) == [:board, :engineers]
+    end
+  end
+
+  # conductor#669, the enforced rule: "The Owner hears only of a signal past its budget".
+  describe "the capacity signals" do
+    alias Conductor.Core.ToDoReads
+
+    @kept %{
+      "server disk /" => %{state: :ok, words: "server disk / at 10% of 85%", told: nil},
+      "server memory" => %{state: :warn, words: "server memory at 70% of 85%", told: nil},
+      "server swap" => %{state: :over, words: "server swap at 80% of 50%", told: 1}
+    }
+
+    test "Many: the TechLead's list holds the signal near its budget, the Owner's the one past it, each once" do
+      assert [%{card: nil, cause: "capacity", signal: "server memory"}] =
+               ToDo.capacity(@kept, :tech_lead)
+
+      assert [%{card: nil, cause: "capacity", signal: "server swap"}] =
+               ToDo.capacity(@kept, :owner)
+    end
+
+    test "Zero: no signal gives two empty lists" do
+      assert ToDo.capacity(%{}, :owner) == []
+      assert ToDo.capacity(%{}, :tech_lead) == []
+    end
+
+    test "Conductor types a warning into the TechLead's session once, and a warning not read never reaches the Owner" do
+      items = ToDo.capacity(@kept, :tech_lead)
+      line = %{hook: "Stop", at: @now, list: nil}
+
+      {reads, [changed], []} = ToDoReads.clock(ToDoReads.new(), items, line, {@now, 600})
+      assert changed.text == "1. NEW server memory at 70% of 85%."
+
+      # An hour later the TechLead still did not read it, and its value moved.
+      later = DateTime.add(@now, 3600)
+      moved = [%{hd(items) | waits_on: "server memory at 71% of 85%"}]
+      assert {reads, [], []} = ToDoReads.clock(reads, moved, line, {later, 600})
+      assert ToDoReads.owner_items(reads, later, 600) == []
     end
   end
 

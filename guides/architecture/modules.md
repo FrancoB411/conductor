@@ -37,6 +37,7 @@ Conductor uses Hexagonal Architecture (ports and adapters) with a functional cor
    - **Engineers (`sensors/engineers.ex`):** Reads through the AI Session Adapter which Engineer sessions run, and whether the TechLead's session runs. It sends one `Engineers` Fact on each Poller pass.
    - **EngineerFiles (`sensors/engineer_files.ex`):** Reads the facts of the files of a Card's Engineer that the tool policy needs, for the API ([Tool Policy](tool-policy.md)). It sends no Fact: the API judges one tool call with the answer.
    - **Measures (`sensors/measures.ex`):** Reads on its own Poller what the Performance measures need from the OutsideWorld. It sends one `MeasureInputs` Fact for each due day or week, and reads again soon after a failed read ([Signal Loop and State](loop-and-state.md#3-sensors), [section 6](#6-conductorruntime-libconductorruntime)).
+   - **Capacity (`sensors/capacity.ex`):** Reads the capacity signals of the machines through the MetricsStore Adapter, on its own Poller. It sends one `CapacityRead` Fact ([UI and Operations](ui-and-operations.md#6-capacity-budgets)).
    - **CILog (`sensors/ci_log.ex`):** Reads the log of each failed CI job of a Card's newest commit through the GitHost Adapter, when the API's query `ci_log` asks, and the API gives its answer to the caller. Each read runs in its own process with a time limit, and sends a `SensorRead` Fact, as each pull Sensor's read does: two failed reads in a row make the CILog Sensor unreachable.
 3. **PageLoads (`inputs/page_loads.ex`):** Keeps the duration of each page load of today, at most 500 for each hour, from the telemetry of each background load. It is no Sensor: it reads nothing of the OutsideWorld. The Measures Sensor reads it for the measure "Page load (p90)" ([conductor#611](https://git.dendral.net/dendral/conductor/issues/611)).
 
@@ -94,7 +95,8 @@ Modules in `Conductor.Core` contain only pure functions: no processes, no clock 
 
    It works on a plain map of edges, not `:digraph`, whose graph lives in ETS tables. Until the `/progress` page draws the graph, the file on the `roadmap-graph` branch stands in for it ([UI and Operations](ui-and-operations.md#2-displays-and-the-progress-page)).
 8. **PunchList and Measures (`core/punch_list.ex`, `core/measures.ex`):** The [Punch list](../ubiquitous-language.md#stops) of the Stops, and the [Performance measures](../ubiquitous-language.md#performance-measures) of any period, and of each hour of today, as pure functions. `Conductor.Core.Stops.merge_budget/1` gives the merge budget from the newest merges that Gitea holds.
-9. **`core/helpers/`:** Pure shared functions for Eastern time, Unix seconds, secret redaction and the scan for secrets and session paths, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
+9. **Capacity (`core/capacity.ex`):** Compares each capacity signal with its budget, and gives the state of the signal. Its `Crossings` tell which signal crossed its budget since the Owner last heard of it ([UI and Operations](ui-and-operations.md#6-capacity-budgets)).
+10. **`core/helpers/`:** Pure shared functions for Eastern time, Unix seconds, secret redaction and the scan for secrets and session paths, Card URLs, shortcut IDs, Sensor names, and CI log tail searches.
 
 ---
 
@@ -125,6 +127,7 @@ The only modules that communicate with external tools. Sensors read through Adap
 3. **Shell (`adapters/shell.ex`, scripts in `priv/adapters/shell/`):** Connects to the operating system (`tmux` panes, processes, local Git, and the Card user helper). Deploy is its first user. Callers do not know whether a function runs Elixir code or a shell script, so Engineers can rewrite scripts in Elixir without changing callers.
 4. **Reviewer (`adapters/reviewer.ex`, `adapters/reviewer/`):** Runs the code review of a Card's pull request with an AI Coding Tool: one turn, no tools, and a time limit ([Validation and Review](validation-and-review.md#5-code-review)). It fills the reviewer prompt with the Card spec, the checklist and the diff, and the config names the module of the tool. **ClaudeCode (`reviewer/claude_code.ex`)** runs `claude` in print mode in an empty folder.
 5. **Activepieces (`adapters/activepieces.ex`):** Sends one message to the Owner through an Activepieces flow: a webhook post of a subject and a text. The flow sends the email, and the Owner names the address in the flow, not in Conductor. The ReportDelay Command sends one message for each Delay that the Owner ends, and for each `not-acknowledged` item.
+6. **MetricsStore (`adapters/metrics_store.ex`):** Reads the last 24 hours of a metric from VictoriaMetrics, the store of the machine metrics on this machine. It only reads.
 
 ---
 

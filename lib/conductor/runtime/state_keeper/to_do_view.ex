@@ -8,13 +8,14 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
   """
 
   alias Conductor.Core.ToDo
+  alias Conductor.Runtime.StateKeeper.CapacityRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
   @typedoc "The Role of a to-do list."
   @type role :: ToDo.role()
 
   @typedoc "One item of a to-do list."
-  @type item :: ToDo.item() | ToDo.deploy_item() | ToDo.sensor_item()
+  @type item :: ToDo.item() | ToDo.deploy_item() | ToDo.sensor_item() | ToDo.capacity_item()
 
   @typedoc "The last result and the failed reads in a row of each pull Sensor, for the Owner's list (conductor#205)."
   @type sensor_reads :: ToDo.sensor_reads()
@@ -23,16 +24,38 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
   @spec put_read(sensor_reads(), %{sensor: atom(), result: atom()}) :: sensor_reads()
   defdelegate put_read(reads, read), to: ToDo
 
-  @doc """
-  The to-do list of `role` (`Conductor.Core.ToDo`): the unreachable Sensors of `sensors` (conductor#205) and the last
-  failed Deploy `deploy_failed` (conductor#213) first, then the open Stops at `now`, the time of the last Clock Fact; no
-  Stop before the first one. `:error` when the read fails.
+  @typedoc "The state of each capacity signal, for the two lists (`StateKeeper.CapacityRecorder`, conductor#669)."
+  @type capacity :: CapacityRecorder.t()
+
+  @doc "Puts the capacity signals of `fact` into `kept` (`StateKeeper.CapacityRecorder.put/2`)."
+  @spec put_capacity(capacity(), map()) :: {capacity(), [struct()]}
+  defdelegate put_capacity(kept, fact), to: CapacityRecorder, as: :put
+
+  @typedoc """
+  What a list reads of what the StopRecorder keeps: the time of the last Clock Fact, the last failed Deploy, the reads of
+  each pull Sensor, and the state of each capacity signal (conductor#669).
   """
-  @spec to_do(DateTime.t() | nil, map() | nil, sensor_reads(), role()) ::
-          {:ok, [item()]} | :error
-  def to_do(now, deploy_failed, sensors, role) do
+  @type stops :: %{
+          required(:now) => DateTime.t() | nil,
+          required(:deploy_failed) => map() | nil,
+          required(:sensors) => sensor_reads(),
+          required(:capacity) => capacity(),
+          optional(atom()) => term()
+        }
+
+  @doc """
+  The to-do list of `role` (`Conductor.Core.ToDo`) from `stops`: the unreachable Sensors (conductor#205), the last
+  failed Deploy (conductor#213) and the capacity signals (conductor#669) first, then the open Stops at `now`, the time
+  of the last Clock Fact; no Stop before the first one. `:error` when the read fails.
+  """
+  @spec to_do(stops(), role()) :: {:ok, [item()]} | :error
+  def to_do(%{now: now} = stops, role) do
     with {:ok, items} <- stop_items(now, role),
-         do: {:ok, ToDo.sensors(sensors, role) ++ ToDo.deploy(deploy_failed, role) ++ items}
+         do:
+           {:ok,
+            ToDo.sensors(stops.sensors, role) ++
+              ToDo.deploy(stops.deploy_failed, role) ++
+              ToDo.capacity(stops.capacity, role) ++ items}
   end
 
   defp stop_items(nil, _role), do: {:ok, []}
