@@ -42,6 +42,20 @@ defmodule Conductor.Test.StartCopy do
       "; until [ -e '#{lock}' ] && ! flock -n '#{lock}' true; do sleep 0.05; done"
   end
 
+  @doc """
+  A copy that starts while another process holds the Lock, as the command does for an instant at each look. That
+  process lets go one second after the copy started, so the first try of the copy finds the Lock held.
+  """
+  def works_after_a_look(home, sessions) do
+    lock = Path.join(home, "conductor/lock/conductor.lock")
+    log = Path.join(home, "conductor/copies.log")
+    started = "until [ -s '#{log}' ]; do sleep 0.05; done; sleep 1"
+    copy = works(home, sessions)
+
+    "( exec 9<>'#{lock}'; flock 9; #{started} ) > /dev/null 2>&1 & " <>
+      "until [ -e '#{lock}' ] && ! flock -n '#{lock}' true; do sleep 0.05; done; " <> copy
+  end
+
   @doc "A copy that writes `lines` into its server log after one second, and ends with no Lock."
   def crashes(home, sessions, lines) do
     text = Path.join(home, "crash.txt")
