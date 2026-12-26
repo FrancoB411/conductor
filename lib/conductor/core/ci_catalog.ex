@@ -38,8 +38,8 @@ defmodule Conductor.Core.CiCatalog do
   @judged_from 10
 
   @typedoc """
-  One job of a run, as the GitHost Adapter reads it, with the jobs that it needs, which the CI Sensor adds. `status` is `:queued` while it waits for a runner, `:blocked` while it waits for another job. `needs`
-  names the jobs that it needs. The times are Unix seconds, nil for none. `again?` is true for a job that ran again.
+  One job of a run, as the GitHost Adapter reads it, with the jobs that it needs, which the CI Sensor adds. `status` is
+  `:queued` while it waits for a runner, `:blocked` while it waits for another job. `needs` names the jobs that it needs. The times are Unix seconds, nil for none. `again?` is true for a job that ran again.
   """
   @type job :: %{
           required(:name) => String.t(),

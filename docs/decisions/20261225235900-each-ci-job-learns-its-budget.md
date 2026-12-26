@@ -24,9 +24,8 @@ gave a rule for the machines.
 
 Rejected alternatives:
 
-- **A webhook of Gitea for each job.** Gitea has the event `workflow_job`. But Gitea cannot reach Conductor before
-  [Dendral-Platform#742](https://git.dendral.net/dendral/Dendral-Platform/issues/742), and a runner that stops sends no
-  event.
+- **A webhook of Gitea for each job.** Gitea has the event `workflow_job`. But the Git host cannot reach Conductor yet, and a
+  runner that stops sends no event.
 - **A learned budget of 1.5 times the 90th percentile, with the warning at 80%.** It finds a slower job later.
 
 ## Consequences

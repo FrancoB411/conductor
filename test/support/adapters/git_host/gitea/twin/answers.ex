@@ -1175,10 +1175,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   end
 
   # A run of `put_ci_run/4`, with its jobs (conductor#670).
-  defp repo_answer(state, :run_jobs, _repo, r, %{"run" => id}) do
+  defp repo_answer(state, :run_jobs, _repo, r, %{"run" => id} = params) do
     case r.ci_runs[String.to_integer(id)] do
-      nil -> {@not_found, state}
-      {_run, jobs} -> {{200, %{"jobs" => jobs, "total_count" => length(jobs)}}, state}
+      nil ->
+        {@not_found, state}
+
+      {_run, jobs} ->
+        {{200, %{"jobs" => page(jobs, params), "total_count" => length(jobs)}}, state}
     end
   end
 

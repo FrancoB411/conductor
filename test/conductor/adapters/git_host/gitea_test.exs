@@ -381,6 +381,31 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
              ]
   end
 
+  # dendral/conductor#670: the jobs of run 24909, a real run of PR QA that a push cancelled. The Engineer read the
+  # answer on Fri 2026-12-25 with the Gitea MCP tool of its session, since an Engineer holds no Gitea token. It
+  # holds the fields of each job that the tool gives, so not `run_attempt`. To record it with Conductor's own call,
+  # delete test/cassettes/gitea_ci_jobs.json and run this test with RECORD_CASSETTES=1 and the Gitea tokens. The
+  # list of the runs has no recording yet: the doc of `ci_run/5` of the Gitea twin says why.
+  test "reads the jobs of a real run: jobs that ended, that a push cancelled, and that never started" do
+    with_gitea_stub("gitea_ci_jobs", fn ->
+      assert {:ok, jobs} = Gitea.ci_jobs(%{repo: "conductor", id: 24_909})
+
+      assert Enum.map(jobs, & &1.name) ==
+               ~w(lint-workflows image laws law-mutants checks e2e-1 e2e-2 e2e suite test)
+
+      assert Enum.all?(jobs, &(&1.status == :done and not &1.again?))
+      by_name = Map.new(jobs, &{&1.name, &1})
+
+      assert %{conclusion: "success", started_at: 1_798_243_393, ended_at: 1_798_243_654} =
+               by_name["laws"]
+
+      assert %{conclusion: "cancelled", started_at: 1_798_243_420} = by_name["e2e-1"]
+
+      # Gitea writes the start 1970-01-01 for a job that a push cancelled before it started.
+      assert %{conclusion: "cancelled", started_at: nil, ended_at: 1_798_243_673} = by_name["e2e"]
+    end)
+  end
+
   # dendral/conductor#341: the read of the jobs of the run comes before the read of the log; a failed read of the jobs
   # or of the log fails the read. The Gitea twin holds one red CI job, run 1 and job 1.
   test "a failed read of the jobs of the run or of the log fails the read of the CI logs" do

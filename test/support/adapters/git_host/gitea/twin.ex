@@ -295,6 +295,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   The run `id` of the workflow file `file` in `repo`, which started at `at`, in Unix seconds, with `jobs` (conductor#670).
   Each job has a `name`. One that ran has `wait`, the seconds from the start of the run to its own start, and `took`, its
   run time. Else it has the `status` that Gitea names, such as `queued`. The same `id` again replaces the run.
+
+  The jobs have the form of the real answer in `test/cassettes/gitea_ci_jobs.json`. No recording of the list of runs
+  exists yet: an Engineer holds no Gitea token, and the Gitea tool of its session leaves out `path`, which the Adapter
+  reads. So the form of a run comes from the API description of Gitea 28.3.0. The TechLead checks the first real read of
+  the CI Sensor after the Deploy, and conductor#670 stays open until then.
   """
   @spec ci_run(String.t(), pos_integer(), String.t(), integer(), [map()]) :: :ok
   def ci_run(repo, id, file, at, jobs) do

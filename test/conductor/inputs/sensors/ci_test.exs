@@ -10,11 +10,14 @@ defmodule Conductor.Inputs.Sensors.CITest do
   alias Conductor.Adapters.GitHost.Gitea.Actions
   alias Conductor.Adapters.GitHost.Gitea.Cassette
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.Gitea.Twin.Route
   alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors.CI
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
+  alias Plug.Conn
+  alias Req.Test
 
   doctest Actions
 
@@ -59,6 +62,61 @@ defmodule Conductor.Inputs.Sensors.CITest do
     # 22 runs of 9 jobs are 198 jobs.
     assert ids() == Enum.to_list(75..54//-1) ++ Enum.to_list(45..6//-1)
   end
+
+  test "Many: the jobs of a run come page by page, and a last page that is full ends at an empty one" do
+    names = for n <- 1..4, do: "j#{n}"
+    run(1, @now - 60, Enum.map(names, &job/1))
+
+    Cassette.with_page_size(2, fn -> assert CI.read() == :ok end)
+    assert [%{jobs: jobs}] = StateKeeperReads.ci_runs()
+    assert Enum.map(jobs, & &1.name) == names
+  end
+
+  test "Interfaces: a page of runs that repeats the first page gives each run once" do
+    # A run that starts between the two calls moves the runs of page 1 to page 2.
+    Cassette.with_page_size(2, fn ->
+      run(0, @now - 90, [job()])
+      run(1, @now - 60, [job()])
+      assert CI.read() == :ok
+
+      test = self()
+      Test.stub(Gitea, &repeated(&1, test))
+      assert Route.cassette(fn -> CI.read() end) == :ok
+    end)
+
+    assert ids() == [2, 1, 0]
+    # The second read asked for both pages, and read the jobs of the run once.
+    assert_received {:page, "1"}
+    assert_received {:page, "2"}
+    assert_received :jobs
+    refute_received :jobs
+  end
+
+  # A Gitea whose every page of runs holds the run 2. It tells `test` of each read of the runs and of the jobs.
+  defp repeated(conn, test) do
+    conn = Conn.fetch_query_params(conn)
+
+    {status, body} =
+      conn.path_info |> Enum.drop(3) |> repeated_answer(conn.query_params["page"], test)
+
+    conn |> Conn.put_status(status) |> Test.json(body)
+  end
+
+  defp repeated_answer([_org, "repos"], _page, _test), do: {200, [%{"name" => "app"}]}
+
+  defp repeated_answer([_org, _repo, "actions", "runs"], page, test) do
+    send(test, {:page, page})
+    at = DateTime.to_iso8601(DateTime.from_unix!(@now - 30))
+    run = %{"id" => 2, "path" => "a.yml", "status" => "completed", "created_at" => at}
+    {200, %{"workflow_runs" => [run], "total_count" => 2}}
+  end
+
+  defp repeated_answer([_org, _repo, "actions", "runs", "2", "jobs"], _page, test) do
+    send(test, :jobs)
+    {200, %{"jobs" => [%{"name" => "lint", "status" => "completed"}], "total_count" => 1}}
+  end
+
+  defp repeated_answer(_workflow_file, _page, _test), do: {404, %{"message" => "not found"}}
 
   test "a run that goes on is read again until it is over, and a run that starts again too" do
     run(1, @now - 60, [%{name: "lint", status: "in_progress", started: @now - 50}])

@@ -1167,14 +1167,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   @impl true
-  @doc "The jobs of the run `run` (conductor#670). A run that a person deleted answers 404, and has none."
+  @doc "The jobs of the run `run`, page by page (conductor#670). A run that a person deleted answers 404, and has none."
   @spec ci_jobs(Conductor.Adapters.GitHost.ci_run()) ::
           {:ok, [Conductor.Adapters.GitHost.ci_job()]} | {:error, term()}
   def ci_jobs(%{repo: repo, id: id}) do
     path = "/api/v1/repos/#{setting(:org)}/#{repo}/actions/runs/#{id}/jobs"
 
-    case get(path, limit: page_size()) do
-      {:ok, %{"jobs" => jobs}} -> {:ok, Enum.map(jobs || [], &Actions.job/1)}
+    case all(path) do
+      {:ok, jobs} -> {:ok, Enum.map(jobs, &Actions.job/1)}
       {:error, "Gitea answered 404" <> _} -> {:ok, []}
       error -> error
     end
@@ -1554,15 +1554,18 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   # Every item of a Gitea list, page by page, with the query `params`. Gitea answers `null` for an empty page of an
   # issue's timeline, which the cassette keeps as an empty body (test/cassettes/gitea_pull_request_pages.json): an
-  # answer that is no list is a page with no items.
+  # answer that is no list is a page with no items. The jobs of a run are a list under `jobs` (conductor#670).
   defp all(path, params \\ [], page \\ 1) do
     size = page_size()
 
     with {:ok, items} <- get(path, params ++ [limit: size, page: page]),
-         items = if(is_list(items), do: items, else: []),
+         items = items(items),
          {:ok, rest} <- rest(items, size, path, params, page),
          do: {:ok, items ++ rest}
   end
+
+  defp items(%{"jobs" => jobs}), do: items(jobs)
+  defp items(items), do: if(is_list(items), do: items, else: [])
 
   # The items of the pages after a full page; none after a page that is not full.
   defp rest(items, size, _path, _params, _page) when length(items) < size, do: {:ok, []}
