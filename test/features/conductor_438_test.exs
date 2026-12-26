@@ -1,8 +1,7 @@
 defmodule Conductor.Features.Conductor438Test do
   # dendral/conductor#438: the jobs e2e-1 and e2e-2 of PR QA run the end-to-end tests in two parts at the same time
-  # (Conductor.E2eParts, `mix test.e2e`), and the job e2e reports one check for both. The scenarios read the jobs of
-  # .gitea/workflows/pr-qa.yml, run the real step of each part with a stand-in `mix`, and run the real steps of the
-  # jobs e2e and test with stand-in results.
+  # (Conductor.E2eParts, `mix test.e2e`). The scenarios read the jobs of .gitea/workflows/pr-qa.yml, and run the real
+  # step of each part with a stand-in `mix`.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-438.feature"
 
@@ -72,7 +71,7 @@ defmodule Conductor.Features.Conductor438Test do
     end
   end
 
-  # Scenario: A failed e2e test fails the gate
+  # Scenario: A failed e2e test fails the job that runs it
 
   defgiven ~r/^an e2e test that fails\z/, _, %{tmp_dir: tmp} do
     {:ok, %{mix: stand_in_mix(tmp)}}
@@ -99,25 +98,14 @@ defmodule Conductor.Features.Conductor438Test do
     assert File.read!(Path.join(tmp, "mix-args")) =~ "test.e2e 2"
   end
 
-  # The job e2e and the gate job test each name the part that failed, e2e-2, and not the part that passed.
-  defthen ~r/^the job test fails and names that e2e job\z/, _, _state do
-    jobs = jobs()
-    [e2e] = jobs["e2e"]["steps"]
-    {out, code} = PrQa.gate(e2e["run"], %{"e2e-2" => "failure"})
-    assert code != 0
-    assert out =~ "e2e-2 (failure)", out
-    refute out =~ "e2e-1 (", out
+  # So the red status names the part that failed, with no job that repeats its result (conductor#775).
+  defthen ~r/^Conductor requires each e2e job by its own name\z/, _, _state do
+    required = Workflows.required(@workflow, File.read!(@workflow), :unknown)
 
-    gate = jobs["test"]
-    assert "e2e-1" in gate["needs"] and "e2e-2" in gate["needs"]
-    [step] = gate["steps"]
-    {out, code} = PrQa.gate(step["run"], %{"e2e-2" => "failure", "e2e" => "failure"})
-    assert code != 0
-    assert out =~ "e2e-2 (failure)", out
-    refute out =~ "e2e-1 (", out
+    for name <- Map.keys(@parts), do: assert("PR QA / #{name} (pull_request)" in required)
   end
 
-  # Two jobs, not a matrix, so the jobs e2e and test can name the part that failed. They stay one design: a change of
+  # Two jobs, not a matrix, so Conductor requires each part by its own name. They stay one design: a change of
   # one job that the other lacks fails here.
   test "the jobs e2e-1 and e2e-2 run the same steps, and differ only in PART" do
     jobs = jobs()
@@ -126,23 +114,6 @@ defmodule Conductor.Features.Conductor438Test do
       for name <- ["e2e-1", "e2e-2"], do: update_in(jobs[name], ["env"], &Map.delete(&1, "PART"))
 
     assert one == two, "#{@workflow}: the jobs e2e-1 and e2e-2 differ in more than PART"
-  end
-
-  # Conductor reads the required checks from the workflows of master, and master requires `PR QA / e2e (pull_request)`.
-  test "the job e2e reports the check PR QA / e2e: it passes only when both parts pass, and names each other part" do
-    e2e = jobs()["e2e"]
-    assert Enum.sort(e2e["needs"]) == Enum.sort(Map.keys(@parts))
-    assert e2e["if"] == "always()", "the job e2e reports also when a part fails"
-    refute e2e["container"]
-    [step] = e2e["steps"]
-
-    assert {_out, 0} = PrQa.gate(step["run"], %{})
-
-    for part <- Map.keys(@parts), result <- ["failure", "cancelled", "skipped"] do
-      {out, code} = PrQa.gate(step["run"], %{part => result})
-      assert code != 0, "the job e2e passes when #{part} ends #{result}"
-      assert out =~ "#{part} (#{result})", out
-    end
   end
 
   test "each part runs in its own container and network: no folder, port or database file is shared" do
@@ -172,17 +143,6 @@ defmodule Conductor.Features.Conductor438Test do
       assert upload, "#{@workflow}: the job #{name} keeps no picture of a failed visual test"
       assert upload["with"]["name"] =~ ~r/^visual-pictures-.\{\{ env\.PART \}\}\z/
     end
-  end
-
-  test "the required checks PR QA / test and PR QA / e2e stay, and each job reports its own check" do
-    jobs = jobs()
-    required = Workflows.required(@workflow, File.read!(@workflow), :unknown)
-
-    for check <- ["test", "e2e", "e2e-1", "e2e-2"],
-        do: assert("PR QA / #{check} (pull_request)" in required)
-
-    assert Enum.sort(required) ==
-             for({key, _job} <- Enum.sort(jobs), do: "PR QA / #{key} (pull_request)")
   end
 
   test "mix test.e2e refuses a part that does not exist" do

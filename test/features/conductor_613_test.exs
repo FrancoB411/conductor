@@ -1,9 +1,9 @@
 defmodule Conductor.Features.Conductor613Test do
   # dendral/conductor#613: CI ends its work in about 7 minutes. The scenarios read the jobs and the trigger of
   # .gitea/workflows/pr-qa.yml. They evaluate the LAW_CASES of the job laws for each event. They run the real steps
-  # "Code changed?" and "Broken-copy inputs changed?", and the real step of the gate job test. ExUnit's own filter
-  # picks the law tests that the steps "The laws" and "The broken copies" run. Since conductor#629 the job law-mutants
-  # holds the step of the inputs and runs the broken copies.
+  # "Code changed?" and "Broken-copy inputs changed?". ExUnit's own filter picks the law tests that
+  # the steps "The laws" and "The broken copies" run. Since conductor#629 the job law-mutants holds the step of the
+  # inputs and runs the broken copies.
   # The scenario "A valid push reaches production within 10 minutes" is a smoke check after the deploy. The TechLead
   # reads the times of the next 5 merges.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -43,9 +43,9 @@ defmodule Conductor.Features.Conductor613Test do
     # Gitea starts a schedule on the default branch, master, at 08:00 UTC, when no Engineer runs.
     assert workflow()["on"]["schedule"] == [%{"cron" => "0 8 * * *"}]
 
-    # No job skips the nightly run: each runs always, or unless the run is cancelled. <<36>> is the dollar sign.
+    # No job skips the nightly run: each runs unless the run is cancelled. <<36>> is the dollar sign.
     for {name, job} <- jobs() do
-      assert job["if"] in [nil, "always()", <<36>> <> "{{ !cancelled() }}"],
+      assert job["if"] in [nil, <<36>> <> "{{ !cancelled() }}"],
              "#{@workflow}: the job #{name} has the condition #{inspect(job["if"])}, which may skip the nightly run"
     end
 
@@ -63,25 +63,23 @@ defmodule Conductor.Features.Conductor613Test do
   # Scenario: A red nightly run shows on master
 
   defgiven ~r/^a rare case breaks a law on master\z/, _, _state do
-    {:ok, %{results: %{"laws" => "failure"}}}
+    :ok
   end
 
-  defwhen ~r/^the nightly run of the job laws fails\z/, _, %{results: results} do
+  defwhen ~r/^the nightly run of the job laws fails\z/, _, _state do
     # The nightly run is the schedule of PR QA, and the job laws fails in it.
     assert workflow()["on"]["schedule"] == [%{"cron" => "0 8 * * *"}]
     assert law_cases("schedule") == "full"
-    gate = jobs()["test"]
-    assert "laws" in gate["needs"]
-    assert gate["if"] == "always()"
-    {:ok, %{gate: PrQa.gate(PrQa.step!("test", "Every part passed"), results)}}
+
+    # The job laws runs also after a failed image job, so Gitea writes its own status in each nightly run.
+    assert jobs()["laws"]["if"] == <<36>> <> "{{ !cancelled() }}"
   end
 
-  defthen ~r/^Gitea shows a red status on the newest commit of master\z/, _, %{
-    gate: {output, code}
-  } do
-    # The nightly run checks out the newest commit of master, so Gitea writes the status of each job on that commit.
-    assert code == 1
-    assert output =~ "laws (failure)"
+  defthen ~r/^Gitea shows a red status on the newest commit of master\z/, _, _state do
+    # The nightly run checks out the newest commit of master, so Gitea writes the status of each job on that commit. The
+    # job laws passes only when its last step passes: no step goes on after an error.
+    for step <- PrQa.steps!("laws"), do: refute(step["continue-on-error"])
+    refute jobs()["laws"]["continue-on-error"]
   end
 
   defthen ~r/^the change failure rate of the Reliability tray counts that commit as red\z/,
