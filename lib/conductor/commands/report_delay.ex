@@ -30,7 +30,8 @@ defmodule Conductor.Commands.ReportDelay do
   alias Conductor.Core.ToDo
   alias Conductor.Scope
 
-  # The act of a job of the form before conductor#782, which names none.
+  # The act of a job of the form before conductor#782, which names none. Oban ends such a job at most 30 minutes after
+  # its first try, so this use ends soon after the deploy of conductor#782.
   @no_act "Read the last comment of the Card."
 
   @doc """

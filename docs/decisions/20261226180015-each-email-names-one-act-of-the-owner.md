@@ -9,8 +9,8 @@ wrote the design in
 ## Context
 
 Conductor sent 89 emails in three weeks, and the Owner could act on about 9 of them. 55 emails named a capacity signal,
-which only the TechLead can end. One Card sent 4 emails for one step of the Owner, because the key of an email was its
-Stop, and each change of the Card starts a new Stop.
+which only the TechLead can end. One Card sent 4 emails for one step of the Owner. The key of an email was its Stop, and
+each change of the Card starts a new Stop.
 
 ## Decision
 

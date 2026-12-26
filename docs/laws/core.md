@@ -342,9 +342,9 @@ Command carries `column_of(stage)` and the fingerprint `<card>:<stage>`.
 **Law 2.2.8. Each email names an act that only the Owner can do.** For any `StopChanged` Event, `show/1` gives one
 `:report_delay` with the Event's act and comment for `:delayed` whose ender is `owner` (fingerprint `<card>:act:<act>`,
 once in 24 hours) and for `:not_acknowledged` (fingerprint `tech-lead:not-acknowledged:<time>`, once in 6 hours). No
-other function of the CommandPicker gives a `:report_delay` (conductor#782). `show/1` gives no Command for a `:delayed` of another ender, for `:shown` and for
-`:ended`: the Progress page shows the state of each Card (conductor#182), and the TechLead's to-do list holds each
-other Delay (conductor#650).
+other function of the CommandPicker gives a `:report_delay` (conductor#782). `show/1` gives no Command for a `:delayed`
+of another ender, for `:shown` and for `:ended`: the Progress page shows the state of each Card (conductor#182), and the
+TechLead's to-do list holds each other Delay (conductor#650).
 - Where: `command_picker.ex`, `show/1`.
 - Check: property test (`test/laws/each_email_names_an_act_of_the_owner_test.exs`), and a unit test over the whole input
   of `show/1`. Why: `show/1` is outside `pick/1`, so Lynx does not translate it.
