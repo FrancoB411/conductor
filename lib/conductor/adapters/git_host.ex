@@ -13,7 +13,8 @@ defmodule Conductor.Adapters.GitHost do
   one commit through it (conductor#198). The LinkBlocker and UnlinkBlocker Commands write and remove a dependency of a
   Card through it (`link_blocker/2`, `unlink_blocker/2`, conductor#338). The GitHost Sensor reads the column of each open blocker of a Card, and the
   checks that the repo's CI files require, through it (conductor#122). The Query `ci_log` reads the log of each failed CI
-  job of a red commit through it (`failed_job_logs/2`, conductor#341). `add/2` adds one Card that
+  job of a red commit through it (`failed_job_logs/2`, conductor#341). The CI Sensor reads the runs, the jobs and the
+  workflows of CI through it (`ci_runs/1`, conductor#670). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
   Command that needs its own Card on the Board will add that one Card, to Draft (conductor#49). The MergePullRequest
   and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49).
@@ -201,6 +202,56 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback job_log(card(), red_job()) :: {:ok, String.t()} | {:error, term()}
   @optional_callbacks job_log: 2
+
+  @typedoc """
+  One run of CI (conductor#670): its repo with its default branch, its id, the file name of its workflow, the time of its
+  start in Unix seconds, and whether it is over.
+  """
+  @type ci_run :: %{
+          required(:repo) => String.t(),
+          required(:branch) => String.t(),
+          required(:id) => integer(),
+          required(:file) => String.t(),
+          required(:created_at) => integer(),
+          required(:over?) => boolean(),
+          optional(atom()) => term()
+        }
+
+  @typedoc """
+  One job of a run of CI (conductor#670). It is `:queued` while it waits for a runner, and `:blocked` while it waits for
+  another job. Each time is in Unix seconds, nil for none. `again?` is true for a job that ran again.
+  """
+  @type ci_job :: %{
+          name: String.t(),
+          status: :queued | :blocked | :running | :done,
+          conclusion: String.t() | nil,
+          started_at: integer() | nil,
+          ended_at: integer() | nil,
+          again?: boolean()
+        }
+
+  @typedoc "The CI file of a workflow: its repo, the branch to read, and its name in the folder (conductor#670)."
+  @type ci_file :: %{repo: String.t(), branch: String.t(), file: String.t()}
+
+  @typedoc "The name of a workflow, and the names of the jobs that each of its jobs needs, by its name (conductor#670)."
+  @type ci_workflow :: %{name: String.t(), needs: %{String.t() => [String.t()]}}
+
+  @doc """
+  Runs of CI of each repo of the org (conductor#670): the newest page, and the page after the first `held` runs of the
+  repo, so a caller that holds the newest runs gets the older ones too.
+  """
+  @callback ci_runs(held :: %{String.t() => pos_integer()}) ::
+              {:ok, [ci_run()]} | {:error, term()}
+
+  @doc "The jobs of the run `run` (conductor#670); none for a run that the Git host deleted."
+  @callback ci_jobs(ci_run()) :: {:ok, [ci_job()]} | {:error, term()}
+
+  @doc """
+  The workflow of the file `file` on `branch` of `repo` (conductor#670). A file that is not there gives its own name, and
+  no jobs.
+  """
+  @callback ci_workflow(ci_file()) :: {:ok, ci_workflow()} | {:error, term()}
+  @optional_callbacks ci_runs: 1, ci_jobs: 1, ci_workflow: 1
 
   @doc """
   The statuses on the merge commit `commit` of the Card's repo, but Conductor's own `conductor/` statuses
@@ -580,6 +631,18 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The log of the failed CI job `job` of the Card's repo (conductor#737)."
   @spec job_log(card(), red_job()) :: {:ok, String.t()} | {:error, term()}
   def job_log(card, job), do: host().job_log(card, job)
+
+  @doc "Runs of CI of each repo of the org: the newest ones, and those after the `held` newest ones (conductor#670)."
+  @spec ci_runs(%{String.t() => pos_integer()}) :: {:ok, [ci_run()]} | {:error, term()}
+  def ci_runs(held), do: host().ci_runs(held)
+
+  @doc "The jobs of the run `run` of CI (conductor#670)."
+  @spec ci_jobs(ci_run()) :: {:ok, [ci_job()]} | {:error, term()}
+  def ci_jobs(run), do: host().ci_jobs(run)
+
+  @doc "The name of the workflow of `file`, and the jobs that each of its jobs needs (conductor#670)."
+  @spec ci_workflow(ci_file()) :: {:ok, ci_workflow()} | {:error, term()}
+  def ci_workflow(file), do: host().ci_workflow(file)
 
   @doc ~s(The Board column of the Card, such as `"Build"`: the Board Sensor reads one Card on a webhook, or a Card that left Build and Review.)
   @spec column(card()) :: {:ok, String.t()} | {:error, term()}

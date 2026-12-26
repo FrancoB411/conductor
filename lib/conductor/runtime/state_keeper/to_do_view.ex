@@ -9,6 +9,7 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
 
   alias Conductor.Core.ToDo
   alias Conductor.Runtime.StateKeeper.CapacityRecorder
+  alias Conductor.Runtime.StateKeeper.CiRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
   @typedoc "The Role of a to-do list."
@@ -36,24 +37,41 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
   @spec put_capacity(capacity(), map()) :: {capacity(), [struct()]}
   defdelegate put_capacity(kept, fact), to: CapacityRecorder, as: :put
 
+  @typedoc "The runs of CI and the state of each signal of CI (`StateKeeper.CiRecorder`, conductor#670)."
+  @type ci :: CiRecorder.t()
+
+  @doc "What to keep of CI before its first Fact (`StateKeeper.CiRecorder.new/0`)."
+  @spec new_ci() :: ci()
+  defdelegate new_ci(), to: CiRecorder, as: :new
+
+  @doc "Puts the runs of `fact` into `kept` at `now` (`StateKeeper.CiRecorder.put/3`)."
+  @spec put_ci(ci(), map(), DateTime.t() | nil) :: {ci(), [struct()]}
+  defdelegate put_ci(kept, fact, now), to: CiRecorder, as: :put
+
+  @doc "What the CI Sensor must know before a read (`StateKeeper.CiRecorder.held/2`)."
+  @spec ci_held(ci(), DateTime.t() | nil) :: CiRecorder.held()
+  defdelegate ci_held(kept, now), to: CiRecorder, as: :held
+
   @typedoc """
   What a list reads of what the StopRecorder keeps: the time of the last Clock Fact, the last failed Deploy, the reads of
-  each pull Sensor, the state of each capacity signal (conductor#669), and the comments of each Card with no valid
-  signature (conductor#760).
+  each pull Sensor, the state of each capacity signal (conductor#669), what it keeps of CI (conductor#670), and the
+  comments of each Card with no valid signature (conductor#760).
   """
   @type stops :: %{
           required(:now) => DateTime.t() | nil,
           required(:deploy_failed) => map() | nil,
           required(:sensors) => sensor_reads(),
           required(:capacity) => capacity(),
+          required(:ci) => ci(),
           required(:unsigned) => %{binary() => [pos_integer()]},
           optional(atom()) => term()
         }
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`) from `stops`: the unreachable Sensors (conductor#205), the last
-  failed Deploy (conductor#213), the capacity signals (conductor#669) and the comments with no valid signature
-  (conductor#760) first, then the open Stops at `now`, the time of the last Clock Fact; no Stop before the first one. `:error` when the read fails.
+  failed Deploy (conductor#213), the capacity signals of the machines (conductor#669) and of CI (conductor#670), and the
+  comments with no valid signature (conductor#760) first, then the open Stops at `now`, the time of the last Clock Fact;
+  no Stop before the first one. `:error` when the read fails.
   """
   @spec to_do(stops(), role()) :: {:ok, [item()]} | :error
   def to_do(%{now: now} = stops, role) do
@@ -62,7 +80,8 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
            {:ok,
             ToDo.sensors(stops.sensors, role) ++
               ToDo.deploy(stops.deploy_failed, role) ++
-              ToDo.capacity(stops.capacity, role) ++ ToDo.unsigned(stops.unsigned, role) ++ items}
+              ToDo.capacity(Map.merge(stops.capacity, stops.ci.signals), role) ++
+              ToDo.unsigned(stops.unsigned, role) ++ items}
   end
 
   defp stop_items(nil, _role), do: {:ok, []}

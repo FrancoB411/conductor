@@ -70,11 +70,15 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Route do
 
   # The value of `key` in the dictionary of the calling process, or of the first process that started it. A Task names
   # its starter in `$callers`; a process under a test's supervisor, such as the Poller that starts the job of each tick,
-  # names the test in `$ancestors` only.
+  # names the test in `$ancestors` only. A task of `Task.async_stream` names no ancestor of its own, so the ancestors of
+  # each caller count too (conductor#670).
   defp from_process(key) do
-    ancestors = Enum.filter(Process.get(:"$ancestors", []), &is_pid/1)
+    callers = [self() | Process.get(:"$callers", [])]
 
-    Enum.find_value([self() | Process.get(:"$callers", [])] ++ ancestors, &in_dictionary(&1, key))
+    ancestors =
+      for pid <- callers, up <- in_dictionary(pid, :"$ancestors") || [], is_pid(up), do: up
+
+    Enum.find_value(callers ++ ancestors, &in_dictionary(&1, key))
   end
 
   defp in_dictionary(pid, key) when pid == self(), do: Process.get(key)

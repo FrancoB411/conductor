@@ -34,6 +34,39 @@ defmodule Conductor.Adapters.GitHost.Gitea.Workflows do
     end
   end
 
+  @doc """
+  The name of the workflow in the CI file at `path`, with the text `text`, and the names of the jobs that each of its
+  jobs needs, by its name (conductor#670). A file that is no valid workflow gives its path, and no jobs.
+
+      iex> text = "name: PR QA\\njobs:\\n  image: {}\\n  laws: {name: The laws, needs: image}"
+      iex> Conductor.Adapters.GitHost.Gitea.Workflows.needs("pr-qa.yml", text)
+      %{name: "PR QA", needs: %{"image" => [], "The laws" => ["image"]}}
+      iex> Conductor.Adapters.GitHost.Gitea.Workflows.needs("gone.yml", "")
+      %{name: "gone.yml", needs: %{}}
+  """
+  @spec needs(String.t(), String.t()) :: %{
+          name: String.t(),
+          needs: %{String.t() => [String.t()]}
+        }
+  def needs(path, text) do
+    case YamlElixir.read_from_string(text) do
+      {:ok, %{"jobs" => jobs} = workflow} when is_map(jobs) ->
+        %{name: workflow_name(workflow, path), needs: needed(jobs)}
+
+      _no_workflow ->
+        %{name: path, needs: %{}}
+    end
+  end
+
+  # The names of the needed jobs of each job. `needs` holds the keys of the jobs, or one key.
+  defp needed(jobs) do
+    names = for {key, %{} = job} <- jobs, into: %{}, do: {key, job_name(job, key)}
+
+    for {key, %{} = job} <- jobs,
+        into: %{},
+        do: {names[key], job["needs"] |> List.wrap() |> Enum.map(&Map.get(names, &1, &1))}
+  end
+
   defp names(workflow, path, jobs) do
     title = workflow_name(workflow, path)
 

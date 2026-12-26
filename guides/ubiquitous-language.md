@@ -52,6 +52,7 @@ A standard computer-science term, such as webhook, query, storage, account, role
 - **Skill** (Thing): A folder of `skills/` in dendral/guides that teaches an AI session one task. Conductor copies each Skill into the session at its start ([Tool Policy](architecture/tool-policy.md#2-the-adapter)).
 - **EngineerState Sensor** (Actor): The push Sensor that turns each hook of an AI session, which reaches the API, into a Fact. The StateKeeper keeps from those Facts whether each session is working, idle or asking ([Loop and State](architecture/loop-and-state.md#3-sensors)).
 - **Capacity Sensor** (Actor): The pull Sensor that reads each capacity signal from the store of the machine metrics every 10 minutes.
+- **CI Sensor** (Actor): The pull Sensor that reads the CI jobs of every repo of the organization every 10 minutes.
 - **Working**, **Idle** and **Asking** (Thing): The state of an AI session from its hooks. Working: a prompt started a turn. Idle: the turn ended, and the session waits for a prompt, between turns. Asking: a dialog of the session waits on the Owner.
 - **Waiting** (Thing): An idle or asking Engineer whose Card has an open Stop under its Time budget, a Wait.
 - **Delayed** (Thing): An idle or asking Engineer whose Card has a Stop past its Time budget, a Delay.
@@ -171,8 +172,10 @@ Each Command of the one list `Conductor.Core.CommandNames` is a term here. That 
 - **Punch list** (Thing): Each Cause of a Stop once, with the total time of its Stops, its count of Stops and its 3 longest Cards. It ranks each Cause by its total time, and an open Stop counts to now (kept by `test/features/conductor_94_test.exs` and `test/conductor/core/punch_list_test.exs`). The TechLead reads it with the query `punch_list` and names the hotspots to fix.
 - **Refusal count** (Thing): How often one rule of the tool policy or of the reply scan refused or warned the sessions of one role on one day. The TechLead reads the counts with the query `refusals` ([Tool Policy](architecture/tool-policy.md#3-the-hook)).
 - **To-do list** (Thing): The open Stops that need the Owner or the TechLead. The Owner's list holds only Delays, at most one for each Card, and each Wait that the TechLead did not see in time (`not-acknowledged`). It also holds each capacity signal past its budget. The TechLead's list holds the Waits, the least time left first, and before them each comment with a marker that Conductor did not sign (`unsigned-comment`). Conductor types the whole TechLead's list into the TechLead's session at each change, between turns. The TechLead's next turn reads it: an item is read when that turn starts and ends, and done when its Stop ends, never by a written marker.
-- **Capacity signal** (Thing): One measure of how full a machine or a container is: its used memory, swap or disk, or its load for each CPU thread.
-- **Capacity budget** (Thing): The highest value that a capacity signal may have. Config holds one list, with one budget for each kind of signal. Conductor warns the TechLead at 80% of it, and tells the Owner past it ([UI and Operations](architecture/ui-and-operations.md#6-capacity-budgets)).
+- **Capacity signal** (Thing): One measure of how full a machine or a container is: its used memory, swap or disk, or its load for each CPU thread. It is also one measure of CI: the run time of a CI job, the queue wait, or how long a job waits while the runner runs nothing.
+- **Capacity budget** (Thing): The highest value that a capacity signal may have. Config holds one list, with one budget for each kind of signal, and the fixed budgets of CI jobs. Conductor warns the TechLead near it, and tells the Owner past it ([UI and Operations](architecture/ui-and-operations.md#6-capacity-budgets)).
+- **CI catalog** (Thing): The list of every CI job with its run time, its queue wait and its budget ([UI and Operations](architecture/ui-and-operations.md#the-ci-budgets)).
+- **Learned budget** (Thing): The Capacity budget of a CI job that has no fixed one in config. Conductor calculates it from the run time of the job in the last 7 days ([UI and Operations](architecture/ui-and-operations.md#the-ci-budgets)).
 
 ### Displays
 

@@ -19,7 +19,8 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   - It gives the `not-acknowledged` items of the Owner's list (`owner_items/2`).
   - `to_do/2` and `put_read/2`: the to-do list of a Role and the reads of each pull Sensor, from its helper
     `StateKeeper.ToDoView`, for the StopRecorder.
-  - `put_capacity/2`: the state of each capacity signal, from `StateKeeper.ToDoView` too (conductor#669).
+  - `put_capacity/2`: the state of each capacity signal, from `StateKeeper.ToDoView` too (conductor#669). `put_ci/3` and
+    `ci_held/2` do the same for the runs of CI (conductor#670).
 
   `ack_within` is the setting `config :conductor, :ack_within`, in seconds: 600 in config/config.exs.
   """
@@ -60,6 +61,18 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
 
   @doc "Puts the capacity signals of `fact` into `kept` (`StateKeeper.ToDoView.put_capacity/2`)."
   defdelegate put_capacity(kept, fact), to: ToDoView
+
+  @typedoc "What is kept of CI (`StateKeeper.ToDoView`, conductor#670)."
+  @type ci :: ToDoView.ci()
+
+  @doc "What to keep of CI before its first Fact (`StateKeeper.ToDoView.new_ci/0`)."
+  defdelegate new_ci(), to: ToDoView
+
+  @doc "Puts the runs of `fact` into `kept` at `now` (`StateKeeper.ToDoView.put_ci/3`)."
+  defdelegate put_ci(kept, fact, now), to: ToDoView
+
+  @doc "What the CI Sensor must know before a read (`StateKeeper.ToDoView.ci_held/2`)."
+  defdelegate ci_held(kept, now), to: ToDoView
 
   @doc "The to-do list of `role` (`StateKeeper.ToDoView.to_do/2`)."
   defdelegate to_do(stops, role), to: ToDoView

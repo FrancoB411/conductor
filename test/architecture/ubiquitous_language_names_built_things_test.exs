@@ -81,6 +81,9 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Capacity signal" =>
       "card 669 adds it: the two to-do lists name each one near or past its budget",
     "Capacity budget" => "card 669 adds it: Conductor compares each capacity signal with it",
+    "CI Sensor" => "card 670 adds it: it reads the CI jobs of every repo",
+    "CI catalog" => "card 670 adds it: it holds each CI job with its budget",
+    "Learned budget" => "card 670 adds it: each CI job with no fixed budget gets one",
     "Failed change" => "card 671 adds it: the change failure rate counts them",
     "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them",
     "Display" => "card 182 adds it back: the Progress page is the first one",

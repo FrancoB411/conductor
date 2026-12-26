@@ -68,7 +68,8 @@ defmodule Conductor.Runtime.StateKeeper do
   Fact the helper counts the failed reads in a row of each pull Sensor, in memory only, and puts each Sensor with two
   or more first on the Owner's list, as unreachable (conductor#205). From each `CapacityRead` Fact the helper keeps the
   state of each capacity signal, in memory only, for the two lists, and gives the `CapacityChanged` Event of a list that
-  changed or a signal that crossed its budget (conductor#669).
+  changed or a signal that crossed its budget (conductor#669). From each `CiJobs` Fact the helper keeps the runs of CI of
+  the last 7 days, in memory only, and the state of each signal of CI in the same way (conductor#670).
 
   It keeps the newest unsigned comments Fact of each Card, in memory only, through the same helper, which puts each
   comment on the TechLead's list (conductor#760).
@@ -457,6 +458,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def board_read?, do: GenServer.call(__MODULE__, :board_read?)
 
   @doc """
+  What the CI Sensor must know before a read (`StateKeeper.CiRecorder.held/2`, conductor#670): the runs of CI that the
+  StateKeeper holds, so the read leaves them out.
+  """
+  @spec ci_held() :: map()
+  def ci_held, do: GenServer.call(__MODULE__, :ci_held)
+
+  @doc """
   The Cards whose last `Column` Fact names one of `columns`, and each Card of the newest `Engineers` Fact or of an open
   Stop that the StateKeeper does not hold. The Board Sensor reads them to see a Card that left those columns
   (conductor#98), the Card of each running Engineer that a start with no Facts of it does not know (conductor#541):
@@ -543,6 +551,8 @@ defmodule Conductor.Runtime.StateKeeper do
   def handle_call(:cards, _from, state),
     do: {:reply, for({card, _entry} <- state.cards, do: card), state}
 
+  def handle_call(:ci_held, _from, state), do: {:reply, StopRecorder.ci_held(state.stops), state}
+
   def handle_call(:board_read?, _from, state), do: {:reply, state.stops.ordered?, state}
 
   def handle_call({:cards_in, columns}, _from, state),
@@ -625,6 +635,14 @@ defmodule Conductor.Runtime.StateKeeper do
   # `signals`, which no other Fact has.
   def handle_call({:update, %{signals: _signals} = fact}, _from, state) do
     {stops, events} = StopRecorder.keep_capacity(state.stops, fact)
+    publish_all(events)
+    {:reply, :ok, %{state | stops: stops}}
+  end
+
+  # The runs of CI: a Fact of no one Card (conductor#670). It names the Fact by its field `ci_runs`, which no other Fact
+  # has.
+  def handle_call({:update, %{ci_runs: _runs} = fact}, _from, state) do
+    {stops, events} = StopRecorder.keep_ci(state.stops, fact)
     publish_all(events)
     {:reply, :ok, %{state | stops: stops}}
   end

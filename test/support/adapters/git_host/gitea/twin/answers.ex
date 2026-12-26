@@ -102,6 +102,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           job_log: "1 test, 1 failure\n",
           more_logs: %{},
           log_reads: 0,
+          # Each run of `put_ci_run/3`, as Gitea lists it, with its jobs, by its id (conductor#670).
+          ci_runs: %{},
           branches: %{"master" => %{}},
           trees: %{},
           commits: 0,
@@ -446,6 +448,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     put_in(state, [:repos, repo, :more_logs, to_string(job)], log)
   end
 
+  @doc "The state with the run `run` of CI in `repo`, a run of Gitea's list, whose jobs are `jobs` (conductor#670)."
+  @spec put_ci_run(map(), String.t(), map(), [map()]) :: map()
+  def put_ci_run(state, repo, run, jobs),
+    do: state |> put_repo(repo) |> put_in([:repos, repo, :ci_runs, run["id"]], {run, jobs})
+
   @doc "How many times Conductor read the log of a CI job in the Card's repo (conductor#674)."
   @spec log_reads(map(), String.t()) :: non_neg_integer()
   def log_reads(state, card) do
@@ -744,7 +751,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp org_answer(state, :org_repos, params) do
     repos =
       for repo <- state.repos |> Map.keys() |> Enum.sort(),
-          do: %{"name" => repo, "full_name" => "#{state.org}/#{repo}", "has_issues" => true}
+          do: %{
+            "name" => repo,
+            "full_name" => "#{state.org}/#{repo}",
+            "has_issues" => true,
+            "has_actions" => true,
+            "default_branch" => "master"
+          }
 
     {{200, page(repos, params)}, state}
   end
@@ -1138,7 +1151,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   # The jobs of a run (conductor#341): the twin's CI is one job, id 1, of the run 1, which the status of `:status` links
   # to. The job failed when a commit of the repo has red CI. The run also holds each job of `put_failed_job/4`.
-  defp repo_answer(state, :run_jobs, repo, r, %{"org" => org, "run" => "1"}) do
+  defp repo_answer(state, :run_jobs, repo, r, %{"org" => org, "run" => "1"})
+       when r.ci_runs == %{} do
     conclusion =
       if Enum.any?(Map.values(r.statuses), &(&1 in ~w(failure error))),
         do: "failure",
@@ -1160,7 +1174,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     {{200, %{"jobs" => jobs, "total_count" => length(jobs)}}, state}
   end
 
-  defp repo_answer(state, :run_jobs, _repo, _r, _params), do: {@not_found, state}
+  # A run of `put_ci_run/4`, with its jobs (conductor#670).
+  defp repo_answer(state, :run_jobs, _repo, r, %{"run" => id} = params) do
+    case r.ci_runs[String.to_integer(id)] do
+      nil ->
+        {@not_found, state}
+
+      {_run, jobs} ->
+        {{200, %{"jobs" => page(jobs, params), "total_count" => length(jobs)}}, state}
+    end
+  end
+
+  defp repo_answer(state, :repo_runs, _repo, r, params) do
+    runs = for {_id, {run, _jobs}} <- Enum.sort_by(r.ci_runs, &elem(&1, 0), :desc), do: run
+    {{200, %{"workflow_runs" => page(runs, params), "total_count" => length(runs)}}, state}
+  end
 
   # The log of the twin's one job, as text, which the test can set (`put_job_log/3`); each read counts (conductor#674).
   defp repo_answer(state, :job_logs, repo, r, %{"job" => "1"}),

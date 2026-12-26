@@ -146,11 +146,21 @@ Before GitHost allows a merge, CI runs automated checks to protect code structur
 
 ## 6. Capacity Budgets
 
-Conductor warns of a full machine before the machine fails. Every 10 minutes it compares each [capacity signal](../ubiquitous-language.md#stops) with its budget. The budgets are one list, `budgets` of `Conductor.Core.Capacity` in `config/config.exs`.
+Conductor warns of a full machine before the machine fails. Every 10 minutes it compares each [capacity signal](../ubiquitous-language.md#stops) with its budget. The budgets are one list, `budgets` of `Conductor.Core.Capacity` in `config/config.exs`. The warning level of each budget is in `levels` beside it.
 
 - "Every capacity signal has a budget": the used memory and swap of each machine, the used disk of each file system, the load for each CPU thread, and the memory of each container that has a limit (kept by `test/conductor/core/capacity_test.exs`).
-- **The TechLead hears of a signal near its budget.** The signal is at 80% of its budget, or its 24-hour trend crosses the budget within the next 24 hours. It leaves the TechLead's to-do list under 75% of the budget, when no such trend is left (kept by `test/features/conductor_669_test.exs`).
+- **The TechLead hears of a signal near its budget.** Unless `levels` names another level, the signal is at 80% of its budget, or its 24-hour trend crosses the budget within the next 24 hours. It leaves the TechLead's to-do list under 75% of the budget, when no such trend is left (kept by `test/features/conductor_669_test.exs`).
 - **A signal with no data does not look healthy.** When the store does not hold the memory, disk or load of a machine, one item on the TechLead's to-do list says so until the data comes (kept by `test/features/conductor_669_test.exs`).
 - "The Owner hears only of a signal past its budget": a warning that the TechLead did not read stays off the Owner's list (kept by `test/conductor/core/to_do_test.exs`).
 - **The Owner gets one message for each crossing of a budget.** The signal stays past its budget until it falls under 90% of it. So a signal that moves around its budget sends one message. A restart sends no second one and hides no new crossing, however long ago the signal fell back (kept by `test/laws/one_message_for_each_crossing_test.exs` and `test/conductor/runtime/capacity_recorder_test.exs`).
 - **A store that does not answer shows on the Owner's list, as each unreachable Sensor does** (kept by `test/features/conductor_669_test.exs`).
+
+### The CI budgets
+
+The same rule watches CI, so a slow job or a stuck runner does not freeze the Cards unseen ([conductor#670](https://git.dendral.net/dendral/conductor/issues/670)). The CI catalog (`Conductor.Core.CiCatalog`) holds each CI job of every repo of the organization, with its run time, its queue wait and its budget. Each time is a 90th percentile.
+
+- "Every CI job has a budget" (kept by `test/conductor/core/ci_catalog_test.exs`). `jobs` of `Conductor.Core.CiCatalog` in `config/config.exs` holds the fixed budgets. Every other job gets a learned budget from its 20th run on: 1.25 times its run time of the last 7 days.
+- **A learned budget warns from 90% and ends under 85%.** A job that does not change is always at 80% of it, so it gives no warning. A job that runs for less than 1 minute gives none either (kept by `test/conductor/core/ci_catalog_test.exs` and `test/conductor/core/capacity_test.exs`).
+- **The queue wait runs from the time that the job could start.** That is the start of its run, or the end of the last job that it needs (kept by `test/conductor/core/ci_catalog_test.exs`).
+- **A stuck runner warns after 10 minutes.** A job then waits for the runner while the runner runs nothing. Past 30 minutes the Owner hears of it (kept by `test/features/conductor_670_test.exs`).
+- **One slow run gives no warning.** Conductor judges a job from 10 runs in 24 hours on, and the queue from 10 jobs in the last hour on (kept by `test/conductor/core/ci_catalog_test.exs`).

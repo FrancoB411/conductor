@@ -16,6 +16,7 @@ defmodule Conductor.Features.Conductor669Test do
   alias Conductor.Core.Capacity
   alias Conductor.Inputs.SensorLoops
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.StateKeeperReads
 
   @server %{"host" => "dendral-server"}
   @disk %{"host" => "dendral-server", "device" => "/dev/sda1", "mountpoint" => "/"}
@@ -48,12 +49,12 @@ defmodule Conductor.Features.Conductor669Test do
   end
 
   defthen ~r/^the TechLead's to-do list holds one item "(?<words>.+)"\z/, %{words: words}, _ do
-    assert [%{waits_on: ^words}] = capacity(:tech_lead)
+    assert [%{waits_on: ^words}] = StateKeeperReads.capacity_items(:tech_lead)
     :ok
   end
 
   defthen ~r/^the Owner's list holds no item for it\z/, _, _context do
-    assert capacity(:owner) == []
+    assert StateKeeperReads.capacity_items(:owner) == []
     refute_received {:alert_flow_got, _message}
     :ok
   end
@@ -70,7 +71,7 @@ defmodule Conductor.Features.Conductor669Test do
   defthen ~r/^the TechLead's list holds an item that says the disk reaches 85% in about 18 hours\z/,
           _,
           _context do
-    assert [%{waits_on: words}] = capacity(:tech_lead)
+    assert [%{waits_on: words}] = StateKeeperReads.capacity_items(:tech_lead)
     assert words =~ "dendral-server disk / at 66% of 85%"
     assert words =~ "reaches 85% in about 18 hours"
     :ok
@@ -86,8 +87,10 @@ defmodule Conductor.Features.Conductor669Test do
   defthen ~r/^the Owner's list holds one item for it, and Conductor sends the Owner one message for it\z/,
           _,
           _context do
-    assert [%{waits_on: "dendral-server swap at 80% of 50% (160% of budget)"}] = capacity(:owner)
-    assert capacity(:tech_lead) == []
+    assert [%{waits_on: "dendral-server swap at 80% of 50% (160% of budget)"}] =
+             StateKeeperReads.capacity_items(:owner)
+
+    assert StateKeeperReads.capacity_items(:tech_lead) == []
     assert_received {:alert_flow_got, %{"subject" => subject, "text" => text}}
     assert subject =~ "dendral-server swap"
     assert text =~ "at 80% of 50%"
@@ -102,7 +105,7 @@ defmodule Conductor.Features.Conductor669Test do
     end)
 
     refute_received {:alert_flow_got, _message}
-    assert [_one] = capacity(:owner)
+    assert [_one] = StateKeeperReads.capacity_items(:owner)
     :ok
   end
 
@@ -111,7 +114,7 @@ defmodule Conductor.Features.Conductor669Test do
   defgiven ~r/^a warning item for the server's memory\z/, _, %{loop: loop} do
     answer([{:memory, @server, Store.line(70, 70)}])
     assert read(loop) == {:ok, :normal}
-    assert [%{signal: "dendral-server memory"}] = capacity(:tech_lead)
+    assert [%{signal: "dendral-server memory"}] = StateKeeperReads.capacity_items(:tech_lead)
     :ok
   end
 
@@ -125,7 +128,7 @@ defmodule Conductor.Features.Conductor669Test do
   end
 
   defthen ~r/^the item leaves the TechLead's list\z/, _, _context do
-    assert capacity(:tech_lead) == []
+    assert StateKeeperReads.capacity_items(:tech_lead) == []
     :ok
   end
 
@@ -161,8 +164,10 @@ defmodule Conductor.Features.Conductor669Test do
     Store.answer([{:memory, @server, Store.line(10, 10)}, {:disk, @disk, Store.line(10, 10)}])
     for _read <- 1..2, do: assert(read(loop) == {:ok, :normal})
 
-    assert [%{waits_on: "dendral-server load has no data" <> _}] = capacity(:tech_lead)
-    assert capacity(:owner) == []
+    assert [%{waits_on: "dendral-server load has no data" <> _}] =
+             StateKeeperReads.capacity_items(:tech_lead)
+
+    assert StateKeeperReads.capacity_items(:owner) == []
   end
 
   # The store holds `signals`, and a healthy signal of each other kind that a machine has.
@@ -185,10 +190,5 @@ defmodule Conductor.Features.Conductor669Test do
     _state = :sys.get_state(loop)
     _state = :sys.get_state(StateKeeper)
     result
-  end
-
-  defp capacity(role) do
-    {:ok, items} = StateKeeper.to_do(role)
-    for %{cause: "capacity"} = item <- items, do: item
   end
 end

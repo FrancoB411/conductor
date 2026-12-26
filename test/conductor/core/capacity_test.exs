@@ -30,7 +30,8 @@ defmodule Conductor.Core.CapacityTest do
     budgets = Application.fetch_env!(:conductor, Capacity)[:budgets]
     signals = for {kind, _query} <- Queries.all(), do: kind
 
-    assert Enum.sort(signals) == Enum.sort(Map.keys(budgets))
+    # The two of CI come from `Conductor.Core.CiCatalog` (conductor#670).
+    assert Enum.sort([:ci_queue, :ci_idle | signals]) == Enum.sort(Map.keys(budgets))
     for kind <- signals, do: assert(Capacity.budget(kind) > 0)
   end
 
@@ -56,6 +57,36 @@ defmodule Conductor.Core.CapacityTest do
       assert Capacity.state(signal(line(76.5, 76.5)), :over) == :over
       assert Capacity.state(signal(line(76.4, 76.4)), :over) == :warn
       assert Capacity.state(signal(line(76.5, 76.5)), :warn) == :warn
+    end
+
+    test "Boundaries: a learned budget warns from 90% and ends under 85%, and gives nothing under 1 minute" do
+      learned = &%{id: "CI job a", kind: :ci_learned, limit: &2, samples: [{@now, &1}]}
+
+      for {value, before, state} <- [
+            {8.9, nil, :ok},
+            {9.0, nil, :warn},
+            {8.5, :warn, :warn},
+            {8.4, :warn, :ok},
+            {10.1, nil, :over},
+            {9.0, :over, :over}
+          ],
+          do: assert(Capacity.state(learned.(value, 10), before) == state)
+
+      # A job of 5 seconds that takes 50 is past its budget, and still freezes no Card.
+      for before <- [nil, :warn, :over],
+          do: assert(Capacity.state(learned.(50 / 60, 0.1), before) == :ok)
+
+      assert Capacity.fell_back?(learned.(50 / 60, 0.1), 50 / 60)
+      assert Capacity.state(learned.(1.0, 0.1), nil) == :over
+    end
+
+    test "Boundaries: a job that waits while the runner runs nothing warns from 10 of 30 minutes" do
+      idle = &%{id: "CI runner", kind: :ci_idle, samples: [{@now, &1}]}
+
+      for {value, state} <- [{9.9, :ok}, {10.0, :warn}, {30.0, :warn}, {30.1, :over}],
+          do: assert(Capacity.state(idle.(value), nil) == state)
+
+      assert Capacity.state(idle.(0.0), :over) == :ok
     end
 
     test "a trend that crosses the budget within 24 hours warns, and a slower one does not" do
@@ -228,6 +259,24 @@ defmodule Conductor.Core.CapacityTest do
 
       assert kept["server container app memory"].words ==
                "server container app memory at 80% of 90% (89% of budget)"
+    end
+
+    test "Many: the words of CI are times, and the runner has its own words" do
+      ci = [
+        %{id: "CI job a", kind: :ci_job, limit: 5, samples: [{@now, 4.5}]},
+        %{id: "CI job b", kind: :ci_learned, limit: 0.75, samples: [{@now, 0.5}]},
+        %{id: "CI queue wait", kind: :ci_queue, samples: [{@now, 6.0}]},
+        %{id: "CI runner", kind: :ci_idle, samples: [{@now, 12.9}]}
+      ]
+
+      {kept, [%{crossed: [_queue]}]} = put(%{}, ci, %{})
+
+      assert Map.new(kept, fn {id, %{words: words}} -> {id, words} end) == %{
+               "CI job a" => "CI job a at 4 min 30 s of 5 min (90% of budget)",
+               "CI job b" => "CI job b at 30 s of 45 s (67% of budget)",
+               "CI queue wait" => "CI queue wait at 6 min of 5 min (120% of budget)",
+               "CI runner" => "a CI job waits 12 minutes and the runner runs nothing"
+             }
     end
 
     test "Boundaries: a trend that crosses within the hour reads about 1 hour" do

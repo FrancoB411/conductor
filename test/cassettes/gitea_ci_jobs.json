@@ -1,0 +1,737 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-26T00:50:00.000000Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "user-agent": [
+            "req/0.7.5"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor/actions/runs/24909/jobs"
+      },
+      "response": {
+        "body_json": {
+          "jobs": [
+            {
+              "completed_at": "2026-12-26T00:03:39Z",
+              "conclusion": "success",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35925",
+              "id": 35925,
+              "name": "lint-workflows",
+              "run_id": 24909,
+              "started_at": "2026-12-26T00:02:59Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Code changed?",
+                  "number": 1,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Every workflow must declare concurrency (cancel-in-progress)",
+                  "number": 2,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Migrate-on-start check script",
+                  "number": 3,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The app migrates before it serves",
+                  "number": 4,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Gitleaks install check script",
+                  "number": 5,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Start command check script",
+                  "number": 6,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Each job reads master once",
+                  "number": 7,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Each job fetches deps only on a cache miss",
+                  "number": 8,
+                  "status": "completed"
+                }
+              ]
+            },
+            {
+              "completed_at": "2026-12-26T00:03:11Z",
+              "conclusion": "success",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35926",
+              "id": 35926,
+              "name": "image",
+              "run_id": 24909,
+              "started_at": "2026-12-26T00:03:00Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "Run apk add --no-cache nodejs",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 1,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run tag=\"conductor-ci:$(sha256sum < Dockerfile | cut -c1-16)\"",
+                  "number": 2,
+                  "status": "completed"
+                }
+              ]
+            },
+            {
+              "completed_at": "2026-12-26T00:07:34Z",
+              "conclusion": "success",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35927",
+              "id": 35927,
+              "name": "laws",
+              "run_id": 24909,
+              "started_at": "2026-12-26T00:03:13Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "The image job gave this job its image",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 1,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Code changed?",
+                  "number": 2,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "A core change has its law",
+                  "number": 3,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 4,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Install Nix",
+                  "number": 5,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The devShell into the cache",
+                  "number": 6,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 7,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Run nix develop --command bash -c \"mix local.hex --force && mix local.rebar --force\"",
+                  "number": 8,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "mix deps.get",
+                  "number": 9,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The laws",
+                  "number": 10,
+                  "status": "completed"
+                }
+              ]
+            },
+            {
+              "completed_at": "2026-12-26T00:03:46Z",
+              "conclusion": "success",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35928",
+              "id": 35928,
+              "name": "law-mutants",
+              "run_id": 24909,
+              "started_at": "2026-12-26T00:03:13Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "The image job gave this job its image",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 1,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Code changed?",
+                  "number": 2,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Broken-copy inputs changed?",
+                  "number": 3,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Run actions/cache@v3",
+                  "number": 4,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Install Nix",
+                  "number": 5,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "The devShell into the cache",
+                  "number": 6,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Run actions/cache@v3",
+                  "number": 7,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Run nix develop --command bash -c \"mix local.hex --force && mix local.rebar --force\"",
+                  "number": 8,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "mix deps.get",
+                  "number": 9,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "The broken copies",
+                  "number": 10,
+                  "status": "completed"
+                }
+              ]
+            },
+            {
+              "completed_at": "2026-12-26T00:05:09Z",
+              "conclusion": "success",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35929",
+              "id": 35929,
+              "name": "checks",
+              "run_id": 24909,
+              "started_at": "2026-12-26T00:03:35Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "The image job gave this job its image",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 1,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Shortcut format check",
+                  "number": 2,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Word check",
+                  "number": 3,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Code changed?",
+                  "number": 4,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The old test GitHost takes no new rule",
+                  "number": 5,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Fill the template names",
+                  "number": 6,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 7,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Run mix local.hex --force && mix local.rebar --force",
+                  "number": 8,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "mix deps.get",
+                  "number": 9,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Pending stubs name open cards",
+                  "number": 10,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run mix format --check-formatted",
+                  "number": 11,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run mix compile --warnings-as-errors",
+                  "number": 12,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run env MIX_ENV=dev mix compile --warnings-as-errors",
+                  "number": 13,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run mix xref graph --format cycles --label compile-connected --fail-above 0",
+                  "number": 14,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run mix credo --strict",
+                  "number": 15,
+                  "status": "completed"
+                }
+              ]
+            },
+            {
+              "completed_at": "2026-12-26T00:07:53Z",
+              "conclusion": "cancelled",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35930",
+              "id": 35930,
+              "name": "e2e-1",
+              "run_id": 24909,
+              "started_at": "2026-12-26T00:03:40Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "The image job gave this job its image",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 1,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Code changed?",
+                  "number": 2,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Fill the template names",
+                  "number": 3,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 4,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Run mix local.hex --force && mix local.rebar --force",
+                  "number": 5,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "mix deps.get",
+                  "number": 6,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The colocated parts for the stylesheet",
+                  "number": 7,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The compiled app for the browser step",
+                  "number": 8,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The programs of the stylesheet and the scripts",
+                  "number": 9,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 10,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Install Nix",
+                  "number": 11,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The browser and the fonts of flake.nix",
+                  "number": 12,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "End-to-end checks in a real browser",
+                  "number": 13,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "Run actions/upload-artifact@v3",
+                  "number": 14,
+                  "status": "completed"
+                }
+              ]
+            },
+            {
+              "completed_at": "2026-12-26T00:07:53Z",
+              "conclusion": "cancelled",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35931",
+              "id": 35931,
+              "name": "e2e-2",
+              "run_id": 24909,
+              "started_at": "2026-12-26T00:03:49Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "The image job gave this job its image",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 1,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Code changed?",
+                  "number": 2,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Fill the template names",
+                  "number": 3,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 4,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Run mix local.hex --force && mix local.rebar --force",
+                  "number": 5,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "mix deps.get",
+                  "number": 6,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The colocated parts for the stylesheet",
+                  "number": 7,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The compiled app for the browser step",
+                  "number": 8,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The programs of the stylesheet and the scripts",
+                  "number": 9,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 10,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Install Nix",
+                  "number": 11,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The browser and the fonts of flake.nix",
+                  "number": 12,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "End-to-end checks in a real browser",
+                  "number": 13,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "Run actions/upload-artifact@v3",
+                  "number": 14,
+                  "status": "completed"
+                }
+              ]
+            },
+            {
+              "completed_at": "2026-12-26T00:07:53Z",
+              "conclusion": "cancelled",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35932",
+              "id": 35932,
+              "name": "e2e",
+              "run_id": 24909,
+              "started_at": "1970-01-01T00:00:00Z",
+              "status": "completed",
+              "steps": []
+            },
+            {
+              "completed_at": "2026-12-26T00:07:53Z",
+              "conclusion": "cancelled",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35933",
+              "id": 35933,
+              "name": "suite",
+              "run_id": 24909,
+              "started_at": "2026-12-26T00:05:10Z",
+              "status": "completed",
+              "steps": [
+                {
+                  "conclusion": "success",
+                  "name": "The image job gave this job its image",
+                  "number": 0,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/checkout@v4",
+                  "number": 1,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Code changed?",
+                  "number": 2,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Fill the template names",
+                  "number": 3,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 4,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "Run mix local.hex --force && mix local.rebar --force",
+                  "number": 5,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "skipped",
+                  "name": "mix deps.get",
+                  "number": 6,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Run actions/cache@v3",
+                  "number": 7,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "Install Nix",
+                  "number": 8,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The browser and the fonts of flake.nix",
+                  "number": 9,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "success",
+                  "name": "The node modules of test/visual",
+                  "number": 10,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "Test suite in partitions",
+                  "number": 11,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "Run actions/upload-artifact@v3",
+                  "number": 12,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "The full Secret Scan finds a secret in an old commit",
+                  "number": 13,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "Changed lines are covered",
+                  "number": 14,
+                  "status": "completed"
+                },
+                {
+                  "conclusion": "cancelled",
+                  "name": "Run actions/upload-artifact@v3",
+                  "number": 15,
+                  "status": "completed"
+                }
+              ]
+            },
+            {
+              "completed_at": "2026-12-26T00:07:53Z",
+              "conclusion": "cancelled",
+              "html_url": "http://gitea:3000/dendral/conductor/actions/runs/24909/jobs/35934",
+              "id": 35934,
+              "name": "test",
+              "run_id": 24909,
+              "started_at": "1970-01-01T00:00:00Z",
+              "status": "completed",
+              "steps": []
+            }
+          ],
+          "total_count": 10
+        },
+        "body_type": "json",
+        "headers": {
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}
