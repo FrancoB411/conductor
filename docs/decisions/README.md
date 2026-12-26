@@ -176,3 +176,4 @@ read a record for the why.
 | The line color, the outline button and the hero shade | [A darker light line, and the border of the text](20261223155410-the-light-theme-draws-a-darker-line.md) |  |
 | The intro of the landing page | [The title takes two lines at full size](20261223162155-the-intro-title-takes-two-lines.md) |  |
 | The version of Conductor | [One number in mix.exs, and a test](20261223184757-the-version-stands-in-mix-exs.md) |  |
+| A CI job with inputs that passed before | [The job skips its work](20261226160321-a-ci-job-skips-inputs-that-passed.md) |  |
