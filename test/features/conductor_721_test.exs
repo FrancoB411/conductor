@@ -21,6 +21,9 @@ defmodule Conductor.Features.Conductor721Test do
   @button "an outline button has the border of its text"
   @hero "the hero reads while its picture moves"
 
+  # Every browser test of this file: Conductor.LandingBrowser runs them in one Playwright run (conductor#771).
+  @tests [@lines, @button, @hero]
+
   defgiven ~r/^the light theme(?: and a window that is 390 px wide)?\z/, _, _ do
     {:ok, %{}}
   end
@@ -28,7 +31,7 @@ defmodule Conductor.Features.Conductor721Test do
   # Scenario: The lines of the light theme are visible
 
   defwhen ~r/^the visitor opens a page with cards and dividers\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@lines)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the line color has a contrast of at least 3 to 1 against the page and against a card\z/,
@@ -40,7 +43,7 @@ defmodule Conductor.Features.Conductor721Test do
   # Scenario: An outline button has a border in the color of its text
 
   defwhen ~r/^the visitor opens the landing page\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@button)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the border of "Read the docs" has the color of its text\z/, _, %{output: output} do
@@ -57,7 +60,7 @@ defmodule Conductor.Features.Conductor721Test do
   # Scenario: The hero reads well while its picture moves
 
   defwhen ~r/^the picture of the hero moves behind the text\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@hero)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   # One browser test checks the three steps, in the light and in the dark theme.

@@ -43,11 +43,13 @@ export function record() {
 
 export const main = (page) => page.locator("[data-phx-main]")
 
-// Opens the page at `path`, with the recorder, and waits until LiveView connected it and the fonts loaded.
+// Opens the page at `path`, with the recorder, and waits until LiveView connected it, the page shows its first data and
+// the fonts loaded. The connected page first shows its frame, with no Lane card, and loads its data after that.
 export async function open(page, path = "/progress") {
   await page.addInitScript(record)
   await page.goto(new URL(path, base).href)
   await expect(main(page)).toHaveClass(/phx-connected/)
+  await expect(page.locator("#progress-motion[data-loaded]")).toHaveCount(1)
   await page.evaluate(() => document.fonts.ready)
 }
 

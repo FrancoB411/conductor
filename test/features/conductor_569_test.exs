@@ -381,12 +381,12 @@ defmodule Conductor.Features.Conductor569Test do
     :ok
   end
 
-  # One world for each test in turn: C starts, then B merges, then the clock ticks, then the later Delay comes.
+  # One world for the tests in turn, in the order of the spec: C starts, then B merges, then the clock ticks, then the
+  # later Delay comes.
   defthen ~r/^nothing slides, rolls, glides or glows, and the page shows the new state at once\z/,
           _,
           %{browser: browser} do
-    for test <- @tests, do: spec(browser, test, "progress-motion-reduced")
-    :ok
+    spec(browser, @tests, "progress-motion-reduced")
   end
 
   # The state of a Graph card in the first drawer, and the word of its pill.

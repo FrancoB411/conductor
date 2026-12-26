@@ -24,6 +24,17 @@ defmodule Conductor.Features.Conductor363Test do
   # tuple, not `timeout: ...`: Cabbage runs each module tag as a step tag, and fails on a keyword list.
   @moduletag {:timeout, :timer.minutes(5)}
 
+  # Every browser test of this file, with its projects: Conductor.MenuBrowser runs them in one Playwright run
+  # (conductor#771).
+  @browser_tests Map.new(
+                   [
+                     "the side menu loads closed and still",
+                     "the side menu slides in from the left on the icon",
+                     "a big card opens its page with the side menu open and still"
+                   ],
+                   &{&1, ["start-menu-1440", "start-menu-390"]}
+                 )
+
   # The Progress and Controls pages read the database through the StateKeeper.
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -180,11 +191,11 @@ defmodule Conductor.Features.Conductor363Test do
   # Scenario: The side menu loads closed and opens on the icon (e2e)
 
   defgiven ~r/^the Owner opens the start page\z/, _, _ do
-    {:ok, %{start_url: serve()}}
+    :ok
   end
 
-  defthen ~r/^the side menu is closed, and nothing moves at page load\z/, _, %{start_url: url} do
-    browser(url, "the side menu loads closed and still")
+  defthen ~r/^the side menu is closed, and nothing moves at page load\z/, _, _ do
+    browser("the side menu loads closed and still")
     :ok
   end
 
@@ -193,8 +204,8 @@ defmodule Conductor.Features.Conductor363Test do
     :ok
   end
 
-  defthen ~r/^the side menu slides in from the left\z/, _, %{start_url: url} do
-    browser(url, "the side menu slides in from the left on the icon")
+  defthen ~r/^the side menu slides in from the left\z/, _, _ do
+    browser("the side menu slides in from the left on the icon")
     :ok
   end
 
@@ -216,21 +227,12 @@ defmodule Conductor.Features.Conductor363Test do
 
   # The browser test presses the card itself, and watches the menu of the page it opens.
   defthen ~r/^the side menu does not slide in\z/, _, _ do
-    browser(serve(), "a big card opens its page with the side menu open and still")
+    browser("a big card opens its page with the side menu open and still")
     :ok
   end
 
-  defp serve, do: MenuBrowser.serve()
-
-  # Runs the test of start_menu.spec.mjs named `test` at 1440 px and 390 px, against the start page at `url`.
-  defp browser(url, test) do
-    MenuBrowser.run(
-      "start_menu.spec.mjs",
-      url,
-      test,
-      ~w(start-menu-1440 start-menu-390)
-    )
-  end
+  # The test of start_menu.spec.mjs named `test` passed at 1440 px and 390 px, against the start page of Conductor.
+  defp browser(test), do: MenuBrowser.run_once("start_menu.spec.mjs", @browser_tests, test)
 
   defp href(%LazyHTML{} = doc, selector), do: doc |> LazyHTML.query(selector) |> href()
 
