@@ -9,6 +9,8 @@ defmodule Conductor.LandingBrowser do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
+  alias Conductor.MenuBrowser
+
   @visual Path.expand("../visual", __DIR__)
 
   @doc "The projects that stop motion."
@@ -28,11 +30,23 @@ defmodule Conductor.LandingBrowser do
   end
 
   @doc """
-  Runs the tests of landing.spec.mjs whose names match the regular expression `tests`, in each landing project, against
-  Conductor on a free port. Returns the output of the run, which must succeed.
+  Runs the tests of landing.spec.mjs named in `tests`, in each landing project, against Conductor on a free port.
+  Returns the output of the run, which must succeed. A test file gives all its browser tests in each call: the first
+  call starts Conductor and Playwright, and each later call reads the result of that run (conductor#771).
   """
-  @spec run(String.t()) :: String.t()
+  @spec run([String.t()]) :: String.t()
   def run(tests) do
+    {output, status} =
+      MenuBrowser.once(tests, fn ->
+        playwright(Enum.join(tests, "|"), serve(), ["--fully-parallel"])
+      end)
+
+    assert status == 0, output
+    output
+  end
+
+  # Starts Conductor: the URL of its landing page.
+  defp serve do
     build_assets()
 
     server =
@@ -42,7 +56,7 @@ defmodule Conductor.LandingBrowser do
 
     # The host of the endpoint URL, localhost: the start page's LiveView socket (conductor#387) checks the origin.
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    run(tests, "http://localhost:#{port}/landing")
+    "http://localhost:#{port}/landing"
   end
 
   @doc """
@@ -51,18 +65,20 @@ defmodule Conductor.LandingBrowser do
   """
   @spec run(String.t(), String.t()) :: String.t()
   def run(tests, url) do
+    {output, status} = playwright(tests, url, [])
+    assert status == 0, output
+    output
+  end
+
+  defp playwright(tests, url, args) do
     Mix.Task.run("tailwind", ["designs"])
     projects = Enum.map(reduced() ++ motion(), &"--project=#{&1}")
 
-    {output, status} =
-      System.cmd("npx", ["playwright", "test", "--grep", tests | projects],
-        cd: @visual,
-        env: [{"LANDING_URL", url}],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, output
-    output
+    System.cmd("npx", ["playwright", "test", "--grep", tests | args ++ projects],
+      cd: @visual,
+      env: [{"LANDING_URL", url}],
+      stderr_to_stdout: true
+    )
   end
 
   @doc """

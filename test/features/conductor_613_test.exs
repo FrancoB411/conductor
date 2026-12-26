@@ -158,33 +158,24 @@ defmodule Conductor.Features.Conductor613Test do
 
   # Scenario: The two browser parts take about the same time
 
+  # The rule "Each browser test file has a measured time" (conductor#771): a file with no time fails this step.
   defgiven ~r/^the measured time of each end-to-end test file\z/, _, _state do
-    seconds = E2eParts.seconds()
+    with {:error, message} <- E2eParts.check(E2eParts.files(), E2eParts.seconds()),
+         do: flunk(message)
 
-    for file <- Map.keys(seconds),
-        do:
-          assert(
-            file in E2eParts.all_test_files(),
-            "#{file} has a measured time and is no test file"
-          )
-
-    {:ok, %{seconds: seconds}}
+    {:ok, %{seconds: E2eParts.seconds()}}
   end
 
   defwhen ~r/^CI splits the files into the parts 1 and 2\z/, _, %{seconds: seconds} do
     parts =
-      for number <- E2eParts.numbers(),
-          into: %{},
-          do:
-            {number,
-             number |> E2eParts.files() |> Enum.map(&Map.get(seconds, &1, 0)) |> Enum.sum()}
+      Map.new(E2eParts.numbers(), &{&1, &1 |> E2eParts.files() |> E2eParts.time(seconds)})
 
     {:ok, %{parts: parts}}
   end
 
   defthen ~r/^the two parts differ by less than 1 minute\z/, _, %{parts: %{1 => one, 2 => two}} do
     assert abs(one - two) < 60,
-           "part 1 takes #{one} s and part 2 takes #{two} s: move a file of E2eParts.first/0"
+           "part 1 takes #{one} s and part 2 takes #{two} s: one file or group is too long"
   end
 
   defp workflow, do: YamlElixir.read_from_file!(@workflow)

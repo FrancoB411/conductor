@@ -485,9 +485,9 @@ jobs:
   # The browser tests and the visual tests, in two parts at the same time (conductor#438). The jobs e2e-1 and e2e-2 run
   # the same steps, and differ only in PART: test/features/conductor_438_test.exs fails when they differ in any other
   # line. Two jobs, not a matrix, so the jobs e2e and test name the part that did not pass. Each part runs in its own
-  # container and network, so the parts share no folder, port or database file. Part 1 runs the e2e test files
-  # of a list, and part 2 runs every other test file. So each e2e test runs in exactly one part.
-  # Conductor.E2eParts chooses the list by the measured time of each file (test/support/e2e_parts.ex, conductor#613).
+  # container and network, so the parts share no folder, port or database file. Each e2e test
+  # runs in exactly one part: Conductor.E2eParts splits the test files by their measured times
+  # (test/support/e2e_parts.ex, conductor#771).
   e2e-1:
     # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
     # never a skip (conductor#589).

@@ -20,6 +20,16 @@ defmodule Conductor.Features.Conductor364Test do
 
   @all LandingBrowser.reduced() ++ LandingBrowser.motion()
 
+  # Every browser test of this file: Conductor.LandingBrowser runs them in one Playwright run (conductor#771).
+  @tests [
+    "the theme switch changes the theme",
+    "the page matches its baseline",
+    "a new visitor gets the system theme",
+    "the subtitle reads in light mode",
+    "the tools section shows no icons",
+    "a heading under the hero states the promise"
+  ]
+
   # Scenario: A visitor switches the theme on the landing page
 
   defgiven ~r/^a visitor on the landing page\z/, _, _ do
@@ -28,11 +38,7 @@ defmodule Conductor.Features.Conductor364Test do
 
   # The run also takes the pictures of the page in light and dark, the baselines that the Owner approves.
   defwhen ~r/^the visitor presses the theme switch\z/, _, _ do
-    {:ok,
-     %{
-       output:
-         LandingBrowser.run("the theme switch changes the theme|the page matches its baseline")
-     }}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the landing page changes between light and dark\z/, _, %{output: output} do
@@ -51,7 +57,7 @@ defmodule Conductor.Features.Conductor364Test do
   end
 
   defwhen ~r/^the visitor opens any page of Conductor\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run("a new visitor gets the system theme")}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the page shows the dark theme\z/, _, %{output: output} do
@@ -65,7 +71,7 @@ defmodule Conductor.Features.Conductor364Test do
   end
 
   defwhen ~r/^a visitor opens the landing page\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run("the subtitle reads in light mode")}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the subtitle under the headline has a contrast of at least 4\.5 to 1 with what lies behind it\z/,
@@ -77,7 +83,7 @@ defmodule Conductor.Features.Conductor364Test do
   # Scenario: The tools section shows no icons
 
   defwhen ~r/^the visitor scrolls to "Make it yours"\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run("the tools section shows no icons")}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^no row of the section shows an icon\z/, _, %{output: output} do
@@ -92,7 +98,7 @@ defmodule Conductor.Features.Conductor364Test do
   # Scenario: A heading under the hero states the promise
 
   defwhen ~r/^the visitor scrolls past the hero\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run("a heading under the hero states the promise")}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^a heading reads "Your agents do the work\. Conductor makes sure they\.\.\."\z/,

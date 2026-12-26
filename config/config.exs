@@ -198,11 +198,9 @@ config :conductor, Conductor.Core.Capacity,
 config :conductor, Conductor.Core.CapacityCharts, ci_places: 4
 
 # The fixed budget of the run time of a CI job, in minutes, by its workflow and its name (conductor#670). Every other
-# job gets a learned budget (`Conductor.Core.CiCatalog`). `PR QA / e2e-2` has no fixed budget yet: on 2026-12-25 the
-# 90th percentile of its last 50 green runs was 13 min 53 s, past the 8 minutes that it should have. conductor#771
-# makes it faster and adds it here.
+# job gets a learned budget (`Conductor.Core.CiCatalog`).
 config :conductor, Conductor.Core.CiCatalog,
-  jobs: %{"PR QA / laws" => 5, "PR QA / suite" => 8, "PR QA / e2e-1" => 8}
+  jobs: %{"PR QA / laws" => 5, "PR QA / suite" => 8, "PR QA / e2e-1" => 8, "PR QA / e2e-2" => 8}
 
 # The HTTP API of the store of the machine metrics on this machine (priv/systemd/conductor-metrics.service, conductor#668).
 config :conductor, Conductor.Adapters.MetricsStore, url: "http://localhost:8428/api/v1"

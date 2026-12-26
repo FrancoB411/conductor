@@ -18,6 +18,9 @@ defmodule Conductor.Features.Conductor716Test do
             ~w(landing-1440 landing-motion-1440)}
   @phone {"the intro stacks in one column on a phone", ~w(landing-390 landing-motion-390)}
 
+  # Every browser test of this file: Conductor.LandingBrowser runs them in one Playwright run (conductor#771).
+  @tests [elem(@desktop, 0), elem(@phone, 0)]
+
   defgiven ~r/^a browser window that is 1200 px wide\z/, _, _ do
     {:ok, %{check: @desktop}}
   end
@@ -26,8 +29,8 @@ defmodule Conductor.Features.Conductor716Test do
     {:ok, %{check: @phone}}
   end
 
-  defwhen ~r/^the visitor scrolls to the intro\z/, _, %{check: {test, _projects}} do
-    {:ok, %{output: LandingBrowser.run(test)}}
+  defwhen ~r/^the visitor scrolls to the intro\z/, _, _ do
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   # One browser test measures the title, the promises and the Lane cards of a window, so both steps read its result.

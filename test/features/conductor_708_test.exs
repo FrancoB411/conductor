@@ -22,6 +22,9 @@ defmodule Conductor.Features.Conductor708Test do
   @learn "Learn more leads to the promise"
   @balance "the hero has the same space above and below its words"
 
+  # Every browser test of this file: Conductor.LandingBrowser runs them in one Playwright run (conductor#771).
+  @tests [@promises, @easy, @learn, @balance]
+
   defgiven ~r/^a visitor on the landing page\z/, _, _ do
     {:ok, %{}}
   end
@@ -29,7 +32,7 @@ defmodule Conductor.Features.Conductor708Test do
   # Scenario: A visitor reads the promises
 
   defwhen ~r/^the visitor reads the hero, the promise and its three sections\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@promises)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the hero says "(?<text>.+)"\z/, %{text: text}, %{output: output} do
@@ -51,7 +54,7 @@ defmodule Conductor.Features.Conductor708Test do
   # Scenario: A visitor reads how easy it is
 
   defwhen ~r/^the visitor reads the section "It's easy to use"\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@easy)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the steps come first, with no heading "Start"\z/, _, %{output: output} do
@@ -78,7 +81,7 @@ defmodule Conductor.Features.Conductor708Test do
   # Scenario: A visitor wants to learn more
 
   defwhen ~r/^the visitor clicks "Learn more"\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@learn)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the page scrolls to "Your agents do the work\."\z/, _, %{output: output} do
@@ -93,7 +96,7 @@ defmodule Conductor.Features.Conductor708Test do
   # The Success Criterion of the hero's two spaces, which no scenario of the Story holds.
   @tag :e2e
   test "the hero has the same space above and below its words" do
-    assert_passed(LandingBrowser.run(@balance), @balance, @all)
+    assert_passed(LandingBrowser.run(@tests), @balance, @all)
   end
 
   # The browser test passed at each width, and its body names the text.

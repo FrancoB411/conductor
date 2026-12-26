@@ -140,8 +140,8 @@ defmodule Conductor.Features.Conductor497Test do
           _,
           %{url: url} do
     projects = ["progress-top-1440", "progress-top-390"]
-    MenuBrowser.run("progress_top.spec.mjs", url, "the tray names the card on top", projects)
-    MenuBrowser.run("progress_top.spec.mjs", url, "the server picks the card on top", projects)
+    tests = ["the tray names the card on top", "the server picks the card on top"]
+    MenuBrowser.run("progress_top.spec.mjs", url, tests, projects)
   end
 
   # Presses the strip of `card`: the page patches its URL. The path of the patch, such as
