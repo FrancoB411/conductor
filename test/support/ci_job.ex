@@ -73,6 +73,9 @@ defmodule Conductor.CiJob do
 
   defp name(step), do: step["name"] || step["uses"] || step["run"]
 
+  # A function of its own: cover cannot compile `in` as a condition of the cond below.
+  defp real?(name), do: name in @real
+
   defp do_step(step, state, opts) do
     name = name(step)
     state = %{state | ran: [name | state.ran]}
@@ -80,7 +83,7 @@ defmodule Conductor.CiJob do
     cond do
       name == opts[:red] -> %{state | status: :red}
       name == opts[:cancel] -> %{state | status: :cancelled}
-      name in @real -> shell(step, state, opts)
+      real?(name) -> shell(step, state, opts)
       true -> cache(step["uses"], step, state, opts[:cache])
     end
   end
