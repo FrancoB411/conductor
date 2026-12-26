@@ -516,11 +516,12 @@ defmodule Conductor.Laws.LifecycleLawsTest do
 
   defp approval_step(:grant, world) do
     sure? = world.sure? or (world.approved? and world.column in ["Build", "Review"])
+    comments = for %{by: "conductor", comment: text} when text != nil <- world.history, do: text
 
     write(
       %{world | granted?: true, sure?: sure?},
       "conductor",
-      Approval.merge_text("c#1", "merge c#1")
+      Approval.merge_text("c#1", Approval.newest_key("c#1", comments) || "none", "merge c#1")
     )
   end
 

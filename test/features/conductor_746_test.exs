@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor746Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Lifecycle.Checks.CommentAnswered
@@ -157,7 +158,13 @@ defmodule Conductor.Features.Conductor746Test do
   defp reviewed_card do
     card = new_card()
     Twin.open_pull_request(card, "a000001", ["lib/report.ex"])
-    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "a000001", "v1:inputs"))
+
+    :ok =
+      Gitea.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "a000001", "v1:inputs"))
+      )
+
     Twin.ci(card, "pending")
     start_engineer(card)
     read(card)

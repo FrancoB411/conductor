@@ -85,8 +85,12 @@ defmodule Conductor.Core.CodeReview.Comment do
   defp kind(%{result: "Fail"}), do: "advice"
   defp kind(_row), do: ""
 
-  defp cells(values),
-    do: "| " <> Enum.map_join(values, " | ", &String.replace(&1, "|", "/")) <> " |"
+  # A cell can quote the Card or the diff, so it holds no `|` and no start of a marker: Conductor signs the comment, and
+  # only the marker of the review itself may count (conductor#760).
+  defp cells(values), do: "| " <> Enum.map_join(values, " | ", &cell/1) <> " |"
+
+  defp cell(value),
+    do: value |> String.replace("|", "/") |> String.replace("<!--", "&lt;!--")
 
   defp headline(%{verdict: verdict, round: round, blocking: blocking}, commit) do
     "Conductor's code review of commit #{commit}, round #{round}: " <>

@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor696Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.Adapters.Shell
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
@@ -214,7 +215,13 @@ defmodule Conductor.Features.Conductor696Test do
   # The same Card whose code review passed, and whose CI runs once more.
   defp reviewed_card do
     card = green_card()
-    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "a000001", "v1:inputs"))
+
+    :ok =
+      Gitea.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "a000001", "v1:inputs"))
+      )
+
     Twin.ci(card, "pending")
     card
   end

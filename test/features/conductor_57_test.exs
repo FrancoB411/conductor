@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor57Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
@@ -110,7 +111,10 @@ defmodule Conductor.Features.Conductor57Test do
 
     Fake.add_comment(
       card,
-      "<!-- code-review commit=commit-2 inputs=v1:x round=1 blocking=DOD 2 verdict=fail -->"
+      MarkerSignature.sign(
+        card,
+        "<!-- code-review commit=commit-2 inputs=v1:x round=1 blocking=DOD 2 verdict=fail -->"
+      )
     )
 
     reconcile()

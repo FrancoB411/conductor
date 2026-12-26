@@ -21,6 +21,9 @@ defmodule Conductor.Core.ToDo do
     error and the end of the build log, each secret redacted (`Conductor.Core.Helpers.Redact`). The file names one
     commit, so the list holds one such item at most, however often Deploy reads master at that commit.
 
+  - **The TechLead's list also holds each comment that holds a marker of Conductor with no valid signature**
+    (conductor#760): one item for each comment on an open Card. The item goes when the comment goes or the Card is Done.
+
   - **The Owner's list also holds each unreachable Sensor** (conductor#205), first: a pull Sensor with two failed
     reads in a row. `put_read/2` counts them from each `SensorRead` Fact, and the StateKeeper keeps the counts, in
     memory only. One item for each Sensor, with its last result and its failures in a row, so the list holds at most
@@ -77,6 +80,17 @@ defmodule Conductor.Core.ToDo do
           step: String.t(),
           error: String.t(),
           log_tail: String.t()
+        }
+
+  @typedoc """
+  The item of a comment that holds a marker with no valid signature: no Card, the Cause `unsigned-comment`, and the
+  comment as `<repo>#<n>/<id>`.
+  """
+  @type unsigned_item :: %{
+          card: nil,
+          cause: String.t(),
+          waits_on: String.t(),
+          comment: String.t()
         }
 
   @typedoc """
@@ -202,6 +216,37 @@ defmodule Conductor.Core.ToDo do
 
   def deploy(_failed, _role), do: []
 
+  @doc ~S"""
+  The items of `unsigned`, the ids of the comments of each Card that hold a marker with no valid signature
+  (conductor#760), on the list of `role`: one for each comment for the TechLead, and none for the Owner.
+
+      iex> [item] = Conductor.Core.ToDo.unsigned(%{"c#1" => [7], "c#2" => []}, :tech_lead)
+      iex> {item.cause, item.comment}
+      {"unsigned-comment", "c#1/7"}
+      iex> item.waits_on
+      "the comment 7 on c#1 holds a marker that Conductor did not sign, so it counts for nothing"
+      iex> Conductor.Core.ToDo.unsigned(%{"c#1" => [7]}, :owner)
+      []
+  """
+  @spec unsigned(%{String.t() => [pos_integer()]}, role()) :: [unsigned_item()]
+  def unsigned(unsigned, :tech_lead) do
+    for {card, ids} <- Enum.sort(unsigned),
+        id <- ids,
+        do: %{
+          card: nil,
+          cause: "unsigned-comment",
+          waits_on:
+            "the comment #{id} on #{card} holds a marker that Conductor did not sign, so it counts for nothing",
+          comment: "#{card}/#{id}"
+        }
+  end
+
+  def unsigned(_unsigned, _role), do: []
+
+  @doc "True when `key` is the key of an item of `unsigned/2`."
+  @spec unsigned_key?(String.t()) :: boolean()
+  def unsigned_key?(key), do: String.starts_with?(key, "unsigned-comment ")
+
   @doc """
   The items of the capacity signals of `kept` (`Conductor.Core.Capacity.Crossings.put/3`) on the list of `role`, in order of name:
   each signal near its budget or with no data for the TechLead, and each signal past it for the Owner.
@@ -257,8 +302,9 @@ defmodule Conductor.Core.ToDo do
   end
 
   @doc """
-  The key of `item`, an item of the TechLead's list: its Card, its Cause and its start, for a failed Deploy its
-  commit, or for a capacity signal its name. A Stop that ends and starts again gives a new key, so the TechLead hears of it again (conductor#275).
+  The key of `item`, an item of the TechLead's list: its Card, its Cause and its start. The key of a failed Deploy holds
+  its commit, the key of a capacity signal its name, and the key of a comment with no valid signature the comment. A
+  Stop that ends and starts again gives a new key, so the TechLead hears of it again (conductor#275).
 
       iex> Conductor.Core.ToDo.key(%{card: "conductor#1", cause: "ci-failed", since: ~U[2026-12-05 20:00:00Z]})
       "conductor#1 ci-failed 2026-12-05T20:00:00Z"
@@ -267,9 +313,11 @@ defmodule Conductor.Core.ToDo do
       iex> Conductor.Core.ToDo.key(%{card: nil, cause: "capacity", signal: "server memory"})
       "capacity server memory"
   """
-  @spec key(item() | deploy_item() | capacity_item()) :: String.t()
+  @spec key(item() | deploy_item() | unsigned_item() | capacity_item()) :: String.t()
   def key(%{card: nil, cause: cause, commit: commit}), do: cause <> " " <> commit
   def key(%{card: nil, cause: cause, signal: signal}), do: cause <> " " <> signal
+
+  def key(%{card: nil, cause: cause, comment: comment}), do: cause <> " " <> comment
 
   def key(%{card: card, cause: cause, since: since}),
     do: Enum.join([card, cause, DateTime.to_iso8601(since)], " ")
@@ -279,7 +327,7 @@ defmodule Conductor.Core.ToDo do
   order (`Conductor.Core.Fingerprinter.hash/1`). The same items give the same fingerprint, also after a restart, and an
   item that comes, goes or starts again gives a new one. The time left of an item does not change it.
   """
-  @spec fingerprint([item() | deploy_item() | capacity_item()]) :: String.t()
+  @spec fingerprint([item() | deploy_item() | unsigned_item() | capacity_item()]) :: String.t()
   def fingerprint(items), do: Fingerprinter.hash(Enum.map(items, &key/1))
 
   @doc ~S"""
@@ -317,7 +365,7 @@ defmodule Conductor.Core.ToDo do
       iex> Conductor.Core.ToDo.text([%{item | new: false}, %{item | card: "conductor#2", text: nil, new: false}])
       "1. conductor#1 CI failed (ci-failed), 10 min left:\nRed\nlog\n\n2. conductor#2 CI failed (ci-failed), 10 min left."
   """
-  @spec text([item() | deploy_item() | capacity_item()]) :: String.t()
+  @spec text([item() | deploy_item() | unsigned_item() | capacity_item()]) :: String.t()
   def text(items) do
     items
     |> Enum.with_index(1)
@@ -358,6 +406,8 @@ defmodule Conductor.Core.ToDo do
   defp block(%{card: nil, commit: commit, step: step, error: error}),
     do: with_text("a failed Deploy of Conductor at commit #{commit}, step #{step}", error)
 
+  defp block(%{card: nil, comment: _comment, waits_on: words}), do: with_text(words, nil)
+
   defp block(%{card: nil, signal: _signal, waits_on: words}), do: words <> "."
 
   defp block(%{card: card, cause: cause, waits_on: words} = item),
@@ -389,19 +439,22 @@ defmodule Conductor.Core.ToDo do
   @doc """
   The item of the Owner's list for `item`, an item of the TechLead's list since `joined_at` that no read list held
   within `ack_within` seconds (conductor#275): the Cause `not-acknowledged`, its words, the start of
-  the TechLead's wait for it, and the words of the Cause of the item as its text.
+  the TechLead's wait for it, and the words of the Cause of the item as its text. It keeps the comment of an item of
+  `unsigned/2`.
   """
-  @spec not_acknowledged(item() | deploy_item(), DateTime.t()) :: map()
+  @spec not_acknowledged(item() | deploy_item() | unsigned_item(), DateTime.t()) :: map()
   def not_acknowledged(item, joined_at),
-    do: %{
-      card: item.card,
-      stop: item[:stop],
-      cause: "not-acknowledged",
-      waits_on: Stops.words("not-acknowledged"),
-      ender: Stops.ender(%{cause: "not-acknowledged"}),
-      text: "The TechLead did not see this: " <> item.waits_on,
-      since: joined_at,
-      delayed_at: nil,
-      time_left: nil
-    }
+    do:
+      %{
+        card: item.card,
+        stop: item[:stop],
+        cause: "not-acknowledged",
+        waits_on: Stops.words("not-acknowledged"),
+        ender: Stops.ender(%{cause: "not-acknowledged"}),
+        text: "The TechLead did not see this: " <> item.waits_on,
+        since: joined_at,
+        delayed_at: nil,
+        time_left: nil
+      }
+      |> Map.merge(Map.take(item, [:comment]))
 end

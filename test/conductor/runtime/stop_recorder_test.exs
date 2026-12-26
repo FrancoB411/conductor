@@ -9,6 +9,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   use ExUnit.Case, async: false
 
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
+  import Conductor.MergeBudgetSteps, only: [restart: 0]
   import Conductor.Test.APIRequests, only: [as: 3]
   import Ecto.Query, only: [from: 2]
   import ExUnit.CaptureLog, only: [capture_log: 1]
@@ -16,12 +17,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Facts.BuildOrder
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.CommandJobs
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
@@ -211,6 +214,29 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     assert StateKeeper.to_do(:tech_lead) == {:ok, []}
   end
 
+  test "a restart keeps the read key of an unsigned comment until the first BuildOrder Fact (conductor#760)" do
+    key = "unsigned-comment c#1/7"
+
+    row = %{
+      card: "tech-lead",
+      command: "read_to_do",
+      reason: "Read.",
+      result: "read v1:a\n" <> key
+    }
+
+    ActionTable.write(row, @t0)
+
+    :ok = restart()
+
+    StopsPass.run(@t0)
+    assert MapSet.to_list(read_keys()) == [key]
+
+    # The Board Sensor read the Board, and no Card holds the comment.
+    :ok = StateKeeper.update(%BuildOrder{order: []})
+    StopsPass.run(DateTime.add(@t0, 10))
+    assert MapSet.to_list(read_keys()) == []
+  end
+
   # conductor#83: a failed read of the open Stops answers 503 to the to-do Query, and names the read.
   test "a failed read of the to-do list answers 503 and leaves the StateKeeper running" do
     StopsPass.run(@t0)
@@ -251,6 +277,9 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
     _children = Supervisor.which_children(Conductor.WorkSupervisor)
     assert is_pid(Process.whereis(StateKeeper))
   end
+
+  # The key of each item that the TechLead read, as the StateKeeper keeps it in memory.
+  defp read_keys, do: :sys.get_state(StateKeeper).stops.to_do.reads.seen
 
   defp stop_line(card, at, message),
     do: hook_line(card, at, %{"hook_event_name" => "Stop", "last_assistant_message" => message})

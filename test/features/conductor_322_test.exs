@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor322Test do
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
@@ -126,7 +127,10 @@ defmodule Conductor.Features.Conductor322Test do
     :ok =
       GitHost.add_comment(
         card,
-        "A saved review.\n\n<!-- code-review commit=c0ffee1 inputs=saved #{rest} #{verdict} -->"
+        MarkerSignature.sign(
+          card,
+          "A saved review.\n\n<!-- code-review commit=c0ffee1 inputs=saved #{rest} #{verdict} -->"
+        )
       )
 
     ticks(card, 3)

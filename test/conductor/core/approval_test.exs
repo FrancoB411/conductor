@@ -215,7 +215,7 @@ defmodule Conductor.Core.ApprovalTest do
     # conductor#652: the Owner's grant of the merge counts for the newest approval only.
     test "a merge marker after the approval grants the merge; a merge marker before any approval counts not" do
       {_facts, comments} = approved()
-      grant = Approval.merge_text("c#1", "merge c#1")
+      grant = Approval.merge_text("c#1", "approved:1", "merge c#1")
 
       assert Approval.marker("c#1", [grant], []) == %{
                card: "c#1",
@@ -233,7 +233,7 @@ defmodule Conductor.Core.ApprovalTest do
     # conductor#740: Gitea's timeline of the Card holds its comments and its moves in order.
     test "a person's move after the approval ends it with its grant; a move of Conductor, or before it, does not" do
       {_facts, [approval]} = approved()
-      comments = [approval, Approval.merge_text("c#1", "merge c#1")]
+      comments = [approval, Approval.merge_text("c#1", "approved:1", "merge c#1")]
       [written, granted] = for text <- comments, do: %{by: "conductor", comment: text}
       [person, conductor] = for by <- ["the-owner", "conductor"], do: %{by: by, comment: nil}
       said = %{by: "the-owner", comment: "Looks good."}

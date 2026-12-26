@@ -10,6 +10,7 @@ defmodule Conductor.Commands.ReviewCodeTest do
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.Commands.ReviewCode
   alias Conductor.Core.Facts.CodeReview
   alias Conductor.Core.Facts.Column
@@ -331,7 +332,10 @@ defmodule Conductor.Commands.ReviewCodeTest do
   } do
     Fake.add_comment(
       card,
-      "<!-- code-review commit=c0ffee0 inputs=v1:0ld0ld round=1 blocking= verdict=pass -->"
+      MarkerSignature.sign(
+        card,
+        "<!-- code-review commit=c0ffee0 inputs=v1:0ld0ld round=1 blocking= verdict=pass -->"
+      )
     )
 
     assert ReviewCode.run(Scope.system(), %{card: card, card_text: @text, head: "c0ffee1"}) == :ok

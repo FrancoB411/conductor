@@ -42,7 +42,7 @@ defmodule Conductor.Commands.FindShortcuts do
          {:search, listed} <- to_search(params),
          {:ok, %{head: ^head}} <- GitHost.pull_request(card),
          {:ok, found} <- find(card, head, listed) do
-      GitHost.add_comment(card, Shortcuts.text(head, listed, found))
+      GitHost.add_marker(card, Shortcuts.text(head, listed, found))
     else
       other -> ended(card, head, other)
     end
@@ -61,7 +61,7 @@ defmodule Conductor.Commands.FindShortcuts do
   # The tags that the Card's text lists, and one read of its comments; `:searched` when it lists none, or when a
   # search of `head` for them exists.
   defp to_search(%{card: card, head: head, card_text: card_text}) do
-    with {:ok, comments} <- GitHost.comments(card) do
+    with {:ok, %{texts: comments}} <- GitHost.markers(card) do
       listed = Shortcuts.listed(card, card_text)
       searches = Shortcuts.searches(comments)
       searched? = Enum.any?(searches, &(&1.commit == head and &1.listed == listed))

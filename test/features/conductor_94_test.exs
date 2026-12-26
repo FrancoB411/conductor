@@ -17,6 +17,7 @@ defmodule Conductor.Features.Conductor94Test do
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.FakeAISession
   alias Conductor.Inputs.API.Tools
@@ -393,7 +394,7 @@ defmodule Conductor.Features.Conductor94Test do
     Twin.open_pull_request(card, "commit-1", ["lib/report.ex"])
     Twin.ci(card, "success", @t0)
     # A Card in Review passed the code review of its newest commit, in Build (conductor#630).
-    :ok = Gitea.add_comment(card, "A saved review.\n\n#{@passed}")
+    :ok = Gitea.add_comment(card, MarkerSignature.sign(card, "A saved review.\n\n#{@passed}"))
     Twin.move(card, "Review")
     :ok = Sensors.GitHost.read(card)
     :ok = BoardActions.read_column(card)

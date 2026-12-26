@@ -71,6 +71,9 @@ defmodule Conductor.Runtime.StateKeeper do
   changed or a signal that crossed its budget (conductor#669). From each `CiJobs` Fact the helper keeps the runs of CI of
   the last 7 days, in memory only, and the state of each signal of CI in the same way (conductor#670).
 
+  It keeps the newest unsigned comments Fact of each Card, in memory only, through the same helper, which puts each
+  comment on the TechLead's list (conductor#760).
+
   It keeps the newest `ReviewScores` Fact of each Card, in memory only, and at the next `Clock` Fact records its Score
   rows at that time (conductor#210): its helper `StateKeeper.StopRecorder` keeps the Fact, as it keeps each Fact that
   waits for a `Clock` Fact, and hands it to `StateKeeper.ScoreRecorder`. Then that helper runs the weekly pass: at the first `Clock` Fact of a week it saves the TechLead's refactor list of the week before, once
@@ -578,6 +581,11 @@ defmodule Conductor.Runtime.StateKeeper do
   # names the Fact by its field `scores`, which no other Fact has.
   def handle_call({:update, %{card: _card, scores: _scores} = fact}, _from, state),
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_scores(state.stops, fact)}}
+
+  # The comments of a Card that hold a marker with no valid signature: no Fact of its walk (conductor#760). It names the
+  # Fact by its field `unsigned`, which no other Fact has.
+  def handle_call({:update, %{card: _card, unsigned: _ids} = fact}, _from, state),
+    do: {:reply, :ok, %{state | stops: StopRecorder.keep_unsigned(state.stops, fact)}}
 
   # What the Measures Sensor read of one period: a Fact of no one Card (conductor#94). The StateKeeper saves the
   # Performance measures of a due period, and keeps the Fact of today in memory (conductor#581). It names the Fact by

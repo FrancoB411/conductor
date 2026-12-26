@@ -511,9 +511,18 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def comments(card),
     do: read(&for(comment <- Answers.issue(&1, card).comments, do: comment.body))
 
-  @doc "The account `author`, such as an Engineer's, writes the comment `body` on the Card (conductor#165)."
-  @spec comment(String.t(), String.t(), String.t()) :: :ok
-  def comment(card, body, author), do: update(&{:ok, Answers.put_comment(&1, card, body, author)})
+  @doc "The account `author`, such as an Engineer's, writes the comment `body` on the Card at `at` (conductor#165)."
+  @spec comment(String.t(), String.t(), String.t(), DateTime.t()) :: :ok
+  def comment(card, body, author, at \\ DateTime.utc_now(:second)),
+    do: update(&{:ok, Answers.put_comment(&1, card, body, author, at)})
+
+  @doc """
+  An account with write access edits the comment `id` of the Card (its place on the Card, from 1) to `body` at `at`
+  (conductor#760).
+  """
+  @spec edit_comment(String.t(), pos_integer(), String.t(), DateTime.t()) :: :ok
+  def edit_comment(card, id, body, at \\ DateTime.utc_now(:second)),
+    do: update(&{:ok, Answers.edit_comment(&1, card, id, body, at)})
 
   @doc "The diff of the Card's newest pull request becomes `diff` (conductor#165)."
   @spec diff(String.t(), String.t()) :: :ok

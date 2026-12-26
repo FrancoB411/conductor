@@ -247,12 +247,15 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp pull_request_comments(_repo, nil), do: {:ok, []}
   defp pull_request_comments(repo, number), do: issue_comments(repo, number, :pull_request)
 
-  # Each comment of the issue `number` of `repo` with its id, its text and its place `on`.
+  # Each comment of the issue `number` of `repo` with its id, its text, its place `on` and the time of its last write.
   defp issue_comments(repo, number, on) do
     with {:ok, comments} <- issue_comments(repo, number),
          do:
            {:ok,
-            for(%{"id" => id, "body" => body} <- comments, do: %{id: id, body: body, on: on})}
+            for(
+              %{"id" => id, "body" => body, "updated_at" => at} <- comments,
+              do: %{id: id, body: body, on: on, written_at: at}
+            )}
   end
 
   # Each comment of the issue `number` of `repo`, oldest first, as Gitea gives it: Gitea gives them all on one page.

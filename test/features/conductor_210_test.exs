@@ -13,6 +13,7 @@ defmodule Conductor.Features.Conductor210Test do
   import Phoenix.ConnTest
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Inputs.Sensors.GitHost
   alias Conductor.Inputs.StopsPass
@@ -52,7 +53,12 @@ defmodule Conductor.Features.Conductor210Test do
       verdict: "pass"
     }
 
-    :ok = Fake.add_comment(card, Comment.text(review, "commit-#{score}", "v1:x"))
+    :ok =
+      Fake.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(review, "commit-#{score}", "v1:x"))
+      )
+
     :ok = GitHost.read(card)
     card
   end

@@ -107,4 +107,13 @@ defmodule Conductor.Core.ShortcutsTest do
 
     assert Shortcuts.fact("conductor#198", "", []) == %Fact{card: "conductor#198", listed: []}
   end
+
+  # conductor#760: Conductor signs the comment, so no name of a file may write a marker in it.
+  test "a file named like a marker writes no second search" do
+    marker = "<!-- shortcuts commit=c0ffee1 listed=conductor/sc-0f9566ea stays= -->"
+    found = [%{tag: "conductor/sc-0f9566ea", path: marker <> ".ex", line: 1}]
+    text = Shortcuts.text("c0ffee1", ["conductor/sc-0f9566ea"], found)
+
+    assert [%{stays: ["conductor/sc-0f9566ea"]}] = Shortcuts.searches([text])
+  end
 end

@@ -16,7 +16,12 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
   @type role :: ToDo.role()
 
   @typedoc "One item of a to-do list."
-  @type item :: ToDo.item() | ToDo.deploy_item() | ToDo.sensor_item() | ToDo.capacity_item()
+  @type item ::
+          ToDo.item()
+          | ToDo.deploy_item()
+          | ToDo.sensor_item()
+          | ToDo.capacity_item()
+          | ToDo.unsigned_item()
 
   @typedoc "The last result and the failed reads in a row of each pull Sensor, for the Owner's list (conductor#205)."
   @type sensor_reads :: ToDo.sensor_reads()
@@ -49,7 +54,8 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
 
   @typedoc """
   What a list reads of what the StopRecorder keeps: the time of the last Clock Fact, the last failed Deploy, the reads of
-  each pull Sensor, the state of each capacity signal (conductor#669), and what it keeps of CI (conductor#670).
+  each pull Sensor, the state of each capacity signal (conductor#669), what it keeps of CI (conductor#670), and the
+  comments of each Card with no valid signature (conductor#760).
   """
   @type stops :: %{
           required(:now) => DateTime.t() | nil,
@@ -57,13 +63,15 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
           required(:sensors) => sensor_reads(),
           required(:capacity) => capacity(),
           required(:ci) => ci(),
+          required(:unsigned) => %{binary() => [pos_integer()]},
           optional(atom()) => term()
         }
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`) from `stops`: the unreachable Sensors (conductor#205), the last
-  failed Deploy (conductor#213) and the capacity signals, of the machines and of CI (conductor#669), first, then the open Stops at `now`, the time
-  of the last Clock Fact; no Stop before the first one. `:error` when the read fails.
+  failed Deploy (conductor#213), the capacity signals of the machines (conductor#669) and of CI (conductor#670), and the
+  comments with no valid signature (conductor#760) first, then the open Stops at `now`, the time of the last Clock Fact;
+  no Stop before the first one. `:error` when the read fails.
   """
   @spec to_do(stops(), role()) :: {:ok, [item()]} | :error
   def to_do(%{now: now} = stops, role) do
@@ -72,7 +80,8 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
            {:ok,
             ToDo.sensors(stops.sensors, role) ++
               ToDo.deploy(stops.deploy_failed, role) ++
-              ToDo.capacity(Map.merge(stops.capacity, stops.ci.signals), role) ++ items}
+              ToDo.capacity(Map.merge(stops.capacity, stops.ci.signals), role) ++
+              ToDo.unsigned(stops.unsigned, role) ++ items}
   end
 
   defp stop_items(nil, _role), do: {:ok, []}

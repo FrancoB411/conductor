@@ -25,6 +25,8 @@ defmodule Conductor.Adapters.GitHost do
   (`test/support/adapters/git_host/fake.ex`).
   """
 
+  alias Conductor.Adapters.GitHost.MarkerSignature
+
   @typedoc "A Card, named as `<repo>#<number>`."
   @type card :: String.t()
 
@@ -151,15 +153,21 @@ defmodule Conductor.Adapters.GitHost do
   @callback add_comment(card(), body :: String.t()) :: :ok | {:error, term()}
 
   @doc """
-  The text of each comment on the Card that Conductor's own account wrote, oldest first (conductor#165). A comment of
-  any other account, such as an Engineer's, is not in the list, so no Engineer writes a marker that Conductor reads.
+  The text of each comment on the Card that Conductor's own account wrote, oldest first (conductor#165). All sessions
+  share that account, so read each marker that becomes a Fact with `markers/1`, never with this function (conductor#760).
   """
   @callback comments(card()) :: {:ok, [String.t()]} | {:error, term()}
 
   @typedoc """
-  One comment on a Card or on its pull request (conductor#57): its id on the Git host, its text, and where it is.
+  One comment on a Card or on its pull request (conductor#57): its id on the Git host, its text, where it is, and the
+  time of its last write in ISO 8601 (conductor#760), which a Git host may leave out.
   """
-  @type comment :: %{id: pos_integer(), body: String.t(), on: :card | :pull_request}
+  @type comment :: %{
+          required(:id) => pos_integer(),
+          required(:body) => String.t(),
+          required(:on) => :card | :pull_request,
+          optional(:written_at) => String.t()
+        }
 
   @doc """
   Each comment on the Card, then each comment on its pull request numbered `number` (none for nil), oldest first, of
@@ -575,6 +583,26 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Writes the comment `body` on the Card."
   @spec add_comment(card(), String.t()) :: :ok | {:error, term()}
   def add_comment(card, body), do: host().add_comment(card, body)
+
+  @doc """
+  Writes the marker comment `text` on the Card with Conductor's signature (`MarkerSignature.sign/2`, conductor#760).
+  Each Command that writes a marker which becomes a Fact calls it, with a marker that Conductor built itself.
+  """
+  @spec add_marker(card(), String.t()) :: :ok | {:error, term()}
+  def add_marker(card, text), do: add_comment(card, MarkerSignature.sign(card, text))
+
+  @doc """
+  The markers of the Card that Conductor signed, and the id of each comment with a marker and no valid signature
+  (`MarkerSignature.read/3`, conductor#760). It is the only reader of the markers that become a Fact. It asks for the
+  comments of Conductor's own account only when the Card holds an old comment with no signature.
+  """
+  @spec markers(card()) :: {:ok, MarkerSignature.markers()} | {:error, term()}
+  def markers(card) do
+    with {:ok, comments} <- discussion(card, nil),
+         {:ok, own} <-
+           if(Enum.any?(comments, &MarkerSignature.old?/1), do: comments(card), else: {:ok, []}),
+         do: {:ok, MarkerSignature.read(card, comments, own)}
+  end
 
   @doc "The text of each comment that Conductor's own account wrote on the Card, oldest first."
   @spec comments(card()) :: {:ok, [String.t()]} | {:error, term()}

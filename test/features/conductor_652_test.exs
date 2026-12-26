@@ -17,6 +17,7 @@ defmodule Conductor.Features.Conductor652Test do
 
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
   alias Conductor.Core.Facts.Column
@@ -163,7 +164,13 @@ defmodule Conductor.Features.Conductor652Test do
     Twin.move(card, "Review")
     Twin.open_pull_request(card, "a000001", ["lib/report.ex"])
     Twin.ci(card, "success")
-    :ok = Gitea.add_comment(card, Comment.text(@passed_review, "a000001", "v1:inputs"))
+
+    :ok =
+      Gitea.add_comment(
+        card,
+        MarkerSignature.sign(card, Comment.text(@passed_review, "a000001", "v1:inputs"))
+      )
+
     pass(card)
     pass(card)
     assert StateKeeperReads.results(card)[Reversible].result == :wait
