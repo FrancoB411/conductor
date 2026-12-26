@@ -33,6 +33,14 @@ defmodule Conductor.Features.Conductor46Test do
   @reduced LandingBrowser.reduced()
   @motion LandingBrowser.motion()
 
+  # Every browser test of this file: Conductor.LandingBrowser runs them in one Playwright run (conductor#771).
+  @tests [
+    "the page shows no console error",
+    "the motion stops under reduced motion",
+    "the page matches its design",
+    "nothing flashes while the page loads"
+  ]
+
   # Words of the Phoenix default page (the generated home.html.heex and the generated root layout).
   @phoenix_page [
     "Phoenix Framework",
@@ -49,7 +57,7 @@ defmodule Conductor.Features.Conductor46Test do
 
   defwhen ~r/^the Owner opens \/landing\z/, _, state do
     case state do
-      %{browser: tests} -> {:ok, %{output: LandingBrowser.run(tests)}}
+      %{browser: true} -> {:ok, %{output: LandingBrowser.run(@tests)}}
       _ -> {:ok, %{conn: get(build_conn(), "/landing")}}
     end
   end
@@ -122,13 +130,7 @@ defmodule Conductor.Features.Conductor46Test do
   # Scenario: The page shows no browser console error (e2e)
 
   defwhen ~r/^the Owner opens \/landing in a browser\z/, _, _ do
-    {:ok,
-     %{
-       output:
-         LandingBrowser.run(
-           "the page shows no console error|the motion stops under reduced motion"
-         )
-     }}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the browser console shows no error\z/, _, %{output: output} do
@@ -139,7 +141,7 @@ defmodule Conductor.Features.Conductor46Test do
   # Scenario: The page matches the design at desktop and phone width (e2e)
 
   defwhen ~r/^the Owner opens \/landing at 1440 px wide and at 390 px wide\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run("the page matches its design")}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^each screenshot shows the sections of the design in its order, with its look\z/,
@@ -155,7 +157,7 @@ defmodule Conductor.Features.Conductor46Test do
   # Scenario: Nothing flashes while the page loads (e2e)
 
   defgiven ~r/^a slow network\z/, _, _ do
-    {:ok, %{browser: "nothing flashes while the page loads"}}
+    {:ok, %{browser: true}}
   end
 
   defthen ~r/^the first paint already has the page's theme, colors and fonts, or only the Conductor icon in the middle of the screen\z/,

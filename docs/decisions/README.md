@@ -140,6 +140,7 @@ read a record for the why.
 | Test helpers | [0016](0016-no-test-helpers-in-lib.md) |  |
 | The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The browser and the fonts of the visual test | [Visual baselines come from the Nix-pinned browser](20261210000937-visual-baselines-from-the-nix-pinned-browser.md) | [0012](0012-workstation-home-with-nix.md) |
+| The two parts of the browser tests in CI | [The code splits them by measured time](20261226165708-ci-splits-the-browser-tests-by-measured-time.md) |  |
 | Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The start at boot, the command conductor, and the root step | [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md) | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md), [make boot-off and the lingering step](20261206065354-boot-start-off-and-the-root-step.md), [0009](0009-start-command.md) |
@@ -150,6 +151,7 @@ read a record for the why.
 | The machine metrics | [One VictoriaMetrics on the workstation](20261222045614-victoriametrics-on-the-workstation-keeps-the-machine-metrics.md) |  |
 | The emails to the Owner | [Each email names one act of the Owner](20261226180015-each-email-names-one-act-of-the-owner.md) | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md), point 3 |
 | The capacity budgets | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md) |  |
+| The memory of a container | [A container is judged by its RSS](20261226173807-a-container-is-judged-by-its-rss.md) |  |
 | The budget of a CI job | [Each job learns its budget, and warns at 90% of it](20261225235900-each-ci-job-learns-its-budget.md) |  |
 | Which CI jobs run, and what Conductor requires of them | [Each CI job by its own name](20261226160641-conductor-reads-each-ci-job-by-its-own-name.md) |  |
 | The charts of the section Capacity | [They take their colors from the capacity budgets](20261226011537-the-capacity-charts-judge-by-the-capacity-budgets.md) |  |
@@ -179,3 +181,4 @@ read a record for the why.
 | The line color, the outline button and the hero shade | [A darker light line, and the border of the text](20261223155410-the-light-theme-draws-a-darker-line.md) |  |
 | The intro of the landing page | [The title takes two lines at full size](20261223162155-the-intro-title-takes-two-lines.md) |  |
 | The version of Conductor | [One number in mix.exs, and a test](20261223184757-the-version-stands-in-mix-exs.md) |  |
+| A CI job with inputs that passed before | [The job skips its work](20261226160321-a-ci-job-skips-inputs-that-passed.md) |  |

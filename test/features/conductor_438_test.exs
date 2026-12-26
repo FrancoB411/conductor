@@ -21,7 +21,7 @@ defmodule Conductor.Features.Conductor438Test do
   # Scenario: Each e2e test runs in exactly one part
 
   defgiven ~r/^the e2e tests of master\z/, _, _state do
-    {:ok, %{files: E2eParts.all_test_files()}}
+    {:ok, %{files: E2eParts.files()}}
   end
 
   defwhen ~r/^CI runs PR QA on a pull request that changes code\z/, _, _state do
@@ -52,7 +52,7 @@ defmodule Conductor.Features.Conductor438Test do
 
     # The step reads the files of each part once, because each read walks `test/**`. A read per file of the suite took
     # more than 60 s on a loaded CI runner (conductor#537).
-    part_files = Map.new(E2eParts.numbers(), &{&1, MapSet.new(E2eParts.files(&1))})
+    part_files = Map.new(E2eParts.numbers(), &{&1, E2eParts.files(&1)})
 
     for file <- files do
       parts = for {number, part} <- Enum.sort(part_files), file in part, do: number
@@ -61,17 +61,12 @@ defmodule Conductor.Features.Conductor438Test do
              "#{file} is in the parts #{inspect(parts)}, not in exactly one part"
     end
 
-    for file <- E2eParts.first() do
-      assert file in files, "#{file} of part 1 is no test file of the suite"
-      assert e2e_file?(file), "#{file} of part 1 holds no e2e test"
-    end
-
     for number <- E2eParts.numbers() do
       assert E2eParts.args(number) == [
                "--only",
                "e2e",
                "--slowest-modules",
-               "40" | E2eParts.files(number)
+               "40" | part_files[number]
              ]
     end
   end
@@ -153,17 +148,6 @@ defmodule Conductor.Features.Conductor438Test do
   test "mix test.e2e refuses a part that does not exist" do
     assert_raise Mix.Error, ~r/No part 3/, fn -> E2e.run(["3"]) end
     assert_raise Mix.Error, ~r/Usage/, fn -> E2e.run([]) end
-  end
-
-  # A test file holds an e2e test when it tags its module e2e, or when it runs a feature file with an e2e scenario.
-  defp e2e_file?(file) do
-    text = File.read!(file)
-
-    text =~ "@moduletag :e2e" or
-      case Regex.run(~r/file: "([\w.-]+\.feature)"/, text) do
-        [_match, feature] -> File.read!(Path.join("test/features", feature)) =~ ~r/^\s*@e2e\b/m
-        nil -> false
-      end
   end
 
   defp jobs, do: @workflow |> YamlElixir.read_from_file!() |> Map.fetch!("jobs")

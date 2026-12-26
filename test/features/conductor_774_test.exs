@@ -95,7 +95,7 @@ defmodule Conductor.Features.Conductor774Test do
   end
 
   defwhen ~r/^the test opens the start page\z/, _, %{name: name} do
-    {:ok, %{output: LandingBrowser.run(name)}}
+    {:ok, %{output: LandingBrowser.run([name])}}
   end
 
   # The test runs in no project that allows motion. "the motion stops under reduced motion" proves that the browser of

@@ -25,14 +25,23 @@ defmodule Conductor.Features.Conductor387Test do
   @reduced LandingBrowser.reduced()
   @motion LandingBrowser.motion()
 
+  # Every browser test of this file: Conductor.LandingBrowser runs them in one Playwright run (conductor#771).
+  @tests [
+    "the page fades in on the motion",
+    "the page fades in on the still picture",
+    "the still picture is the first frame of the motion in each look",
+    "the start page opens on the motion",
+    "the start page opens on the still picture"
+  ]
+
   # Scenario: The motion runs
 
   defgiven ~r/^a browser that runs the hero motion\z/, _, _ do
-    {:ok, %{tests: "the page fades in on the motion"}}
+    {:ok, %{}}
   end
 
-  defwhen ~r/^the reader opens the landing page\z/, _, %{tests: tests} do
-    {:ok, %{output: LandingBrowser.run(tests)}}
+  defwhen ~r/^the reader opens the landing page\z/, _, _ do
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the wing mark shows until Inter and the first frame of the motion are ready\z/,
@@ -54,11 +63,7 @@ defmodule Conductor.Features.Conductor387Test do
   defgiven ~r/^a browser with reduced motion, or where the motion fails to draw its first frame\z/,
            _,
            _ do
-    {:ok,
-     %{
-       tests:
-         "the page fades in on the still picture|the still picture is the first frame of the motion in each look"
-     }}
+    {:ok, %{}}
   end
 
   # The capture holds in the light and in the graphite look: one picture with the alpha of the canvases serves both.
@@ -85,12 +90,11 @@ defmodule Conductor.Features.Conductor387Test do
   # Scenario: The start page
 
   defgiven ~r/^the start page, which shows the same scene \(start_live\.ex:59\)\z/, _, _ do
-    {:ok,
-     %{tests: "the start page opens on the motion|the start page opens on the still picture"}}
+    {:ok, %{}}
   end
 
-  defwhen ~r/^the reader opens it\z/, _, %{tests: tests} do
-    {:ok, %{output: LandingBrowser.run(tests)}}
+  defwhen ~r/^the reader opens it\z/, _, _ do
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^it shows the wing mark until Inter and the chosen hero are ready, and fades in as the landing page does\z/,

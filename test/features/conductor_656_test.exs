@@ -26,6 +26,9 @@ defmodule Conductor.Features.Conductor656Test do
   @reads "each text past the hero reads in both themes"
   @fits "the page has no sideways scroll"
 
+  # Every browser test of this file: Conductor.LandingBrowser runs them in one Playwright run (conductor#771).
+  @tests [@promise, @moves, @still, @reads, @fits]
+
   # Scenario: A visitor reads the promise and its three parts
 
   defgiven ~r/^a visitor on the landing page\z/, _, _ do
@@ -33,7 +36,7 @@ defmodule Conductor.Features.Conductor656Test do
   end
 
   defwhen ~r/^the visitor scrolls past the hero\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@promise)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   # One browser test holds the heading, its links and the order of the sections.
@@ -62,7 +65,7 @@ defmodule Conductor.Features.Conductor656Test do
   end
 
   defwhen ~r/^the visitor reaches the Lane cards and the steps\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@moves)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the pill of the front Lane card changes from Working to CI, Queued, Merging and Merged\z/,
@@ -88,7 +91,7 @@ defmodule Conductor.Features.Conductor656Test do
   end
 
   defwhen ~r/^the visitor opens the landing page\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@still)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^no Lane card moves\z/, _, %{output: output} do
@@ -104,7 +107,7 @@ defmodule Conductor.Features.Conductor656Test do
   # Scenario: The visitor switches the theme
 
   defwhen ~r/^the visitor presses the theme switch\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@reads)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^every section and every picture changes between light and dark\z/,
@@ -126,7 +129,7 @@ defmodule Conductor.Features.Conductor656Test do
   end
 
   defwhen ~r/^the visitor scrolls the whole page\z/, _, _ do
-    {:ok, %{output: LandingBrowser.run(@fits)}}
+    {:ok, %{output: LandingBrowser.run(@tests)}}
   end
 
   defthen ~r/^the page has no sideways scroll\z/, _, %{output: output} do

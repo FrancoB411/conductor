@@ -245,8 +245,7 @@ defmodule Conductor.Features.Conductor582Test do
 
   # Runs each test of `tests` of the spec in the browser project `project`, in turn, against the one world of `browser`.
   defp run_spec(browser, tests, project) do
-    for test <- tests, do: MenuBrowser.run(@spec_file, browser.url, test, [project], browser.env)
-    :ok
+    MenuBrowser.run(@spec_file, browser.url, tests, [project], browser.env)
   end
 
   # Gitea merged the pull request of the Card `k` at `merged_at`, and master's statuses on its merge commit are green.

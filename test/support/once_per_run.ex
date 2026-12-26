@@ -4,7 +4,8 @@ defmodule Conductor.OncePerRun do
   each browser job of CI runs one `mix test`, so a job makes each shared thing once.
 
   Who shares what: the Storybook pictures (`Conductor.StoryPictures`), the stylesheets and the scripts
-  (`Conductor.BrowserAssets`) and the built site (`Conductor.BuiltSite`).
+  (`Conductor.BrowserAssets`) and the built site (`Conductor.BuiltSite`). The scenarios of one test file share its
+  Playwright run (`Conductor.MenuBrowser`, `Conductor.LandingBrowser`, conductor#771).
   """
 
   @doc """
