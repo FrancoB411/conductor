@@ -13,6 +13,7 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
   alias Conductor.Adapters.MetricsStore.Store
   alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors.Capacity
+  alias Conductor.Inputs.Sensors.Capacity.Queries
   alias Conductor.StateKeeperReads
   alias Req.Test
 
@@ -55,8 +56,14 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
     refute Enum.any?(signals, fn {id, _entry} -> id =~ "/run" or id =~ "/mnt/wslg" end)
     assert map_size(signals) <= 30
 
-    # On 2026-12-25 the server's swap was 95% used.
+    # On 2026-12-26 the server's swap was 88% used.
     assert %{state: :over} = signals["dendral-server swap"]
+  end
+
+  test "the container signal reads the memory that the kernel cannot free (conductor#772)" do
+    query = Queries.all()[:container]
+    assert query =~ "container_memory_rss"
+    refute query =~ "working_set"
   end
 
   test "Many: a disk with two mount points is one signal, by its shortest mount point" do
