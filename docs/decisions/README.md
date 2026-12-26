@@ -139,6 +139,7 @@ read a record for the why.
 | Test helpers | [0016](0016-no-test-helpers-in-lib.md) |  |
 | The home of Conductor | [0012](0012-workstation-home-with-nix.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The browser and the fonts of the visual test | [Visual baselines come from the Nix-pinned browser](20261210000937-visual-baselines-from-the-nix-pinned-browser.md) | [0012](0012-workstation-home-with-nix.md) |
+| The two parts of the browser tests in CI | [The code splits them by measured time](20261226165708-ci-splits-the-browser-tests-by-measured-time.md) |  |
 | Conductor's settings | [Conductor reads its own .env](20261205165805-conductor-reads-its-own-env.md) | [0009](0009-start-command.md) |
 | The start command | [0009](0009-start-command.md) | [0007](0007-temporary-tech-lead-copy-runs-the-poller.md) |
 | The start at boot, the command conductor, and the root step | [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md) | [A systemd user unit](20261205203757-start-at-boot-from-a-systemd-user-unit.md), [make boot-off and the lingering step](20261206065354-boot-start-off-and-the-root-step.md), [0009](0009-start-command.md) |

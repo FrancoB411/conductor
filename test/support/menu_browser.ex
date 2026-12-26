@@ -32,7 +32,8 @@ defmodule Conductor.MenuBrowser do
 
   @doc """
   Runs the test named `test` of `spec`, such as "side_menu.spec.mjs", in each of `projects`, against the start page at
-  `url`. `test` may be a list of names: one Playwright run then runs them, in one project in the order of the spec. `env` gives more variables to the spec, such as `STEP_URL` (`Conductor.StepServer`). The list reporter prints
+  `url`. `test` may be a list of names: one Playwright run then runs them, in one project in the order of the spec.
+  `env` gives more variables to the spec, such as `STEP_URL` (`Conductor.StepServer`). The list reporter prints
   "✓ <n> [<project>] › <spec>:<line>:<col> › <test> (<time>)" for each pass, and the run fails unless the test passes
   in each project.
   """
