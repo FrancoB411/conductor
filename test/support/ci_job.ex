@@ -71,19 +71,23 @@ defmodule Conductor.CiJob do
     if if?(step["if"], state.context, state.status), do: do_step(step, state, opts), else: state
   end
 
+  defp name(step), do: step["name"] || step["uses"] || step["run"]
+
   defp do_step(step, state, opts) do
-    name = step["name"] || step["uses"] || step["run"]
+    name = name(step)
     state = %{state | ran: [name | state.ran]}
 
     cond do
       name == opts[:red] -> %{state | status: :red}
       name == opts[:cancel] -> %{state | status: :cancelled}
       name in @real -> shell(step, state, opts)
-      step["uses"] == "actions/cache/restore@v3" -> restore(step, state, opts[:cache])
-      step["uses"] == "actions/cache/save@v3" -> save(step, state, opts[:cache])
-      true -> state
+      true -> cache(step["uses"], step, state, opts[:cache])
     end
   end
+
+  defp cache("actions/cache/restore@v3", step, state, cache), do: restore(step, state, cache)
+  defp cache("actions/cache/save@v3", step, state, cache), do: save(step, state, cache)
+  defp cache(_uses, _step, state, _cache), do: state
 
   defp shell(step, state, opts) do
     output = Path.join(state.home, "github_output")
