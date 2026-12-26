@@ -18,6 +18,7 @@ defmodule Conductor.Features.Conductor465Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.BrowserAssets
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
@@ -141,7 +142,7 @@ defmodule Conductor.Features.Conductor465Test do
   end
 
   defwhen ~r/^Franco scrolls the page down\z/, _, _ do
-    Mix.Task.rerun("tailwind", ["conductor"])
+    BrowserAssets.stylesheet()
     ProgressPages.save()
 
     # The test "progress scrolled" scrolls the page until the top Lane card and the tray pass under the top bar.

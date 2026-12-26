@@ -8,7 +8,7 @@ defmodule Conductor.Features.Conductor662Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: false, file: "conductor-662.feature"
 
-  alias Conductor.StoryPages
+  alias Conductor.StoryPictures
 
   @moduletag :e2e
   # `timeout: ...`: Cabbage runs each module tag as a step tag, and fails on a keyword list.
@@ -18,9 +18,7 @@ defmodule Conductor.Features.Conductor662Test do
   @line_test "each row shows the name and count on line 1 and its bar at full width on line 2"
 
   setup_all do
-    # The story pages load the app's stylesheet, which `mix tailwind conductor` builds into priv/static.
-    Mix.Task.rerun("tailwind", ["conductor"])
-    %{pages: pages} = StoryPages.save()
+    pages = StoryPictures.pages()
 
     assert Enum.any?(pages, &(&1.file == "milestones_panel.html")),
            "the Storybook saved the Milestones panel"

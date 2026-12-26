@@ -31,6 +31,8 @@ const base = process.env.START_URL
 const appPages = ["/progress", "/controls"]
 // The width of the side menu, w-52: 13rem of 16 px.
 const menuWidth = 208
+// A page of the same address that draws nothing: a file of priv/static.
+const lightPage = "/robots.txt"
 
 test.beforeAll(() => expect(base, "START_URL names the start page that Conductor serves").toBeTruthy())
 
@@ -46,18 +48,28 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-// Opens a page and waits until LiveView connected it, so the icon's hook runs.
-async function open(page, path) {
+// Opens a page and waits until LiveView connected it, so the icon's hook runs. The start page opens with reduced motion,
+// so its 3D hero shows the still picture for good (assets/js/landing/hero-choice.js): Chromium draws the moving hero
+// slowly on a CPU (conductor#774). Then the browser allows motion again, so the menu slides. A test that checks the load
+// itself asks for the `movingHero`.
+async function open(page, path, { movingHero = false } = {}) {
+  const stillHero = path === "/" && !movingHero
+  if (stillHero) await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(new URL(path, base).href)
   await page.locator("[data-phx-main].phx-connected").waitFor()
+  if (stillHero) {
+    await page.locator(".study-scene[data-still][data-ready]").waitFor()
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+  }
   return { menu: page.locator("#side-menu"), icon: page.locator("#nav-toggle") }
 }
 
 // Opens a page as a browser with no saved choice does (conductor#698): a wide app page then loads with its menu open.
-async function openFresh(page, path) {
-  await page.goto(base)
+// The choice belongs to the address, so a light page of that address clears it.
+async function openFresh(page, path, options) {
+  await page.goto(new URL(lightPage, base).href)
   await page.evaluate(() => localStorage.removeItem("phx:side-menu"))
-  return open(page, path)
+  return open(page, path, options)
 }
 
 // Presses the icon and records, in each frame until the menu is at rest, the left edge of the side menu and of the main
@@ -168,7 +180,8 @@ test("the side menu slides in and out on a phone", async ({ page }) => {
 
 test("each page shows the side-panel icon", async ({ page }) => {
   for (const path of ["/", ...appPages]) {
-    const { icon } = await openFresh(page, path)
+    // The menu could move at load only in a browser that allows motion then.
+    const { icon } = await openFresh(page, path, { movingHero: true })
     await expect(icon, path).toBeVisible()
     await expect(icon, path).toHaveAttribute("aria-controls", "side-menu")
     // At load nothing of the menu moves: from the first script of the page to one second after LiveView connected.
@@ -178,8 +191,6 @@ test("each page shows the side-panel icon", async ({ page }) => {
 })
 
 test("the side menu moves only transform and opacity within 250 ms", async ({ page }) => {
-  // Each press on the start page waits for frames of the 3D hero, which headless Chromium draws on the CPU.
-  test.setTimeout(90_000)
   // How the browser animates the menu: each property of its transition with a duration, the longest duration plus
   // delay, the timing function of the slide, and the menu's position, containment and will-change. `visibility`
   // switches at once, with no duration, after the slide-out (its delay), so it hides the closed menu from focus.
@@ -221,11 +232,9 @@ test("the side menu moves only transform and opacity within 250 ms", async ({ pa
     const easings = { out: ["ease-in", "cubic-bezier(0.4, 0, 1, 1)"], in: ["ease-out", "cubic-bezier(0, 0, 0.2, 1)"] }
     for (const direction of ["out", "in"]) {
       await icon.click()
-      // The start page draws the 3D hero, which headless Chromium renders on the CPU: one of its frames can outlast the
-      // slide, so no frame shows the slide. Progress and Controls show it.
-      if (path !== "/") expect(await willChangeInSlide(page), `${path} ${direction}: will-change while it slides`).toBe("transform")
-      // The hook changes the menu's classes in the frame after the press. The start page can draw that frame late, so the
-      // test waits for the curve of this direction before it reads the rest.
+      expect(await willChangeInSlide(page), `${path} ${direction}: will-change while it slides`).toBe("transform")
+      // The hook changes the menu's classes in the frame after the press, which a busy browser can draw late, so the test
+      // waits for the curve of this direction before it reads the rest.
       await expect.poll(async () => easings[direction].includes((await style(menu)).easing), `${path} slides ${direction} on its curve`).toBe(true)
       const { animated, longest } = await style(menu)
       expect(animated.length, `${path} ${direction}: the menu slides`).toBeGreaterThan(0)

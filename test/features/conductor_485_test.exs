@@ -18,6 +18,7 @@ defmodule Conductor.Features.Conductor485Test do
   import ConductorWeb.DisplayLoads, only: [loaded: 1, open_drawer: 2]
 
   alias Conductor.BoardActions
+  alias Conductor.BrowserAssets
   alias Conductor.DesignValues
   alias Conductor.Inputs.EngineerRuns
   alias Conductor.Runtime.StateKeeper
@@ -272,7 +273,7 @@ defmodule Conductor.Features.Conductor485Test do
     _html = loaded(view)
 
     _html = open_drawer(view, "milestone-1")
-    Mix.Task.rerun("tailwind", ["conductor"])
+    BrowserAssets.stylesheet()
     file = ProgressPages.save_page("progress-485.html", render(view))
 
     {output, status} =

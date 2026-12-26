@@ -9,6 +9,8 @@ defmodule Conductor.Features.Conductor370Test do
 
   import Phoenix.ConnTest
 
+  alias Conductor.BrowserAssets
+
   @endpoint ConductorWeb.Endpoint
   @moduletag {:timeout, :timer.minutes(5)}
   @visual Path.expand("../visual", __DIR__)
@@ -115,8 +117,8 @@ defmodule Conductor.Features.Conductor370Test do
 
   # Starts Conductor on a free port of 127.0.0.1: the URL of its root, at the host of the endpoint's URL.
   defp serve do
-    Mix.Task.run("tailwind", ["conductor"])
-    Mix.Task.run("esbuild", ["conductor"])
+    BrowserAssets.stylesheet()
+    BrowserAssets.scripts()
 
     server =
       start_supervised!({Bandit, plug: @endpoint, ip: :loopback, port: 0, startup_log: false})
