@@ -63,12 +63,14 @@ as_conductor() {
   if [ "$(id -un)" = "$user" ]; then "$@"; else sudo -u "$user" -- "$@"; fi
 }
 
-# Prints "<copy> works at commit <commit>" when a copy holds the Lock, else fails. Run as the user.
+# Prints "<copy> works at commit <commit>" when a copy holds the Lock, else fails. A copy writes its name just after it
+# takes the Lock: until then it has no name, and this fails too. Run as the user.
 holder_line() {
   local lock copy commit
   lock=$(lock_of "$HOME")
   [ -e "$lock" ] && ! flock -n "$lock" true || return 1
   read -r copy commit < "$lock" || true
+  [ -n "${copy:-}" ] || return 1
   echo "conductor: $copy works at commit ${commit:0:7}."
 }
 
@@ -106,6 +108,9 @@ hide_secrets() {
     while IFS= read -r line; do printf '%s\n' "${line//"$HOME"/\~}"; done
 }
 
+# As holder_line, but the second look names the copy: the Lock file can hold the name of the old copy for a moment.
+new_holder_line() { holder_line > /dev/null && sleep 0.2 && holder_line; }
+
 # The end of `start` (conductor#738): waits until a copy holds the Lock, for at most 2 minutes, and names it. It fails
 # when the tmux session of the new copy is gone, or the time is over, and prints the end of the server log. $1 is the
 # second at which the start began: a server log with no line since then is of an old copy. The start always starts
@@ -113,17 +118,13 @@ hide_secrets() {
 # seconds of the wait in the tests.
 wait_copy() {
   local since=$1 limit=${CONDUCTOR_START_WAIT:-120} log=$HOME/conductor/server-blue.log tmux why
-  if holder_line; then return 0; fi
+  if new_holder_line; then return 0; fi
   tmux=$(pinned tmux)
   say "the new copy boots. The command waits until it holds the Lock, for at most $limit s."
   why="the new copy holds no Lock after $limit s"
   SECONDS=0
   while [ "$SECONDS" -lt "$limit" ]; do
-    if holder_line > /dev/null; then
-      # The copy writes its name into the Lock just after it takes the Lock.
-      sleep 0.2
-      if holder_line; then return 0; fi
-    fi
+    if new_holder_line; then return 0; fi
     if ! "$tmux" has-session -t =conductor > /dev/null 2>&1; then
       why="the new copy ended before it held the Lock"
       break

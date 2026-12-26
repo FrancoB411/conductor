@@ -93,6 +93,15 @@ defmodule Conductor.ConductorCommandTest do
     assert secs >= 3 and secs < 30
   end
 
+  test "a start names the copy also when the copy holds the Lock before it writes its name",
+       ctx do
+    unit(ctx, StartCopy.works_unnamed(ctx.home, ctx.sessions))
+    {out, code} = conductor(ctx, "start")
+    assert code == 0, out
+    assert out =~ "conductor: blue works at commit abc1234.\n"
+    refute out =~ "works at commit ."
+  end
+
   test "a start whose copy ends fails before the 2 minutes end, and shows no secret", ctx do
     lines = [
       "** (RuntimeError) the copy of #{ctx.home}/conductor/blue crashed",

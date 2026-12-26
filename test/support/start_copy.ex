@@ -17,6 +17,18 @@ defmodule Conductor.Test.StartCopy do
     background(home, sessions, "sleep #{secs}; exec '#{release}' '#{lock}' blue #{commit}")
   end
 
+  @doc "A copy that holds the Lock at once, and writes its name into the Lock file only after one second."
+  def works_unnamed(home, sessions) do
+    lock = Path.join(home, "conductor/lock/conductor.lock")
+
+    copy =
+      "exec 9<>'#{lock}'; flock 9; sleep 1; echo 'blue #{@commit}' > '#{lock}'; exec sleep 60"
+
+    # The line ends once the copy holds the Lock, so the first look of the command finds it held.
+    background(home, sessions, copy) <>
+      "; until [ -e '#{lock}' ] && ! flock -n '#{lock}' true; do sleep 0.05; done"
+  end
+
   @doc "A copy that writes `lines` into its server log after one second, and ends with no Lock."
   def crashes(home, sessions, lines) do
     text = Path.join(home, "crash.txt")
