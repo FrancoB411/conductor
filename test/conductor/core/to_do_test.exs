@@ -176,27 +176,28 @@ defmodule Conductor.Core.ToDoTest do
     end
   end
 
-  # conductor#669, the enforced rule: "The Owner hears only of a signal past its budget".
+  # conductor#669, conductor#782: only the TechLead ends a capacity signal, so only the TechLead's list holds it.
   describe "the capacity signals" do
     alias Conductor.Core.ToDoReads
 
     @kept %{
-      "server disk /" => %{state: :ok, words: "server disk / at 10% of 85%", told: nil},
-      "server memory" => %{state: :warn, words: "server memory at 70% of 85%", told: nil},
-      "server swap" => %{state: :over, words: "server swap at 80% of 50%", told: 1}
+      "server disk /" => %{state: :ok, words: "server disk / at 10% of 85%"},
+      "server memory" => %{state: :warn, words: "server memory at 70% of 85%"},
+      "server swap" => %{state: :over, words: "server swap at 80% of 50%"}
     }
 
-    test "Many: the TechLead's list holds the signal near its budget, the Owner's the one past it, each once" do
-      assert [%{card: nil, cause: "capacity", signal: "server memory"}] =
-               ToDo.capacity(@kept, :tech_lead)
+    test "Many: the TechLead's list holds the signal near its budget and the one past it, each once" do
+      assert [
+               %{card: nil, cause: "capacity", signal: "server memory", state: :warn},
+               %{card: nil, cause: "capacity", signal: "server swap", state: :over}
+             ] = ToDo.capacity(@kept, :tech_lead)
 
-      assert [%{card: nil, cause: "capacity", signal: "server swap"}] =
-               ToDo.capacity(@kept, :owner)
+      assert ToDo.capacity(@kept, :owner) == []
     end
 
     test "a signal with no data is on the TechLead's list only" do
       kept = %{
-        "server load data" => %{state: :no_data, words: "server load has no data", told: nil}
+        "server load data" => %{state: :no_data, words: "server load has no data"}
       }
 
       assert [%{waits_on: "server load has no data"}] = ToDo.capacity(kept, :tech_lead)
@@ -209,7 +210,7 @@ defmodule Conductor.Core.ToDoTest do
     end
 
     test "Conductor types a warning into the TechLead's session once, and a warning not read never reaches the Owner" do
-      items = ToDo.capacity(@kept, :tech_lead)
+      items = ToDo.capacity(Map.delete(@kept, "server swap"), :tech_lead)
       line = %{hook: "Stop", at: @now, list: nil}
 
       {reads, [changed], []} = ToDoReads.clock(ToDoReads.new(), items, line, {@now, 600})
@@ -220,6 +221,32 @@ defmodule Conductor.Core.ToDoTest do
       moved = [%{hd(items) | waits_on: "server memory at 71% of 85%"}]
       assert {reads, [], []} = ToDoReads.clock(reads, moved, line, {later, 600})
       assert ToDoReads.owner_items(reads, later, 600) == []
+    end
+
+    # conductor#782: a full disk must reach the Owner when the TechLead is gone, also after a read of its warning.
+    test "a signal past its budget that nobody reads reaches the Owner once, also when the TechLead read its warning" do
+      warned = %{"server disk /" => %{state: :warn, words: "server disk / at 70% of 85%"}}
+      full = %{"server disk /" => %{state: :over, words: "server disk / at 90% of 85%"}}
+      [warning] = ToDo.capacity(warned, :tech_lead)
+      items = ToDo.capacity(full, :tech_lead)
+
+      reads = ToDoReads.restore(ToDoReads.new(), [ToDo.key(warning)])
+      assert {reads, [], []} = ToDoReads.clock(reads, items, nil, {@now, 600})
+
+      late = DateTime.add(@now, 600)
+
+      assert {reads, [], [{%{signal: "server disk /"}, @now}]} =
+               ToDoReads.clock(reads, items, nil, {late, 600})
+
+      assert [
+               %{
+                 cause: "not-acknowledged",
+                 signal: "server disk /",
+                 text: "The TechLead did not see this: server disk / at 90% of 85%"
+               }
+             ] = ToDoReads.owner_items(reads, late, 600)
+
+      assert {_reads, [], []} = ToDoReads.clock(reads, items, nil, {DateTime.add(late, 60), 600})
     end
   end
 

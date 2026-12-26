@@ -65,13 +65,15 @@ defmodule Conductor.Features.Conductor207Test do
     assert ApprovalComments.others_ok(Fake.comments(card)) == {:ok, []}
 
     # After a restart of Conductor, a later pass and the same Delay picked again twice give the Owner no second
-    # message, and the Card no second comment: the Delay is the fingerprint of the Command.
-    [%Stop{id: stop}] = stops(card)
+    # message, and the Card no second comment: the act of the Owner is the key of the Command (conductor#782).
+    act = text |> String.split("\n") |> hd()
+    assert act =~ "Answer the dialog that the Engineer opened at 2026-12-04 10:00 AM EST"
 
     delay = %{
       command: :report_delay,
       card: card,
-      fingerprint: "#{card}:delay:#{stop}",
+      fingerprint: "#{card}:act:#{act}",
+      once_in: 24 * 3600,
       text: text
     }
 

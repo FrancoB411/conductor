@@ -2,21 +2,21 @@ defmodule Conductor.Runtime.StateKeeper.CiRecorder do
   @moduledoc """
   The helper of `StateKeeper.ToDoView` that keeps the runs of CI from the `CiJobs` Facts (conductor#670), the CI
   catalog of the newest read, and the state of each signal of CI. Only the ToDoView calls it. `Conductor.Core.CiCatalog` calculates the signals from the runs, and
-  `StateKeeper.CapacityRecorder` compares them with their budgets, so CI and the machines follow one rule.
+  `Conductor.Core.Capacity.Crossings` compares them with their budgets, so CI and the machines follow one rule.
 
   **Bound:** in memory, the runs of the last 7 days, at most 5,000 jobs (`CiCatalog.keep/2`), one entry for each
   job name of these runs, one for each signal, and the values of the last 24 hours (conductor#732). After a restart the CI Sensor reads the runs again.
   """
 
+  alias Conductor.Core.Capacity.Crossings
   alias Conductor.Core.CiCatalog
   alias Conductor.Core.Events.MeasuresChanged
   alias Conductor.Core.Measures
-  alias Conductor.Runtime.StateKeeper.CapacityRecorder
 
   @type t :: %{
           runs: [CiCatalog.run()],
           catalog: %{String.t() => CiCatalog.entry()},
-          signals: CapacityRecorder.t(),
+          signals: Crossings.kept(),
           hours: [map()] | nil,
           read_at: integer() | nil
         }
@@ -48,7 +48,7 @@ defmodule Conductor.Runtime.StateKeeper.CiRecorder do
     at = DateTime.to_unix(now)
     runs = CiCatalog.keep(read ++ kept.runs, at)
     fact = %{signals: CiCatalog.signals(runs, at), missing: []}
-    {signals, events} = CapacityRecorder.put(kept.signals, fact)
+    {signals, events} = Crossings.put(kept.signals, fact)
 
     {%{
        runs: runs,

@@ -124,7 +124,8 @@ defmodule Conductor.Runtime.StateKeeper.StopWrites do
                 change: notice,
                 comment: if(notice == :delayed, do: Stops.alert(with_text(open, changes))),
                 cause: open.cause,
-                ender: Stops.ender(with_text(open, changes))
+                ender: Stops.ender(with_text(open, changes)),
+                act: if(notice == :delayed, do: Stops.act(with_text(open, changes), view))
               },
               (entry || %{})[:facts] || %{}
             )

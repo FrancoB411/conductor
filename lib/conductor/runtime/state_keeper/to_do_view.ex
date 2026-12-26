@@ -7,8 +7,8 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
   A read that fails gives `:error`; the helper of the table logs it, and the next Clock Fact tries again.
   """
 
+  alias Conductor.Core.Capacity.Crossings
   alias Conductor.Core.ToDo
-  alias Conductor.Runtime.StateKeeper.CapacityRecorder
   alias Conductor.Runtime.StateKeeper.CiRecorder
   alias Conductor.Runtime.StateKeeper.StopTable
 
@@ -30,12 +30,12 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
   @spec put_read(sensor_reads(), %{sensor: atom(), result: atom()}) :: sensor_reads()
   defdelegate put_read(reads, read), to: ToDo
 
-  @typedoc "The state of each capacity signal, for the two lists (`StateKeeper.CapacityRecorder`, conductor#669)."
-  @type capacity :: CapacityRecorder.t()
+  @typedoc "The state of each capacity signal, for the TechLead's list (`Conductor.Core.Capacity.Crossings`, conductor#669)."
+  @type capacity :: Crossings.kept()
 
-  @doc "Puts the capacity signals of `fact` into `kept` (`StateKeeper.CapacityRecorder.put/2`)."
+  @doc "Puts the capacity signals of `fact` into `kept` (`Conductor.Core.Capacity.Crossings.put/2`)."
   @spec put_capacity(capacity(), map()) :: {capacity(), [struct()]}
-  defdelegate put_capacity(kept, fact), to: CapacityRecorder, as: :put
+  defdelegate put_capacity(kept, fact), to: Crossings, as: :put
 
   @typedoc "The runs of CI and the state of each signal of CI (`StateKeeper.CiRecorder`, conductor#670)."
   @type ci :: CiRecorder.t()

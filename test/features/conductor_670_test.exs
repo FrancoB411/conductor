@@ -120,7 +120,9 @@ defmodule Conductor.Features.Conductor670Test do
     :ok
   end
 
-  defthen ~r/^past 30 minutes the Owner's list holds it\z/, _, %{loop: loop} do
+  defthen ~r/^past 30 minutes the item is past its budget, and the Owner gets no email\z/, _, %{
+    loop: loop
+  } do
     clock(@now + 1860)
 
     Flow.with_flow(fn ->
@@ -128,12 +130,12 @@ defmodule Conductor.Features.Conductor670Test do
       Oban.drain_queue(queue: :default)
     end)
 
-    assert [%{waits_on: "a CI job waits 31 minutes and the runner runs nothing"}] =
-             StateKeeperReads.capacity_items(:owner)
+    # conductor#782: only the TechLead ends it, so it stays on the TechLead's list.
+    assert [%{waits_on: "a CI job waits 31 minutes and the runner runs nothing", state: :over}] =
+             StateKeeperReads.capacity_items(:tech_lead)
 
-    assert StateKeeperReads.capacity_items(:tech_lead) == []
-    assert_received {:alert_flow_got, %{"text" => text}}
-    assert text =~ "a CI job waits 31 minutes and the runner runs nothing"
+    assert StateKeeperReads.capacity_items(:owner) == []
+    refute_received {:alert_flow_got, _message}
     :ok
   end
 

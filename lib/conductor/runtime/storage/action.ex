@@ -3,7 +3,7 @@ defmodule Conductor.Runtime.Storage.Action do
   One entry of the Action log, one row of the `actions` table (conductor#59): the Card of a Command that ObanUniqueJob
   ran (or another key, such as `roadmap` or an Account), the Command, its Reason, its result (`done`, `failed: <why>` or
   `stopped: <why>`), and the time of the last Clock Fact at the run. The StateKeeper also writes rows of its own, which no
-  Command gives: `read_to_do` (conductor#275) and `capacity_fell_back` (conductor#669). Only the StateKeeper calls `Repo` for this table
+  Command gives: `read_to_do` (conductor#275). Only the StateKeeper calls `Repo` for this table
   (guides/architecture/boundary.md, rule 11).
 
   **Bound:** about 30 entries for each Card run, at about 300 B each. The table keeps the whole log of each open Card,

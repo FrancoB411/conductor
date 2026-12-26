@@ -29,9 +29,9 @@ defmodule Conductor.Core.ToDo do
     memory only. One item for each Sensor, with its last result and its failures in a row, so the list holds at most
     one such item for each Sensor. One read that ends takes the item off.
 
-  - **Each capacity signal goes on one list by its state** (conductor#669; `Conductor.Core.Capacity`): a signal near its
-    budget (`:warn`) or with no data (`:no_data`) on the TechLead's list, and a signal past its budget (`:over`) on the Owner's. The Owner hears only
-    of a signal past its budget. Each list holds a signal once at most.
+  - **The TechLead's list also holds each capacity signal near its budget, past it, or with no data** (conductor#669;
+    `Conductor.Core.Capacity`), once at most: only the TechLead ends it (conductor#782). A signal past its budget has a
+    key of its own, so the TechLead hears of it also after a read of its warning.
 
   - **The TechLead's list goes into the TechLead's session** (conductor#275): `key/1` names each item, `fingerprint/1`
     names the list, and `text/1` writes its items, one numbered block for each item, with `NEW` before each item that
@@ -108,13 +108,14 @@ defmodule Conductor.Core.ToDo do
 
   @typedoc """
   The item of a capacity signal near or past its budget (conductor#669): no Card, the Cause `capacity`, its line, such as
-  `server memory at 70% of 85% (82% of budget)`, and the name of the signal.
+  `server memory at 70% of 85% (82% of budget)`, the name of the signal and its state.
   """
   @type capacity_item :: %{
           card: nil,
           cause: String.t(),
           waits_on: String.t(),
-          signal: String.t()
+          signal: String.t(),
+          state: :warn | :over | :no_data
         }
 
   @typedoc "The last result and the failed reads in a row of each pull Sensor, by name: one entry for each Sensor."
@@ -248,24 +249,24 @@ defmodule Conductor.Core.ToDo do
   def unsigned_key?(key), do: String.starts_with?(key, "unsigned-comment ")
 
   @doc """
-  The items of the capacity signals of `kept` (`Conductor.Core.Capacity.Crossings.put/3`) on the list of `role`, in order of name:
-  each signal near its budget or with no data for the TechLead, and each signal past it for the Owner.
+  The items of the capacity signals of `kept` (`Conductor.Core.Capacity.Crossings.put/2`) on the list of `role`, in order of name:
+  each signal near its budget, past it or with no data for the TechLead, and none for the Owner.
 
-      iex> kept = %{"server swap" => %{state: :over, words: "server swap at 80% of 50% (160% of budget)", told: 1}}
-      iex> [item] = Conductor.Core.ToDo.capacity(kept, :owner)
+      iex> kept = %{"server swap" => %{state: :over, words: "server swap at 80% of 50% (160% of budget)"}}
+      iex> [item] = Conductor.Core.ToDo.capacity(kept, :tech_lead)
       iex> {item.cause, item.signal, item.waits_on}
       {"capacity", "server swap", "server swap at 80% of 50% (160% of budget)"}
-      iex> Conductor.Core.ToDo.capacity(kept, :tech_lead)
+      iex> Conductor.Core.ToDo.capacity(kept, :owner)
       []
   """
   @spec capacity(Crossings.kept(), role()) :: [capacity_item()]
-  def capacity(kept, role) do
-    shown = if role == :owner, do: [:over], else: [:warn, :no_data]
-
+  def capacity(kept, :tech_lead) do
     for {signal, %{state: state, words: words}} <- Enum.sort(kept),
-        state in shown,
-        do: %{card: nil, cause: "capacity", waits_on: words, signal: signal}
+        state != :ok,
+        do: %{card: nil, cause: "capacity", waits_on: words, signal: signal, state: state}
   end
+
+  def capacity(_kept, _role), do: []
 
   @doc "The to-do list of `role` from `open`, the open Stops, at `now`."
   @spec for_role([Stops.open()], role(), DateTime.t()) :: [item()]
@@ -303,7 +304,7 @@ defmodule Conductor.Core.ToDo do
 
   @doc """
   The key of `item`, an item of the TechLead's list: its Card, its Cause and its start. The key of a failed Deploy holds
-  its commit, the key of a capacity signal its name, and the key of a comment with no valid signature the comment. A
+  its commit, the key of a capacity signal its name and whether it is past its budget, and the key of a comment with no valid signature the comment. A
   Stop that ends and starts again gives a new key, so the TechLead hears of it again (conductor#275).
 
       iex> Conductor.Core.ToDo.key(%{card: "conductor#1", cause: "ci-failed", since: ~U[2026-12-05 20:00:00Z]})
@@ -312,9 +313,15 @@ defmodule Conductor.Core.ToDo do
       "deploy-failed abc"
       iex> Conductor.Core.ToDo.key(%{card: nil, cause: "capacity", signal: "server memory"})
       "capacity server memory"
+      iex> Conductor.Core.ToDo.key(%{card: nil, cause: "capacity", signal: "server memory", state: :over})
+      "capacity server memory over"
   """
   @spec key(item() | deploy_item() | unsigned_item() | capacity_item()) :: String.t()
   def key(%{card: nil, cause: cause, commit: commit}), do: cause <> " " <> commit
+
+  def key(%{card: nil, cause: cause, signal: signal, state: :over}),
+    do: cause <> " " <> signal <> " over"
+
   def key(%{card: nil, cause: cause, signal: signal}), do: cause <> " " <> signal
 
   def key(%{card: nil, cause: cause, comment: comment}), do: cause <> " " <> comment
@@ -440,9 +447,10 @@ defmodule Conductor.Core.ToDo do
   The item of the Owner's list for `item`, an item of the TechLead's list since `joined_at` that no read list held
   within `ack_within` seconds (conductor#275): the Cause `not-acknowledged`, its words, the start of
   the TechLead's wait for it, and the words of the Cause of the item as its text. It keeps the comment of an item of
-  `unsigned/2`.
+  `unsigned/2` and the signal of an item of `capacity/2`, which tell the items of no Card apart.
   """
-  @spec not_acknowledged(item() | deploy_item() | unsigned_item(), DateTime.t()) :: map()
+  @spec not_acknowledged(item() | deploy_item() | unsigned_item() | capacity_item(), DateTime.t()) ::
+          map()
   def not_acknowledged(item, joined_at),
     do:
       %{
@@ -456,5 +464,5 @@ defmodule Conductor.Core.ToDo do
         delayed_at: nil,
         time_left: nil
       }
-      |> Map.merge(Map.take(item, [:comment]))
+      |> Map.merge(Map.take(item, [:comment, :signal]))
 end

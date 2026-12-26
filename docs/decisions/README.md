@@ -149,6 +149,7 @@ read a record for the why.
 | The unit conductor when the memory is full | [The unit keeps running](20261223025924-a-full-memory-stops-no-other-card.md) |  |
 | The Podman of the Engineers | [The root step builds Podman from Conductor's flake](20261221081335-the-root-step-builds-podman-from-conductors-flake.md) |  |
 | The machine metrics | [One VictoriaMetrics on the workstation](20261222045614-victoriametrics-on-the-workstation-keeps-the-machine-metrics.md) |  |
+| The emails to the Owner | [Each email names one act of the Owner](20261226180015-each-email-names-one-act-of-the-owner.md) | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md), point 3 |
 | The capacity budgets | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md) |  |
 | The memory of a container | [A container is judged by its RSS](20261226173807-a-container-is-judged-by-its-rss.md) |  |
 | The budget of a CI job | [Each job learns its budget, and warns at 90% of it](20261225235900-each-ci-job-learns-its-budget.md) |  |

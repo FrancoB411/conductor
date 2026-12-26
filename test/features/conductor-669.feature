@@ -18,8 +18,8 @@ Feature: Capacity budgets warn before a failure
   Scenario: A signal passes its budget
     Given the server's swap is 80% used and its budget is 50%
     When the Capacity Sensor reads the store
-    Then the Owner's list holds one item for it, and Conductor sends the Owner one message for it
-    And a second read with the same value sends no second message
+    Then the TechLead's list holds one item for it, and the Owner gets no email
+    And a second read with the same value changes nothing
 
   Scenario: The signal falls back
     Given a warning item for the server's memory

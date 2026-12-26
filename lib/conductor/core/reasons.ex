@@ -174,11 +174,11 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :redraw_roadmap}, _changed),
     do: "Redrew the roadmap: the dependencies of the open Cards changed."
 
+  defp sentence(%{command: :report_delay}, %{change: :not_acknowledged}),
+    do: "Alerted the Owner: the TechLead did not read its to-do list in time."
+
   defp sentence(%{command: :report_delay}, %{comment: comment}),
     do: "Alerted the Owner of a Delay: #{first_sentence(comment)}."
-
-  defp sentence(%{command: :report_delay, card: signal}, %{crossed: _crossed}),
-    do: "Alerted the Owner: the capacity signal #{signal} passed its budget."
 
   defp sentence(%{command: :stop_engineer}, %{why: why, found?: true}),
     do:

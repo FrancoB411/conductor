@@ -21,9 +21,13 @@ defmodule Conductor.Core.ToDoReads do
      which it first joins the TechLead's list. A quiet item waits for no read: Conductor does not type it. A machine's item
      that passes its time budget needs action then, and the TechLead hears of it (`Conductor.Core.Stops.needs_action?/1`,
      conductor#650); an item that the Owner ends reaches the Owner as a Delay. An item that no read list holds `ack_within` seconds later goes on the Owner's list as
-     `not-acknowledged`, and alerts the Owner once. So the Owner hears of it also when Conductor never typed it: a
-     TechLead session that is gone, a turn that never ends, or a job that ObanUniqueJob dropped. A capacity warning
-     never goes there: the Owner hears only of a signal past its budget (conductor#669).
+     `not-acknowledged`, and alerts the Owner. So the Owner hears of it also when Conductor never typed it: a
+     TechLead session that is gone, a turn that never ends, or a job that ObanUniqueJob dropped. A capacity signal past
+     its budget goes there too, so a full disk reaches the Owner when the TechLead is gone. A capacity warning never
+     does (conductor#669).
+  5. **One alert for all the items not seen, and at most one in 6 hours** (`clock/4`, conductor#782): the Owner has one act
+     for all of them, a look at the TechLead's session. An alert names each unread item. An item that turns late within
+     the 6 hours waits for their end, and alerts then when it is still unread.
 
   An item is done when its Stop ends (`Conductor.Core.Stops`): an item that leaves the list leaves each record here
   too, so the value holds no more keys than the TechLead's list.
@@ -35,7 +39,8 @@ defmodule Conductor.Core.ToDoReads do
   **Bound:** in memory, a few keys for each item of the TechLead's list. A restart forgets it, except the keys that the
   TechLead read, which the StateKeeper reads back from the Action log (`restore/2`, conductor#534). Each item whose key
   no read row holds waits for a read again from the restart. The 30-day delete of the Action log bounds that read, and
-  so the keys that wait for the first read of the Board.
+  so the keys that wait for the first read of the Board. The Action log also gives the time of the last alert (`told/2`),
+  so a restart sends no second one within the 6 hours.
   """
 
   alias Conductor.Core.Events.ToDoChanged
@@ -43,11 +48,14 @@ defmodule Conductor.Core.ToDoReads do
   alias Conductor.Core.Stops
   alias Conductor.Core.ToDo
 
+  # The seconds between two alerts that the TechLead does not answer (conductor#782).
+  @told_every 6 * 3600
+
   @typedoc """
   The list handed on, by its fingerprint and the keys of its items that need action; the list typed, with the time; the
   time each item waits for a read since, by key; the keys read; the keys that alerted the Owner; the fingerprint of the
-  prompt of the TechLead's turn; the items of the last Clock Fact; the fingerprint of the last list read; and whether
-  the Board Sensor read the Board since the start.
+  prompt of the TechLead's turn; the items of the last Clock Fact; the fingerprint of the last list read; whether
+  the Board Sensor read the Board since the start; and the time of the last alert of the Owner.
   """
   @type t :: %{
           handed: %{fingerprint: String.t(), keys: [String.t()]} | nil,
@@ -58,7 +66,8 @@ defmodule Conductor.Core.ToDoReads do
           turn: String.t() | nil,
           items: [map()],
           last_read: String.t() | nil,
-          board_read?: boolean()
+          board_read?: boolean(),
+          told_at: DateTime.t() | nil
         }
 
   @typedoc "The TechLead's state line, as the Engineers Sensor reads it: its hook, its time and the list its prompt names."
@@ -82,7 +91,8 @@ defmodule Conductor.Core.ToDoReads do
       turn: nil,
       items: [],
       last_read: nil,
-      board_read?: false
+      board_read?: false,
+      told_at: nil
     }
 
   @doc """
@@ -100,10 +110,15 @@ defmodule Conductor.Core.ToDoReads do
   @spec board_read(t()) :: t()
   def board_read(reads), do: %{reads | board_read?: true}
 
+  @doc "The value after an alert of the Owner at `at`, nil for none: the next one comes 6 hours later at the earliest."
+  @spec told(t(), DateTime.t() | nil) :: t()
+  def told(reads, at), do: %{reads | told_at: at}
+
   @doc """
   At a Clock Fact at `now`, with `items` the TechLead's list and `line` its state line: the new value, the
-  `ToDoChanged` Event of a list to type (none or one), and each item that no read list held `ack_within` seconds after
-  it first joined the list, once.
+  `ToDoChanged` Event of a list to type (none or one), and the items of the one alert of the Owner, none for no alert. An
+  alert comes when an item that alerted nobody yet is in no read list `ack_within` seconds after it first joined the
+  list, and names each such item, also one of an earlier alert. None comes within 6 hours of the last one.
   """
   @spec clock(t(), [map()], line(), {DateTime.t(), non_neg_integer()}) ::
           {t(), [ToDoChanged.t()], [{map(), DateTime.t()}]}
@@ -111,15 +126,52 @@ defmodule Conductor.Core.ToDoReads do
     keys = Enum.map(items, &ToDo.key/1)
     reads = reads |> keep(items, keys) |> join(action_keys(items), now)
 
-    late =
-      for {item, at} <- unread(reads, now, ack_within), not alerted?(reads, item), do: {item, at}
+    late = if told_lately?(reads, now), do: [], else: late(reads, unread(reads, now, ack_within))
 
-    alerted =
-      Enum.reduce(late, reads.alerted, fn {item, _at}, set -> MapSet.put(set, ToDo.key(item)) end)
-
-    {reads, changed} = hand(%{reads | alerted: alerted}, items, {line, now})
+    {reads, changed} = reads |> alerted(late, now) |> hand(items, {line, now})
     {reads, changed, late}
   end
+
+  defp told_lately?(%{told_at: nil}, _now), do: false
+  defp told_lately?(%{told_at: at}, now), do: DateTime.diff(now, at) < @told_every
+
+  # Each item of `unread` when one of them alerted nobody yet.
+  defp late(reads, unread) do
+    if Enum.all?(unread, fn {item, _at} -> MapSet.member?(reads.alerted, ToDo.key(item)) end),
+      do: [],
+      else: unread
+  end
+
+  defp alerted(reads, [], _now), do: reads
+
+  defp alerted(reads, late, now) do
+    keys = MapSet.new(late, fn {item, _at} -> ToDo.key(item) end)
+    told(%{reads | alerted: MapSet.union(reads.alerted, keys)}, now)
+  end
+
+  @doc """
+  What the one alert of `late`, the items of `clock/4`, tells the Owner (conductor#782): the act that ends it, the title
+  of its subject, each item, and its Cause with the Actor who ends it.
+  """
+  @spec alert([{map(), DateTime.t()}, ...]) :: %{
+          cause: String.t(),
+          ender: String.t(),
+          act: String.t(),
+          title: String.t(),
+          comment: String.t()
+        }
+  def alert(late),
+    do: %{
+      cause: "not-acknowledged",
+      ender: Stops.ender(%{cause: "not-acknowledged"}),
+      act:
+        "Look at the TechLead's session: it did not read its to-do list in time. " <>
+          "Answer its open dialog, or start it again.",
+      title: "the TechLead does not answer",
+      comment:
+        "The TechLead did not see this on its to-do list in time:\n\n" <>
+          ToDo.text(for({item, _joined_at} <- late, do: item))
+    }
 
   # The records of the items of `items` only: an item whose Stop ended is done.
   defp keep(reads, items, keys) do
@@ -150,8 +202,6 @@ defmodule Conductor.Core.ToDoReads do
 
     %{reads | waiting: waiting}
   end
-
-  defp alerted?(reads, item), do: MapSet.member?(reads.alerted, ToDo.key(item))
 
   # The list goes on to be typed when it holds a new item that needs action, the TechLead is between turns, and no
   # typed list waits for its read.
@@ -241,10 +291,10 @@ defmodule Conductor.Core.ToDoReads do
     do: for({item, at} <- unread(reads, now, ack_within), do: ToDo.not_acknowledged(item, at))
 
   # Each item of the last list with the time it joined the list, when that is `ack_within` seconds or more before
-  # `now`.
+  # `now`. Of the capacity signals, only one past its budget counts (conductor#782).
   defp unread(reads, now, ack_within) do
     for item <- reads.items,
-        item.cause != "capacity",
+        item.cause != "capacity" or item.state == :over,
         at = reads.waiting[ToDo.key(item)],
         at != nil,
         DateTime.diff(now, at) >= ack_within,

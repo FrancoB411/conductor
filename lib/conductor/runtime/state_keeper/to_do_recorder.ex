@@ -4,9 +4,10 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   (conductor#275), with the pure rules of `Conductor.Core.ToDoReads`. Only the StopRecorder calls it.
 
   - At each Clock Fact (`clock/3`) it reads the TechLead's list (`StateKeeper.ToDoView.to_do/2`), and gives the
-    `ToDoChanged` Event of a list to type, and one `StopChanged` Event (`:not_acknowledged`) for each Wait that the
-    TechLead did not read `ack_within` seconds after it joined the TechLead's list. Its comment is the Delay comment of
-    the Cause `not-acknowledged` (`Conductor.Core.Stops.alert/1`). At its first Clock Fact it reads back the key of
+    `ToDoChanged` Event of a list to type, and one `StopChanged` Event (`:not_acknowledged`) of the key
+    `tech-lead` for all the items that the TechLead did not read `ack_within` seconds after they joined the TechLead's
+    list, at most one in 6 hours (conductor#782). Its comment names each item. At its first Clock Fact it reads back the
+    time of the last such alert (the row `report_delay` of the key `tech-lead`) and the key of
     each Wait that the TechLead read from the Action log (`read_keys/1`, `Conductor.Core.ToDoReads.restore/2`,
     conductor#534), so a restart does not ask the TechLead again, nor alert the Owner, for a Wait that the TechLead
     read. The StateKeeper deletes each row older than 30 days, so that read gets at most the rows of 30 days.
@@ -27,7 +28,6 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
 
   alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Events.ToDoChanged
-  alias Conductor.Core.Stops
   alias Conductor.Core.ToDoReads
   alias Conductor.Runtime.StateKeeper.ActionTable
   alias Conductor.Runtime.StateKeeper.ToDoView
@@ -101,22 +101,26 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
         {reads, changed, late} =
           ToDoReads.clock(to_do.reads, items, to_do.line, {now, ack_within()})
 
-        {%{to_do | reads: reads},
-         changed ++ for({item, at} <- late, item.card, do: alert(item, at))}
+        {%{to_do | reads: reads}, changed ++ alert(late, now)}
 
       :error ->
         {to_do, []}
     end
   end
 
-  # The keys that the TechLead read, from the Action log, once. A read that fails tries again at the next Clock
-  # Fact.
+  # The keys that the TechLead read and the time of the last alert, from the Action log, once. A read that fails tries
+  # again at the next Clock Fact.
   defp restore(%{restored: true} = to_do), do: to_do
 
   defp restore(to_do) do
     case ActionTable.of_card(@key) do
       {:ok, actions} ->
-        %{to_do | reads: ToDoReads.restore(to_do.reads, read_keys(actions)), restored: true}
+        reads =
+          to_do.reads
+          |> ToDoReads.restore(read_keys(actions))
+          |> ToDoReads.told(told_at(actions))
+
+        %{to_do | reads: reads, restored: true}
 
       :error ->
         to_do
@@ -132,15 +136,23 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
         do: key
   end
 
-  # The alert of a Wait that the TechLead did not see: the Delay comment of `not-acknowledged`, since it joined the
-  # TechLead's list.
-  defp alert(item, joined_at),
-    do: %StopChanged{
-      card: item.card,
-      stop: item.stop,
+  # The time of the newest alert that the TechLead does not answer, from `actions`; nil for none.
+  defp told_at(actions),
+    do: Enum.find_value(Enum.reverse(actions), &(&1.command == "report_delay" and &1.at)) || nil
+
+  # The one alert of `late`, the items that the TechLead did not see in time (conductor#782): none for no item.
+  defp alert([], _now), do: []
+
+  defp alert(late, now) do
+    event = %StopChanged{
+      card: @key,
+      stop: nil,
       change: :not_acknowledged,
-      comment: Stops.alert(%{cause: "not-acknowledged", began_at: joined_at})
+      at: DateTime.to_iso8601(now)
     }
+
+    [struct!(event, ToDoReads.alert(late))]
+  end
 
   @doc "The value after `entry`, one run of a Command for the Action log, at `now`: a run of `tell_tech_lead` that typed."
   @spec typed(t(), map(), DateTime.t()) :: t()

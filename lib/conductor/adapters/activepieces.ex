@@ -1,7 +1,7 @@
 defmodule Conductor.Adapters.Activepieces do
   @moduledoc """
   Sends one message to the Owner through an Activepieces flow (conductor#207; guides/architecture/modules.md,
-  section 7). The ReportDelay Command calls it once for each Delay.
+  section 7). The ReportDelay Command calls it once for each email.
 
   `notify/1` posts the message as JSON, `subject` and `text`, to the webhook of the alert flow. The flow
   sends the Owner one email: the Owner names the address in the flow, not in Conductor. The config gives the

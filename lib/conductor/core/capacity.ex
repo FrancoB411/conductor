@@ -7,9 +7,9 @@ defmodule Conductor.Core.Capacity do
   The budgets are one list in the config (`config :conductor, Conductor.Core.Capacity, budgets:`), one for each kind of
   signal. `state/2` gives the state of a signal:
 
-  - `:over`: the value is past the budget. The Owner's to-do list holds it, and the Owner gets one message for each time
-    that the signal crosses its budget. The state ends only under 90% of the budget, so a signal that moves around its
-    budget sends one message, not one at each crossing.
+  - `:over`: the value is past the budget. The TechLead's to-do list holds it, as the TechLead ends it (conductor#782).
+    The state ends only under 90% of the budget, so a signal that moves around its budget gives one new item, not one at
+    each crossing.
   - `:warn`: the value is at 80% of the budget or more, or the 24-hour linear trend crosses the budget within the next 24
     hours. The TechLead's to-do list holds it. A warning ends only under 75% of the budget and with no such trend, so a
     signal that moves around 80% does not add and drop its item at each read.
@@ -126,25 +126,12 @@ defmodule Conductor.Core.Capacity do
   defp least?(kind, value), do: value < Map.get(level(kind), :least, 0)
 
   # Past the budget, or since then never under 90% of it.
-  defp over?(signal, value, :over), do: not fell_back?(signal, value)
+  defp over?(signal, value, :over), do: value >= budget(signal) * @over_until
   defp over?(signal, value, _before), do: value > budget(signal)
 
   # A signal that had a warning or was past its budget keeps a warning down to a lower share of the budget.
   defp warn_from(level, before) when before in [:warn, :over], do: level.until
   defp warn_from(level, _before), do: level.warn
-
-  @doc """
-  True when `value` of `signal`, a signal or its kind, ends its `:over` state: it is under 90% of the budget, or under
-  the least value that its level judges.
-
-      iex> for used <- [76.0, 77.0], do: Conductor.Core.Capacity.fell_back?(:memory, used)
-      [true, false]
-  """
-  @spec fell_back?(kind() | signal(), number()) :: boolean()
-  def fell_back?(%{kind: kind} = signal, value),
-    do: least?(kind, value) or value < budget(signal) * @over_until
-
-  def fell_back?(kind, value), do: value < budget(kind) * @over_until
 
   @doc """
   The seconds until the trend of `signal` crosses its budget: nil when it is past the budget already, or when its trend

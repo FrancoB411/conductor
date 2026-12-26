@@ -321,12 +321,12 @@ defmodule ConductorWeb.ProgressRows do
 
   defp no_card_reason(%{failures: failures}), do: "#{failures} reads in a row failed"
 
+  # An item that the TechLead did not see in time (`Conductor.Core.ToDo.not_acknowledged/2`) keeps no commit and no
+  # failures: its text names what waits (conductor#358). A capacity item has no text of its own.
+  defp no_card_reason(%{text: text}) when is_binary(text), do: text
+
   defp no_card_reason(%{signal: _signal}),
     do: "The TechLead brings a solution before the machine fails"
-
-  # An item that the TechLead did not see in time (`Conductor.Core.ToDo.not_acknowledged/2`) keeps no commit and no
-  # failures: its text names what waits (conductor#358).
-  defp no_card_reason(%{text: text}) when is_binary(text), do: text
 
   defp since(%DateTime{} = since, %DateTime{} = now),
     do: duration(max(DateTime.diff(now, since), 0))

@@ -17,7 +17,7 @@ Feature: Every CI job has a budget
     Given a job waits in the queue and no job runs
     When the CI Sensor reads 10 minutes later
     Then the TechLead's list holds the item "a CI job waits 10 minutes and the runner runs nothing"
-    And past 30 minutes the Owner's list holds it
+    And past 30 minutes the item is past its budget, and the Owner gets no email
 
   Scenario: The queue grows
     Given the budget of the 90th percentile of the queue wait is 5 minutes

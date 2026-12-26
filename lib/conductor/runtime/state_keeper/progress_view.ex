@@ -163,9 +163,12 @@ defmodule Conductor.Runtime.StateKeeper.ProgressView do
   defp titled(lane, facts, dependencies),
     do: Map.put(lane, :title, title(lane.card, facts, dependencies))
 
-  # The title of `card`: from the roadmap milestone, from a Card outside it that a Card of it waits on, from the open
-  # Cards on the Board in any repo (conductor#465), or from the Card's pull request.
-  defp title(card, facts, dependencies) do
+  @doc """
+  The title of `card`: from the roadmap milestone, from a Card outside it that a Card of it waits on, from the open
+  Cards on the Board in any repo (conductor#465), or from the Card's pull request. nil when no Fact names it.
+  """
+  @spec title(String.t(), map() | nil, map() | nil) :: String.t() | nil
+  def title(card, facts, dependencies) do
     found = dependencies || %{}
 
     Enum.find_value(

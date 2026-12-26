@@ -17,6 +17,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.Core.Events.StopChanged
   alias Conductor.Core.Facts.BuildOrder
   alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
@@ -25,6 +26,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   alias Conductor.Runtime.ObanUniqueJob
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.StateKeeper.ActionTable
+  alias Conductor.Runtime.StateKeeper.StopRecorder
   alias Conductor.Runtime.StateKeeper.Stops
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
@@ -37,6 +39,21 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorderTest do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     BoardActions.start_board()
+  end
+
+  # conductor#782: the subject of the Owner's email.
+  test "an alert of a Delay gets the title of its Card, and each other Event stays" do
+    delayed = %StopChanged{card: "conductor#7", stop: 1, change: :delayed}
+    shown = %{delayed | change: :shown}
+    dependencies = %{board: %{"conductor#7" => %{title: "A page that loads fast"}}}
+
+    assert [%{title: "A page that loads fast"}, ^shown] =
+             StopRecorder.titled([delayed, shown], %{}, dependencies)
+
+    # Before the first Dependencies Fact, the title of the Card's pull request, or none.
+    cards = %{"conductor#7" => %{facts: %{pull_request: %{title: "A pull request"}}}}
+    assert [%{title: "A pull request"}] = StopRecorder.titled([delayed], cards, nil)
+    assert [%{title: nil}] = StopRecorder.titled([delayed], %{}, nil)
   end
 
   test "a refused start keeps the open Stop open, logs the error, and the StateKeeper goes on", %{
