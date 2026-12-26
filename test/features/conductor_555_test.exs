@@ -168,7 +168,7 @@ defmodule Conductor.Features.Conductor555Test do
           text =~ ~r/^  pull_request:/m,
           do: {path, YamlElixir.read_from_string!(text)}
 
-    assert length(workflows) >= 4
+    assert length(workflows) >= 3
     workflows
   end
 

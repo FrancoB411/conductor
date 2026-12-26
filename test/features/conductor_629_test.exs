@@ -51,14 +51,10 @@ defmodule Conductor.Features.Conductor629Test do
   defthen ~r/^the job law-mutants reports a pass with no test run\z/, _, %{mutants: mutants} do
     assert mutants["run"] == "false"
 
-    # The job runs, so the gate reads a pass, not a skip. Each step after the step of the inputs skips.
+    # The job runs, so Conductor reads a pass, not a skip. Each step after the step of the inputs skips.
     job = jobs()["law-mutants"]
     # <<36>> is the dollar sign.
     assert job["if"] == <<36>> <> "{{ !cancelled() }}"
-    assert "law-mutants" in jobs()["test"]["needs"]
-
-    assert PrQa.step!("test", "Every part passed") =~
-             "law-mutants " <> <<36>> <> "{{ needs.law-mutants.result }}"
 
     later = Enum.drop_while(job["steps"], &(&1["id"] != "mutants")) |> tl()
     assert later != []

@@ -102,6 +102,14 @@ jobs:
         with:
           entrypoint: elixir
           args: -e ExUnit.start -r test/architecture/deps_from_cache_test.exs
+      # Conductor reads each job by its own name, and a skipped job as passed. So each job checks something itself, and
+      # no job can be skipped as a whole (conductor#775): the same image, plain elixir and no deps.
+      - if: steps.changes.outputs.code == 'true'
+        name: Each job checks something, and no job can be skipped
+        uses: docker://hexpm/elixir:1.20.2-erlang-27.3.4.14-debian-bookworm-20260623-slim
+        with:
+          entrypoint: elixir
+          args: -e ExUnit.start -r test/architecture/each_ci_job_checks_something_test.exs
 
   # The image of each job that runs Elixir (conductor#589). It is the stage ci of the Dockerfile. This job builds it in
   # the runner's Docker only when its tag is new. The image docker:cli reaches that Docker. Each other job starts in the
@@ -135,7 +143,7 @@ jobs:
   # names each law whose proof fails.
   # It runs in the devShell of flake.nix, as `make start` does. So CI and the workstation run the same Elixir, Erlang
   # and Elan. Elan installs the Lean of lean-toolchain (ADR 0023).
-  # It runs in the image of the jobs checks, e2e and suite, with Nix installed in it. The runner starts a container with
+  # It runs in the image of the jobs checks, e2e-1, e2e-2 and suite, with Nix installed in it. The runner starts a container with
   # /bin/sleep, and the nixos/nix image lacks it.
   # It comes first after the job image (conductor#613). Gitea gives a free runner slot to the oldest waiting job. The
   # jobs that need the image wait in the order of this file. So the longest job starts first.
@@ -178,7 +186,7 @@ jobs:
         name: A core change has its law
         run: elixir scripts/core-change-has-law.exs --compare-branch="${{ steps.changes.outputs.base }}"
 
-      # The Nix store as a binary cache, with the key of the jobs e2e and suite: they fill it with the same devShell.
+      # The Nix store as a binary cache, with the key of the jobs e2e-1, e2e-2 and suite: they fill it with the same one.
       - if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v3
         with:
@@ -316,7 +324,7 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # The Nix store as a binary cache, with the key of the jobs e2e and suite: they fill it with the same devShell.
+      # The Nix store as a binary cache, with the key of the jobs e2e-1, e2e-2 and suite: they fill it with the same one.
       - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true'
         uses: actions/cache@v3
         with:
@@ -373,8 +381,9 @@ jobs:
 
 
   checks:
-    # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks, e2e,
-    # suite and laws run at the same time, and the gate job test passes only when all of them pass (conductor#416).
+    # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks,
+    # e2e-1, e2e-2, suite and laws run at the same time (conductor#416). Conductor reads each one by its own name, so no
+    # job waits to repeat their results (conductor#775).
     # Each runs in the stage ci of the Dockerfile (conductor#589). That stage stands on the builder image of the release,
     # so CI and prod use identical Elixir/OTP. (erlef/setup-beam does not work on this runner. It reports
     # ImageOS=ubuntu20 for the ubuntu-latest label, and installs an OTP build that needs libcrypto.so.1.1.)
@@ -484,7 +493,7 @@ jobs:
 
   # The browser tests and the visual tests, in two parts at the same time (conductor#438). The jobs e2e-1 and e2e-2 run
   # the same steps, and differ only in PART: test/features/conductor_438_test.exs fails when they differ in any other
-  # line. Two jobs, not a matrix, so the jobs e2e and test name the part that did not pass. Each part runs in its own
+  # line. Two jobs, not a matrix, so Conductor requires each part by its own name. Each part runs in its own
   # container and network, so the parts share no folder, port or database file. Part 1 runs the e2e test files
   # of a list, and part 2 runs every other test file. So each e2e test runs in exactly one part.
   # Conductor.E2eParts chooses the list by the measured time of each file (test/support/e2e_parts.ex, conductor#613).
@@ -748,27 +757,6 @@ jobs:
           name: visual-pictures-${{ env.PART }}
           path: test/visual/out/pictures/
 
-  # The check of both parts of the browser tests (conductor#438): the status `PR QA / e2e (pull_request)`, which
-  # Conductor required before the parts. It waits on both parts, runs also when one fails, and fails and names each part
-  # that did not pass.
-  e2e:
-    needs: [e2e-1, e2e-2]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Both parts passed
-        run: |
-          failed=""
-          for part in "e2e-1 ${{ needs.e2e-1.result }}" "e2e-2 ${{ needs.e2e-2.result }}"; do
-            result=${part#* }
-            [ "$result" = success ] || failed="$failed ${part% *} ($result)"
-          done
-          if [ -n "$failed" ]; then
-            echo "These parts of the browser tests did not pass:$failed"
-            exit 1
-          fi
-          echo "Both parts passed."
-
   suite:
     # The test suite with its coverage, the full Secret Scan test and the changed-lines step.
     # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
@@ -835,7 +823,7 @@ jobs:
         run: mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }
 
       # The suite runs the pins test of conductor#406 (test/architecture/pinned_browser_test.exs), which reads the devShell
-      # with nix and loads the Playwright config of test/visual with its Node: the same Nix steps as the job e2e, with
+      # with nix and loads the Playwright config of test/visual with its Node: the same Nix steps as the job e2e-1, with
       # the same cache, and the node modules of test/visual below.
       - if: steps.changes.outputs.code == 'true'
         uses: actions/cache@v3
@@ -915,25 +903,3 @@ jobs:
         with:
           name: diff-cover-report
           path: diff-cover-report.html
-
-  # The gate (conductor#416): Gitea's branch protection of master and Conductor's RequiredChecksReported read the check
-  # `PR QA / test (pull_request)`, so this job keeps the key test. It waits on every part, runs also when one fails,
-  # and fails and names each part that did not pass: a failure, a cancel or a skip. It needs both parts of the browser
-  # tests, so it names the part that failed, and the job e2e, their check (conductor#438).
-  test:
-    needs: [image, checks, e2e-1, e2e-2, e2e, suite, laws, law-mutants]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Every part passed
-        run: |
-          failed=""
-          for part in "image ${{ needs.image.result }}" "checks ${{ needs.checks.result }}" "e2e-1 ${{ needs.e2e-1.result }}" "e2e-2 ${{ needs.e2e-2.result }}" "e2e ${{ needs.e2e.result }}" "suite ${{ needs.suite.result }}" "laws ${{ needs.laws.result }}" "law-mutants ${{ needs.law-mutants.result }}"; do
-            result=${part#* }
-            [ "$result" = success ] || failed="$failed ${part% *} ($result)"
-          done
-          if [ -n "$failed" ]; then
-            echo "These jobs did not pass:$failed"
-            exit 1
-          fi
-          echo "Every part passed."

@@ -150,11 +150,7 @@ defmodule Conductor.Features.Conductor673Test do
   end
 
   # A Gitea Actions job posts the status `context` with the state `state` on the newest commit, at `at`.
-  defp post(card, context, state, at) do
-    org = Application.fetch_env!(:conductor, Gitea)[:org]
-    url = "/#{org}/#{repo(card)}/actions/runs/7/jobs/#{System.unique_integer([:positive])}"
-    Twin.post_status(card, context, state, url, at: at)
-  end
+  defp post(card, context, state, at), do: Twin.job_status(card, context, state, at: at)
 
   defp repo(card), do: card |> String.split("#") |> hd()
 

@@ -1,11 +1,12 @@
 defmodule Conductor.Features.Conductor589Test do
   # dendral/conductor#589: each CI job of PR QA and Code Scan runs in one image, the stage ci of the Dockerfile, and
   # installs no package at its start. The scenarios run the real step build of the image job with a stand-in docker,
-  # read the job graph of both workflows, and run the real step of the gate job test with stand-in results.
+  # and read the job graph of both workflows.
   # The pull request of conductor#589 gives the CI runs that show the runner's Docker does the same.
   # This file holds no dollar sign: Gitea's fill changes each one in test/**. @d is the dollar sign.
   use Cabbage.Feature, async: true, file: "conductor-589.feature"
 
+  alias Conductor.Adapters.GitHost.Gitea.Workflows
   alias Conductor.PrQa
 
   @moduletag :tmp_dir
@@ -102,7 +103,7 @@ defmodule Conductor.Features.Conductor589Test do
     {:ok, %{results: build_in_each_workflow(state)}}
   end
 
-  defthen ~r/^the gate job test fails and names each job that did not pass\z/, _, %{
+  defthen ~r/^the image job and each job that needs its image fail, each by its own name\z/, _, %{
     results: results
   } do
     for {path, {out, code}, _log, outputs} <- results do
@@ -125,23 +126,13 @@ defmodule Conductor.Features.Conductor589Test do
       assert out =~ "the image job failed", out
     end
 
-    gate = jobs(".gitea/workflows/pr-qa.yml")["test"]
-    assert "image" in gate["needs"], "the gate job test does not wait on the image job"
-    [step] = gate["steps"]
-
-    failed =
-      for {name, job} <- jobs(".gitea/workflows/pr-qa.yml"),
-          name == "image" or needs_image?(job),
-          into: %{} do
-        {name, "failure"}
-      end
-
-    {out, code} = PrQa.gate(step["run"], failed)
-    assert code != 0, out
-
-    for name <- Map.keys(failed),
-        name in gate["needs"],
-        do: assert(out =~ "#{name} (failure)", out)
+    # Conductor requires each of them by its own name, so no other job repeats their results (conductor#775).
+    for path <- @workflows,
+        required = Workflows.required(path, File.read!(path), :unknown),
+        workflow = YamlElixir.read_from_file!(path),
+        {name, job} <- workflow["jobs"],
+        name == "image" or needs_image?(job),
+        do: assert("#{workflow["name"]} / #{name} (pull_request)" in required)
   end
 
   test "both workflows build the image with the same image job" do
@@ -172,7 +163,7 @@ defmodule Conductor.Features.Conductor589Test do
     end
   end
 
-  # A job that starts in the image of the image job; the gate job test needs it too, but runs in no container.
+  # A job that starts in the image of the image job.
   defp needs_image?(job), do: job["container"] != nil and "image" in List.wrap(job["needs"])
 
   # Runs the step build of the image job of each workflow in `repo`, with the docker of `bin`. Returns the workflow,
