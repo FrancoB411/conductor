@@ -79,7 +79,11 @@ defmodule Conductor.Features.Conductor722Test do
   defthen ~r/^each chart of the tray fills with no reload\z/, _, %{view: view} do
     # The same view: the page loads its snapshot again at the Event, with no new `live/2`.
     _html = loaded(view)
-    refute has_element?(view, "#performance [data-loading]")
+
+    # The CI Sensor fills two charts of the section Capacity (conductor#732).
+    for section <- ~w(speed reliability),
+        do: refute(has_element?(view, "#performance-#{section} [data-loading]"))
+
     assert has_element?(view, "#measure-cards_merged-chart [data-run]")
     :ok
   end

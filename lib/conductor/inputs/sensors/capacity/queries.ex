@@ -29,6 +29,16 @@ defmodule Conductor.Inputs.Sensors.Capacity.Queries do
       "max by (host, name) (100 * container_memory_working_set_bytes / (container_spec_memory_limit_bytes > 0))"
   ]
 
+  # The busy share of the CPU of each machine, in percent. It is no capacity signal: only a chart shows it.
+  @cpu ~S'100 * (1 - avg by (host) (rate(node_cpu_seconds_total{mode="idle"}[5m])))'
+
+  @doc """
+  The queries of the charts of the section Capacity (conductor#732): the CPU, and the memory and the disk of the
+  capacity signals.
+  """
+  @spec charts() :: [{Conductor.Core.Capacity.kind(), String.t()}]
+  def charts, do: [{:cpu, @cpu} | Keyword.take(@queries, [:memory, :disk])]
+
   @doc "Each kind of capacity signal with its query."
   @spec all() :: [{Conductor.Core.Capacity.kind(), String.t()}]
   def all, do: @queries

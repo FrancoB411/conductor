@@ -50,7 +50,8 @@ defmodule Conductor.Architecture.PageLoadWorkTest do
       {Queries.Roadmap, :graph, 1},
       {Queries.ToDo, :run, 2},
       {Queries.Performance, :today, 1},
-      {Queries.Performance, :cards_per_day, 1}
+      {Queries.Performance, :cards_per_day, 1},
+      {Queries.Performance, :capacity, 1}
     ],
     "/controls" => [{Queries.Controls, :run, 1}]
   }

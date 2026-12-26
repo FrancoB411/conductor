@@ -243,7 +243,7 @@ defmodule Conductor.Features.Conductor611Test do
     {:ok, view, _html} = live(conn, "/progress")
     _html = loaded(view)
     {:ok, today} = Queries.Performance.today(owner)
-    measure = Enum.find(ProgressMeasures.of(today), &(&1.id == "measure-page_load"))
+    measure = Enum.find(ProgressMeasures.of(today, nil), &(&1.id == "measure-page_load"))
     clock = Enum.map(today.hours, & &1.hour)
     %{view: view, measure: Map.put(measure, :clock, clock), hours: today.hours}
   end

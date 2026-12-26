@@ -37,6 +37,8 @@ The Conductor moves information in one direction. Information enters at the [Bou
 
 ObanUniqueJob reports the result of each run of a Command to the StateKeeper, which writes it into the Action log. A Command that is done is a Fact of its Card at once ([conductor#491](https://git.dendral.net/dendral/conductor/issues/491)), so no Stop and no column waits for the next read of a Sensor. [Section 4](#4-the-statekeeper) gives the rules. A Sensor still reads the OutsideWorld again, and its newer Fact replaces the Fact of the Command.
 
+**A read for one caller sends no Fact.** The DraftCards, EngineerFiles and CapacityHours Sensors have no Poller. Each one reads the OutsideWorld only when the API asks, and the API gives the answer to its caller. No Stage and no Command comes from such an answer ([Modules](modules.md#1-conductorinputs-libconductorinputs)) (checked by review: no check can tell an answer to a caller from a lost Fact).
+
 (checked by review: a Sensor that calls a Command, or a path that skips the StateKeeper)
 
 ---

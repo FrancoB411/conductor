@@ -149,6 +149,7 @@ read a record for the why.
 | The machine metrics | [One VictoriaMetrics on the workstation](20261222045614-victoriametrics-on-the-workstation-keeps-the-machine-metrics.md) |  |
 | The capacity budgets | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md) |  |
 | The budget of a CI job | [Each job learns its budget, and warns at 90% of it](20261225235900-each-ci-job-learns-its-budget.md) |  |
+| The charts of the section Capacity | [They take their colors from the capacity budgets](20261226011537-the-capacity-charts-judge-by-the-capacity-budgets.md) |  |
 | The code of the start | [0018](0018-start-logic-in-a-mix-task.md) | [0009](0009-start-command.md), [0012](0012-workstation-home-with-nix.md) |
 | The stop of Conductor | [The oldest copy first](20261223222855-the-stop-ends-the-oldest-copy-first.md) | [systemd runs Conductor and its root step](20261220194602-systemd-runs-conductor-and-its-root-step.md), its Decision 3 |
 | Blue and Green copies, and the lock | [0028](0028-blue-green-deploy.md) | [0009](0009-start-command.md) |

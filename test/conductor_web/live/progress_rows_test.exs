@@ -574,7 +574,8 @@ defmodule ConductorWeb.ProgressRowsTest do
         draft: {"Draft", :not_running}
       },
       today: %{period: nil, hours: []},
-      days: []
+      days: [],
+      capacity: nil
     }
 
   defp lane(n, cause, seconds, opts \\ []),

@@ -19,6 +19,9 @@ defmodule Conductor.Core.Capacity do
   which a warning starts and under which it ends. A kind with no level there has the `default` one, the 80% and the 75%
   above. A value under `least` is `:ok`, whatever its budget (conductor#670).
 
+  The budget `cpu` is that of a chart only (conductor#732, `Conductor.Core.CapacityCharts`): no signal has it, so a busy
+  CPU gives no item and no message.
+
   The signals of CI (conductor#670, `Conductor.Core.CiCatalog`) are in minutes. A signal of a CI job carries its own
   budget as `limit`.
 
@@ -46,6 +49,7 @@ defmodule Conductor.Core.Capacity do
           | :swap
           | :disk
           | :load
+          | :cpu
           | :container
           | :ci_queue
           | :ci_idle
@@ -77,6 +81,15 @@ defmodule Conductor.Core.Capacity do
   def budget(%{limit: limit}), do: limit
   def budget(%{kind: kind}), do: budget(kind)
   def budget(kind), do: Map.fetch!(@budgets, kind)
+
+  @doc """
+  The value from which the signals of `kind` warn: its share of their budget.
+
+      iex> Conductor.Core.Capacity.warns_at(:swap)
+      40.0
+  """
+  @spec warns_at(kind()) :: float()
+  def warns_at(kind), do: budget(kind) * level(kind).warn
 
   # The warning level of `kind`.
   defp level(kind), do: Map.get(@levels, kind, @levels.default)

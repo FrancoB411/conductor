@@ -111,7 +111,8 @@ defmodule ConductorWeb.ProgressPages do
       tech_lead: [],
       roadmap: roadmap([], [], []),
       today: %{period: nil, hours: []},
-      days: []
+      days: [],
+      capacity: nil
     }
 
   defp one,
@@ -124,7 +125,8 @@ defmodule ConductorWeb.ProgressPages do
         tech_lead: [wait(203, "ci-running", "waiting on CI", 5 * 60, 15 * 60)],
         roadmap: roadmap(["conductor#182"], [], []),
         today: today(1),
-        days: days([18])
+        days: days([18]),
+        capacity: capacity(1)
     }
 
   defp short,
@@ -150,7 +152,8 @@ defmodule ConductorWeb.ProgressPages do
         roadmap: roadmap(["conductor#182", "conductor#203"], ["conductor#46"], ["conductor#201"]),
         today: today(4),
         # Conductor saved no measures of Nov 26, and no Card merged on Nov 29.
-        days: days(@counts |> List.replace_at(17, nil) |> List.replace_at(20, 0))
+        days: days(@counts |> List.replace_at(17, nil) |> List.replace_at(20, 0)),
+        capacity: capacity(24)
     }
 
   # The long state: more of each than a screen holds. The Lane on top is the first Card of the roadmap, which 26 Cards
@@ -407,4 +410,40 @@ defmodule ConductorWeb.ProgressPages do
 
   defp measure(name, goal, target, value),
     do: %{name: name, goal: goal, target: target, value: value}
+
+  # The section Capacity (conductor#732), with `count` hours of values, the newest last. The states show a full CI, a
+  # CPU with room, and a server that sends no metrics of its memory.
+  defp capacity(count),
+    do: %{
+      hours: Enum.to_list(17..23) ++ Enum.to_list(0..16),
+      charts: [
+        chart("ci_places", count, nil, fn i -> min(1.1 + i * 0.15, 3.9) end),
+        chart("ci_wait", count, 5, fn i -> max(i - 10, 0) * 1.0 + 1 end),
+        chart("cpu_busy", count, 90, fn i -> 48.0 + i end),
+        chart("memory_workstation", count, 85, fn i -> 42.0 + rem(i, 5) end),
+        chart("memory_server", 0, 85, fn _i -> nil end),
+        chart("disk_server", count, 85, fn i -> 66.0 + i * 0.1 end)
+      ]
+    }
+
+  defp chart(name, count, budget, value) do
+    first = 24 - count
+    values = for i <- 0..23, do: if(i >= first, do: value.(i))
+
+    %{
+      name: name,
+      values: values,
+      states: Enum.map(values, &capacity_state(&1, budget)),
+      budget: budget,
+      warn_from: budget && budget * 0.8,
+      places: 4,
+      loading?: false
+    }
+  end
+
+  defp capacity_state(nil, _budget), do: nil
+  defp capacity_state(_value, nil), do: :ok
+  defp capacity_state(value, budget) when value > budget, do: :over
+  defp capacity_state(value, budget) when value >= budget * 0.8, do: :warn
+  defp capacity_state(_value, _budget), do: :ok
 end

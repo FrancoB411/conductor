@@ -209,6 +209,8 @@ The Performance tray of the Progress page draws each of today's measures as a da
 these parts have no screen to look like. The Owner compares each story page with the mockup. The info pop-up of a measure
 ([conductor#645](https://git.dendral.net/dendral/conductor/issues/645)) follows the approved design "Progress chart info pop-up".
 The tile "Cards done per day" ([conductor#733](https://git.dendral.net/dendral/conductor/issues/733)) is the same parts over the full width. [The decision record](../../../docs/decisions/20261224040245-the-cards-of-each-day-come-from-the-saved-measures.md) says why.
+The section Capacity ([conductor#732](https://git.dendral.net/dendral/conductor/issues/732)) is the same tile six times, in two rows. The Owner
+approved its mockup on 2026-12-23: "Looks good to me." `../progress.spec.mjs` keeps its pictures in dark and in light.
 
 | Part | Module | Story | States |
 |---|---|---|---|

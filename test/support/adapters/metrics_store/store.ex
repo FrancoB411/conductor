@@ -2,13 +2,15 @@ defmodule Conductor.Adapters.MetricsStore.Store do
   @moduledoc """
   The store of the machine metrics, VictoriaMetrics 1.x, as the tests see it (conductor#669).
 
-  - `with_recording/1` replays the recorded real answers of the store to one read of the Capacity Sensor, with no
-    network. The cassette `test/cassettes/metrics_store_range.json` holds them, recorded on Fri 2026-12-25 from the
-    store of the workstation. Its filter drops the random end of each container name, so the file names no deployment.
-    To record it again, delete the file and run `test/conductor/inputs/sensors/capacity_test.exs` with
+  - `with_recording/2` replays the recorded real answers of the store to one read of a Sensor, with no network. The
+    cassette `test/cassettes/metrics_store_range.json` holds those of the Capacity Sensor, and
+    `metrics_store_charts.json` those of the CapacityHours Sensor (conductor#732), recorded on Fri 2026-12-25 from the
+    store of the workstation. The filter drops the random end of each container name, so no file names a deployment.
+    To record one again, delete the file and run the test of its Sensor in `test/conductor/inputs/sensors/` with
     `RECORD_CASSETTES=1` on the workstation: each request is a read.
   - `answer/1` answers each range query with the series that a test gives, in the form of the recorded answers.
   - `down/0` answers each query with HTTP 503.
+  - `silent/0` answers no query.
 
   Each one changes the app's config, so only a test module with `async: false` calls it.
   """
@@ -16,6 +18,9 @@ defmodule Conductor.Adapters.MetricsStore.Store do
   alias Conductor.Adapters.MetricsStore
   alias Plug.Conn
   alias Req.Test
+
+  # The address of the store on the workstation, which each recorded request names.
+  @url "http://localhost:8428/api/v1"
 
   # The time of the newest sample of `answer/1`, on the store's grid of 5 minutes.
   @now 1_798_227_000
@@ -28,25 +33,28 @@ defmodule Conductor.Adapters.MetricsStore.Store do
     swap: "node_memory_SwapFree_bytes",
     disk: "node_filesystem_avail_bytes",
     load: "node_load15",
-    container: "container_memory_working_set_bytes"
+    container: "container_memory_working_set_bytes",
+    cpu: "rate(node_cpu_seconds_total"
   }
 
   @doc "The time of the newest sample of `line/2`, in Unix seconds."
   @spec now() :: integer()
   def now, do: @now
 
-  @doc "The samples of 24 hours on a straight line from `from` to `to`, one each 5 minutes, as the store gives them."
-  @spec line(number(), number()) :: [{integer(), float()}]
-  def line(from, to) do
+  @doc """
+  The samples of 24 hours up to `now` on a straight line from `from` to `to`, one each 5 minutes, as the store gives them.
+  """
+  @spec line(number(), number(), integer()) :: [{integer(), float()}]
+  def line(from, to, now \\ @now) do
     for n <- 0..@samples,
-        do: {@now - (@samples - n) * @step, from + (to - from) * n / @samples}
+        do: {now - (@samples - n) * @step, from + (to - from) * n / @samples}
   end
 
-  @doc "Runs `fun` with the recorded answers of the store."
-  @spec with_recording((-> result)) :: result when result: term()
-  def with_recording(fun) do
+  @doc "Runs `fun` with the recorded answers of the store in the cassette `name`."
+  @spec with_recording(String.t(), (-> result)) :: result when result: term()
+  def with_recording(name, fun) do
     ReqCassette.with_cassette(
-      "metrics_store_range",
+      name,
       [
         cassette_dir: "test/cassettes",
         mode: if(System.get_env("RECORD_CASSETTES") == "1", do: :record, else: :replay),
@@ -82,11 +90,15 @@ defmodule Conductor.Adapters.MetricsStore.Store do
   @spec down() :: :ok
   def down, do: put_plug(&Conn.send_resp(&1, 503, "down"))
 
+  @doc "Answers no query from now on: each one waits until its reader gives up."
+  @spec silent() :: :ok
+  def silent, do: put_plug(fn _conn -> receive do: (:never -> :ok) end)
+
   @doc "Sends each request of the Adapter to `plug` until the test ends."
   @spec put_plug(term()) :: :ok
   def put_plug(plug) do
     old = Application.fetch_env!(:conductor, MetricsStore)
-    Application.put_env(:conductor, MetricsStore, Keyword.put(old, :req_options, plug: plug))
+    Application.put_env(:conductor, MetricsStore, url: @url, req_options: [plug: plug])
     ExUnit.Callbacks.on_exit(fn -> Application.put_env(:conductor, MetricsStore, old) end)
   end
 end

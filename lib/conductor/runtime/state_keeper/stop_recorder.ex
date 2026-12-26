@@ -266,6 +266,10 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   @spec ci_held(t()) :: map()
   def ci_held(stops), do: ToDoRecorder.ci_held(stops.ci, stops.now)
 
+  @doc "The last 24 hours of CI, with the time of the last Clock Fact (`StateKeeper.CiRecorder.hours/2`, conductor#732)."
+  @spec ci_hours(t()) :: {:ok, map()}
+  def ci_hours(stops), do: {:ok, ToDoRecorder.ci_hours(stops.ci, stops.now)}
+
   @doc "Keeps the `ReviewScores` Fact `fact` of a Card, for the next Clock Fact (conductor#210)."
   @spec keep_scores(t(), ScoreRecorder.fact()) :: t()
   def keep_scores(stops, fact), do: %{stops | scores: ScoreRecorder.keep(stops.scores, fact)}

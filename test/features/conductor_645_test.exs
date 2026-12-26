@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor645Test do
 
   import Phoenix.LiveViewTest, only: [rendered_to_string: 1]
 
+  alias Conductor.Core.CapacityCharts
   alias ConductorWeb.ProgressPages
   alias ConductorWeb.ProgressRows
 
@@ -227,7 +228,9 @@ defmodule Conductor.Features.Conductor645Test do
         draft: {"Draft", :not_running}
       },
       today: %{period: "last-24-hours", hours: hours},
-      days: []
+      days: [],
+      # No sample yet: a tile that loads would pulse, and the browser waits for each motion to end.
+      capacity: CapacityCharts.of(%{now: @midnight, ci: [], series: %{}}, "workstation")
     }
 
     %{

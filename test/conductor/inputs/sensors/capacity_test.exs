@@ -37,7 +37,7 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
        Store.line(10, 10)}
 
   test "Interfaces: the recorded answers give each kind of signal of the two machines" do
-    signals = Store.with_recording(&read/0)
+    signals = Store.with_recording("metrics_store_range", &read/0)
 
     for host <- ["Workstation-1", "dendral-server"],
         kind <- ["memory", "swap", "disk /"],

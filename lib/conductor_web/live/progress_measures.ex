@@ -28,6 +28,8 @@ defmodule ConductorWeb.ProgressMeasures do
   goal.
   """
 
+  alias ConductorWeb.CapacityMeasures
+
   # Each measure of `Conductor.Core.Measures`, in its order. Each row holds its label and its section. Then it holds
   # how its value meets the Owner's target (`:at_least`, `:at_most` or `:under`). It ends with its normal band, in the
   # units of its value.
@@ -167,13 +169,26 @@ defmodule ConductorWeb.ProgressMeasures do
   @merges_from_hour 9
 
   @doc """
-  The nine measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
-  value at the newest hour, and the value, the state and the axis label of each hour. A measure with no value
-  at the newest hour is "not measured". Each measure of an unread window, with no hour, is `loading`. `tile` is the
-  place of the measure on the page, from 1, after "Cards done per day" (`ConductorWeb.CardsPerDay`).
+  Every tile of the sections of the tray: the nine measures of `today`, then the six charts of `capacity`
+  (`ConductorWeb.CapacityMeasures`, conductor#732), nil before their first read.
   """
-  @spec of(%{period: String.t() | nil, hours: [map()]}) :: [map()]
-  def of(%{hours: hours} = today) do
+  @spec of(%{period: String.t() | nil, hours: [map()]}, map() | nil) :: [map()]
+  def of(today, capacity) do
+    measures = nine(today)
+    labels = if capacity, do: Enum.map(capacity.hours, &@clock[&1]), else: []
+
+    measures ++
+      for(
+        tile <- CapacityMeasures.of(capacity, length(measures) + 1),
+        do: Map.put(tile, :labels, labels)
+      )
+  end
+
+  # The nine measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
+  # value at the newest hour, and the value, the state and the axis label of each hour. A measure with no value
+  # at the newest hour is "not measured". Each measure of an unread window, with no hour, is `loading`. `tile` is the
+  # place of the measure on the page, from 1, after "Cards done per day" (`ConductorWeb.CardsPerDay`).
+  defp nine(%{hours: hours} = today) do
     newest = List.last(hours) || %{measures: []}
 
     labels = Enum.map(hours, &@clock[&1.hour])

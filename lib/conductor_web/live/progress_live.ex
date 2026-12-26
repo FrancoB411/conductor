@@ -3,7 +3,8 @@ defmodule ConductorWeb.ProgressLive do
   The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2). It shows the
   Owner's to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel and the Milestones panel.
   It shows the nine Performance measures in the sections Speed and Reliability, each as a chart of the last 24 hours
-  (conductor#581, conductor#582, conductor#611, conductor#619). Above them, one wide tile shows the Cards done on each of
+  (conductor#581, conductor#582, conductor#611, conductor#619). The section Capacity shows how full the CI places, the
+  CPU, the memory and the disk are (conductor#732). Above them, one wide tile shows the Cards done on each of
   the last 30 days (conductor#733). The page head shows the count of the Cards merged
   today, from the Owner's midnight. Its look is the
   approved screen `test/visual/designs/progress.html` (conductor#248), with the Engineers panel of the approved
@@ -53,9 +54,9 @@ defmodule ConductorWeb.ProgressLive do
   local only and needs no login, and it sends no Command. When a Query fails, it keeps the last state it read and says
   so.
   """
-  # Its own work budget (conductor#611): about 1.7 times the 1,175,000 reductions of a load, with the data of 1,000 Card
-  # runs (conductor#730). They show the data, and then the 12 graphs of the open milestones, which the page draws after
-  # it (conductor#697).
+  # Its own work budget (conductor#611): about 1.5 times the 1,351,000 reductions of a load, with the data of 1,000 Card
+  # runs and the section Capacity (conductor#732). They show the data, and then the 12 graphs of the open milestones,
+  # which the page draws after it (conductor#697).
   @moduledoc work_budget: 2_000_000
 
   use ConductorWeb, :live_view
@@ -277,11 +278,13 @@ defmodule ConductorWeb.ProgressLive do
     """
   end
 
-  # The two sections of the Performance tray, each with the goal it measures (conductor#582).
+  # The sections of the Performance tray, each with what it measures (conductor#582, conductor#732).
   defp sections,
     do: [
       {"Speed", "speed", gettext("How fast Cards reach master")},
-      {"Reliability", "reliability", gettext("How often a Card breaks, stops or needs the Owner")}
+      {"Reliability", "reliability",
+       gettext("How often a Card breaks, stops or needs the Owner")},
+      {"Capacity", "capacity", gettext("Why CI is slow: amber is near a budget, red is past it")}
     ]
 
   # The count of the Cards merged today, at the right of the page title (conductor#582, mockup item 2). The hook

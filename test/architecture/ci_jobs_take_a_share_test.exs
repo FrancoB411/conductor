@@ -8,8 +8,9 @@ defmodule Conductor.Architecture.CiJobsTakeAShareTest do
   """
   use ExUnit.Case, async: true
 
-  # The CI runner runs 4 jobs at once, on the 14 threads that WSL gives the workstation (.wslconfig, processors=14).
-  @runner_jobs 4
+  # The CI runner runs 4 jobs at once: the CI places of the Progress page (conductor#732), so Conductor holds the count
+  # once. WSL gives the workstation 14 threads (.wslconfig, processors=14).
+  @runner_jobs Application.compile_env!(:conductor, [Conductor.Core.CapacityCharts, :ci_places])
   @threads 14
 
   test "each job of each workflow runs its BEAMs with a fixed share of schedulers that fits the machine" do

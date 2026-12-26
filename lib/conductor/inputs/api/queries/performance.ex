@@ -22,6 +22,9 @@ defmodule Conductor.Inputs.API.Queries.Performance do
     measure with no data has the value `:not_measured`.
   - `cards_per_day/1` (conductor#733): the Cards merged on each of the last 29 full days, the oldest first, for the
     Progress page. A day with no saved measures has nil. The page adds the count of today from `today/1`.
+  - `capacity/1` (conductor#732): the six charts of the section Capacity of the Progress page, with the last 24 hours
+    of the CI places, the CPU, the memory and the disk. The CapacityHours Sensor reads the store of the machine metrics at each
+    call. A store that does not answer gives charts with no value, not an error.
 
   The StateKeeper reads the list, the Stops and the measures in its own process.
   """
@@ -29,6 +32,7 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   use Conductor.Query
 
   alias Conductor.Authorizer
+  alias Conductor.Inputs.Sensors.CapacityHours
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Scope
 
@@ -94,5 +98,19 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   def cards_per_day(%Scope{} = scope) do
     with :ok <- Authorizer.authorize(scope, :read_measures, :measures),
          do: StateKeeper.cards_per_day()
+  end
+
+  @doc """
+  The hours and the charts of the section Capacity (`Conductor.Inputs.Sensors.CapacityHours.read/0`), when the
+  Authorizer allows `scope` to read the measures; `{:error, reason}` when the StateKeeper cannot read them. Nil before
+  the first Clock Fact.
+  """
+  # Its own work budget: about 1.5 times its 27,905 reductions, with 24 hours of samples of two machines
+  # (conductor#732). Each sample goes into the average of its hour.
+  @doc work_budget: 42_000
+  @spec capacity(Scope.t()) :: {:ok, map() | nil} | {:error, term()}
+  def capacity(%Scope{} = scope) do
+    with :ok <- Authorizer.authorize(scope, :read_measures, :measures),
+         do: CapacityHours.read()
   end
 end

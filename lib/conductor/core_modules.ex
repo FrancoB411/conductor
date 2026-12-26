@@ -29,6 +29,7 @@ defmodule Conductor.Core do
       Approval,
       Capacity,
       Capacity.Crossings,
+      CapacityCharts,
       CiCatalog,
       Stops,
       CommandResults,

@@ -13,6 +13,8 @@ defmodule ConductorWeb.Progress do
     `ConductorWeb.ProgressMeasures` (conductor#581).
   - The Cards merged on each full day of the last month: `Queries.Performance.cards_per_day/1`, in the words of
     `ConductorWeb.CardsPerDay` (conductor#733).
+  - The six charts of the section Capacity: `Queries.Performance.capacity/1`, in the words of
+    `ConductorWeb.CapacityMeasures` (conductor#732).
   """
 
   alias Conductor.Inputs.API.Queries.Lanes
@@ -46,7 +48,8 @@ defmodule ConductorWeb.Progress do
           draft: {"Draft", :not_running}
         },
         today: %{period: nil, hours: []},
-        days: []
+        days: [],
+        capacity: nil
       })
 
   @doc """
@@ -65,7 +68,8 @@ defmodule ConductorWeb.Progress do
           roadmap: fn -> roadmap(scope) end,
           to_do: fn -> to_do(scope) end,
           today: fn -> today(scope) end,
-          days: fn -> days(scope) end
+          days: fn -> days(scope) end,
+          capacity: fn -> capacity(scope) end
         ],
         %{},
         []
@@ -109,6 +113,11 @@ defmodule ConductorWeb.Progress do
   # The Cards merged on each full day of the last month.
   defp days(scope) do
     with {:ok, days} <- Performance.cards_per_day(scope), do: {:ok, %{days: days}}
+  end
+
+  # The charts of the section Capacity.
+  defp capacity(scope) do
+    with {:ok, capacity} <- Performance.capacity(scope), do: {:ok, %{capacity: capacity}}
   end
 
   # The lanes, and the time of the last Clock Fact.

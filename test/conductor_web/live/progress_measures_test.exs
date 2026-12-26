@@ -45,8 +45,11 @@ defmodule ConductorWeb.ProgressMeasuresTest do
     }
   end
 
+  # The tiles of Speed and Reliability: the section Capacity has its own test (conductor#732).
+  defp nine(today), do: today |> ProgressMeasures.of(nil) |> Enum.take(9)
+
   test "each measure of the tray has its info text" do
-    measures = ProgressMeasures.of(today())
+    measures = nine(today())
     ids = MapSet.new(measures, &("#" <> &1.id))
     assert length(measures) == length(@targets)
 
@@ -70,7 +73,7 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   end
 
   test "each tile has its info icon, and its pop-up holds the four parts of the design in order" do
-    for measure <- ProgressMeasures.of(today()) do
+    for measure <- nine(today()) do
       doc = render_component(&ScreenComponents.measure/1, measure) |> LazyHTML.from_fragment()
       pop = LazyHTML.query(doc, "##{measure.id}-info")
 
@@ -100,7 +103,7 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   test "a window that no Sensor read since the start is unknown: each measure loads, and the merged count is no 0" do
     unread = %{period: "last-24-hours", hours: []}
 
-    for measure <- ProgressMeasures.of(unread) do
+    for measure <- nine(unread) do
       assert %{loading: true, detail: "", value: nil} = measure
 
       doc = render_component(&ScreenComponents.measure/1, measure) |> LazyHTML.from_fragment()
@@ -119,7 +122,7 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   test "a read window with no value of a measure shows that measure as not measured, not as loading" do
     %{hours: [first, second]} = read = today()
     hours = for hour <- [first, second], do: %{hour | measures: tl(hour.measures)}
-    [no_value | measured] = ProgressMeasures.of(%{read | hours: hours})
+    [no_value | measured] = nine(%{read | hours: hours})
 
     assert %{id: "measure-cards_merged", loading: false, measured: false} = no_value
     doc = render_component(&ScreenComponents.measure/1, no_value) |> LazyHTML.from_fragment()
@@ -131,7 +134,7 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   end
 
   test "a measure with no hour of today still has its info, with no value of now" do
-    for %{info: info} <- ProgressMeasures.of(%{period: nil, hours: []}) do
+    for %{info: info} <- nine(%{period: nil, hours: []}) do
       assert info.now == nil
       assert info.goal == nil
       assert info.counts != ""

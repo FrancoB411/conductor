@@ -20,7 +20,7 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
   - `to_do/2` and `put_read/2`: the to-do list of a Role and the reads of each pull Sensor, from its helper
     `StateKeeper.ToDoView`, for the StopRecorder.
   - `put_capacity/2`: the state of each capacity signal, from `StateKeeper.ToDoView` too (conductor#669). `put_ci/3` and
-    `ci_held/2` do the same for the runs of CI (conductor#670).
+    `ci_held/2` do the same for the runs of CI (conductor#670), and `ci_hours/2` for its last 24 hours (conductor#732).
 
   `ack_within` is the setting `config :conductor, :ack_within`, in seconds: 600 in config/config.exs.
   """
@@ -73,6 +73,9 @@ defmodule Conductor.Runtime.StateKeeper.ToDoRecorder do
 
   @doc "What the CI Sensor must know before a read (`StateKeeper.ToDoView.ci_held/2`)."
   defdelegate ci_held(kept, now), to: ToDoView
+
+  @doc "The last 24 hours of CI (`StateKeeper.ToDoView.ci_hours/2`)."
+  defdelegate ci_hours(kept, now), to: ToDoView
 
   @doc "The to-do list of `role` (`StateKeeper.ToDoView.to_do/2`)."
   defdelegate to_do(stops, role), to: ToDoView

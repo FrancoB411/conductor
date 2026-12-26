@@ -30,6 +30,7 @@ defmodule Conductor.Inputs do
       SensorReads,
       SessionStart,
       Sensors.Board,
+      Sensors.CapacityHours,
       Sensors.CILog,
       Sensors.Clock,
       Sensors.DraftCards,

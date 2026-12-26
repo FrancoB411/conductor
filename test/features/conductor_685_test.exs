@@ -30,6 +30,9 @@ defmodule Conductor.Features.Conductor685Test do
   @names ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes page_load delays) ++
            ~w(change_failure_rate owner_messages_per_card)
 
+  # The sections that the Measures Sensor fills. The CI Sensor fills two charts of the section Capacity (conductor#732).
+  @trays ~w(#performance-speed #performance-reliability)
+
   setup tags do
     # `setup_sandbox/1` restarts the StateKeeper, as a start does.
     Conductor.DataCase.setup_sandbox(tags)
@@ -103,7 +106,7 @@ defmodule Conductor.Features.Conductor685Test do
   defthen ~r/^each chart and "Merged today" fill with no reload\z/, _, %{view: view} do
     # The same view: the page loads its snapshot again at the Event, with no new `live/2`.
     _html = loaded(view)
-    refute has_element?(view, "#performance [data-loading]")
+    for tray <- @trays, do: refute(has_element?(view, "#{tray} [data-loading]"))
     assert has_element?(view, "#measure-cards_merged-chart [data-run]")
     assert has_element?(view, "#merged-today[data-roll='2']", "2")
     :ok
@@ -137,7 +140,7 @@ defmodule Conductor.Features.Conductor685Test do
           %{conn: conn, started: started} do
     assert {:ok, %{hours: [_ | _]}} = today()
     view = open(conn)
-    refute has_element?(view, "#performance [data-loading]")
+    for tray <- @trays, do: refute(has_element?(view, "#{tray} [data-loading]"))
     assert has_element?(view, "#merged-today", "2")
     assert System.monotonic_time(:millisecond) - started < 60_000
     :ok

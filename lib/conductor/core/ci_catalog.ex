@@ -18,6 +18,7 @@ defmodule Conductor.Core.CiCatalog do
   """
 
   alias Conductor.Core.Capacity
+  alias Conductor.Core.CapacityCharts
   alias Conductor.Core.Measures
 
   # The fixed budgets, in minutes.
@@ -145,6 +146,42 @@ defmodule Conductor.Core.CiCatalog do
     jobs ++
       queue(runs, now) ++ [%{id: "CI runner", kind: :ci_idle, samples: [{now, idle(runs, now)}]}]
   end
+
+  @doc """
+  The last 24 hours of CI at `now`, the oldest hour first (conductor#732, `Conductor.Core.CapacityCharts`):
+
+  - `in_use`: the average number of jobs that ran at the same time.
+  - `wait`: the 90th percentile of the queue wait of the jobs that started in the hour, in minutes; nil for none.
+
+  An hour that starts before the oldest run of `runs` has neither. After a restart, the CI Sensor did not read it yet.
+  """
+  @spec hours([run()], integer()) :: [%{in_use: float() | nil, wait: float() | nil}]
+  def hours(runs, now) do
+    since = runs |> Enum.map(& &1.created_at) |> Enum.min(fn -> now end)
+
+    jobs =
+      for run <- runs,
+          %{started_at: from} = job when from != nil <- run.jobs,
+          do: %{from: from, to: held_until(job, now), wait: wait(job, run)}
+
+    for back <- CapacityCharts.back(), do: hour(jobs, since, now - back * @hour)
+  end
+
+  defp hour(_jobs, since, to) when to - @hour < since, do: %{in_use: nil, wait: nil}
+
+  defp hour(jobs, _since, to) do
+    from = to - @hour
+    held = Enum.sum_by(jobs, &max(min(&1.to, to) - max(&1.from, from), 0))
+
+    started = Enum.filter(jobs, &(&1.from > from and &1.from <= to))
+    waits = for %{wait: wait} when wait != nil <- started, do: wait
+
+    %{in_use: held / @hour, wait: minutes(waits)}
+  end
+
+  # A job holds its place until its end. One that runs holds it until now.
+  defp held_until(%{status: :running}, now), do: now
+  defp held_until(job, _now), do: job.ended_at || job.started_at
 
   defp queue(runs, now) do
     waits =
