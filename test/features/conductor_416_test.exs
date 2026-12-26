@@ -1,18 +1,11 @@
 defmodule Conductor.Features.Conductor416Test do
   # dendral/conductor#416: CI runs its static checks, its browser tests and its test suite as separate jobs at the same
-  # time, and a gate job named test passes only when all of them pass. The scenarios read the job graph of
-  # .gitea/workflows/pr-qa.yml, and run the real step of the gate job with stand-in results of the jobs it needs.
+  # time. The scenario reads the job graph of .gitea/workflows/pr-qa.yml. The gate job named test went with
+  # conductor#775: Conductor requires each job by its own name (test/features/conductor_775_test.exs).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-416.feature"
 
-  alias Conductor.Adapters.GitHost.Gitea.Workflows
-  alias Conductor.PrQa
-
   @workflow ".gitea/workflows/pr-qa.yml"
-
-  # The gate job, and the check that Gitea's branch protection of master and Conductor read.
-  @gate "test"
-  @required "PR QA / test (pull_request)"
 
   # Each part job, with the commands that only it runs.
   @parts %{
@@ -39,10 +32,6 @@ defmodule Conductor.Features.Conductor416Test do
   # The part jobs that run Elixir on the deps and _build of the image's Elixir. The job laws keeps its own cache, as
   # it builds Lean in deps.
   @mix_parts ["checks", "e2e-1", "e2e-2", "suite"]
-
-  # The jobs that the gate needs: both parts of the browser tests, and the job e2e, their check (conductor#438), and the
-  # image job, which builds the image of each part (conductor#589), and the job law-mutants (conductor#629).
-  @gate_needs ["image", "checks", "e2e-1", "e2e-2", "e2e", "suite", "laws", "law-mutants"]
 
   # e2e-2 runs the steps of e2e-1 with another PART (test/features/conductor_438_test.exs), so it runs its commands too.
   @twins %{"e2e-2" => "e2e-1"}
@@ -74,64 +63,6 @@ defmodule Conductor.Features.Conductor416Test do
         end
       end
     end
-  end
-
-  # Scenario: One required check stays
-
-  defgiven ~r/^the jobs of CI\z/, _, _state do
-    {:ok, %{jobs: jobs()}}
-  end
-
-  defwhen ~r/^one of them fails\z/, _, %{jobs: jobs} do
-    gate = jobs[@gate]
-    assert gate, "#{@workflow}: no gate job #{@gate}"
-    assert Enum.sort(List.wrap(gate["needs"])) == Enum.sort(@gate_needs)
-    assert gate["if"] == "always()", "the gate runs also when a job it needs fails"
-    [step] = gate["steps"]
-    assert {_out, 0} = PrQa.gate(step["run"], %{})
-
-    results =
-      for part <- @gate_needs, result <- ["failure", "cancelled", "skipped"] do
-        {part, result, PrQa.gate(step["run"], %{part => result})}
-      end
-
-    {:ok, %{results: results}}
-  end
-
-  defthen ~r/^the job named test fails, and Conductor reads the same required check as before\z/,
-          _,
-          %{results: results, jobs: jobs} do
-    for {part, result, {out, code}} <- results do
-      assert code != 0, "the gate passes when the job #{part} ends #{result}"
-      assert out =~ "#{part} (#{result})", out
-    end
-
-    # The gate keeps the key test and no other name, so Gitea names its status as before.
-    refute Map.has_key?(jobs[@gate], "name")
-    assert @required in Workflows.required(@workflow, File.read!(@workflow), :unknown)
-  end
-
-  # Scenario: CI is faster
-
-  defgiven ~r/^the same commit\z/, _, _state do
-    {:ok, %{jobs: jobs()}}
-  end
-
-  defwhen ~r/^CI runs before and after this Card\z/, _, _state do
-    :ok
-  end
-
-  # The pull request of conductor#416 gives the wall times. The graph keeps them short: every part starts at the start
-  # of the run, and the gate is one shell step with no container, no checkout and no cache. So the job test ends soon
-  # after the slowest part.
-  defthen ~r/^the PR gives both wall times from push to the result of the job named test, and the new one is shorter\z/,
-          _,
-          %{jobs: jobs} do
-    for part <- Map.keys(@parts), do: assert_waits_only_on_image(jobs, part)
-    gate = jobs[@gate]
-    refute gate["container"]
-    assert [%{"run" => _run} = step] = gate["steps"]
-    refute step["uses"]
   end
 
   test "a text-only pull request skips the code steps of each part, through its step Code changed?" do
@@ -179,15 +110,6 @@ defmodule Conductor.Features.Conductor416Test do
       assert compile, "#{@workflow}: the job #{job} does not run #{run}"
       assert compile < browser, "#{@workflow}: the job #{job} runs #{run} after its browser step"
     end
-  end
-
-  test "the gate names each job that did not pass" do
-    [step] = jobs()[@gate]["steps"]
-    {out, code} = PrQa.gate(step["run"], %{"e2e" => "failure", "laws" => "cancelled"})
-    assert code != 0
-    assert out =~ "e2e (failure)"
-    assert out =~ "laws (cancelled)"
-    refute out =~ "suite ("
   end
 
   defp jobs, do: @workflow |> YamlElixir.read_from_file!() |> Map.fetch!("jobs")

@@ -226,7 +226,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @doc """
   A person or a script posts the commit status `context` with the state `state` and the link `target_url` on the
   newest commit of the Card's pull request (conductor#54). The option `at` gives the time Gitea stamps on it, as
-  `created_at` and `updated_at` (conductor#673).
+  `created_at` and `updated_at` (conductor#673). The option `description` gives its text, such as the
+  `Canceled after 22s` of a cancelled job (conductor#775).
   """
   @spec post_status(String.t(), String.t(), String.t(), String.t(), keyword()) :: :ok
   def post_status(card, context, state, target_url, options \\ []),
@@ -240,13 +241,25 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
              %{
                "context" => context,
                "status" => state,
-               "description" => "",
+               "description" => options[:description] || "",
                "target_url" => target_url
              },
              stamp(options[:at])
            )
          )}
       )
+
+  @doc """
+  The Gitea Actions job `context` posts its status `state` on the newest commit of the Card's pull request, with the
+  options of `post_status/5`. Its link names a run and a job, as Gitea writes it (conductor#673, conductor#775).
+  """
+  @spec job_status(String.t(), String.t(), String.t(), keyword()) :: :ok
+  def job_status(card, context, state, options \\ []) do
+    [repo, _number] = String.split(card, "#", parts: 2)
+    org = Application.fetch_env!(:conductor, Gitea)[:org]
+    job = System.unique_integer([:positive])
+    post_status(card, context, state, "/#{org}/#{repo}/actions/runs/7/jobs/#{job}", options)
+  end
 
   # The times Gitea stamps on a status at its write; none with no time.
   defp stamp(nil), do: %{}
