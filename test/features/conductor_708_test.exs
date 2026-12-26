@@ -6,7 +6,7 @@ defmodule Conductor.Features.Conductor708Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: false, file: "conductor-708.feature"
 
-  # A scenario runs its test in four Playwright projects, one after the other, so it may take more than ExUnit's 60 s.
+  # A scenario runs its test in two Playwright projects, one after the other, so it may take more than ExUnit's 60 s.
   # The tag is a tuple: Cabbage runs each module tag as a step tag, and fails on a keyword list.
   @moduletag {:timeout, :timer.minutes(5)}
 
@@ -14,7 +14,7 @@ defmodule Conductor.Features.Conductor708Test do
 
   alias Conductor.LandingBrowser
 
-  @all LandingBrowser.reduced() ++ LandingBrowser.motion()
+  @projects LandingBrowser.reduced()
   @spec_file Path.expand("../visual/landing.spec.mjs", __DIR__)
 
   @promises "the page says the promises in the Owner's words"
@@ -55,7 +55,7 @@ defmodule Conductor.Features.Conductor708Test do
   end
 
   defthen ~r/^the steps come first, with no heading "Start"\z/, _, %{output: output} do
-    assert_passed(output, @easy, @all)
+    assert_passed(output, @easy, @projects)
   end
 
   defthen ~r/^the crossed-out step "(?<old>.+)" has the new step "(?<new>.+)"\z/,
@@ -82,23 +82,23 @@ defmodule Conductor.Features.Conductor708Test do
   end
 
   defthen ~r/^the page scrolls to "Your agents do the work\."\z/, _, %{output: output} do
-    assert_passed(output, @learn, @all)
+    assert_passed(output, @learn, @projects)
   end
 
   # The same test checks it: the heading stops 16 px below the header.
   defthen ~r/^the header does not cover that heading\z/, _, %{output: output} do
-    assert_passed(output, @learn, @all)
+    assert_passed(output, @learn, @projects)
   end
 
   # The Success Criterion of the hero's two spaces, which no scenario of the Story holds.
   @tag :e2e
   test "the hero has the same space above and below its words" do
-    assert_passed(LandingBrowser.run(@balance), @balance, @all)
+    assert_passed(LandingBrowser.run(@balance), @balance, @projects)
   end
 
   # The browser test passed at each width, and its body names the text.
   defp assert_checked(output, test, text) do
-    assert_passed(output, test, @all)
+    assert_passed(output, test, @projects)
     [_, rest] = @spec_file |> File.read!() |> String.split(~s|test("#{test}"|)
     [body | _] = String.split(rest, "\n})\n", parts: 2)
     assert body =~ text, "the browser test \"#{test}\" does not check \"#{text}\""

@@ -11,41 +11,59 @@ defmodule Conductor.E2eParts do
   When the times of the jobs e2e-1 and e2e-2 drift apart, split the parts again:
 
   1. Copy the time of each file from the log of each job into `seconds/0`. `mix test.e2e` prints the times.
-  2. Move a file into or out of `first/0`.
+  2. Move a file into or out of `first/0`. Keep the files of the Storybook pictures in one part (conductor#774).
   """
 
-  # The time of each e2e test file, in seconds (conductor#613). `mix test --only e2e --slowest-modules 40` measured them
-  # on the workstation on 2026-12-20. It used 2 Playwright workers, as the jobs e2e-1 and e2e-2 do.
-  # All files took 556 s.
+  # The time of each e2e test file, in seconds (conductor#613). `mix test.e2e` measured them on the workstation on
+  # 2026-12-26, with 2 Playwright workers, as the jobs e2e-1 and e2e-2 use. All files took 615 s. The first file that
+  # asks for a shared result makes it, so its time holds that work (`Conductor.OncePerRun`, conductor#774).
   @seconds %{
-    "test/features/conductor_364_test.exs" => 83,
-    "test/features/conductor_383_test.exs" => 63,
-    "test/features/conductor_182_test.exs" => 60,
-    "test/features/conductor_46_test.exs" => 58,
-    "test/conductor_web/storybook_visual_test.exs" => 53,
-    "test/features/conductor_203_test.exs" => 45,
-    "test/features/conductor_387_test.exs" => 35,
-    "test/features/conductor_375_test.exs" => 34,
-    "test/features/conductor_569_test.exs" => 29,
-    "test/features/conductor_363_test.exs" => 27,
-    "test/features/conductor_465_test.exs" => 21,
-    "test/conductor_web/status_pill_e2e_test.exs" => 15,
-    "test/features/conductor_248_test.exs" => 10,
-    "test/features/conductor_406_test.exs" => 9,
-    "test/features/conductor_370_test.exs" => 6,
-    "test/features/conductor_497_test.exs" => 4,
+    "test/features/conductor_656_test.exs" => 107,
+    "test/features/conductor_46_test.exs" => 46,
+    "test/conductor_web/storybook_visual_test.exs" => 44,
+    "test/features/conductor_387_test.exs" => 38,
+    "test/features/conductor_721_test.exs" => 37,
+    "test/features/conductor_698_test.exs" => 33,
+    "test/features/conductor_364_test.exs" => 32,
+    "test/features/conductor_774_test.exs" => 32,
+    "test/features/conductor_383_test.exs" => 31,
+    "test/features/conductor_569_test.exs" => 28,
+    "test/features/conductor_661_test.exs" => 23,
+    "test/features/conductor_375_test.exs" => 21,
+    "test/features/conductor_182_test.exs" => 19,
+    "test/features/conductor_645_test.exs" => 16,
+    "test/features/conductor_363_test.exs" => 16,
+    "test/features/conductor_406_test.exs" => 12,
+    "test/features/conductor_582_test.exs" => 11,
+    "test/features/conductor_465_test.exs" => 9,
+    "test/features/conductor_708_test.exs" => 9,
+    "test/features/conductor_248_test.exs" => 8,
+    "test/features/conductor_370_test.exs" => 7,
+    "test/features/conductor_203_test.exs" => 6,
+    "test/features/conductor_662_test.exs" => 6,
+    "test/features/conductor_497_test.exs" => 5,
+    "test/features/conductor_716_test.exs" => 5,
+    "test/conductor_web/status_pill_e2e_test.exs" => 4,
+    "test/features/conductor_697_test.exs" => 3,
     "test/conductor_web/start_visual_test.exs" => 3,
+    "test/features/conductor_715_test.exs" => 2,
     "test/features/conductor_427_test.exs" => 1,
     "test/features/conductor_485_test.exs" => 1
   }
 
-  # The files of part 1, by their time above. Part 1 takes 274 s, and part 2 takes 282 s.
+  # The files of part 1, by their time above. Part 1 takes 320 s, and part 2 takes 295 s. Part 2 also loads each
+  # test file with no e2e test, which takes about 25 s more. The three files that ask for the Storybook pictures stand
+  # together, so one job runs the pictures once (Conductor.StoryPictures, conductor#774).
   @first [
+    "test/features/conductor_656_test.exs",
+    "test/features/conductor_46_test.exs",
+    "test/conductor_web/storybook_visual_test.exs",
     "test/features/conductor_364_test.exs",
     "test/features/conductor_383_test.exs",
+    "test/features/conductor_661_test.exs",
     "test/features/conductor_182_test.exs",
-    "test/features/conductor_46_test.exs",
     "test/features/conductor_370_test.exs",
+    "test/features/conductor_203_test.exs",
     "test/features/conductor_497_test.exs"
   ]
 

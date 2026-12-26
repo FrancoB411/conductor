@@ -6,7 +6,7 @@ defmodule ConductorWeb.StatusPillE2ETest do
   # Not async: it builds the stylesheet and rewrites test/visual/out/stories/.
   use ExUnit.Case, async: false
 
-  alias Conductor.StoryPages
+  alias Conductor.StoryPictures
 
   @moduletag :e2e
   @moduletag timeout: :timer.minutes(5)
@@ -14,8 +14,7 @@ defmodule ConductorWeb.StatusPillE2ETest do
   @visual Path.expand("../visual", __DIR__)
 
   test "the status pill folds and extends from acting, at 1440 px and 390 px" do
-    Mix.Task.rerun("tailwind", ["conductor"])
-    %{pages: pages} = StoryPages.save()
+    pages = StoryPictures.pages()
     assert Enum.any?(pages, &(&1.file == "status_pill.html"))
 
     {output, status} =

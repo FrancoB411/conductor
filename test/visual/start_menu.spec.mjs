@@ -38,17 +38,26 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-// Opens the start page and waits until LiveView connected it, so the icon runs its JS command.
-async function open(page) {
+// Opens the start page and waits until LiveView connected it, so the icon runs its JS command. The page opens with
+// reduced motion, so its 3D hero shows the still picture for good (assets/js/landing/hero-choice.js): Chromium draws the
+// moving hero slowly on a CPU (conductor#774). Then the browser allows motion again, so the menu slides. A test that
+// checks the load itself asks for the `movingHero`.
+async function open(page, { movingHero = false } = {}) {
+  if (!movingHero) await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto(start)
   await page.locator("[data-phx-main].phx-connected").waitFor()
+  if (!movingHero) {
+    await page.locator(".study-scene[data-still][data-ready]").waitFor()
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+  }
   return page.locator("#side-menu")
 }
 
 const moves = (page) => page.evaluate(() => window.menuMoves)
 
 test("the side menu loads closed and still", async ({ page }) => {
-  const menu = await open(page)
+  // The menu could move at load only in a browser that allows motion then.
+  const menu = await open(page, { movingHero: true })
 
   // Closed: the menu lies left of the screen, and the browser hides it from the Owner and from a screen reader.
   await expect(menu).toBeHidden()

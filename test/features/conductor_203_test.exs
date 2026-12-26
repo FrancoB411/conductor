@@ -21,13 +21,14 @@ defmodule Conductor.Features.Conductor203Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.BrowserAssets
   alias Conductor.FakeAISession
   alias Conductor.Inputs.StopsPass
   alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Measure
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
-  alias Conductor.StoryPages
+  alias Conductor.StoryPictures
   alias ConductorWeb.ControlsPages
 
   @endpoint ConductorWeb.Endpoint
@@ -201,25 +202,23 @@ defmodule Conductor.Features.Conductor203Test do
 
   # The page in each state, drawn by the real LiveView, is saved with the app's stylesheet (ConductorWeb.ControlsPages);
   # test/visual/controls.spec.mjs opens each one at both widths and compares its picture with its baseline, and
-  # test/visual/stories.spec.mjs does the same for each story page of the components.
+  # Conductor.StoryPictures does the same for each story page of the components, once in a job.
   defwhen ~r/^the visual test opens the Controls page in each of its states at 1440 px and 390 px\z/,
           _,
           _context do
-    Mix.Task.rerun("tailwind", ["conductor"])
-    %{pages: stories} = StoryPages.save()
+    BrowserAssets.stylesheet()
+    # First the story pages: their save empties the folder that holds the pages below.
+    stories = StoryPictures.run()
     %{pages: pages} = ControlsPages.save()
 
-    # Only these two files and their projects: the landing projects need the server of conductor_46_test.exs.
+    # Only this file and its projects: the landing projects need the server of conductor_46_test.exs.
     {output, status} =
       System.cmd(
         "npx",
         [
           "playwright",
           "test",
-          "stories.spec.mjs",
           "controls.spec.mjs",
-          "--project=1440",
-          "--project=390",
           "--project=controls-1440",
           "--project=controls-390"
         ],
@@ -233,8 +232,9 @@ defmodule Conductor.Features.Conductor203Test do
   defthen ~r/^each picture matches its approved design, and each component matches its story states\z/,
           _,
           %{output: output, status: status, pages: pages, stories: stories, design: design} do
+    StoryPictures.assert_passed(stories)
     assert status == 0, output
-    assert output =~ "#{(length(pages) + StoryPages.tests(stories)) * 2} passed", output
+    assert output =~ "#{length(pages) * 2} passed", output
 
     # Each saved page has no form, and each page that read the Settings holds each panel of the approved design.
     panels = ["Engineers", "The limit follows the change failure rate"]

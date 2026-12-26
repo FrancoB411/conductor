@@ -3,11 +3,14 @@ defmodule Conductor.LandingBrowser do
   Runs the browser tests of `test/visual/landing.spec.mjs` from a feature test (conductor#46, conductor#364): it builds
   the assets, starts Conductor on a free port of 127.0.0.1 (as localhost) and runs the tests whose names match, in the landing
   projects of `test/visual/playwright.config.mjs`. The projects `landing-*` stop motion, as a browser that asks for
-  reduced motion; `landing-motion-*` allow it.
+  reduced motion, and run each test. The projects `landing-motion-*` allow motion, and run only the tests with the tag
+  `@motion`, which need it (conductor#774).
   """
 
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
+
+  alias Conductor.BrowserAssets
 
   @visual Path.expand("../visual", __DIR__)
 
@@ -19,12 +22,11 @@ defmodule Conductor.LandingBrowser do
   @spec motion() :: [String.t()]
   def motion, do: ~w(landing-motion-1440 landing-motion-390)
 
-  @doc "The app's stylesheet and scripts; Mix runs each build once in a test run."
+  @doc "The app's stylesheet and scripts; each built once in a test run."
   @spec build_assets() :: :ok
   def build_assets do
-    Mix.Task.run("tailwind", ["conductor"])
-    Mix.Task.run("esbuild", ["conductor"])
-    :ok
+    BrowserAssets.stylesheet()
+    BrowserAssets.scripts()
   end
 
   @doc """
@@ -51,7 +53,7 @@ defmodule Conductor.LandingBrowser do
   """
   @spec run(String.t(), String.t()) :: String.t()
   def run(tests, url) do
-    Mix.Task.run("tailwind", ["designs"])
+    BrowserAssets.designs()
     projects = Enum.map(reduced() ++ motion(), &"--project=#{&1}")
 
     {output, status} =

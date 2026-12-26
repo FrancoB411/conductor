@@ -32,8 +32,9 @@
 //   Progress page that Conductor serves at 1440 px and 390 px, and presses the link of a repo. It takes no picture.
 // - favicon.spec.mjs, the favicon of each page in light mode (conductor#370, scenario 2). It takes no picture.
 // - landing.spec.mjs, the end-to-end checks of the landing page (conductor#46): it opens the page that Conductor serves
-//   at 1440 px and 390 px, with motion stopped and with motion allowed. Its reference picture is the approved design,
-//   taken in the same run; its only baselines are the pictures of the page in light and dark (conductor#364).
+//   at 1440 px and 390 px with motion stopped, and the tests tagged @motion with motion allowed too (conductor#774). Its
+//   reference picture is the approved design, taken in the same run; its only baselines are the pictures of the page in
+//   light and dark (conductor#364).
 import { defineConfig } from "@playwright/test"
 
 // One way to draw a page: no GPU, no font hinting, one device pixel for each CSS pixel. With the Chromium and the fonts
@@ -136,8 +137,9 @@ export default defineConfig({
     // Playwright Test takes reducedMotion only in contextOptions; landing.spec.mjs proves the browser asks for it.
     { name: "landing-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "reduce" } } },
     { name: "landing-390", ...landing, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "reduce" } } },
-    { name: "landing-motion-1440", ...landing, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
-    { name: "landing-motion-390", ...landing, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
+    // Only the tests that need a browser that allows motion (conductor#774).
+    { name: "landing-motion-1440", ...landing, grep: /@motion/, use: { viewport: { width: 1440, height: 900 }, contextOptions: { reducedMotion: "no-preference" } } },
+    { name: "landing-motion-390", ...landing, grep: /@motion/, use: { viewport: { width: 390, height: 844 }, contextOptions: { reducedMotion: "no-preference" } } },
   ],
   use: {
     // Motion off, so pictures are stable (the theme honours it).
