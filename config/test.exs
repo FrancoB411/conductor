@@ -44,6 +44,11 @@ config :phoenix,
 # A test starts no queue: it runs the jobs of its own queue itself (Oban.Testing).
 config :conductor, Oban, queues: false, testing: :manual
 
+# No store of the machine metrics listens on port 9 of the tests, so no test reads the real one of the workstation
+# (conductor#732). Conductor.Adapters.MetricsStore.Store stands in for it.
+config :conductor, Conductor.Adapters.MetricsStore, url: "http://127.0.0.1:9/api/v1"
+config :conductor, Conductor.Inputs.Sensors.CapacityHours, workstation: "Workstation-1"
+
 # The Git host the GitHost Adapter talks to: the in-memory test GitHost (test/support/adapters/git_host/fake.ex).
 config :conductor, :git_host, Conductor.Adapters.GitHost.Fake
 

@@ -384,6 +384,14 @@ defmodule Conductor.Runtime.StateKeeper do
   @spec cards_per_day() :: {:ok, [map()]} | {:error, term()}
   def cards_per_day, do: read_stops(:cards_per_day)
 
+  @doc """
+  The last 24 hours of CI at the newest read of the CI Sensor, and the time of the last Clock Fact, for the section
+  Capacity (conductor#732; `StateKeeper.CiRecorder.hours/2`). A StateKeeper that does not answer gives
+  `{:error, reason}`, as in `stops_of/1`.
+  """
+  @spec ci_hours() :: {:ok, map()} | {:error, term()}
+  def ci_hours, do: read_stops(:ci_hours)
+
   # A read of the `stops` table in the StateKeeper's process: `{:error, :read_failed}` for a failed read, and
   # `{:error, {:exit, reason}}` for a StateKeeper that does not answer.
   defp read_stops(request) do
@@ -747,6 +755,9 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call(:cards_per_day, _from, state),
     do: {:reply, StopRecorder.cards_per_day(state.stops), state}
+
+  def handle_call(:ci_hours, _from, state),
+    do: {:reply, StopRecorder.ci_hours(state.stops), state}
 
   # The newest refactor list, for refactor_list/0.
   def handle_call(:refactor_list, _from, state), do: {:reply, StopRecorder.refactor_list(), state}

@@ -5,7 +5,7 @@
 //
 // Each test checks the boxes of the pop-up in the window. Three tests compare one picture with its baseline:
 // - measure-info-below-1440.png: "Build to merge" opens below its icon;
-// - measure-info-above-1440.png: "Change failure rate", in the last row, opens above its icon, with its yellow box;
+// - measure-info-above-1440.png: "Change failure rate", at the bottom of the window, opens above its icon, with its yellow box;
 // - measure-info-drawer-390.png: "Page load (p90)" opens as a drawer from the bottom of a phone.
 //
 // Run from the repo root: `mix test --only e2e test/features/conductor_645_test.exs`.
@@ -72,8 +72,8 @@ function inside({ pop, window }) {
 
 test("a chart near the bottom opens upward", async ({ page }) => {
   await open(page)
-  // The Reliability row is the last row of the page: at the bottom of the page, it sits at the bottom of the window.
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  // The Reliability row sits at the bottom of the window.
+  await page.evaluate(() => document.querySelector("#measure-owner_messages_per_card").scrollIntoView({ block: "end" }))
 
   await icon(page, "owner_messages_per_card").click()
   const found = await boxes(page, "owner_messages_per_card")

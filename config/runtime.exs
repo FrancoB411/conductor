@@ -148,6 +148,13 @@ if config_env() not in [:test, :laws] do
   config :conductor, Conductor.Inputs.OutputScan, session_paths: List.wrap(System.get_env("HOME"))
 end
 
+# The charts of the section Capacity (conductor#732): the host name of this machine, which is its label `host` in the store
+# of the machine metrics (priv/systemd/conductor-metrics.service).
+if config_env() not in [:test, :laws] do
+  {:ok, workstation} = :inet.gethostname()
+  config :conductor, Conductor.Inputs.Sensors.CapacityHours, workstation: to_string(workstation)
+end
+
 # The start command (mix conductor.start, lib/conductor/start.ex) sets the Engineer folder to a folder the user owns. With no ENGINEER_FOLDER,
 # the folder of config/config.exs stays. The tests and the laws (config/laws.exs imports test.exs) keep the folders of
 # config/test.exs, whatever the shell sets: a local test run in an Engineer's session must not write into the token

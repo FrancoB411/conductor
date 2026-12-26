@@ -747,7 +747,7 @@ defmodule ConductorWeb.ScreenComponents do
 
     1. the name of the measure and what it counts;
     2. "Where it stands": a bar from 0 to the end of its scale, green to the goal, amber past it and red past the far
-       line; a tick and a label at the goal; a grey line under the bar for the normal band, and one sentence that names
+       line. With `warn_from`, it is amber from that value on, and red past the budget (conductor#732); a tick and a label at the goal; a grey line under the bar for the normal band, and one sentence that names
        it; a triangle in the color of the state at the value of now. A value past the end of the scale pins the
        triangle at the end, and its text says "(off the scale)";
     3. "When it turns red, usually": two or three causes; a measure with no goal never turns red, so it has none;
@@ -874,7 +874,7 @@ defmodule ConductorWeb.ScreenComponents do
               text-anchor={@bar.goal.anchor}
               class="fill-base-content"
             >
-              {gettext("goal")} {@bar.goal.label}
+              {@info[:goal_word] || gettext("goal")} {@bar.goal.label}
             </text>
             <text x="100%" y="42" text-anchor="end">{@bar.scale}</text>
           </g>
@@ -925,11 +925,12 @@ defmodule ConductorWeb.ScreenComponents do
     {scale, scale_label} = info.scale
     at = fn value -> round1(min(max(value / scale * 100, 0), 100)) end
     goal = info.goal && at.(elem(info.goal, 0))
+    green_to = if info[:warn_from], do: at.(info.warn_from), else: goal
     {band_x, band_width} = band_line(info.band, at)
     {marker, now} = now_mark(info.now, state, scale, at)
 
     %{
-      segments: segments(info.rising, goal, info.far && at.(info.far)),
+      segments: segments(info.rising, green_to, info.far && at.(info.far)),
       goal: goal && goal_tick(goal, elem(info.goal, 1)),
       zero?: goal == nil or goal >= 8,
       scale: scale_label,

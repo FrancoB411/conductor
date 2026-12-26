@@ -43,6 +43,28 @@ for (const { state, file } of pages) {
   })
 }
 
+// The section Capacity (conductor#732) in each theme: two rows of three tiles at 1440 px, and nothing scrolls sideways.
+for (const theme of ["dark", "light"]) {
+  test(`progress capacity ${theme}`, async ({ page }) => {
+    const { file } = pages.find(({ state }) => state === "short")
+    await page.route("**/*", (route) => (route.request().url().startsWith(server.origin) ? route.continue() : route.abort()))
+    await page.goto(`${server.origin}/stories/${file}`)
+    await page.addStyleTag({ content: stillLayers })
+    // The sticky top bar would lie over the picture.
+    await page.addStyleTag({ content: "#top-bar { display: none }" })
+    await page.evaluate((theme) => document.documentElement.setAttribute("data-theme", theme), theme)
+    await page.evaluate(() => document.fonts.ready)
+    const { width } = test.info().project.use.viewport
+    const section = page.locator("#performance-capacity")
+    const tiles = await section.locator("[data-measure]").evaluateAll((all) => all.map((tile) => tile.getBoundingClientRect().top))
+    expect(tiles, "six tiles").toHaveLength(6)
+    expect(new Set(tiles).size, "the rows of the section").toBe(width === 1440 ? 2 : 6)
+    expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth), "the section scrolls sideways").toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), "the page scrolls sideways").toBeLessThanOrEqual(width)
+    await expect(section).toHaveScreenshot(`progress-capacity-${theme}-${width}.png`)
+  })
+}
+
 // Each drawer of the Milestones panel (conductor#485) and of the Shipped panel (conductor#499) opens to the width of the
 // page: with every drawer open, the page does not scroll sideways, and no element of a drawer scrolls inside it. An
 // open drawer of the Shipped panel shows its graph.

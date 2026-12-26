@@ -107,7 +107,8 @@ if Code.ensure_loaded?(PhoenixStorybook) do
           other_blockers: other_blockers()
         },
         today: %{period: nil, hours: []},
-        days: []
+        days: [],
+        capacity: nil
       }).milestones
     end
 

@@ -241,4 +241,57 @@ defmodule Conductor.Core.CiCatalogTest do
     share = fn limit -> Enum.count(values, &(&1 <= limit)) / length(values) end
     p90 in values and share.(p90) >= 0.9 and share.(p90 - 1) < 0.9
   end
+
+  # conductor#732: the two charts of CI.
+  describe "hours/2" do
+    # A run of two days ago, so that the runs cover each of the 24 hours.
+    defp old, do: run(1, @now - 2 * @day, [])
+
+    test "Zero: no run gives no value, and an hour with no job has no place in use" do
+      assert CiCatalog.hours([], @now) == List.duplicate(%{in_use: nil, wait: nil}, 24)
+      assert CiCatalog.hours([old()], @now) == List.duplicate(%{in_use: 0.0, wait: nil}, 24)
+    end
+
+    test "One: a job counts in each hour for the part of it that it ran, also when it still runs" do
+      ended = job("a", @now - 5400, @now - 1800)
+      runs = job("b", @now - 900, nil, status: :running, conclusion: nil)
+      waits = job("c", nil, nil, status: :queued, conclusion: nil)
+      hours = CiCatalog.hours([old(), run(2, @now - 6000, [ended, runs, waits])], @now)
+
+      assert [%{in_use: 0.0}, %{in_use: 0.5}, %{in_use: 0.75}] = Enum.take(hours, -3)
+    end
+
+    test "Many: a cancelled job held its place too, and the wait is the 90th percentile of the starts of the hour" do
+      jobs =
+        for n <- 1..10,
+            from = @now - 3000 + n * 60,
+            do: job("job-#{n}", from, from + 360, conclusion: "cancelled")
+
+      assert %{in_use: 1.0, wait: 10.0} =
+               [old(), run(2, @now - 3060, jobs)] |> CiCatalog.hours(@now) |> List.last()
+    end
+
+    test "Boundaries: an hour that starts before the oldest run is unknown, not empty" do
+      run = run(1, @now - 2 * @hour, [job("a", @now - 2 * @hour, @now)])
+      hours = CiCatalog.hours([run], @now)
+      assert Enum.take(hours, -3) |> Enum.map(& &1.in_use) == [nil, 1.0, 1.0]
+
+      assert [%{in_use: nil}, %{in_use: nil}] =
+               [%{run | created_at: @now - @hour + 1}] |> CiCatalog.hours(@now) |> Enum.take(-2)
+    end
+
+    property "the places in use of the 24 hours add up to the time that the jobs ran" do
+      check all(
+              jobs <-
+                list_of({integer(1..(@day - 1)), integer(0..7200)}, max_length: 30)
+            ) do
+        jobs = for {back, took} <- jobs, do: job("a", @now - back, min(@now - back + took, @now))
+        hours = CiCatalog.hours([old(), run(2, @now - @day, jobs)], @now)
+
+        assert_in_delta Enum.sum_by(hours, & &1.in_use) * @hour,
+                        Enum.sum_by(jobs, &(&1.ended_at - &1.started_at)),
+                        0.01
+      end
+    end
+  end
 end

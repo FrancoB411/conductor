@@ -298,7 +298,8 @@ defmodule Conductor.Features.Conductor582Test do
         draft: {"Draft", :not_running}
       },
       today: %{period: "last-24-hours", hours: hours},
-      days: []
+      days: [],
+      capacity: nil
     }
 
     %{

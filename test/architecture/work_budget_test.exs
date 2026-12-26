@@ -19,6 +19,9 @@ defmodule Conductor.Architecture.WorkBudgetTest do
 
   require Conductor.FullSize
 
+  alias Conductor.Adapters.MetricsStore.Store
+  alias Conductor.Core.Facts.CiJobs
+  alias Conductor.Runtime.StateKeeper
   alias ConductorWeb.DisplayLoads
   alias ConductorWeb.WorkBudget
 
@@ -32,6 +35,39 @@ defmodule Conductor.Architecture.WorkBudgetTest do
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
     Conductor.FullSize.start(@t0)
+    fill_capacity(DateTime.to_unix(@t0))
+  end
+
+  # The section Capacity at full size (conductor#732): the 5,000 CI jobs that the StateKeeper keeps, all in the last 24
+  # hours, and a store with 24 hours of the CPU, the memory and six disks of two machines.
+  defp fill_capacity(now) do
+    runs = for n <- 1..1_000, do: ci_run(n, now - n * 86)
+    :ok = StateKeeper.update(%CiJobs{ci_runs: runs})
+
+    Store.answer(
+      for host <- ["Workstation-1", "server"],
+          {kind, disks} <- [cpu: 1, memory: 1, disk: 3],
+          disk <- 1..disks do
+        labels = %{"host" => host, "device" => "disk-#{disk}", "mountpoint" => "/#{disk}"}
+        {kind, labels, Store.line(20, 70, now)}
+      end
+    )
+  end
+
+  defp ci_run(id, at) do
+    jobs =
+      for n <- 1..5,
+          do: %{
+            name: "job-#{n}",
+            needs: [],
+            status: :done,
+            conclusion: "success",
+            started_at: at + 60,
+            ended_at: at + 360,
+            again?: false
+          }
+
+    %{repo: "app", id: id, workflow: "PR QA", created_at: at, over?: true, jobs: jobs}
   end
 
   test "the test finds each Query module of the app and each page of the router" do

@@ -169,7 +169,8 @@ config :conductor, Conductor.Core.Stops,
 # The budget of each capacity signal (conductor#669): the one list. The Owner changes a value here. Each is a percentage,
 # but `load` is the 15-minute load of a machine for each of its CPU threads. `container` is the memory of a container, of
 # its own limit. `ci_queue` and `ci_idle` are minutes (conductor#670): the 90th percentile of the queue wait of the CI
-# jobs, and how long a CI job waits while the runner runs nothing. Conductor tells the Owner past a budget.
+# jobs, and how long a CI job waits while the runner runs nothing. Conductor tells the Owner past a budget. `cpu` is the
+# busy share of the CPU: only its chart on the Progress page reads it, and nobody gets a message (conductor#732).
 #
 # `levels` is the one place of the warning levels: the shares of a budget at which a warning of the TechLead starts
 # (`warn`) and under which it ends (`until`). A kind that is not named has the `default` level. `ci_learned` is the
@@ -181,6 +182,7 @@ config :conductor, Conductor.Core.Capacity,
     swap: 50,
     disk: 85,
     load: 1.5,
+    cpu: 90,
     container: 90,
     ci_queue: 5,
     ci_idle: 30
@@ -190,6 +192,10 @@ config :conductor, Conductor.Core.Capacity,
     ci_idle: %{warn: 10 / 30, until: 10 / 30},
     ci_learned: %{warn: 0.9, until: 0.85, least: 1}
   }
+
+# The charts of the section Capacity of the Progress page (conductor#732): the jobs that the CI runner runs at the same
+# time (guides/architecture/capacity.md, "The Engineers and CI Share the Cores").
+config :conductor, Conductor.Core.CapacityCharts, ci_places: 4
 
 # The fixed budget of the run time of a CI job, in minutes, by its workflow and its name (conductor#670). Every other
 # job gets a learned budget (`Conductor.Core.CiCatalog`). `PR QA / e2e-2` has no fixed budget yet: on 2026-12-25 the

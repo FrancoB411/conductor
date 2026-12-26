@@ -84,6 +84,8 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "CI Sensor" => "card 670 adds it: it reads the CI jobs of every repo",
     "CI catalog" => "card 670 adds it: it holds each CI job with its budget",
     "Learned budget" => "card 670 adds it: each CI job with no fixed budget gets one",
+    "CapacityHours Sensor" => "card 732 adds it: it reads the machines for the section Capacity",
+    "CI place" => "card 732 adds it: a chart counts the places that a job holds",
     "Failed change" => "card 671 adds it: the change failure rate counts them",
     "Owner message" => "card 94 adds it: the measure Owner messages per merged card counts them",
     "Display" => "card 182 adds it back: the Progress page is the first one",

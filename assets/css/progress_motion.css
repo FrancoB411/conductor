@@ -101,6 +101,12 @@
 [data-measure][data-tile="7"] { --tile-delay: calc(var(--t-tile) * 7); }
 [data-measure][data-tile="8"] { --tile-delay: calc(var(--t-tile) * 8); }
 [data-measure][data-tile="9"] { --tile-delay: calc(var(--t-tile) * 9); }
+[data-measure][data-tile="10"] { --tile-delay: calc(var(--t-tile) * 10); }
+[data-measure][data-tile="11"] { --tile-delay: calc(var(--t-tile) * 11); }
+[data-measure][data-tile="12"] { --tile-delay: calc(var(--t-tile) * 12); }
+[data-measure][data-tile="13"] { --tile-delay: calc(var(--t-tile) * 13); }
+[data-measure][data-tile="14"] { --tile-delay: calc(var(--t-tile) * 14); }
+[data-measure][data-tile="15"] { --tile-delay: calc(var(--t-tile) * 15); }
 
 /* One clip edge crosses the chart from the left. The window `data-reveal` slides in from the left. Its content slides
    back the same distance. So the line and its ticks show from left to right, and no part of the right side shows

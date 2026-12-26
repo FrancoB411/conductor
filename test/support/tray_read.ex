@@ -17,7 +17,8 @@ defmodule ConductorWeb.TrayRead do
       tech_lead: [],
       roadmap: roadmap,
       today: %{period: nil, hours: []},
-      days: []
+      days: [],
+      capacity: nil
     })
   end
 

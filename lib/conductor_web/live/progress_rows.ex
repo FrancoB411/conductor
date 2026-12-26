@@ -9,7 +9,8 @@ defmodule ConductorWeb.ProgressRows do
     * each closed milestone of the Shipped panel, newest close first, with its close date and its graph (conductor#499);
     * each row of the two to-do lists;
     * the tile "Cards done per day" (`ConductorWeb.CardsPerDay`, conductor#733);
-    * the measures and the count of the Cards merged today (`ConductorWeb.ProgressMeasures`, conductor#582).
+    * the measures and the count of the Cards merged today (`ConductorWeb.ProgressMeasures`, conductor#582),
+      with the charts of the section Capacity (conductor#732).
 
   Each time counts from the time of the last Clock Fact, which the lanes give.
 
@@ -39,7 +40,7 @@ defmodule ConductorWeb.ProgressRows do
       owner: for(item <- read.owner, do: to_do(item, :owner, titles, read.now)),
       tech_lead: for(item <- read.tech_lead, do: to_do(item, :tech_lead, titles, read.now)),
       roadmap: read.roadmap,
-      measures: ProgressMeasures.of(read.today),
+      measures: ProgressMeasures.of(read.today, read.capacity),
       merged_today: merged_today,
       cards_per_day: CardsPerDay.of(read.days, merged_today)
     }

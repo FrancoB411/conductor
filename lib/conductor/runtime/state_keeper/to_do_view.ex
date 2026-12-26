@@ -52,6 +52,10 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
   @spec ci_held(ci(), DateTime.t() | nil) :: CiRecorder.held()
   defdelegate ci_held(kept, now), to: CiRecorder, as: :held
 
+  @doc "The last 24 hours of CI (`StateKeeper.CiRecorder.hours/2`, conductor#732)."
+  @spec ci_hours(ci(), DateTime.t() | nil) :: map()
+  defdelegate ci_hours(kept, now), to: CiRecorder, as: :hours
+
   @typedoc """
   What a list reads of what the StopRecorder keeps: the time of the last Clock Fact, the last failed Deploy, the reads of
   each pull Sensor, the state of each capacity signal (conductor#669), what it keeps of CI (conductor#670), and the

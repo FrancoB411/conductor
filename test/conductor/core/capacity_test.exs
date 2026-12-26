@@ -30,8 +30,8 @@ defmodule Conductor.Core.CapacityTest do
     budgets = Application.fetch_env!(:conductor, Capacity)[:budgets]
     signals = for {kind, _query} <- Queries.all(), do: kind
 
-    # The two of CI come from `Conductor.Core.CiCatalog` (conductor#670).
-    assert Enum.sort([:ci_queue, :ci_idle | signals]) == Enum.sort(Map.keys(budgets))
+    # The two of CI come from `Conductor.Core.CiCatalog` (conductor#670). Only a chart reads `cpu` (conductor#732).
+    assert Enum.sort([:cpu, :ci_queue, :ci_idle | signals]) == Enum.sort(Map.keys(budgets))
     for kind <- signals, do: assert(Capacity.budget(kind) > 0)
   end
 
