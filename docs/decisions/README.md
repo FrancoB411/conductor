@@ -150,6 +150,7 @@ read a record for the why.
 | The Podman of the Engineers | [The root step builds Podman from Conductor's flake](20261221081335-the-root-step-builds-podman-from-conductors-flake.md) |  |
 | The machine metrics | [One VictoriaMetrics on the workstation](20261222045614-victoriametrics-on-the-workstation-keeps-the-machine-metrics.md) |  |
 | The capacity budgets | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md) |  |
+| The memory of a container | [A container is judged by its RSS](20261226173807-a-container-is-judged-by-its-rss.md) |  |
 | The budget of a CI job | [Each job learns its budget, and warns at 90% of it](20261225235900-each-ci-job-learns-its-budget.md) |  |
 | Which CI jobs run, and what Conductor requires of them | [Each CI job by its own name](20261226160641-conductor-reads-each-ci-job-by-its-own-name.md) |  |
 | The charts of the section Capacity | [They take their colors from the capacity budgets](20261226011537-the-capacity-charts-judge-by-the-capacity-budgets.md) |  |
@@ -179,3 +180,4 @@ read a record for the why.
 | The line color, the outline button and the hero shade | [A darker light line, and the border of the text](20261223155410-the-light-theme-draws-a-darker-line.md) |  |
 | The intro of the landing page | [The title takes two lines at full size](20261223162155-the-intro-title-takes-two-lines.md) |  |
 | The version of Conductor | [One number in mix.exs, and a test](20261223184757-the-version-stands-in-mix-exs.md) |  |
+| A CI job with inputs that passed before | [The job skips its work](20261226160321-a-ci-job-skips-inputs-that-passed.md) |  |

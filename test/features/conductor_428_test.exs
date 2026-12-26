@@ -6,6 +6,7 @@ defmodule Conductor.Features.Conductor428Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-428.feature"
 
+  alias Conductor.CiJob
   alias Conductor.PrQa
 
   @moduletag :tmp_dir
@@ -151,25 +152,7 @@ defmodule Conductor.Features.Conductor428Test do
       "github.repository" => "dendral/conductor"
     }
 
-    Enum.filter(job["steps"], &if?(&1["if"], context))
-  end
-
-  # The `if:` of a step, as the runner reads it: terms joined by &&, each a compare of a value with a string, or a
-  # status call. A value that the context lacks is the empty string.
-  defp if?(nil, _context), do: true
-
-  defp if?(condition, context) do
-    condition
-    |> String.split("&&")
-    |> Enum.map(&String.trim/1)
-    |> Enum.all?(fn term ->
-      case Regex.run(~r/^([\w.-]+)\s*(==|!=)\s*'([^']*)'\z/, term) do
-        [_term, value, "==", literal] -> Map.get(context, value, "") == literal
-        [_term, value, "!=", literal] -> Map.get(context, value, "") != literal
-        nil when term in ["always()", "success()"] -> true
-        nil when term in ["failure()", "cancelled()"] -> false
-      end
-    end)
+    Enum.filter(job["steps"], &CiJob.if?(&1["if"], context))
   end
 
   # A stand-in mix whose first `fails` calls fail as run 19927 failed, and a stand-in sleep that does not wait. Both

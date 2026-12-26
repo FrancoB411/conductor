@@ -12,7 +12,8 @@
 #   standby  the copy that a Deploy starts: waits for the Lock and takes it.
 # At its start and its end it writes "<copy> started <pid>" and "<copy> ended" to <home>/conductor/copies.log. TERM ends
 # it after half a second, as a release that stops its work. Each sleep closes the Lock's descriptor, so only this shell
-# holds the Lock.
+# holds the Lock. A copy that finds the Lock held tries again, as Conductor.Runtime.Deploy.Lock does: a look of the
+# command `conductor` holds the Lock for an instant.
 set -eu
 lock=$1 copy=$2 commit=$3 role=${4:-hold}
 home=${lock%/lock/conductor.lock}
@@ -34,7 +35,7 @@ if [ "$role" = deaf ]; then trap '' TERM; else trap end TERM; fi
 echo "$copy started $$" >> "$home/copies.log"
 exec 9<>"$lock"
 case "$role" in
-  hold|deploy) flock -n 9 || { echo "the Lock is held" >&2; exit 1; } ;;
+  hold|deploy) until flock -n 9; do sleep 0.05 9>&-; done ;;
   watch|deaf|standby)
     # The kernel counts the start of a process in hundredths of a second: the next copy starts in a later one.
     sleep 0.02 9>&-
