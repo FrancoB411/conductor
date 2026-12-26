@@ -339,14 +339,15 @@ Command carries `column_of(stage)` and the fingerprint `<card>:<stage>`.
 - Check: unit test over the whole input. Why: four Stages and six columns (the four, nil and one other string) make 24
   inputs; the existing Lynx law proves the carried column, and `command_picker_test.exs:55,117` list part of the 24.
 
-**Law 2.2.8. `show/1` alerts the Owner once for each Delay that the Owner ends, and gives no Command for any other
-change.** For any `StopChanged` Event, `show/1` gives one `:report_delay` with the Event's comment for `:delayed` whose
-ender is `owner` (fingerprint `<card>:delay:<stop>`) and for `:not_acknowledged` (fingerprint
-`<card>:not-acknowledged:<stop>`). It gives no Command for a `:delayed` of another ender, for `:shown` and for
+**Law 2.2.8. Each email names an act that only the Owner can do.** For any `StopChanged` Event, `show/1` gives one
+`:report_delay` with the Event's act and comment for `:delayed` whose ender is `owner` (fingerprint `<card>:act:<act>`,
+once in 24 hours) and for `:not_acknowledged` (fingerprint `tech-lead:not-acknowledged:<time>`, once in 6 hours). No
+other function of the CommandPicker gives a `:report_delay` (conductor#782). `show/1` gives no Command for a `:delayed` of another ender, for `:shown` and for
 `:ended`: the Progress page shows the state of each Card (conductor#182), and the TechLead's to-do list holds each
 other Delay (conductor#650).
 - Where: `command_picker.ex`, `show/1`.
-- Check: unit test over the whole input. Why: four changes, one Command or none each.
+- Check: property test (`test/laws/each_email_names_an_act_of_the_owner_test.exs`), and a unit test over the whole input
+  of `show/1`. Why: `show/1` is outside `pick/1`, so Lynx does not translate it.
 
 **Law 2.2.9. Every end of a Card's work deletes its Linux user.** For any `WorkEnded` Event, whatever `why`,
 `engineer?` and `found?` say, `stop/1` gives one `:stop_engineer` with the fingerprint `<card>:stop_engineer`. That

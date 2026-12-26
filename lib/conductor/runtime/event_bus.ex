@@ -33,8 +33,8 @@ defmodule Conductor.Runtime.EventBus do
   `MeasuresChanged` Event, a new today Fact of the Measures Sensor, goes to the subscribers only, such as the Progress
   page (conductor#582).
 
-  A `CapacityChanged` Event goes to the subscribers, such as the Progress page, and to the CommandPicker, which picks one
-  message to the Owner for each signal that crossed its budget (`CommandPicker.over_budget/1`, conductor#669).
+  A `CapacityChanged` Event goes to the subscribers only, such as the Progress page: the TechLead ends a capacity signal,
+  so no Command and no message to the Owner comes from it (conductor#669, conductor#782).
 
   A `TechLeadMissing` Event goes to the CommandPicker only, which picks the start of the TechLead (conductor#291). A
   `ToDoChanged` Event goes to the CommandPicker only, which picks the typing of the TechLead's to-do list into its
@@ -94,7 +94,7 @@ defmodule Conductor.Runtime.EventBus do
             }
           | %{required(:reason) => binary(), optional(atom()) => term()}
           | %{required(:checks) => [map()], optional(atom()) => term()}
-          | %{required(:crossed) => [map()], optional(atom()) => term()}
+          | %{required(:shown) => map(), optional(atom()) => term()}
           | %{required(:commands) => [CommandPicker.command()], optional(atom()) => term()}
         ) :: :ok
   def publish(%CardChanged{} = event) do
@@ -138,11 +138,10 @@ defmodule Conductor.Runtime.EventBus do
   def publish(%{checks: _checks} = event),
     do: hand_all(CommandPicker.post(event), event)
 
-  # The CapacityChanged Event, named by its field `crossed`, which no other Event has (conductor#669).
-  def publish(%{crossed: _crossed} = event) do
-    :ok = Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
-    hand_all(CommandPicker.over_budget(event), event)
-  end
+  # The CapacityChanged Event, named by its field `shown`, which no other Event has (conductor#669): it goes to the
+  # subscribers only.
+  def publish(%{shown: _shown} = event),
+    do: Phoenix.PubSub.broadcast(Conductor.PubSub, @topic, {:event, event})
 
   # The MovedBack Event, named by its fields `from`, `to` and `reason`, which no other Event has (conductor#59): it
   # posts the Reason of the move back as one comment.

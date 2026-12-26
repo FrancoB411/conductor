@@ -662,11 +662,45 @@ defmodule Conductor.Core.Stops do
   defp acts(item), do: Map.fetch!(@acts, ender(item))
 
   @doc """
+  The one act of the Owner that ends `open`, the open Stop of the Card of `view` (conductor#782): the first line of the
+  Owner's email, and its key. nil for a Stop that the Owner does not end. It comes from what the Card waits on, in the
+  order of the Stop's text, and never from the last message of the Engineer, which changes while the Card still waits on
+  the same act:
+
+  - an open dialog of the Engineer: the answer to it. The act names the time of the dialog, so each dialog is a new
+    question, and one dialog stays one question when its Stop starts again;
+  - a red CI whose failed jobs each name an Owner step: the steps;
+  - an Irreversible Card with no grant of its merge: the line that approves it;
+  - anything else: a read of the Card's last comment.
+  """
+  @spec act(%{required(:card) => String.t(), optional(atom()) => term()}, view()) ::
+          String.t() | nil
+  def act(%{card: card} = open, view) do
+    if ender(open) == "owner", do: act_of(card, view)
+  end
+
+  defp act_of(card, %{engineer: engineer} = view) do
+    cond do
+      asking?(engineer) ->
+        "Answer the dialog that the Engineer opened at #{OwnerTime.format(engineer.at)}: " <>
+          (engineer.text || "open its session.")
+
+      is_binary(view[:owner_step]) ->
+        view.owner_step
+
+      view[:irreversible?] == true ->
+        "Approve the merge: write \"merge #{card}\" in the TechLead's chat."
+
+      true ->
+        "Read the last comment of the Card."
+    end
+  end
+
+  @doc """
   The comment that alerts the Owner of the Delay of `open`: its Cause, its words, its start, and who must act
   (conductor#275), by the one ender of its Stop (`ender/1`, conductor#650). For a `conductor-error` Stop it also
   quotes the text of the Stop, the failed Command and its last error (conductor#284). For a `blocked` Stop it quotes
-  the text that names each blocker (conductor#122). For `not-acknowledged`, an item of the TechLead's to-do list that
-  no read list held in time, it says that the TechLead did not see it.
+  the text that names each blocker (conductor#122).
   """
   @spec alert(open()) :: String.t()
   def alert(%{cause: cause, began_at: began_at} = open),
@@ -676,9 +710,6 @@ defmodule Conductor.Core.Stops do
         ", past the time budget of its Cause. " <>
         who_acts(open) <>
         " The Progress page shows the Delay until the Stop ends." <> quote_text(open)
-
-  defp who_acts(%{cause: "not-acknowledged"}),
-    do: "The TechLead did not see this on its to-do list. The Owner must act."
 
   defp who_acts(open) do
     case ender(open) do

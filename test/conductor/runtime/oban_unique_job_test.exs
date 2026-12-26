@@ -86,6 +86,37 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
   # Integration (conductor#464): each Poller pass picks the Stop Command again while the Engineer of a Card whose work
   # is over runs; the fingerprint `<card>:stop_engineer` keeps one job, so the Engineer stops once. This test keeps the
   # rule "A Command runs once per Card and cause".
+  # conductor#782: the same act of one Card sends the Owner one email in 24 hours.
+  test "a Command with once_in is dropped for that time only, and one without it for good", %{
+    card: card
+  } do
+    email = %{
+      command: :report_delay,
+      card: card,
+      fingerprint: "act",
+      once_in: 24 * 3600,
+      text: ""
+    }
+
+    other = %{command: :report_change, card: card, fingerprint: "act", text: ""}
+
+    for command <- [email, other] do
+      assert ObanUniqueJob.enqueue(command, "A test.") == :ok
+      assert ObanUniqueJob.enqueue(command, "A test.") == :dropped
+    end
+
+    age = fn hours ->
+      at = DateTime.add(DateTime.utc_now(), -hours * 3600)
+      Repo.update_all(Oban.Job, set: [inserted_at: at])
+    end
+
+    age.(23)
+    assert ObanUniqueJob.enqueue(email, "A test.") == :dropped
+    age.(25)
+    assert ObanUniqueJob.enqueue(email, "A test.") == :ok
+    assert ObanUniqueJob.enqueue(other, "A test.") == :dropped
+  end
+
   test "the Stop Command that each pass picks for a Card whose work is over runs once", %{
     card: card
   } do

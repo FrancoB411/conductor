@@ -291,6 +291,39 @@ defmodule Conductor.Core.ToDoReadsTest do
                ToDoReads.clock(reads, items, stop(-10), {at(@within + 1), @within})
     end
 
+    # conductor#782: the Owner has one act for all of them, a look at the TechLead's session.
+    test "Many: all unread items give one alert, and the next alert comes 6 hours later at the earliest" do
+      one = [item("conductor#1")]
+      two = [item("conductor#1"), item("conductor#2")]
+      three = two ++ [item("conductor#3")]
+      names = fn late -> Enum.map(late, fn {item, _at} -> item.card end) end
+      hours = fn n -> at(n * 3600) end
+
+      {reads, [], []} = ToDoReads.clock(ToDoReads.new(), two, nil, {@t0, @within})
+      {reads, [], late} = ToDoReads.clock(reads, two, nil, {at(@within), @within})
+      assert names.(late) == ["conductor#1", "conductor#2"]
+
+      # A third item turns late within the 6 hours: it waits for their end, and is not lost.
+      {reads, [], []} = ToDoReads.clock(reads, three, nil, {hours.(1), @within})
+      {reads, [], []} = ToDoReads.clock(reads, three, nil, {hours.(2), @within})
+      last = at(@within + 6 * 3600)
+      {reads, [], []} = ToDoReads.clock(reads, three, nil, {DateTime.add(last, -1), @within})
+      {reads, [], late} = ToDoReads.clock(reads, three, nil, {last, @within})
+      assert names.(late) == ["conductor#1", "conductor#2", "conductor#3"]
+
+      # The same items alert no second time.
+      assert {_reads, [], []} = ToDoReads.clock(reads, one, nil, {hours.(24), @within})
+    end
+
+    test "After a restart, the time of the last alert still holds the next one back" do
+      items = [item("conductor#1")]
+      reads = ToDoReads.told(ToDoReads.new(), at(-3600))
+      {reads, [], []} = ToDoReads.clock(reads, items, nil, {@t0, @within})
+      assert {reads, [], []} = ToDoReads.clock(reads, items, nil, {at(@within), @within})
+      assert [_item] = ToDoReads.owner_items(reads, at(@within), @within)
+      assert {_reads, [], [_late]} = ToDoReads.clock(reads, items, nil, {at(5 * 3600), @within})
+    end
+
     test "Exceptions: a list that Conductor never typed reaches the Owner too" do
       items = [item("conductor#1")]
 

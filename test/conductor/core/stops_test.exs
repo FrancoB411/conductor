@@ -1938,6 +1938,29 @@ defmodule Conductor.Core.StopsTest do
       refute Stops.alert(waiting) =~ "The TechLead must act"
     end
 
+    # conductor#782: the first line of the Owner's email.
+    test "The act of a Stop that the Owner ends comes from what the Card waits on, never from the Engineer's words" do
+      open = Map.merge(open("owner-decision", @now), %{card: "conductor#1", text: "Done."})
+      idle = view(engineer: engineer("Stop", text: "Done."))
+      asks = view(engineer: engineer("Notification", text: "May I run it?"))
+      merge = Map.put(idle, :irreversible?, true)
+
+      assert Stops.act(open, merge) ==
+               ~s(Approve the merge: write "merge conductor#1" in the TechLead's chat.)
+
+      assert Stops.act(open, Map.put(merge, :label_off, "conductor#1")) == Stops.act(open, merge)
+
+      assert Stops.act(open, Map.put(idle, :owner_step, "OWNER STEP: make a")) ==
+               "OWNER STEP: make a"
+
+      assert Stops.act(open, asks) =~ "Answer the dialog that the Engineer opened at 2026-"
+      assert Stops.act(open, asks) =~ ": May I run it?"
+
+      # Exceptions: no known source, and a Stop that the Owner does not end.
+      assert Stops.act(open, idle) == "Read the last comment of the Card."
+      assert Stops.act(%{open | cause: "ci-failed"}, merge) == nil
+    end
+
     test "The alert of a machine's Stop names the machine and the TechLead" do
       assert Stops.alert(open("ci-running", @now)) =~
                "CI did not end it in time: the TechLead must act."
@@ -1957,13 +1980,6 @@ defmodule Conductor.Core.StopsTest do
         )
 
       assert Stops.alert(past) =~ "The TechLead must act, or Conductor has a bug."
-    end
-
-    test "The alert of an item that the TechLead did not see says so" do
-      alert = Stops.alert(open("not-acknowledged", @now))
-      assert alert =~ "The TechLead did not see this"
-      assert alert =~ "The Owner must act."
-      assert alert =~ "not seen by the TechLead"
     end
   end
 

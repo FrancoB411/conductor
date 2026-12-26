@@ -77,7 +77,7 @@ defmodule Conductor.Adapters.Activepieces.Flow do
   end
 
   @doc """
-  The text of each Delay message that the flow got for `card` in this test, the oldest first: the alerts of the Owner
+  The text of each message that the flow got in this test and that names `card`, the oldest first: the alerts of the Owner
   (conductor#207). Since conductor#182 a Delay writes no comment on the Card, so a test reads its alert here. It takes
   the messages of the flow from the mailbox of the test process, and keeps them for the next call.
   """
@@ -86,9 +86,9 @@ defmodule Conductor.Adapters.Activepieces.Flow do
     got = Process.get(:alert_flow_got, []) ++ take_all()
     Process.put(:alert_flow_got, got)
 
-    for %{"subject" => subject, "text" => text} <- got,
-        subject == "Conductor: a Delay on " <> card,
-        do: text
+    # `conductor#1` does not name `conductor#12`.
+    names = Regex.compile!(Regex.escape(card) <> "(?!\\d)")
+    for %{"text" => text} <- got, text =~ names, do: text
   end
 
   defp take_all do

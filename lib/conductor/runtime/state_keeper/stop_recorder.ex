@@ -41,7 +41,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   is Done or that the StateKeeper does not keep. After a restart the next read of the Card gives them again.
 
   It also keeps the state of each capacity signal from the newest `CapacityRead` Fact through its helper
-  `StateKeeper.CapacityRecorder` (conductor#669), in memory only. Its helper `StateKeeper.CiRecorder` keeps the runs of CI
+  `Conductor.Core.Capacity.Crossings` (conductor#669), in memory only. Its helper `StateKeeper.CiRecorder` keeps the runs of CI
   from the `CiJobs` Facts and the state of each signal of CI (conductor#670), in memory only too.
 
   It keeps the state of each running AI session from its hooks through its helper `StateKeeper.SessionStates`
@@ -244,7 +244,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
 
   @doc """
   Keeps the state of each capacity signal of `fact`, a `CapacityRead` Fact, and gives the Event of the read, for the
-  StateKeeper to publish (`StateKeeper.CapacityRecorder.put/2`, conductor#669).
+  StateKeeper to publish (`Conductor.Core.Capacity.Crossings.put/2`, conductor#669).
   """
   @spec keep_capacity(t(), %{required(:signals) => list()}) :: {t(), [struct()]}
   def keep_capacity(stops, fact) do
@@ -422,6 +422,26 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
          refusals: ScoreRecorder.save_refusals(stops.refusals, now),
          to_do: to_do
      }, events ++ to_do_events}
+  end
+
+  @doc """
+  `events` with the title of its Card in each alert of a Delay, for the subject of the Owner's email (conductor#782):
+  from `dependencies`, the newest `Dependencies` Fact or nil, or the Facts of the Card in `cards`. nil when neither
+  names it.
+  """
+  @spec titled([StopWrites.event() | ToDoRecorder.event()], map(), map() | nil) ::
+          [StopWrites.event() | ToDoRecorder.event()]
+  def titled(events, cards, dependencies) do
+    for event <- events do
+      case event do
+        %{change: :delayed, card: card} ->
+          title = PerformanceRecorder.title(card, get_in(cards, [card, :facts]), dependencies)
+          %{event | title: title}
+
+        _other ->
+          event
+      end
+    end
   end
 
   # The comments with no valid signature of the open Cards only (conductor#760).

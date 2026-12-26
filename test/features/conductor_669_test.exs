@@ -1,6 +1,7 @@
 defmodule Conductor.Features.Conductor669Test do
-  # conductor#669: Conductor reads each capacity signal against its budget, warns the TechLead at 80% of it, and tells
-  # the Owner only past it. The app's loop of the Capacity Sensor ticks in manual mode, and reads through the real
+  # conductor#669: Conductor reads each capacity signal against its budget and warns the TechLead at 80% of it. Since
+  # conductor#782 a signal past its budget stays on the TechLead's list, and the Owner gets no email for it.
+  # The app's loop of the Capacity Sensor ticks in manual mode, and reads through the real
   # Adapter. A plug stands in for the store, and answers in the form of the recorded answers. The Owner and the TechLead
   # read their lists through the to-do Query of the StateKeeper.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
@@ -84,28 +85,25 @@ defmodule Conductor.Features.Conductor669Test do
     answer([{:swap, @server, Store.line(80, 80)}])
   end
 
-  defthen ~r/^the Owner's list holds one item for it, and Conductor sends the Owner one message for it\z/,
+  defthen ~r/^the TechLead's list holds one item for it, and the Owner gets no email\z/,
           _,
           _context do
-    assert [%{waits_on: "dendral-server swap at 80% of 50% (160% of budget)"}] =
-             StateKeeperReads.capacity_items(:owner)
+    assert [%{waits_on: "dendral-server swap at 80% of 50% (160% of budget)", state: :over}] =
+             StateKeeperReads.capacity_items(:tech_lead)
 
-    assert StateKeeperReads.capacity_items(:tech_lead) == []
-    assert_received {:alert_flow_got, %{"subject" => subject, "text" => text}}
-    assert subject =~ "dendral-server swap"
-    assert text =~ "at 80% of 50%"
+    assert StateKeeperReads.capacity_items(:owner) == []
     refute_received {:alert_flow_got, _message}
     :ok
   end
 
-  defthen ~r/^a second read with the same value sends no second message\z/, _, %{loop: loop} do
+  defthen ~r/^a second read with the same value changes nothing\z/, _, %{loop: loop} do
     Flow.with_flow(fn ->
       assert read(loop) == {:ok, :normal}
       Oban.drain_queue(queue: :default)
     end)
 
     refute_received {:alert_flow_got, _message}
-    assert [_one] = StateKeeperReads.capacity_items(:owner)
+    assert [_one] = StateKeeperReads.capacity_items(:tech_lead)
     :ok
   end
 

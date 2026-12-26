@@ -11,6 +11,7 @@ defmodule Conductor.Commands.ReportDelayTest do
   use ExUnit.Case, async: false
 
   alias Conductor.Adapters.Activepieces.Flow
+  alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Commands.ReportDelay
   alias Conductor.Runtime.ObanUniqueJob
@@ -19,8 +20,18 @@ defmodule Conductor.Commands.ReportDelayTest do
   @card "conductor#7"
   @text "<!-- from=conductor -->\nConductor saved a Delay: this Card is \"waiting on CI\" (`ci-running`)."
 
-  # The Command as the CommandPicker picks it for the Delay of Stop 42 (Conductor.Core.CommandPicker.show/1).
-  @delay %{command: :report_delay, card: @card, fingerprint: "#{@card}:delay:42", text: @text}
+  @act "Approve the merge: write \"merge conductor#7\" in the TechLead's chat."
+
+  # The Command as the CommandPicker picks it for a Delay (Conductor.Core.CommandPicker.show/1).
+  @delay %{
+    command: :report_delay,
+    card: @card,
+    fingerprint: "#{@card}:act:#{@act}",
+    once_in: 24 * 3600,
+    act: @act,
+    title: "A page that loads fast",
+    text: @text
+  }
 
   setup tags do
     Conductor.DataCase.setup_sandbox(tags)
@@ -40,10 +51,12 @@ defmodule Conductor.Commands.ReportDelayTest do
     end)
 
     assert_received {:alert_flow_got,
-                     %{"subject" => "Conductor: a Delay on conductor#7", "text" => text}}
+                     %{"subject" => "Conductor needs you: A page that loads fast", "text" => text}}
 
     assert text ==
-             "conductor#7\n\nConductor saved a Delay: this Card is \"waiting on CI\" (`ci-running`)."
+             @act <>
+               "\n\nconductor#7: #{GitHost.card_link(@card)}" <>
+               "\n\nConductor saved a Delay: this Card is \"waiting on CI\" (`ci-running`)."
 
     refute_received {:alert_flow_got, _message}
     assert Fake.labels(@card) == []
@@ -70,9 +83,40 @@ defmodule Conductor.Commands.ReportDelayTest do
       assert %{success: 1} = Oban.drain_queue(queue: :default, with_scheduled: true)
     end)
 
-    assert_received {:alert_flow_got, %{"subject" => "Conductor: a Delay on conductor#7"}}
+    assert_received {:alert_flow_got,
+                     %{"subject" => "Conductor needs you: A page that loads fast"}}
+
     refute_received {:alert_flow_got, _message}
     assert Fake.comments(@card) == {:ok, []}
+  end
+
+  # conductor#782: a job that Oban kept before it names no act and no title.
+  test "a job of the old form still sends its message, under the name of the Card" do
+    old = %{command: :report_delay, card: @card, fingerprint: "#{@card}:delay:42", text: @text}
+
+    Flow.with_flow(fn ->
+      assert ObanUniqueJob.enqueue(old, "A test enqueues it.") == :ok
+      assert %{success: 1} = Oban.drain_queue(queue: :default)
+    end)
+
+    assert_received {:alert_flow_got,
+                     %{"subject" => "Conductor needs you: conductor#7", "text" => text}}
+
+    assert "Read the last comment of the Card.\n\n" <> _rest = text
+  end
+
+  test "the email that the TechLead does not answer links each Card of the list, and no page of the TechLead" do
+    params = %{
+      card: "tech-lead",
+      act: "Look.",
+      title: "it is gone",
+      text: "Unread:\n\n1. conductor#7 CI failed."
+    }
+
+    Flow.with_flow(fn -> assert ReportDelay.run(Scope.system(), params) == :ok end)
+
+    assert_received {:alert_flow_got, %{"text" => text}}
+    assert text == "Look.\n\nUnread:\n\n1. conductor#7 (#{GitHost.card_link(@card)}) CI failed."
   end
 
   test "an Engineer's Scope may not report a Delay, and sends nothing" do

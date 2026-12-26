@@ -26,7 +26,7 @@ defmodule Conductor.Runtime.ObanUniqueJob do
 
   It owns Oban's jobs table, `oban_jobs` (guides/architecture/capacity.md, rule 3). Its jobs name a Card, or another
   key that is no Card: `roadmap` (the Command that redraws the roadmap), the Account of the Command that writes the
-  settings of a grant, or a capacity signal (the message to the Owner of a crossing, conductor#669).
+  settings of a grant, or `tech-lead` (its start, its to-do list, and the email that says that it does not answer).
 
   **Bound:** the jobs of the open Cards, and the jobs of the last 30 days that name no Card. On Fri 2026-12-04 one Card
   had at most 15 jobs (54 keys, 426 jobs, in 4 days), and the keys that are not Cards gave about 25 jobs a day. So
@@ -81,6 +81,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
   did nothing. A fix Command gets its fingerprint here, the Fingerprinter's hash of its name and of the params that its
   module declares as its input (`Fingerprinter.key/2`, conductor#574), so it runs once for each input: the
   CommandPicker cannot hash, as Lynx models no SHA-256.
+
+  A Command with `once_in` seconds, such as the email to the Owner, is dropped only for that time after a job of the
+  same Card, Command and fingerprint (conductor#782). After it, the same Command runs again.
   """
   @spec enqueue(command(), binary()) :: :ok | :dropped
   def enqueue(%{command: _command, card: _card, fingerprint: _fingerprint} = command, reason)
@@ -90,7 +93,9 @@ defmodule Conductor.Runtime.ObanUniqueJob do
       | fingerprint: Fingerprinter.key(command, CommandModules.inputs(command.command))
     }
 
-    {:ok, job} = Oban.insert(new(put_in(command[:reason], reason)))
+    unique = [period: command[:once_in] || :infinity]
+    {:ok, job} = Oban.insert(new(put_in(command[:reason], reason), unique: unique))
+
     if job.conflict?, do: :dropped, else: :ok
   end
 

@@ -37,8 +37,8 @@ defmodule Conductor.Core.CommandPicker do
   a Card's Engineer stops while its work goes on (conductor#202). `close/1` picks the close of an Epic when the merge
   of a Card of the Epic meets it (conductor#201). `start_tech_lead/1` picks the start of the TechLead when its session
   is missing (conductor#291). `tell_tech_lead/1` picks the typing of the TechLead's to-do list when it got
-  a new item that needs the TechLead to act (conductor#275, conductor#446). `over_budget/1` picks the message to the
-  Owner of each capacity signal that crossed its budget (conductor#669).
+  a new item that needs the TechLead to act (conductor#275, conductor#446). Only `show/1` picks a message to the Owner, and only for what the
+  Owner ends (conductor#782).
 
   Each Command name comes from the one list of `Conductor.Core.CommandNames`. The laws of
   `test/laws/support/command_picker_laws.ex` hold for this code for every Event, and Lean checks their proofs
@@ -84,8 +84,14 @@ defmodule Conductor.Core.CommandPicker do
           optional(:listed) => [binary()],
           optional(:scenarios) => binary() | nil,
           optional(:fix) => true,
-          optional(:again) => binary()
+          optional(:again) => binary(),
+          optional(:act) => binary(),
+          optional(:title) => binary() | nil,
+          optional(:once_in) => pos_integer()
         }
+
+  # The seconds in which the same act of one Card sends the Owner one email (conductor#782).
+  @once_in 24 * 3600
 
   # The Command names this module picks, each read from the one list when the module compiles.
   @start_engineer CommandNames.name!(:start_engineer)
@@ -465,13 +471,15 @@ defmodule Conductor.Core.CommandPicker do
   The Command for `event`, a change of a Card's open Stop that the Owner must see (conductor#83):
 
   - `:delayed` of a Stop that the Owner ends (`ender` is `owner`, `Conductor.Core.Stops.ender/1`, conductor#650):
-    `:report_delay`, which sends the Owner the Event's comment as one message. Its fingerprint is
-    `<card>:delay:<stop id>`, so each Stop gives one Delay at most. A Delay of any other ender alerts no one by email:
+    `:report_delay`, which sends the Owner one email whose first line is the one act of the Owner (`:act`,
+    `Conductor.Core.Stops.act/2`), with the Event's comment. Its fingerprint is `<card>:act:<act>`, and
+    ObanUniqueJob drops a repeat for 24 hours (`:once_in`, conductor#782). So a Card that changes and still waits on the
+    same act sends no second email, and a new question sends its own. A Delay of any other ender alerts no one by email:
     it stays on the TechLead's to-do list, which a machine's Delay makes the TechLead read
     (`Conductor.Core.Stops.needs_action?/1`).
-  - `:not_acknowledged`: `:report_delay` with the Event's comment, for a Wait that the TechLead did not see in time
-    (conductor#275). Its fingerprint is `<card>:not-acknowledged:<stop id>`, so it alerts once, and the Stop's own
-    Delay later alerts again.
+  - `:not_acknowledged`: `:report_delay` with the Event's act and comment, for the items that the TechLead did not see in
+    time (conductor#275). Its key is `tech-lead`, which is no Card, and its fingerprint is
+    `tech-lead:not-acknowledged:<time>`. `Conductor.Core.ToDoReads` gives one such Event in 6 hours at most.
   - `:shown` of a `logged-out` Stop that Conductor ends (conductor#564): `:restart_engineer`, whose start writes the
     Claude login again. Its fingerprint is `<card>:logged-out:<stop id>`, so each Stop gives one restart at most, and
     a login that fails again after it gives a Stop that the TechLead ends, with no restart.
@@ -484,24 +492,43 @@ defmodule Conductor.Core.CommandPicker do
   @spec show(StopChanged.t()) :: [command()]
   def show(%StopChanged{
         card: card,
-        stop: stop,
         change: :delayed,
         ender: "owner",
+        act: act,
+        title: title,
         comment: comment
       }),
       do: [
-        %{command: @report_delay, card: card, fingerprint: "#{card}:delay:#{stop}", text: comment}
+        %{
+          command: @report_delay,
+          card: card,
+          fingerprint: "#{card}:act:#{act}",
+          once_in: @once_in,
+          act: act,
+          title: title,
+          text: comment
+        }
       ]
 
-  def show(%StopChanged{card: card, stop: stop, change: :not_acknowledged, comment: comment}),
-    do: [
-      %{
-        command: @report_delay,
+  def show(%StopChanged{
         card: card,
-        fingerprint: "#{card}:not-acknowledged:#{stop}",
-        text: comment
-      }
-    ]
+        change: :not_acknowledged,
+        ender: "owner",
+        at: at,
+        act: act,
+        title: title,
+        comment: comment
+      }),
+      do: [
+        %{
+          command: @report_delay,
+          card: card,
+          fingerprint: "#{card}:not-acknowledged:#{at}",
+          act: act,
+          title: title,
+          text: comment
+        }
+      ]
 
   def show(%StopChanged{
         card: card,
@@ -513,29 +540,6 @@ defmodule Conductor.Core.CommandPicker do
       do: [%{command: @restart_engineer, card: card, fingerprint: "#{card}:logged-out:#{stop}"}]
 
   def show(%StopChanged{}), do: []
-
-  @doc """
-  The Commands for `event`, a `CapacityChanged` Event (conductor#669): `:report_delay` for each capacity signal that
-  crossed its budget, with the text of the message to the Owner. Its key is the name of the signal, which is no Card, and
-  its fingerprint is `<signal>:over:<time of the crossing>`, so each crossing gives one message. A signal near its budget
-  gives no Command: it stays on the TechLead's to-do list. `pick/1` does not call it, so the laws of `pick/1` stay as
-  they are.
-  """
-  @spec over_budget(%{
-          required(:crossed) => [%{signal: binary(), text: binary(), at: integer()}],
-          optional(atom()) => term()
-        }) :: [command()]
-  def over_budget(%{crossed: crossed}),
-    do:
-      for(
-        %{signal: signal, text: text, at: at} <- crossed,
-        do: %{
-          command: @report_delay,
-          card: signal,
-          fingerprint: "#{signal}:over:#{at}",
-          text: text
-        }
-      )
 
   @doc """
   `commands` with the Card text and the Epic of their Card from `event`, which holds them from the Facts

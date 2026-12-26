@@ -199,7 +199,7 @@ defmodule Conductor.Features.Conductor275Test do
   defthen ~r/^its Delay alert says "The TechLead did not see this"\z/, _, %{card: card} do
     assert [comment] = delay_comments(card)
     assert comment =~ "The TechLead did not see this"
-    assert comment =~ "The Owner must act"
+    assert comment =~ "Look at the TechLead's session"
     refute "Delay" in Fake.labels(card)
 
     # The next pass alerts the Owner no second time.

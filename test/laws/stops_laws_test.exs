@@ -71,6 +71,7 @@ defmodule Conductor.Laws.StopsTest do
   use ExUnitProperties
 
   alias Conductor.Core.Approval
+  alias Conductor.Core.Capacity.Crossings
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Events.BuildQueue
@@ -234,6 +235,39 @@ defmodule Conductor.Laws.StopsTest do
       emails = for %{command: :report_delay} <- CommandPicker.show(event), do: :email
       assert emails == if(ender == "owner", do: [:email], else: []), seen
       assert Stops.alert(stop) =~ "The Owner must act." == (ender == "owner"), seen
+    end
+  end
+
+  #   Rule: Only the Actor who ends a capacity signal hears of it (conductor#782)
+  #     Given any capacity signals, near their budget, past it, with no data or healthy
+  #     When the to-do lists and the Events read them
+  #     Then only the TechLead's list holds them, each needs the TechLead to act, and no Event of them asks for an email
+  property "only the TechLead hears of a capacity signal" do
+    check all(
+            values <- list_of(float(min: 0.0, max: 120.0), max_length: 5),
+            missing <- list_of(member_of(["a", "b"]), max_length: 2),
+            max_runs: LawCases.max_runs(1_000)
+          ) do
+      signals =
+        for {value, n} <- Enum.with_index(values),
+            do: %{id: "server disk #{n}", kind: :disk, samples: [{1_798_227_000, value}]}
+
+      {kept, events} = Crossings.put(%{}, %{signals: signals, missing: missing})
+
+      assert ToDo.capacity(kept, :owner) == []
+      items = ToDo.capacity(kept, :tech_lead)
+
+      assert length(items) ==
+               Enum.count(values, &(&1 >= 85 * 0.8)) + length(Enum.uniq(missing)),
+             inspect(kept)
+
+      for item <- items do
+        assert Stops.ender(item) == "tech-lead", inspect(item)
+        assert Stops.needs_action?(item), inspect(item)
+      end
+
+      # The EventBus hands an Event of this one field to the subscribers only.
+      for event <- events, do: assert(Map.keys(Map.from_struct(event)) == [:shown])
     end
   end
 

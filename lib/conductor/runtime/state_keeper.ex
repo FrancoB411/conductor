@@ -67,8 +67,8 @@ defmodule Conductor.Runtime.StateKeeper do
   of Deploy sends it at each of its passes, so after a restart the next pass gives it again. From each `SensorRead`
   Fact the helper counts the failed reads in a row of each pull Sensor, in memory only, and puts each Sensor with two
   or more first on the Owner's list, as unreachable (conductor#205). From each `CapacityRead` Fact the helper keeps the
-  state of each capacity signal, in memory only, for the two lists, and gives the `CapacityChanged` Event of a list that
-  changed or a signal that crossed its budget (conductor#669). From each `CiJobs` Fact the helper keeps the runs of CI of
+  state of each capacity signal, in memory only, for the TechLead's list, and gives the `CapacityChanged` Event of a list
+  that changed (conductor#669). From each `CiJobs` Fact the helper keeps the runs of CI of
   the last 7 days, in memory only, and the state of each signal of CI in the same way (conductor#670).
 
   It keeps the newest unsigned comments Fact of each Card, in memory only, through the same helper, which puts each
@@ -127,8 +127,8 @@ defmodule Conductor.Runtime.StateKeeper do
   It follows the TechLead's to-do list in the TechLead's session through its helper `StateKeeper.StopRecorder`
   (conductor#275): at a Clock Fact at which the list changed and the TechLead is between turns, it publishes a
   `ToDoChanged` Event, from which the CommandPicker picks `TellTechLead`. It records each list that the TechLead read
-  in the Action log of the key `tech-lead`, and publishes a `StopChanged` Event (`:not_acknowledged`) for each Wait that
-  the TechLead did not see in time. It keeps what it knows in memory only.
+  in the Action log of the key `tech-lead`, and publishes one `StopChanged` Event (`:not_acknowledged`) for the
+  items that the TechLead did not see in time (conductor#782). It keeps what it knows in memory only.
 
   It serves what the Progress page shows and only it knows (conductor#182), through its helper
   `StateKeeper.StopRecorder` and that helper's `StateKeeper.ProgressView`: the lane of each active Engineer (`lanes/0`), the roadmap graph of the newest
@@ -774,6 +774,7 @@ defmodule Conductor.Runtime.StateKeeper do
   @impl true
   def handle_continue({:stops, fact}, state) do
     {stops, events} = StopRecorder.update(state.stops, fact, state.cards, state.turns.queue)
+    events = StopRecorder.titled(events, state.cards, state.dependencies)
     publish_all(events)
     {:noreply, %{state | stops: stops, cards: CardMarks.mark_jobs(state.cards, events)}}
   end

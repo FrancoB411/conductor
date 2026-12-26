@@ -164,6 +164,9 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @typedoc "One lane of the Progress page (conductor#182)."
   @type lane :: ProgressView.lane()
 
+  @doc "The title of a Card (`StateKeeper.ProgressView.title/3`)."
+  defdelegate title(card, facts, dependencies), to: ProgressView
+
   @doc "The lanes of the Progress page (`StateKeeper.ProgressView.lanes/4`)."
   defdelegate lanes(cards, engineers, dependencies, now), to: ProgressView
 
