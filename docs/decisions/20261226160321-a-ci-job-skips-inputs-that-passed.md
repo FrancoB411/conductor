@@ -27,7 +27,7 @@ Rejected alternatives:
   base.
 - **A shorter list of inputs for each job.** Only 11 of 99 merges touched no input of `laws`, and a wrong list hides a bug.
 - **Upgrade the CI runner first.** A newer runner keeps the entries of each branch apart. That upgrade is a Card of
-  Dendral-Platform, and it does not hold this one up.
+  the repo that runs the CI runner, and it does not hold this one up.
 
 ## Consequences
 

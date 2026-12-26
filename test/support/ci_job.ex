@@ -89,7 +89,7 @@ defmodule Conductor.CiJob do
   end
 
   defp cache("actions/cache/restore@v3", step, state, cache), do: restore(step, state, cache)
-  defp cache("actions/cache/save@v3", step, state, cache), do: save(step, state, cache)
+  defp cache("actions/cache/save@v4.1.2", step, state, cache), do: save(step, state, cache)
   defp cache(_uses, _step, state, _cache), do: state
 
   defp shell(step, state, opts) do

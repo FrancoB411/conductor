@@ -104,11 +104,36 @@ defmodule Conductor.JobInputsTest do
   end
 
   test "the text files are those of the step Code changed? of each skippable job" do
-    # <<36>> is the dollar sign.
+    paths =
+      ~w(a.md lib/a.md a.mdx guides/a.svg lib/guides/a docs/a LICENSE LICENSE.txt lib/LICENSE lib/a.ex)
+
     for job <- jobs() do
-      step = job |> PrQa.step!("Code changed?") |> String.replace(<<36>>, "END")
-      assert step =~ ~S"grep -qvE '(\.mdEND|^guides/|^docs/|^LICENSEEND)'"
+      step = PrQa.step!(job, "Code changed?")
+      [_grep, pattern] = Regex.run(~r/grep -qvE '([^']+)'/, step)
+      text = Regex.compile!(pattern)
+
+      for path <- paths do
+        same? = key(%{"mix.exs" => "1", path => "1"}) == key(%{"mix.exs" => "1", path => "2"})
+        assert same? == (path =~ text), "#{job}: #{path}"
+      end
     end
+  end
+
+  test "a job with no name or no image gets no key", %{tmp_dir: tmp} do
+    output = Path.join(tmp, "github_output")
+    env = [{"GITHUB_JOB", "laws"}, {"IMAGE", @image}, {"GITHUB_OUTPUT", output}, {"INPUTS", nil}]
+    args = ["-r", "scripts/job_inputs.exs", "-e", "Conductor.JobInputs.main()"]
+
+    for name <- ["GITHUB_JOB", "IMAGE"], missing <- [nil, ""] do
+      env = List.keyreplace(env, name, 0, {name, missing})
+      {out, code} = System.cmd("elixir", args, env: env, stderr_to_stdout: true)
+      assert code != 0
+      assert out =~ "the environment variable #{name} is not set"
+      refute File.exists?(output)
+    end
+
+    assert {_out, 0} = System.cmd("elixir", args, env: env, stderr_to_stdout: true)
+    assert File.read!(output) =~ ~r/\Akey=passed-laws-[0-9a-f]{64}\n\z/
   end
 
   test "each file of the list of law-mutants, and each tool version, changes its key", %{
@@ -139,7 +164,7 @@ defmodule Conductor.JobInputsTest do
 
     for job <- jobs() do
       # The record comes last: no step after it can turn the job red.
-      assert List.last(PrQa.steps!(job))["uses"] == "actions/cache/save@v3"
+      assert List.last(PrQa.steps!(job))["uses"] == "actions/cache/save@v4.1.2"
       # A step that may fail with no red job would leave a record.
       refute Enum.any?(PrQa.steps!(job), & &1["continue-on-error"])
 

@@ -16,8 +16,9 @@ defmodule Conductor.JobInputs do
   It reads `GITHUB_JOB` and `IMAGE`. `INPUTS` may hold a shorter list, with a space between two paths: a folder ends in
   "/". It writes `key=<key>` to the file `GITHUB_OUTPUT`.
 
-  **Bound:** one record of about 100 bytes for each job and key, in the CI cache. **Remover:** the cache server of the
-  CI runner deletes a record 7 days after its last use, and at most 30 days after the job wrote it.
+  **Bound:** one record of about 320 bytes for each job and key, in the CI cache: at most 4 records for each run of
+  PR QA, so 1,000 runs leave at most 1.3 MB. **Remover:** the cache server of the CI runner deletes a record 7 days
+  after its last use, and at most 30 days after the job wrote it.
   """
 
   # The text files of the step "Code changed?" of pr-qa.yml.

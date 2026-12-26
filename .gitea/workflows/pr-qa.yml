@@ -254,13 +254,15 @@ jobs:
 
       # The record of a green job. These two steps are the last ones and have no status call in their if. So the runner
       # skips them when a step before them failed, or when the run is cancelled.
+      # v4.1.2 and not v3: the save step of v3 holds the CI place 3 minutes after it saved. From v4.2.0 on, the action uses
+      # a newer cache protocol.
       - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: These inputs passed
         run: |
           mkdir -p ~/passed-inputs
           echo "run $GITHUB_RUN_ID, commit $GITHUB_SHA" > ~/passed-inputs/run
       - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v3
+        uses: actions/cache/save@v4.1.2
         with:
           path: ~/passed-inputs
           key: ${{ steps.inputs.outputs.key }}
@@ -436,13 +438,15 @@ jobs:
 
       # The record of a green job. These two steps are the last ones and have no status call in their if. So the runner
       # skips them when a step before them failed, or when the run is cancelled.
+      # v4.1.2 and not v3: the save step of v3 holds the CI place 3 minutes after it saved. From v4.2.0 on, the action uses
+      # a newer cache protocol.
       - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: These inputs passed
         run: |
           mkdir -p ~/passed-inputs
           echo "run $GITHUB_RUN_ID, commit $GITHUB_SHA" > ~/passed-inputs/run
       - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v3
+        uses: actions/cache/save@v4.1.2
         with:
           path: ~/passed-inputs
           key: ${{ steps.inputs.outputs.key }}
@@ -715,13 +719,15 @@ jobs:
 
       # The record of a green job. These two steps are the last ones and have no status call in their if. So the runner
       # skips them when a step before them failed, or when the run is cancelled.
+      # v4.1.2 and not v3: the save step of v3 holds the CI place 3 minutes after it saved. From v4.2.0 on, the action uses
+      # a newer cache protocol.
       - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: These inputs passed
         run: |
           mkdir -p ~/passed-inputs
           echo "run $GITHUB_RUN_ID, commit $GITHUB_SHA" > ~/passed-inputs/run
       - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v3
+        uses: actions/cache/save@v4.1.2
         with:
           path: ~/passed-inputs
           key: ${{ steps.inputs.outputs.key }}
@@ -878,13 +884,15 @@ jobs:
 
       # The record of a green job. These two steps are the last ones and have no status call in their if. So the runner
       # skips them when a step before them failed, or when the run is cancelled.
+      # v4.1.2 and not v3: the save step of v3 holds the CI place 3 minutes after it saved. From v4.2.0 on, the action uses
+      # a newer cache protocol.
       - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: These inputs passed
         run: |
           mkdir -p ~/passed-inputs
           echo "run $GITHUB_RUN_ID, commit $GITHUB_SHA" > ~/passed-inputs/run
       - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v3
+        uses: actions/cache/save@v4.1.2
         with:
           path: ~/passed-inputs
           key: ${{ steps.inputs.outputs.key }}
