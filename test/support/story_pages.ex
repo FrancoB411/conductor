@@ -19,7 +19,8 @@ defmodule Conductor.StoryPages do
   The code of a state on a story page lists its attributes in the order of their atoms. The VM makes an atom when it
   first loads a module that names it. Without this load, the test that runs first decides the order. Then the code of
   a state such as `top_bar` public changes from run to run (conductor#582). After it, the order changes only with
-  the code.
+  the code. A map inside an attribute, such as `info` of `measure`, needs no such order: `save/0` prints its keys
+  sorted.
   """
   def load_modules do
     for module <- Enum.sort(Application.spec(:conductor, :modules)),
@@ -31,8 +32,30 @@ defmodule Conductor.StoryPages do
   @doc "The folder of the saved pages."
   def out, do: Path.expand("../visual/out/stories", __DIR__)
 
-  @doc "Saves every story page and every state into `out/0`, and returns the index that it writes there."
+  @doc """
+  Saves every story page and every state into `out/0`, and returns the index that it writes there.
+
+  The code of each state prints the keys of each map sorted. The VM keeps them in the order in which it made their
+  atoms, so a new module with no change of the page changed the pictures of `measure` and `measure_info`
+  (conductor#670).
+  """
   def save do
+    inspect_fun = Inspect.Opts.default_inspect_fun()
+    Inspect.Opts.default_inspect_fun(&inspect_sorted/2)
+
+    try do
+      save_pages()
+    after
+      Inspect.Opts.default_inspect_fun(inspect_fun)
+    end
+  end
+
+  defp inspect_sorted(term, opts) do
+    custom = Keyword.put(opts.custom_options, :sort_maps, true)
+    Inspect.inspect(term, %{opts | custom_options: custom})
+  end
+
+  defp save_pages do
     File.rm_rf!(out())
 
     stories =
