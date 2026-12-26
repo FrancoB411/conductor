@@ -9,6 +9,9 @@ defmodule Conductor.Core.Capacity.Crossings do
   alias Conductor.Core.Capacity
   alias Conductor.Core.Events.CapacityChanged
 
+  # The kinds of CI whose values are minutes (conductor#670).
+  @in_minutes [:ci_queue, :ci_job, :ci_learned]
+
   @typedoc """
   What the StateKeeper keeps of each signal, by its name: its state, its line for a to-do list, and the time in Unix
   seconds of the message to the Owner while the signal is `:over`: nil for none, `:unknown` while no read told it. A
@@ -119,9 +122,9 @@ defmodule Conductor.Core.Capacity.Crossings do
   defp still_told(signal, told), do: if(fell_back_at(signal, told), do: nil, else: told)
 
   # The time of the first sample after the message at `told` that fell back: nil for none, or for no message.
-  defp fell_back_at(%{kind: kind, samples: samples}, told) when is_integer(told) do
+  defp fell_back_at(%{samples: samples} = signal, told) when is_integer(told) do
     Enum.find_value(samples, fn {at, value} ->
-      if at > told and Capacity.fell_back?(kind, value), do: at
+      if at > told and Capacity.fell_back?(signal, value), do: at
     end)
   end
 
@@ -138,9 +141,14 @@ defmodule Conductor.Core.Capacity.Crossings do
         "The Progress page shows the signal until it falls back."
 
   # The line of a signal, such as "server disk / at 66% of 85% (78% of budget), reaches 85% in about 18 hours".
+  defp words(%{kind: :ci_idle} = signal) do
+    {_at, value} = Capacity.newest(signal)
+    "a CI job waits #{trunc(value)} minutes and the runner runs nothing"
+  end
+
   defp words(%{id: id, kind: kind} = signal) do
     {_at, value} = Capacity.newest(signal)
-    budget = Capacity.budget(kind)
+    budget = Capacity.budget(signal)
 
     "#{id} at #{amount(kind, value)} of #{amount(kind, budget)}#{unit(kind)} " <>
       "(#{round(value / budget * 100)}% of budget)" <>
@@ -148,7 +156,12 @@ defmodule Conductor.Core.Capacity.Crossings do
   end
 
   defp amount(:load, value), do: "#{Float.round(value / 1, 2)}"
+  defp amount(kind, value) when kind in @in_minutes, do: duration(round(value * 60))
   defp amount(_percent, value), do: "#{round(value)}%"
+
+  defp duration(seconds) when seconds < 60, do: "#{seconds} s"
+  defp duration(seconds) when rem(seconds, 60) == 0, do: "#{div(seconds, 60)} min"
+  defp duration(seconds), do: "#{div(seconds, 60)} min #{rem(seconds, 60)} s"
 
   defp unit(:load), do: " per CPU thread"
   defp unit(_percent), do: ""

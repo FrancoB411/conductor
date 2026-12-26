@@ -110,6 +110,7 @@ defmodule Conductor.Core.ToDo do
   @sensor_names %{
     board: "Board",
     capacity: "Capacity",
+    ci: "CI",
     ci_log: "CILog",
     engineers: "Engineers",
     git_host: "GitHost",

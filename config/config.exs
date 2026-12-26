@@ -60,6 +60,9 @@ config :conductor, Conductor.Runtime.Poller,
   measures_retry: 30_000,
   # The Capacity Sensor reads every 10 minutes (conductor#669).
   capacity_every: 600_000,
+  # The CI Sensor reads every 10 minutes, and stops a read that runs past 5 seconds (conductor#670).
+  ci_every: 600_000,
+  ci_timeout: 5_000,
   timeout: 60_000
 
 # The login watch (conductor#564) waits 500 ms after an event of the login file. So the events of one write give one
@@ -165,9 +168,35 @@ config :conductor, Conductor.Core.Stops,
 
 # The budget of each capacity signal (conductor#669): the one list. The Owner changes a value here. Each is a percentage,
 # but `load` is the 15-minute load of a machine for each of its CPU threads. `container` is the memory of a container, of
-# its own limit. Conductor warns the TechLead at 80% of a budget, and tells the Owner past it.
+# its own limit. `ci_queue` and `ci_idle` are minutes (conductor#670): the 90th percentile of the queue wait of the CI
+# jobs, and how long a CI job waits while the runner runs nothing. Conductor tells the Owner past a budget.
+#
+# `levels` is the one place of the warning levels: the shares of a budget at which a warning of the TechLead starts
+# (`warn`) and under which it ends (`until`). A kind that is not named has the `default` level. `ci_learned` is the
+# learned budget of a CI job, 1.25 times its usual run time: a job that does not change is at 80% of it, so it warns
+# later. A run time under `least`, in minutes, gives no warning.
 config :conductor, Conductor.Core.Capacity,
-  budgets: %{memory: 85, swap: 50, disk: 85, load: 1.5, container: 90}
+  budgets: %{
+    memory: 85,
+    swap: 50,
+    disk: 85,
+    load: 1.5,
+    container: 90,
+    ci_queue: 5,
+    ci_idle: 30
+  },
+  levels: %{
+    default: %{warn: 0.8, until: 0.75},
+    ci_idle: %{warn: 10 / 30, until: 10 / 30},
+    ci_learned: %{warn: 0.9, until: 0.85, least: 1}
+  }
+
+# The fixed budget of the run time of a CI job, in minutes, by its workflow and its name (conductor#670). Every other
+# job gets a learned budget (`Conductor.Core.CiCatalog`). `PR QA / e2e-2` has no fixed budget yet: on 2026-12-25 the
+# 90th percentile of its last 50 green runs was 13 min 53 s, past the 8 minutes that it should have. The Card that makes
+# it faster adds it here.
+config :conductor, Conductor.Core.CiCatalog,
+  jobs: %{"PR QA / laws" => 5, "PR QA / suite" => 8, "PR QA / e2e-1" => 8}
 
 # The HTTP API of the store of the machine metrics on this machine (priv/systemd/conductor-metrics.service, conductor#668).
 config :conductor, Conductor.Adapters.MetricsStore, url: "http://localhost:8428/api/v1"

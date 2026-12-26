@@ -291,6 +291,46 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
     post_status(card, context, "failure", "/#{org}/#{repo}/actions/runs/1/jobs/#{job}")
   end
 
+  @doc """
+  The run `id` of the workflow file `file` in `repo`, which started at `at`, in Unix seconds, with `jobs` (conductor#670).
+  Each job has a `name`. One that ran has `wait`, the seconds from the start of the run to its own start, and `took`, its
+  run time. Else it has the `status` that Gitea names, such as `queued`. The same `id` again replaces the run.
+  """
+  @spec ci_run(String.t(), pos_integer(), String.t(), integer(), [map()]) :: :ok
+  def ci_run(repo, id, file, at, jobs) do
+    jobs = Enum.map(jobs, &ci_job(&1, id, at))
+    over? = Enum.all?(jobs, &(&1["status"] == "completed"))
+
+    run = %{
+      "id" => id,
+      "path" => "#{file}@refs/heads/master",
+      "status" => if(over?, do: "completed", else: "in_progress"),
+      "created_at" => iso(at)
+    }
+
+    update(&{:ok, Answers.put_ci_run(&1, repo, run, jobs)})
+  end
+
+  # Gitea writes the time 0 for a job that did not start or end.
+  defp ci_job(%{name: name} = job, run, at) do
+    {started, ended} =
+      if job[:took], do: {at + job.wait, at + job.wait + job.took}, else: {job[:started] || 0, 0}
+
+    %{
+      "id" => run * 100 + :erlang.phash2(name, 100),
+      "run_id" => run,
+      "run_attempt" => Map.get(job, :attempt, 1),
+      "name" => name,
+      "status" => Map.get(job, :status, "completed"),
+      "conclusion" => Map.get(job, :conclusion, if(job[:took], do: "success")),
+      "created_at" => iso(at),
+      "started_at" => iso(started),
+      "completed_at" => iso(ended)
+    }
+  end
+
+  defp iso(at), do: at |> DateTime.from_unix!() |> DateTime.to_iso8601()
+
   @doc "How many times Conductor read the log of a CI job in the Card's repo (conductor#674)."
   @spec log_reads(String.t()) :: non_neg_integer()
   def log_reads(card), do: read(&Answers.log_reads(&1, card))
@@ -384,13 +424,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def fail_after(card, route, n, kind),
     do: update(&{:ok, Answers.put_fault(&1, card, route, {:after, n, kind})})
 
+  @doc "The next call of `route` about `repo` fails, once, as `fail/3` does (conductor#670)."
+  @spec fail_repo(String.t(), atom(), 500 | 404) :: :ok
+  def fail_repo(repo, route, kind), do: fail(repo <> "#0", route, kind)
+
   @doc "The failure on demand that still waits for a call of `route` about the Card, or nil."
   @spec fault(String.t(), atom()) :: term()
   def fault(card, route), do: read(&Answers.fault(&1, card, route))
 
   @doc """
   The next call of `route` about the whole Board fails, once, as `fail/3` does: `route` is `:projects`, `:columns` or
-  `:column_issues`.
+  `:column_issues`, or `:org_repos`.
   """
   @spec fail_board(atom(), 500 | 404) :: :ok
   def fail_board(route, kind), do: update(&{:ok, Answers.put_board_fault(&1, route, kind)})

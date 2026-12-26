@@ -51,6 +51,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @behaviour Conductor.Adapters.GitHost
 
   alias Conductor.Adapters.GitHost
+  alias Conductor.Adapters.GitHost.Gitea.Actions
   alias Conductor.Adapters.GitHost.Gitea.Workflows
 
   # The folder of the CI files of a repo (conductor#122).
@@ -1129,6 +1130,60 @@ defmodule Conductor.Adapters.GitHost.Gitea do
          do: answer("#{actions}/jobs/#{job}/logs", decode_body: false)
   end
 
+  @impl true
+  @doc """
+  Runs of Gitea Actions of each repo of the org that runs Actions (conductor#670): one list of the repos, then for each
+  repo the newest page of its runs, and the page that holds the run after the `held` newest ones. Gitea lists the runs of
+  a repo newest first. (It lists the jobs of a repo oldest first, so this read goes from the run to its jobs.)
+  """
+  @spec ci_runs(%{String.t() => pos_integer()}) ::
+          {:ok, [Conductor.Adapters.GitHost.ci_run()]} | {:error, term()}
+  def ci_runs(held) do
+    with {:ok, repos} <- all("/api/v1/orgs/#{setting(:org)}/repos"),
+         repos = Enum.filter(repos, &Actions.on?/1),
+         {:ok, runs} <- GitHost.read_each(repos, &repo_runs(&1, Map.get(held, &1["name"], 0))),
+         do: {:ok, Enum.concat(runs)}
+  end
+
+  defp repo_runs(%{"name" => name} = repo, held) do
+    path = "/api/v1/repos/#{setting(:org)}/#{name}/actions/runs"
+    size = page_size()
+
+    with {:ok, pages} <-
+           GitHost.read_each(
+             Enum.uniq([1, div(held, size) + 1]),
+             &get(path, limit: size, page: &1, exclude_pull_requests: true)
+           ),
+         do:
+           {:ok,
+            for(
+              %{"workflow_runs" => runs} <- pages,
+              run <- runs || [],
+              do: Actions.run(repo, run)
+            )}
+  end
+
+  @impl true
+  @doc "The jobs of the run `run` (conductor#670). A run that a person deleted answers 404, and has none."
+  @spec ci_jobs(Conductor.Adapters.GitHost.ci_run()) ::
+          {:ok, [Conductor.Adapters.GitHost.ci_job()]} | {:error, term()}
+  def ci_jobs(%{repo: repo, id: id}) do
+    path = "/api/v1/repos/#{setting(:org)}/#{repo}/actions/runs/#{id}/jobs"
+
+    case get(path, limit: page_size()) do
+      {:ok, %{"jobs" => jobs}} -> {:ok, Enum.map(jobs || [], &Actions.job/1)}
+      {:error, "Gitea answered 404" <> _} -> {:ok, []}
+      error -> error
+    end
+  end
+
+  @impl true
+  @doc "The workflow of the CI file `file` on `branch` of `repo` (`Conductor.Adapters.GitHost.Gitea.Workflows.needs/2`)."
+  def ci_workflow(%{repo: repo, branch: branch, file: file}) do
+    with {:ok, %{text: text}} <- file(repo, branch, "#{@workflows}/#{file}"),
+         do: {:ok, Workflows.needs(file, text)}
+  end
+
   # The body of a Gitea answer, read with the Req options `options`: `decode_body: false` gives a text that is no JSON,
   # such as the log of a job. No answer at all is an error too.
   defp answer(path, options) do
@@ -1520,8 +1575,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     headers = if key = setting(token), do: [authorization: "token #{key}"], else: []
 
     [base_url: setting(:url), retry: false, headers: headers ++ public_host()]
-    |> Keyword.merge(setting(:req_options) || [])
     |> Req.new()
+    |> Req.merge(setting(:req_options) || [])
   end
 
   # The public host of Gitea and its scheme, for each request (conductor#505). Conductor calls Gitea at `url`, which
@@ -1548,5 +1603,5 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     {repo, String.to_integer(number)}
   end
 
-  defp setting(key), do: :conductor |> Application.get_env(__MODULE__, []) |> Keyword.get(key)
+  defp setting(key), do: Application.get_env(:conductor, __MODULE__, [])[key]
 end

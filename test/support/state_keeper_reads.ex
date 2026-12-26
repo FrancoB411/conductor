@@ -42,6 +42,21 @@ defmodule Conductor.StateKeeperReads do
   @spec sensor_reads() :: %{atom() => %{failures: non_neg_integer(), result: atom()}}
   def sensor_reads, do: :sys.get_state(@state_keeper).stops.sensors
 
+  @doc "The runs of CI that the StateKeeper keeps, the newest first (conductor#670)."
+  @spec ci_runs() :: [map()]
+  def ci_runs, do: :sys.get_state(@state_keeper).stops.ci.runs
+
+  @doc "The items of the capacity signals on the to-do list of `role` (conductor#669, conductor#670)."
+  @spec capacity_items(:owner | :tech_lead) :: [map()]
+  def capacity_items(role) do
+    {:ok, items} = GenServer.call(@state_keeper, {:to_do, role})
+    for %{cause: "capacity"} = item <- items, do: item
+  end
+
+  @doc "The CI catalog of the newest read (conductor#670)."
+  @spec ci_catalog() :: %{String.t() => map()}
+  def ci_catalog, do: :sys.get_state(@state_keeper).stops.ci.catalog
+
   @doc "The state and the line of each capacity signal of the newest `CapacityRead` Fact, by its name (conductor#669)."
   @spec capacity() :: %{String.t() => map()}
   def capacity, do: :sys.get_state(@state_keeper).stops.capacity

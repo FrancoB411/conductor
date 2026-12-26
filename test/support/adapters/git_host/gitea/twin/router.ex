@@ -142,6 +142,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "compare", basehead], "GET"),
     do: {:compare, %{"org" => org, "repo" => repo, "basehead" => basehead}}
 
+  # The runs of Gitea Actions of a repo, newest first (conductor#670).
+  defp match(["api", "v1", "repos", org, repo, "actions", "runs"], "GET"),
+    do: {:repo_runs, %{"org" => org, "repo" => repo}}
+
   # The jobs of a run of Gitea Actions, and the log of one job (conductor#341).
   defp match(["api", "v1", "repos", org, repo, "actions", "runs", run, "jobs"], "GET"),
     do: {:run_jobs, %{"org" => org, "repo" => repo, "run" => run}}

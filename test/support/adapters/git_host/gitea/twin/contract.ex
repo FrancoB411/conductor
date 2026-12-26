@@ -102,6 +102,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     merge: [],
     update_pull: [],
     compare: [["total_commits"]],
+    repo_runs: [["workflow_runs"], ["total_count"]],
     run_jobs: [["jobs"], ["total_count"]],
     job_logs: []
   }

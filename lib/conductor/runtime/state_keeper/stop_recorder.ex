@@ -37,7 +37,8 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   restart each Sensor is reachable until two of its reads fail again.
 
   It also keeps the state of each capacity signal from the newest `CapacityRead` Fact through its helper
-  `StateKeeper.CapacityRecorder` (conductor#669), in memory only.
+  `StateKeeper.CapacityRecorder` (conductor#669), in memory only. Its helper `StateKeeper.CiRecorder` keeps the runs of CI
+  from the `CiJobs` Facts and the state of each signal of CI (conductor#670), in memory only too.
 
   It keeps the state of each running AI session from its hooks through its helper `StateKeeper.SessionStates`
   (conductor#121), which drops a late hook of an older session (conductor#764). At each
@@ -98,7 +99,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
   What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the ids of
   those sessions, the day of
   the last delete, the Card and the id of each open Stop that showed, the time of the last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
-  failed reads in a row of each pull Sensor, the state of each capacity signal, what it knows of the TechLead's list in the TechLead's session, the time of
+  failed reads in a row of each pull Sensor, the state of each capacity signal, what it keeps of CI, what it knows of the TechLead's list in the TechLead's session, the time of
   the Clock Fact before the newest `Engineers` Fact (`engineers_at`), the time of the first Clock Fact since the start
   (`booted_at`, conductor#649), the counts of the refusals that wait for the next Clock Fact (conductor#761), and whether a `BuildOrder` Fact came since the
   start (`ordered?`): the daily delete of the Action log waits for it, so it deletes no log of a Card that the
@@ -116,6 +117,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           scores: ScoreRecorder.t(),
           sensors: ToDoRecorder.sensor_reads(),
           capacity: ToDoRecorder.capacity(),
+          ci: ToDoRecorder.ci(),
           to_do: ToDoRecorder.t(),
           engineers_at: DateTime.t() | nil,
           booted_at: DateTime.t() | nil,
@@ -141,6 +143,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       scores: ScoreRecorder.new(),
       sensors: %{},
       capacity: %{},
+      ci: ToDoRecorder.new_ci(),
       to_do: ToDoRecorder.new(),
       engineers_at: nil,
       booted_at: nil,
@@ -235,6 +238,20 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     {capacity, events} = ToDoRecorder.put_capacity(stops.capacity, fact)
     {%{stops | capacity: capacity}, events}
   end
+
+  @doc """
+  Keeps the runs of `fact`, a `CiJobs` Fact, at the time of the last Clock Fact, and gives the Event of the read, for the
+  StateKeeper to publish (`StateKeeper.CiRecorder.put/3`, conductor#670).
+  """
+  @spec keep_ci(t(), %{required(:ci_runs) => list()}) :: {t(), [struct()]}
+  def keep_ci(stops, fact) do
+    {ci, events} = ToDoRecorder.put_ci(stops.ci, fact, stops.now)
+    {%{stops | ci: ci}, events}
+  end
+
+  @doc "What the CI Sensor must know before a read (`StateKeeper.CiRecorder.held/2`, conductor#670)."
+  @spec ci_held(t()) :: map()
+  def ci_held(stops), do: ToDoRecorder.ci_held(stops.ci, stops.now)
 
   @doc "Keeps the `ReviewScores` Fact `fact` of a Card, for the next Clock Fact (conductor#210)."
   @spec keep_scores(t(), ScoreRecorder.fact()) :: t()

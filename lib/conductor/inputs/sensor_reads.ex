@@ -24,7 +24,8 @@ defmodule Conductor.Inputs.SensorReads do
     conductor_sensor_engineers: :engineers,
     conductor_sensor_git_host: :git_host,
     conductor_sensor_measures: :measures,
-    conductor_sensor_capacity: :capacity
+    conductor_sensor_capacity: :capacity,
+    conductor_sensor_ci: :ci
   }
 
   @doc """

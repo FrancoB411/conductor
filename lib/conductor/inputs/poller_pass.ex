@@ -12,6 +12,8 @@ defmodule Conductor.Inputs.PollerPass do
     conductor#94), every `measures_every` (10 minutes): a period is due once, after its end. Each read first waits
     for the StateKeeper's first Clock Fact, up to 30 seconds (conductor#685). A read that fails runs again at the next
     tick, `measures_retry` later (30 s), until one succeeds (conductor#722).
+  - `:ci`: the CI jobs of every repo of the org (`Sensors.CI.read/0`, conductor#670), every `ci_every` milliseconds, for
+    at most `ci_timeout`.
   - `:capacity`: the capacity signals of the machines (`Sensors.Capacity.read/0`, conductor#669), every `capacity_every`
     (10 minutes).
   - `:clock`: the time (`Sensors.Clock.read/0`), every `clock_every` (1 s), so the StateKeeper records the Stops each
@@ -22,16 +24,8 @@ defmodule Conductor.Inputs.PollerPass do
   telemetry id of its Poller.
   """
 
-  alias Conductor.Inputs.Sensors.Board
-  alias Conductor.Inputs.Sensors.Capacity
-  alias Conductor.Inputs.Sensors.Clock
-  alias Conductor.Inputs.Sensors.Engineers
-  alias Conductor.Inputs.Sensors.GitHost
-  alias Conductor.Inputs.Sensors.Measures.FirstClock
+  alias Conductor.Inputs.SensorRuns
   alias Conductor.Runtime.Poller
-
-  # The longest wait of a Measures read for the StateKeeper's first Clock Fact, in ms (conductor#685).
-  @first_clock_wait 30_000
 
   @doc """
   The Poller of each Sensor, with the interval and the time limit of `config`
@@ -48,8 +42,8 @@ defmodule Conductor.Inputs.PollerPass do
   # The Sensors of this config: the GitHost Sensor reads dependencies only when the config names a roadmap repo.
   defp sensors do
     if Application.get_env(:conductor, :roadmap),
-      do: [:board, :engineers, :git_host, :measures, :capacity, :clock],
-      else: [:board, :engineers, :measures, :capacity, :clock]
+      do: [:board, :engineers, :git_host, :measures, :capacity, :ci, :clock],
+      else: [:board, :engineers, :measures, :capacity, :ci, :clock]
   end
 
   defp loop(:clock, config),
@@ -65,6 +59,12 @@ defmodule Conductor.Inputs.PollerPass do
   defp loop(:capacity, config),
     do: [every: Keyword.get(config, :capacity_every, 600_000)] ++ Keyword.take(config, [:timeout])
 
+  defp loop(:ci, config),
+    do: [
+      every: Keyword.get(config, :ci_every, 600_000),
+      timeout: Keyword.get(config, :ci_timeout, 5_000)
+    ]
+
   defp loop(_sensor, config), do: Keyword.take(config, [:every, :timeout])
 
   # The Poller of `sensor`, with `opts`: `every`, `retry` and `timeout`, which
@@ -72,24 +72,12 @@ defmodule Conductor.Inputs.PollerPass do
   defp child_spec(sensor, opts) do
     opts
     |> Keyword.merge(
-      run: run(sensor),
+      run: SensorRuns.of(sensor),
       name: telemetry_id(sensor),
       telemetry_id: telemetry_id(sensor)
     )
     |> Poller.child_spec()
   end
-
-  defp run(:board), do: &Board.read_all/0
-  defp run(:engineers), do: &Engineers.read_all/0
-  defp run(:git_host), do: &GitHost.read_dependencies/0
-  defp run(:measures), do: fn -> ended(FirstClock.read(@first_clock_wait)) end
-  defp run(:capacity), do: fn -> ended(Capacity.read()) end
-  defp run(:clock), do: &Clock.read/0
-
-  # A failed read ends its process with the reason, so the Poller sees a failed run. The Sensor logged the reason, and a
-  # `:shutdown` exit logs no crash.
-  defp ended({:error, reason}), do: exit({:shutdown, reason})
-  defp ended(read), do: read
 
   # The name and the telemetry id of the Poller of `sensor`; telemetry takes only atoms.
   defp telemetry_id(:board), do: :conductor_sensor_board
@@ -97,5 +85,6 @@ defmodule Conductor.Inputs.PollerPass do
   defp telemetry_id(:git_host), do: :conductor_sensor_git_host
   defp telemetry_id(:measures), do: :conductor_sensor_measures
   defp telemetry_id(:capacity), do: :conductor_sensor_capacity
+  defp telemetry_id(:ci), do: :conductor_sensor_ci
   defp telemetry_id(:clock), do: :conductor_sensor_clock
 end

@@ -5,6 +5,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.WorkflowsTest do
 
   alias Conductor.Adapters.GitHost.Gitea.Workflows
 
+  doctest Workflows
+
   test "each job of a file that runs on pull_request, by the workflow's name and the job's name or key" do
     text = """
     name: PR QA

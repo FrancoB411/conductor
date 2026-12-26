@@ -396,8 +396,15 @@ defmodule Conductor.Core.Measures do
       else: div(Enum.at(sorted, middle - 1) + Enum.at(sorted, middle), 2)
   end
 
-  # The 90th percentile of `values` by the nearest rank: the smallest value that 90% of the values do not pass.
-  defp p90(values) do
+  @doc """
+  The 90th percentile of `values`, at least one, by the nearest rank: the smallest value that 90% of the values do not
+  pass. `Conductor.Core.CiCatalog` takes it for the CI jobs too (conductor#670).
+
+      iex> Conductor.Core.Measures.p90(Enum.to_list(1..20))
+      18
+  """
+  @spec p90([number(), ...]) :: number()
+  def p90(values) do
     sorted = Enum.sort(values)
     # The rank is 90% of the count, rounded up, in whole numbers.
     Enum.at(sorted, div(length(sorted) * 9 + 9, 10) - 1)
