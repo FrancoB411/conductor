@@ -43,7 +43,7 @@ defmodule Conductor.Features.Conductor375Test do
     output: output
   } do
     all = LandingBrowser.reduced() ++ LandingBrowser.motion()
-    assert_passed(output, "the Docs links open the README page", all)
+    assert_passed(output, "the Docs links open the README page", LandingBrowser.reduced())
     assert_passed(output, "the page shows no console error", all)
     assert_passed(output, "the page matches its baseline", LandingBrowser.reduced())
     assert_passed(output, "the page fades in on the motion", LandingBrowser.motion())

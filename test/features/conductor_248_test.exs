@@ -7,6 +7,7 @@ defmodule Conductor.Features.Conductor248Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: true, file: "conductor-248.feature"
 
+  alias Conductor.BrowserAssets
   alias Conductor.DesignValues
   alias Conductor.StoryCheck
   alias Phoenix.ConnTest
@@ -37,7 +38,7 @@ defmodule Conductor.Features.Conductor248Test do
     assert doc =~ ~r{\Ahttps://claude\.ai/(code/)?artifact/[\w-]+\z},
            "the README names the side doc"
 
-    Mix.Task.rerun("tailwind", ["designs"])
+    BrowserAssets.designs()
     assert System.find_executable("node"), "node is on PATH"
 
     {output, status} =

@@ -5,13 +5,15 @@ defmodule ConductorWeb.StartVisualTest do
   # browser (`mix test --only e2e`). Not async: it builds the stylesheet and writes into test/visual/out/stories/.
   use ExUnit.Case, async: false
 
+  alias Conductor.BrowserAssets
+
   @moduletag :e2e
   @moduletag timeout: :timer.minutes(10)
 
   @visual Path.expand("../visual", __DIR__)
 
   test "the start page looks as its baseline in each theme at 1440 px and 390 px" do
-    Mix.Task.rerun("tailwind", ["conductor"])
+    BrowserAssets.stylesheet()
     %{pages: pages} = ConductorWeb.StartPages.save()
 
     {output, status} =

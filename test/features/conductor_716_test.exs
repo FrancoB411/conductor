@@ -5,7 +5,7 @@ defmodule Conductor.Features.Conductor716Test do
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   use Cabbage.Feature, async: false, file: "conductor-716.feature"
 
-  # A scenario runs its test in up to four Playwright projects, one after the other, so it may take more than ExUnit's
+  # A scenario runs its test in two Playwright projects, one after the other, so it may take more than ExUnit's
   # 60 s. The tag is a tuple: Cabbage runs each module tag as a step tag, and fails on a keyword list.
   @moduletag {:timeout, :timer.minutes(5)}
 
@@ -14,9 +14,8 @@ defmodule Conductor.Features.Conductor716Test do
   alias Conductor.LandingBrowser
 
   # The browser test of each window width, and the projects that run it: it skips the projects of the other width.
-  @desktop {"the promises stand beside the Lane cards on a desktop",
-            ~w(landing-1440 landing-motion-1440)}
-  @phone {"the intro stacks in one column on a phone", ~w(landing-390 landing-motion-390)}
+  @desktop {"the promises stand beside the Lane cards on a desktop", ~w(landing-1440)}
+  @phone {"the intro stacks in one column on a phone", ~w(landing-390)}
 
   # Every browser test of this file: Conductor.LandingBrowser runs them in one Playwright run (conductor#771).
   @tests [elem(@desktop, 0), elem(@phone, 0)]

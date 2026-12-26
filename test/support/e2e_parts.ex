@@ -14,48 +14,44 @@ defmodule Conductor.E2eParts do
   `seconds/0`. `mix test.e2e` prints the time of each file.
   """
 
-  # The time of each e2e test file, in seconds, from the CI run 24963 of 2026-12-26 (conductor#771).
+  alias Conductor.StoryPictures
+
+  # The time of each e2e test file, in seconds: 599 s together. `mix test.e2e` measured them on the workstation on
+  # 2026-12-26, with 2 Playwright workers, as the jobs e2e-1 and e2e-2 use. The first file that asks for a shared result
+  # makes it, so its time holds that work (`Conductor.OncePerRun`, conductor#774).
   @seconds %{
-    "test/features/conductor_656_test.exs" => 70,
-    "test/features/conductor_182_test.exs" => 67,
-    "test/features/conductor_383_test.exs" => 58,
-    "test/features/conductor_364_test.exs" => 44,
-    "test/features/conductor_375_test.exs" => 35,
-    "test/conductor_web/storybook_visual_test.exs" => 34,
-    "test/features/conductor_203_test.exs" => 34,
-    "test/features/conductor_46_test.exs" => 34,
-    "test/features/conductor_387_test.exs" => 30,
-    "test/features/conductor_569_test.exs" => 29,
-    "test/features/conductor_661_test.exs" => 29,
-    "test/features/conductor_698_test.exs" => 24,
-    "test/features/conductor_721_test.exs" => 23,
-    "test/features/conductor_708_test.exs" => 22,
-    "test/features/conductor_363_test.exs" => 19,
-    "test/conductor_web/status_pill_e2e_test.exs" => 16,
-    "test/features/conductor_645_test.exs" => 16,
-    "test/features/conductor_406_test.exs" => 14,
-    "test/features/conductor_465_test.exs" => 11,
-    "test/features/conductor_582_test.exs" => 10,
-    "test/features/conductor_716_test.exs" => 9,
-    "test/features/conductor_662_test.exs" => 6,
+    "test/features/conductor_656_test.exs" => 76,
+    "test/conductor_web/storybook_visual_test.exs" => 52,
+    "test/features/conductor_721_test.exs" => 47,
+    "test/features/conductor_46_test.exs" => 45,
+    "test/features/conductor_387_test.exs" => 40,
+    "test/features/conductor_182_test.exs" => 34,
+    "test/features/conductor_364_test.exs" => 34,
+    "test/features/conductor_569_test.exs" => 28,
+    "test/features/conductor_661_test.exs" => 26,
+    "test/features/conductor_375_test.exs" => 25,
+    "test/features/conductor_383_test.exs" => 25,
+    "test/features/conductor_645_test.exs" => 24,
+    "test/features/conductor_774_test.exs" => 22,
+    "test/features/conductor_363_test.exs" => 13,
+    "test/features/conductor_698_test.exs" => 13,
+    "test/features/conductor_465_test.exs" => 12,
+    "test/features/conductor_582_test.exs" => 12,
+    "test/features/conductor_406_test.exs" => 10,
+    "test/features/conductor_662_test.exs" => 10,
+    "test/features/conductor_248_test.exs" => 7,
+    "test/conductor_web/status_pill_e2e_test.exs" => 6,
+    "test/features/conductor_708_test.exs" => 6,
     "test/features/conductor_370_test.exs" => 5,
-    "test/features/conductor_497_test.exs" => 5,
+    "test/features/conductor_715_test.exs" => 5,
     "test/conductor_web/start_visual_test.exs" => 4,
-    "test/features/conductor_248_test.exs" => 4,
-    "test/features/conductor_697_test.exs" => 3,
-    "test/features/conductor_715_test.exs" => 3,
-    "test/features/conductor_427_test.exs" => 1,
+    "test/features/conductor_203_test.exs" => 4,
+    "test/features/conductor_497_test.exs" => 4,
+    "test/features/conductor_697_test.exs" => 4,
+    "test/features/conductor_716_test.exs" => 3,
+    "test/features/conductor_427_test.exs" => 2,
     "test/features/conductor_485_test.exs" => 1
   }
-
-  # The three files check the Storybook pictures. conductor#774 runs these pictures once for one job.
-  @groups [
-    [
-      "test/conductor_web/storybook_visual_test.exs",
-      "test/features/conductor_182_test.exs",
-      "test/features/conductor_203_test.exs"
-    ]
-  ]
 
   # A tag of a test, or of a scenario in a feature file.
   @test_tag ~r/^\s*@(?:module|describe)?tag\b.*\be2e\b/m
@@ -72,20 +68,27 @@ defmodule Conductor.E2eParts do
   @spec seconds() :: %{file() => non_neg_integer()}
   def seconds, do: @seconds
 
-  @doc "The groups of files that stay in one part."
+  @doc """
+  The groups of files that stay in one part: the test files of the Storybook pictures, so one job runs the pictures once
+  (conductor#774).
+  """
   @spec groups() :: [[file()]]
-  def groups, do: @groups
+  def groups, do: [StoryPictures.test_files()]
+
+  @doc "Every test file that `mix test` loads: each `*_test.exs` under `test/`, in the order of the file names."
+  @spec all_test_files() :: [file()]
+  def all_test_files, do: Enum.sort(Path.wildcard("test/**/*_test.exs"))
 
   @doc """
   Every test file that holds an e2e test, in the order of the file names: a tag of the file, or of a scenario of its
   feature file, names `e2e`.
   """
   @spec files() :: [file()]
-  def files, do: "test/**/*_test.exs" |> Path.wildcard() |> Enum.filter(&e2e?/1) |> Enum.sort()
+  def files, do: Enum.filter(all_test_files(), &e2e?/1)
 
   @doc "The e2e test files of the part `number`."
   @spec files(pos_integer()) :: [file()]
-  def files(number), do: Enum.at(split(files(), @seconds, @groups), number - 1)
+  def files(number), do: Enum.at(split(files(), @seconds, groups()), number - 1)
 
   @doc """
   Splits `files` into the two parts by their time in `seconds`: the longest file or group first, each to the part with

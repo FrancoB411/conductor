@@ -10,6 +10,9 @@ defmodule Conductor.MenuBrowser do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
+  alias Conductor.BrowserAssets
+  alias Conductor.OncePerRun
+
   @visual Path.expand("../visual", __DIR__)
 
   @doc """
@@ -18,8 +21,8 @@ defmodule Conductor.MenuBrowser do
   """
   @spec serve() :: String.t()
   def serve do
-    Mix.Task.run("tailwind", ["conductor"])
-    Mix.Task.run("esbuild", ["conductor"])
+    BrowserAssets.stylesheet()
+    BrowserAssets.scripts()
 
     server =
       start_supervised!(
@@ -63,28 +66,13 @@ defmodule Conductor.MenuBrowser do
   @spec run_once(String.t(), %{String.t() => [String.t()]}, String.t()) :: :ok
   def run_once(spec, tests, test) do
     {output, status} =
-      once({spec, tests}, fn ->
+      OncePerRun.get({__MODULE__, spec, tests}, fn ->
         args = ["--fully-parallel", "--grep", grep(tests) | projects(tests)]
         playwright(args, [{"START_URL", serve()}])
       end)
 
     assert status == 0, output
     assert_passed(output, spec, test, Map.fetch!(tests, test))
-  end
-
-  @doc """
-  The result of `run`, which only the first call of a test run with this `key` runs. The tests that call it are not
-  async, so two calls never run at the same time.
-  """
-  @spec once(term(), (-> result)) :: result when result: term()
-  def once(key, run) do
-    key = {__MODULE__, key}
-
-    with nil <- :persistent_term.get(key, nil) do
-      result = run.()
-      :persistent_term.put(key, result)
-      result
-    end
   end
 
   # Playwright matches --grep with "<project> <spec> <test>", so each test runs only in its own projects.
