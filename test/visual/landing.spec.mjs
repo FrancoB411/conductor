@@ -59,6 +59,12 @@ test.beforeAll(() => expect(landing, "LANDING_URL names the page that Conductor 
 // The page's pictures and its baselines come from the browser and the fonts of flake.nix (conductor#406).
 test.beforeAll(pinned)
 
+// The page opens with reduced motion, in the projects landing-*: the hero stands still, as Chromium draws its motion
+// slowly on a CPU (conductor#774). A test that needs a browser that allows motion says so with this tag, and runs in the
+// projects landing-motion-* too: a test of the hero's motion, or a check that proves nothing on a still page, such as
+// "nothing moves".
+const motion = { tag: "@motion" }
+
 // "reduce" in the projects landing-*, "no-preference" in landing-motion-* (playwright.config.mjs).
 const reduced = () => test.info().project.use.contextOptions?.reducedMotion
 
@@ -79,7 +85,7 @@ async function open(page, url = landing) {
   await page.waitForFunction(() => !document.documentElement.hasAttribute("data-loading"))
 }
 
-test("the page shows no console error", async ({ page }) => {
+test("the page shows no console error", motion, async ({ page }) => {
   const errors = watchErrors(page)
   const fonts = watchFonts(page)
   await open(page)
@@ -91,7 +97,6 @@ test("the page shows no console error", async ({ page }) => {
 })
 
 test("the page matches its design", async ({ page, browser }, testInfo) => {
-  test.skip(reduced() !== "reduce", "the pictures are taken with motion stopped")
   // The approved design, test/visual/designs/landing.html, from the server of the designs; its picture is the
   // reference that the picture of the real page must match, pixel for pixel.
   const designs = await serve()
@@ -238,12 +243,12 @@ async function fadesInOnStill(browser, page, url, after = async () => {}) {
 const startPage = () => new URL("/", landing).href
 const joined = (tab) => tab.waitForSelector("[data-phx-main].phx-connected", { state: "attached" })
 
-test("the page fades in on the motion", async ({ page }) => {
+test("the page fades in on the motion", motion, async ({ page }) => {
   test.skip(reduced() !== "no-preference", "a browser that runs the motion")
   await fadesInOnMotion(page, landing)
 })
 
-test("the page fades in on the still picture", async ({ browser, page }) => {
+test("the page fades in on the still picture", motion, async ({ browser, page }) => {
   test.setTimeout(60000)
   await fadesInOnStill(browser, page, landing)
 })
@@ -253,7 +258,7 @@ test("the page fades in on the still picture", async ({ browser, page }) => {
 // page lays the same pixels over the background of each theme. In each theme the landing page opens at the size of the
 // picture with no animation frame, so the motion draws only its first frame, as test/visual/hero_still.mjs captures
 // it. The canvases, laid one over the other, then match the decoded picture in each pixel, within the loss of WebP.
-test("the still picture is the first frame of the motion in each look", async ({ browser }) => {
+test("the still picture is the first frame of the motion in each look", motion, async ({ browser }) => {
   test.skip(reduced() !== "no-preference", "a browser that runs the motion")
   for (const colorScheme of ["light", "dark"]) {
     const context = await browser.newContext({
@@ -315,7 +320,7 @@ test("the still picture is the first frame of the motion in each look", async ({
 })
 
 // conductor#387, scenario 3: the start page loads as the landing page does (the Owner, 2026-12-09 12:50 PM).
-test("the start page opens on the motion", async ({ page }) => {
+test("the start page opens on the motion", motion, async ({ page }) => {
   test.skip(reduced() !== "no-preference", "a browser that runs the motion")
   await fadesInOnMotion(page, startPage())
   await joined(page)
@@ -323,7 +328,7 @@ test("the start page opens on the motion", async ({ page }) => {
   await expect(page.locator(".study-scene canvas").first()).toHaveCSS("visibility", "visible")
 })
 
-test("the start page opens on the still picture", async ({ browser, page }) => {
+test("the start page opens on the still picture", motion, async ({ browser, page }) => {
   test.setTimeout(60000)
   await fadesInOnStill(browser, page, startPage(), async (tab) => {
     await joined(tab)
@@ -332,7 +337,7 @@ test("the start page opens on the still picture", async ({ browser, page }) => {
   })
 })
 
-test("the motion stops under reduced motion", async ({ page }) => {
+test("the motion stops under reduced motion", motion, async ({ page }) => {
   // Counts each animation frame that the page's scripts ask for.
   await page.addInitScript(() => {
     window.motionFrames_ = 0
@@ -448,7 +453,7 @@ const showsPage = (page) =>
     timeout: 15000,
   })
 
-test("nothing flashes while the page loads", async ({ page }) => {
+test("nothing flashes while the page loads", motion, async ({ page }) => {
   test.setTimeout(60000)
   const context = page.context()
   const slow = [[/\/assets\/css\//, 300], [/\/assets\/js\//, 600], [/\/images\//, 1500]]
@@ -527,7 +532,6 @@ test("the theme switch changes the theme", async ({ page }) => {
 // baselines/landing-<theme>-<width>.png. Each comes from the browser and the fonts of flake.nix (designs/README.md, "The
 // visual test"). A visitor who chose no theme gets the system's, so each picture comes from a system of that theme.
 test("the page matches its baseline", async ({ page, browser }) => {
-  test.skip(reduced() !== "reduce", "the pictures are taken with motion stopped")
   const viewport = page.viewportSize()
   for (const colorScheme of ["dark", "light"]) {
     const context = await browser.newContext({ viewport, colorScheme, reducedMotion: "reduce" })
@@ -583,7 +587,7 @@ test("a new visitor gets the system theme", async ({ browser, page }) => {
 // conductor#364, scenario 3: in the light theme, each pixel behind the subtitle has a contrast of at least 4.5 to 1
 // with the subtitle's text color (WCAG 2 relative luminance). The test hides the text, takes a picture of each line box
 // of the subtitle, and reads its pixels in a blank tab.
-test("the subtitle reads in light mode", async ({ page, browser }) => {
+test("the subtitle reads in light mode", motion, async ({ page, browser }) => {
   await page.emulateMedia({ colorScheme: "light" })
   await open(page)
   expect(await shownTheme(page)).toEqual({ theme: "light", background: base200.light })
@@ -648,7 +652,7 @@ test("the subtitle reads in light mode", async ({ page, browser }) => {
 // conductor#364, scenario 4: the rows of "Make it yours" (conductor#656), the default tools, show no icon, and nothing in the block
 // moves. Each row of the block holds only its role and its tool: no svg, img or element with "icon" in its class, and no
 // background image. Over 2.5 s, no animation runs in the section, and each element keeps its markup, place and look.
-test("the tools section shows no icons", async ({ page }) => {
+test("the tools section shows no icons", motion, async ({ page }) => {
   await open(page)
   const section = page.locator("#tools")
   await section.scrollIntoViewIfNeeded()
@@ -700,7 +704,7 @@ test("a heading under the hero states the promise", async ({ page }) => {
 
 // conductor#656, scenario 1: the three links under the promise name its three parts, and a press on each one shows
 // the section of the same name. The sections come in the order of the links.
-test("the promise links to its three parts", async ({ page }) => {
+test("the promise links to its three parts", motion, async ({ page }) => {
   await open(page)
   await expect(page.locator("#landing-intro")).toHaveText("Your agents do the work. Conductor makes sure they...")
   const parts = ["Finish the job", "Your way", "Without breaking everything"]
@@ -884,7 +888,7 @@ const lines = { drawn: Array(3).fill("100% 2px"), waiting: Array(3).fill("0px 2p
 // each slide to its start and its end, and reads the place there. The second front card walks from Working to Merged.
 // Nothing beside the pictures moves: the layout shift stays 0. The deck stops while it is off the screen, and while the
 // tab is hidden.
-test("the pictures move", async ({ page }) => {
+test("the pictures move", motion, async ({ page }) => {
   test.skip(reduced() !== "no-preference", "a browser that runs the motion")
   test.setTimeout(60000)
   await page.addInitScript(() => {
@@ -974,7 +978,6 @@ test("the pictures move", async ({ page }) => {
 // cards and the steps. The deck keeps each card, place and word on the screen, each line is drawn from the start, and
 // each new step shows in full.
 test("no picture moves under reduced motion", async ({ page }) => {
-  test.skip(reduced() !== "reduce", "a browser that asks for reduced motion")
   await open(page)
   const first = await pictures(page)
   expect(first.lines).toEqual(lines.drawn)
@@ -994,7 +997,6 @@ test("no picture moves under reduced motion", async ({ page }) => {
 // the end of their drift. It hides the words, and the line through an old step, which crosses its words. The hero stays
 // as it was, so its text is out of the scope of the Card.
 test("each text past the hero reads in both themes", async ({ page, browser }) => {
-  test.skip(reduced() !== "reduce", "the pictures are taken with motion stopped")
   test.setTimeout(180000)
   await open(page)
   const blank = await browser.newPage()
@@ -1108,7 +1110,7 @@ async function readContrast({ boxes, picture }) {
 
 // conductor#656, scenario 5: the whole page fits its width. The body hides what overflows, so the test asks the page for
 // a sideways scroll, and also looks for a part of the page that reaches past the right edge.
-test("the page has no sideways scroll", async ({ page }) => {
+test("the page has no sideways scroll", motion, async ({ page }) => {
   await open(page)
   const { height } = page.viewportSize()
   const whole = await page.evaluate(() => document.documentElement.scrollHeight)
@@ -1142,7 +1144,6 @@ async function openIn(page, theme, url = landing) {
 // page has a contrast of at least 3 to 1 against the page and against a card. The dividers at half opacity separate the
 // rows of one card and are no edge of a card or a control, so they do not count.
 test("the lines of the light theme are visible", async ({ page, browser }) => {
-  test.skip(reduced() !== "reduce", "the colors are the same with motion")
   const blank = await browser.newPage()
   for (const path of ["/landing", "/controls"]) {
     await openIn(page, "light", new URL(path, landing).href)
@@ -1239,7 +1240,7 @@ async function throughTheLoop(page, theme, read) {
 
 // conductor#721, scenario 2: in the light theme, "Read the docs" has the border of its text, and each pixel under that
 // border has a contrast of at least 3 to 1 with it while the picture moves.
-test("an outline button has the border of its text", async ({ page, browser }) => {
+test("an outline button has the border of its text", motion, async ({ page, browser }) => {
   test.skip(!movesOnPhone(page), "a phone that runs the motion")
   test.setTimeout(120000)
   await holdFrames(page)
@@ -1272,7 +1273,7 @@ test("an outline button has the border of its text", async ({ page, browser }) =
 // conductor#721, scenario 3: while the picture moves, each pixel behind the headline has a contrast of at least 3 to 1
 // with it (large text), and each pixel behind the subtitle 4.5 to 1. No letter has a glow. The dark theme keeps the same
 // contrast.
-test("the hero reads while its picture moves", async ({ page, browser }) => {
+test("the hero reads while its picture moves", motion, async ({ page, browser }) => {
   test.skip(!movesOnPhone(page), "a phone that runs the motion")
   test.setTimeout(180000)
   await holdFrames(page)

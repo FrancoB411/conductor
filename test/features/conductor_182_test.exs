@@ -25,6 +25,7 @@ defmodule Conductor.Features.Conductor182Test do
   alias Conductor.Adapters.Activepieces.Flow
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.BrowserAssets
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.MeasuresPass
   alias Conductor.Inputs.StopsPass
@@ -32,7 +33,7 @@ defmodule Conductor.Features.Conductor182Test do
   alias Conductor.Runtime.Storage.Action
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.Runtime.Storage.Stop
-  alias Conductor.StoryPages
+  alias Conductor.StoryPictures
   alias Conductor.Test.ApprovalComments
   alias ConductorWeb.ProgressPages
 
@@ -208,25 +209,23 @@ defmodule Conductor.Features.Conductor182Test do
 
   # The page in each data state, drawn by the real LiveView from what its Queries would give, is saved with the app's
   # stylesheet (ConductorWeb.ProgressPages); test/visual/progress.spec.mjs opens each one at both widths and compares its picture with
-  # its baseline, and test/visual/stories.spec.mjs does the same for each story page of the components.
+  # its baseline, and Conductor.StoryPictures does the same for each story page of the components, once in a job.
   defwhen ~r/^the visual test opens the page in each data state at 1440 px and 390 px\z/,
           _,
           _context do
-    Mix.Task.rerun("tailwind", ["conductor"])
-    %{pages: stories} = StoryPages.save()
+    BrowserAssets.stylesheet()
+    # First the story pages: their save empties the folder that holds the pages below.
+    stories = StoryPictures.run()
     %{pages: pages} = ProgressPages.save()
 
-    # Only these two files and their projects: the landing projects need the server of conductor_46_test.exs.
+    # Only this file and its projects: the landing projects need the server of conductor_46_test.exs.
     {output, status} =
       System.cmd(
         "npx",
         [
           "playwright",
           "test",
-          "stories.spec.mjs",
           "progress.spec.mjs",
-          "--project=1440",
-          "--project=390",
           "--project=progress-1440",
           "--project=progress-390"
         ],
@@ -240,11 +239,12 @@ defmodule Conductor.Features.Conductor182Test do
   defthen ~r/^each picture matches its approved design, and each component matches its story states\z/,
           _,
           %{output: output, status: status, pages: pages, stories: stories, design: design} do
+    StoryPictures.assert_passed(stories)
     assert status == 0, output
 
     # One more test of the page: "progress scrolled" (conductor#465); and one more of each state: its drawers open
     # (conductor#485); and the section Capacity in dark and in light (conductor#732).
-    assert output =~ "#{(2 * length(pages) + 3 + StoryPages.tests(stories)) * 2} passed", output
+    assert output =~ "#{(2 * length(pages) + 3) * 2} passed", output
 
     # Each saved page holds each panel of the approved design.
     for %{file: file} <- pages,

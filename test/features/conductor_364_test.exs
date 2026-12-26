@@ -36,7 +36,7 @@ defmodule Conductor.Features.Conductor364Test do
   end
 
   defthen ~r/^the landing page changes between light and dark\z/, _, %{output: output} do
-    assert_passed(output, "the theme switch changes the theme", @all)
+    assert_passed(output, "the theme switch changes the theme", LandingBrowser.reduced())
     assert_passed(output, "the page matches its baseline", LandingBrowser.reduced())
   end
 
@@ -55,7 +55,7 @@ defmodule Conductor.Features.Conductor364Test do
   end
 
   defthen ~r/^the page shows the dark theme\z/, _, %{output: output} do
-    assert_passed(output, "a new visitor gets the system theme", @all)
+    assert_passed(output, "a new visitor gets the system theme", LandingBrowser.reduced())
   end
 
   # Scenario: The subtitle reads in light mode
@@ -98,13 +98,13 @@ defmodule Conductor.Features.Conductor364Test do
   defthen ~r/^a heading reads "Your agents do the work\. Conductor makes sure they\.\.\."\z/,
           _,
           %{output: output} do
-    assert_passed(output, "a heading under the hero states the promise", @all)
+    assert_passed(output, "a heading under the hero states the promise", LandingBrowser.reduced())
   end
 
   # The same test checks the order: the heading follows the hero's headline, and the section comes next.
   defthen ~r/^it comes before the section "Finish the job"\z/,
           _,
           %{output: output} do
-    assert_passed(output, "a heading under the hero states the promise", @all)
+    assert_passed(output, "a heading under the hero states the promise", LandingBrowser.reduced())
   end
 end

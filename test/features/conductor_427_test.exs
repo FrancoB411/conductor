@@ -17,6 +17,7 @@ defmodule Conductor.Features.Conductor427Test do
 
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.BoardActions
+  alias Conductor.BrowserAssets
   alias Conductor.Core.Facts.Dependencies
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.StopsPass
@@ -87,7 +88,7 @@ defmodule Conductor.Features.Conductor427Test do
 
     # The page as the browser gets it, with the app's stylesheet, opened at 390 px with its drawer open by
     # test/visual/drawer_fits.mjs.
-    Mix.Task.rerun("tailwind", ["conductor"])
+    BrowserAssets.stylesheet()
     file = ProgressPages.save_page("progress-427.html", render(view))
 
     {output, status} =

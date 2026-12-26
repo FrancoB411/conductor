@@ -9,6 +9,8 @@ defmodule Conductor.MenuBrowser do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
+  alias Conductor.BrowserAssets
+
   @visual Path.expand("../visual", __DIR__)
 
   @doc """
@@ -17,8 +19,8 @@ defmodule Conductor.MenuBrowser do
   """
   @spec serve() :: String.t()
   def serve do
-    Mix.Task.run("tailwind", ["conductor"])
-    Mix.Task.run("esbuild", ["conductor"])
+    BrowserAssets.stylesheet()
+    BrowserAssets.scripts()
 
     server =
       start_supervised!(

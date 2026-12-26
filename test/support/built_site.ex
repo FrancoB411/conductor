@@ -14,20 +14,14 @@ defmodule Conductor.BuiltSite do
   import ExUnit.CaptureIO, only: [capture_io: 1, capture_io: 2]
   import Plug.Conn
 
+  alias Conductor.OncePerRun
+
   @nginx Path.expand("../../site/nginx.conf", __DIR__)
 
   @doc "The folder of the built site. The first call of a test run builds it; later calls reuse it."
   @spec build() :: Path.t()
   def build do
-    :global.trans({__MODULE__, :build}, fn ->
-      :persistent_term.get(__MODULE__, nil) || build_once()
-    end)
-  end
-
-  defp build_once do
-    folder = build_into("site")
-    :persistent_term.put(__MODULE__, folder)
-    folder
+    OncePerRun.get(__MODULE__, fn -> build_into("site") end)
   end
 
   @doc "Runs `mix site.build` into the folder `name` of the build folder, and returns the folder."

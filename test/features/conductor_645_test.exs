@@ -15,6 +15,7 @@ defmodule Conductor.Features.Conductor645Test do
 
   import Phoenix.LiveViewTest, only: [rendered_to_string: 1]
 
+  alias Conductor.BrowserAssets
   alias Conductor.Core.CapacityCharts
   alias ConductorWeb.ProgressPages
   alias ConductorWeb.ProgressRows
@@ -168,7 +169,7 @@ defmodule Conductor.Features.Conductor645Test do
 
   # Saves the page with the app's stylesheet, for the browser.
   defp save do
-    Mix.Task.rerun("tailwind", ["conductor"])
+    BrowserAssets.stylesheet()
     ProgressPages.save_page(@page, rendered())
   end
 
