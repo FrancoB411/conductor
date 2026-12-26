@@ -193,8 +193,8 @@ config :conductor, Conductor.Core.Capacity,
 
 # The fixed budget of the run time of a CI job, in minutes, by its workflow and its name (conductor#670). Every other
 # job gets a learned budget (`Conductor.Core.CiCatalog`). `PR QA / e2e-2` has no fixed budget yet: on 2026-12-25 the
-# 90th percentile of its last 50 green runs was 13 min 53 s, past the 8 minutes that it should have. The Card that makes
-# it faster adds it here.
+# 90th percentile of its last 50 green runs was 13 min 53 s, past the 8 minutes that it should have. conductor#771
+# makes it faster and adds it here.
 config :conductor, Conductor.Core.CiCatalog,
   jobs: %{"PR QA / laws" => 5, "PR QA / suite" => 8, "PR QA / e2e-1" => 8}
 

@@ -32,6 +32,8 @@ Rejected alternatives:
 ## Consequences
 
 - `PR QA / e2e-2` has a learned budget for now: its 90th percentile was 13 min 53 s, past the 8 minutes that it should
-  have. A Card that makes it faster gives it the fixed budget.
+  have.
+  [Card 771: CI splits the browser tests by the time of every test file, instead of giving each new file to the slow job e2e-2](https://git.dendral.net/dendral/conductor/issues/771)
+  makes it faster and gives it the fixed budget.
 - A job that slows down over many days moves its learned budget too. Only a fixed budget stops that.
 - In the first hours after a restart, a learned budget comes from fewer than 7 days.
