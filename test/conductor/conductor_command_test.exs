@@ -102,6 +102,15 @@ defmodule Conductor.ConductorCommandTest do
     refute out =~ "works at commit ."
   end
 
+  # CI run 25009: the copy tried once, while a look of the command held the Lock, and ended.
+  test "a start names the copy also when a look at the Lock holds it as the copy first tries",
+       ctx do
+    unit(ctx, StartCopy.works_after_a_look(ctx.home, ctx.sessions))
+    {out, code} = conductor(ctx, "start", [{"CONDUCTOR_START_WAIT", "30"}])
+    assert code == 0, out
+    assert out =~ "conductor: blue works at commit abc1234.\n"
+  end
+
   test "a start whose copy ends fails before the 2 minutes end, and shows no secret", ctx do
     lines = [
       "** (RuntimeError) the copy of #{ctx.home}/conductor/blue crashed",

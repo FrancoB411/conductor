@@ -17,6 +17,19 @@ defmodule Conductor.Test.StartCopy do
     background(home, sessions, "sleep #{secs}; exec '#{release}' '#{lock}' blue #{commit}")
   end
 
+  @doc """
+  A copy that takes the Lock only after the command began to wait for it: the command asks tmux for the session of the
+  copy in its wait and at no other time, and the stand-in tmux writes that call to its log. A fixed time would lose the
+  race on a busy CI runner.
+  """
+  def works_once_awaited(home, sessions) do
+    lock = Path.join(home, "conductor/lock/conductor.lock")
+    release = Path.expand("test/fixtures/shell/release")
+    log = Path.join(home, "tmux.log")
+    awaited = "until grep -q has-session '#{log}' 2>/dev/null; do sleep 0.05; done"
+    background(home, sessions, "#{awaited}; exec '#{release}' '#{lock}' blue #{@commit}")
+  end
+
   @doc "A copy that holds the Lock at once, and writes its name into the Lock file only after one second."
   def works_unnamed(home, sessions) do
     lock = Path.join(home, "conductor/lock/conductor.lock")
@@ -27,6 +40,20 @@ defmodule Conductor.Test.StartCopy do
     # The line ends once the copy holds the Lock, so the first look of the command finds it held.
     background(home, sessions, copy) <>
       "; until [ -e '#{lock}' ] && ! flock -n '#{lock}' true; do sleep 0.05; done"
+  end
+
+  @doc """
+  A copy that starts while another process holds the Lock, as the command does for an instant at each look. That
+  process lets go one second after the copy started, so the first try of the copy finds the Lock held.
+  """
+  def works_after_a_look(home, sessions) do
+    lock = Path.join(home, "conductor/lock/conductor.lock")
+    log = Path.join(home, "conductor/copies.log")
+    started = "until [ -s '#{log}' ]; do sleep 0.05; done; sleep 1"
+    copy = works(home, sessions)
+
+    "( exec 9<>'#{lock}'; flock 9; #{started} ) > /dev/null 2>&1 & " <>
+      "until [ -e '#{lock}' ] && ! flock -n '#{lock}' true; do sleep 0.05; done; " <> copy
   end
 
   @doc "A copy that writes `lines` into its server log after one second, and ends with no Lock."

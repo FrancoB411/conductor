@@ -186,14 +186,34 @@ jobs:
         name: A core change has its law
         run: elixir scripts/core-change-has-law.exs --compare-branch="${{ steps.changes.outputs.base }}"
 
-      # The Nix store as a binary cache, with the key of the jobs e2e-1, e2e-2 and suite: they fill it with the same one.
+      # The job skips its work when its exact inputs passed before (conductor#776): scripts/job_inputs.exs gives the key
+      # of the inputs, and a green job keeps a record with that key. The nightly run looks for no record.
       - if: steps.changes.outputs.code == 'true'
+        name: The inputs of this job
+        id: inputs
+        env:
+          IMAGE: ${{ needs.image.outputs.tag }}
+        run: elixir -r scripts/job_inputs.exs -e 'Conductor.JobInputs.main()'
+      - if: steps.changes.outputs.code == 'true' && gitea.event_name != 'schedule'
+        id: passed
+        uses: actions/cache/restore@v3
+        with:
+          path: ~/passed-inputs
+          key: ${{ steps.inputs.outputs.key }}
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit == 'true'
+        name: The same inputs passed before
+        run: |
+          echo "This job ends here. Its exact inputs passed in this run:"
+          cat ~/passed-inputs/run
+
+      # The Nix store as a binary cache, with the key of the jobs e2e-1, e2e-2 and suite: they fill it with the same one.
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         uses: actions/cache@v3
         with:
           path: ~/nix-cache
           key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
       # Nix in a container: no init system and no sandbox; root uses the store directly.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: Install Nix
         run: |
           mkdir -p "$HOME/nix-cache"
@@ -201,7 +221,7 @@ jobs:
             sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
               --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
           echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The devShell into the cache
         run: |
           nix develop --profile "$HOME/dev-shell" --command true
@@ -210,7 +230,7 @@ jobs:
       # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, Hex and rebar in ~/.mix and ~/.hex, and the
       # Lean of lean-toolchain in ~/.elan. As in the job checks: an exact hit skips Hex, rebar and mix deps.get, and a
       # miss runs mix deps.get up to 3 times (conductor#428).
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         id: deps
         uses: actions/cache@v3
         with:
@@ -224,21 +244,36 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-laws-
 
-      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
         run: nix develop --command bash -c "mix local.hex --force && mix local.rebar --force"
 
-      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
         name: mix deps.get
         run: >-
           nix develop --command bash -c
           "mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }"
 
       # The job law-mutants runs the tests of broken copies (conductor#629).
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The laws
         run: >-
           nix develop --command bash -c
           "mix test --only laws --exclude law_mutants --timeout 600000"
+
+      # The record of a green job. These two steps are the last ones and have no status call in their if. So the runner
+      # skips them when a step before them failed, or when the run is cancelled.
+      # v4.1.2 and not v3: the save step of v3 holds the CI place 3 minutes after it saved. From v4.2.0 on, the action uses
+      # a newer cache protocol.
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
+        name: These inputs passed
+        run: |
+          mkdir -p ~/passed-inputs
+          echo "run $GITHUB_RUN_ID, commit $GITHUB_SHA" > ~/passed-inputs/run
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4.1.2
+        with:
+          path: ~/passed-inputs
+          key: ${{ steps.inputs.outputs.key }}
 
   # The tests of broken copies of the laws (conductor#629): each breaks the Stops or the CommandPicker, and Lean must
   # reject the copy. They run beside the job laws, and only when a pull request changes one of their inputs. The
@@ -302,6 +337,7 @@ jobs:
             lib/conductor/core/events/
             lean-toolchain
         run: |
+          echo "inputs=$INPUTS" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" = "schedule" ]; then
             echo "The nightly run runs every test of a broken copy."
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -324,14 +360,43 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # The Nix store as a binary cache, with the key of the jobs e2e-1, e2e-2 and suite: they fill it with the same one.
+      # The job skips its work when its exact inputs passed before (conductor#776): scripts/job_inputs.exs gives the key
+      # of the inputs, and a green job keeps a record with that key. The nightly run looks for no record.
       - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true'
+        name: The inputs of this job
+        id: inputs
+        env:
+          IMAGE: ${{ needs.image.outputs.tag }}
+          # The list of the step before, then the CI file, the script of the key and the versions of the tools.
+          INPUTS: >-
+            ${{ steps.mutants.outputs.inputs }}
+            .gitea/workflows/pr-qa.yml
+            scripts/job_inputs.exs
+            mix.lock
+            flake.nix
+            flake.lock
+            lean-toolchain
+        run: elixir -r scripts/job_inputs.exs -e 'Conductor.JobInputs.main()'
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && gitea.event_name != 'schedule'
+        id: passed
+        uses: actions/cache/restore@v3
+        with:
+          path: ~/passed-inputs
+          key: ${{ steps.inputs.outputs.key }}
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit == 'true'
+        name: The same inputs passed before
+        run: |
+          echo "This job ends here. Its exact inputs passed in this run:"
+          cat ~/passed-inputs/run
+
+      # The Nix store as a binary cache, with the key of the jobs e2e-1, e2e-2 and suite: they fill it with the same one.
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
         uses: actions/cache@v3
         with:
           path: ~/nix-cache
           key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
       # Nix in a container: no init system and no sandbox; root uses the store directly.
-      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: Install Nix
         run: |
           mkdir -p "$HOME/nix-cache"
@@ -339,7 +404,7 @@ jobs:
             sh -s -- install linux --no-confirm --init none --extra-conf "sandbox = false" \
               --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
           echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
-      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The devShell into the cache
         run: |
           nix develop --profile "$HOME/dev-shell" --command true
@@ -348,7 +413,7 @@ jobs:
       # deps (with the Lean build of Lynx in deps/lynx/Lean/.lake), _build, Hex and rebar in ~/.mix and ~/.hex, and the
       # Lean of lean-toolchain in ~/.elan. As in the job checks: an exact hit skips Hex, rebar and mix deps.get, and a
       # miss runs mix deps.get up to 3 times (conductor#428).
-      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
         id: deps
         uses: actions/cache@v3
         with:
@@ -362,10 +427,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-laws-
 
-      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.deps.outputs.cache-hit != 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
         run: nix develop --command bash -c "mix local.hex --force && mix local.rebar --force"
 
-      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.deps.outputs.cache-hit != 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
         name: mix deps.get
         run: >-
           nix develop --command bash -c
@@ -373,12 +438,26 @@ jobs:
 
       # No --slowest: it turns on --trace, which runs one test at a time. The broken copies then take twice as long
       # (conductor#613).
-      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The broken copies
         run: >-
           nix develop --command bash -c
           "mix test --only law_mutants --timeout 600000"
 
+      # The record of a green job. These two steps are the last ones and have no status call in their if. So the runner
+      # skips them when a step before them failed, or when the run is cancelled.
+      # v4.1.2 and not v3: the save step of v3 holds the CI place 3 minutes after it saved. From v4.2.0 on, the action uses
+      # a newer cache protocol.
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
+        name: These inputs passed
+        run: |
+          mkdir -p ~/passed-inputs
+          echo "run $GITHUB_RUN_ID, commit $GITHUB_SHA" > ~/passed-inputs/run
+      - if: steps.changes.outputs.code == 'true' && steps.mutants.outputs.run == 'true' && steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4.1.2
+        with:
+          path: ~/passed-inputs
+          key: ${{ steps.inputs.outputs.key }}
 
   checks:
     # The static checks: the text checks, the pending stubs, format, both compiles, xref and Credo. The jobs checks,
@@ -533,8 +612,28 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The job skips its work when its exact inputs passed before (conductor#776): scripts/job_inputs.exs gives the key
+      # of the inputs, and a green job keeps a record with that key. The nightly run looks for no record.
+      - if: steps.changes.outputs.code == 'true'
+        name: The inputs of this job
+        id: inputs
+        env:
+          IMAGE: ${{ needs.image.outputs.tag }}
+        run: elixir -r scripts/job_inputs.exs -e 'Conductor.JobInputs.main()'
+      - if: steps.changes.outputs.code == 'true' && gitea.event_name != 'schedule'
+        id: passed
+        uses: actions/cache/restore@v3
+        with:
+          path: ~/passed-inputs
+          key: ${{ steps.inputs.outputs.key }}
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit == 'true'
+        name: The same inputs passed before
+        run: |
+          echo "This job ends here. Its exact inputs passed in this run:"
+          cat ~/passed-inputs/run
+
       # Only in dendral/app-template: fill the names as Gitea does for a new repo, so a broken template fails here. A repo made from it skips this step.
-      - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true'
+      - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: Fill the template names
         run: scripts/fill-template-names.sh
 
@@ -544,7 +643,7 @@ jobs:
       # mix deps.get, so it does not connect to hex.pm: a fault there failed runs 19902 and 19927 (conductor#428). On a
       # miss, restore-keys gives the closest older cache, and mix deps.get runs up to 3 times. The rule is kept by
       # test/architecture/deps_from_cache_test.exs. v3: Gitea's cache API does not support the v4 protocol.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         id: deps
         uses: actions/cache@v3
         with:
@@ -557,28 +656,28 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-
 
-      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
 
-      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
         name: mix deps.get
         run: mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }
 
       # The old job test compiled in dev and in test before its browser step, and so does this job (conductor#416). The
       # stylesheet scans _build/dev/phoenix-colocated for classes (assets/css/app.css), which only the dev compile
       # writes; the cache can hold a stale copy.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The colocated parts for the stylesheet
         run: env MIX_ENV=dev mix compile
       # A Storybook snippet prints the attributes of a variation in the order of its map, which is the order in which
       # the VM made the atoms. Here `mix test` only loads the compiled app, as on the workstation: when it compiled the
       # app itself, the snippets of top_bar and big_card differed from their baselines (CI runs 19979 and 19991).
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The compiled app for the browser step
         run: mix compile
       # The programs tailwind and esbuild, which the browser tests run. A cache hit may hold neither. One try inside a
       # test failed both jobs at one 504 of GitHub (conductor#705), so this step tries 3 times, as mix deps.get does.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The programs of the stylesheet and the scripts
         run: mix assets.setup || { sleep 15; mix assets.setup; } || { sleep 30; mix assets.setup; }
       # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
@@ -589,13 +688,13 @@ jobs:
       # `mix test.e2e` runs the part PART of the job (conductor#438).
       # The Nix store is kept as a binary cache in ~/nix-cache, keyed on the flake: a run downloads the browser and the
       # tools again only when flake.nix or flake.lock changes.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         uses: actions/cache@v3
         with:
           path: ~/nix-cache
           key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
       # Nix in a container, as in the job laws: no init system and no sandbox; root uses the store directly.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: Install Nix
         run: |
           mkdir -p "$HOME/nix-cache"
@@ -604,7 +703,7 @@ jobs:
               --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
           echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
       # The browser, the fonts and Node of the devShell, for the steps below; then the devShell goes into the cache.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The browser and the fonts of flake.nix
         run: |
           nix develop --profile "$HOME/dev-shell" --command sh -c '
@@ -613,7 +712,7 @@ jobs:
             echo "FONTCONFIG_FILE=$FONTCONFIG_FILE"' >> "$GITHUB_ENV"
           nix develop --command sh -c 'dirname "$(command -v node)"' >> "$GITHUB_PATH"
           nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: End-to-end checks in a real browser
         run: |
           (cd test/visual && npm ci)
@@ -621,11 +720,26 @@ jobs:
       # The log holds one line for each picture that differs from its baseline or has no baseline; the pictures (the new
       # picture, its baseline and their diff) are in this artifact of the run (test/visual/reporter.mjs). Each part has an
       # artifact of its own, so the pictures of one part never replace those of the other.
-      - if: failure() && steps.changes.outputs.code == 'true'
+      - if: failure() && steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@v3
         with:
           name: visual-pictures-${{ env.PART }}
           path: test/visual/out/pictures/
+
+      # The record of a green job. These two steps are the last ones and have no status call in their if. So the runner
+      # skips them when a step before them failed, or when the run is cancelled.
+      # v4.1.2 and not v3: the save step of v3 holds the CI place 3 minutes after it saved. From v4.2.0 on, the action uses
+      # a newer cache protocol.
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
+        name: These inputs passed
+        run: |
+          mkdir -p ~/passed-inputs
+          echo "run $GITHUB_RUN_ID, commit $GITHUB_SHA" > ~/passed-inputs/run
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4.1.2
+        with:
+          path: ~/passed-inputs
+          key: ${{ steps.inputs.outputs.key }}
 
   e2e-2:
     # It runs in the image of the image job, also when that job fails. Its first step is then red, so its check is
@@ -663,8 +777,28 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # The job skips its work when its exact inputs passed before (conductor#776): scripts/job_inputs.exs gives the key
+      # of the inputs, and a green job keeps a record with that key. The nightly run looks for no record.
+      - if: steps.changes.outputs.code == 'true'
+        name: The inputs of this job
+        id: inputs
+        env:
+          IMAGE: ${{ needs.image.outputs.tag }}
+        run: elixir -r scripts/job_inputs.exs -e 'Conductor.JobInputs.main()'
+      - if: steps.changes.outputs.code == 'true' && gitea.event_name != 'schedule'
+        id: passed
+        uses: actions/cache/restore@v3
+        with:
+          path: ~/passed-inputs
+          key: ${{ steps.inputs.outputs.key }}
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit == 'true'
+        name: The same inputs passed before
+        run: |
+          echo "This job ends here. Its exact inputs passed in this run:"
+          cat ~/passed-inputs/run
+
       # Only in dendral/app-template: fill the names as Gitea does for a new repo, so a broken template fails here. A repo made from it skips this step.
-      - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true'
+      - if: github.repository == 'dendral/app-template' && steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: Fill the template names
         run: scripts/fill-template-names.sh
 
@@ -674,7 +808,7 @@ jobs:
       # mix deps.get, so it does not connect to hex.pm: a fault there failed runs 19902 and 19927 (conductor#428). On a
       # miss, restore-keys gives the closest older cache, and mix deps.get runs up to 3 times. The rule is kept by
       # test/architecture/deps_from_cache_test.exs. v3: Gitea's cache API does not support the v4 protocol.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         id: deps
         uses: actions/cache@v3
         with:
@@ -687,28 +821,28 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-mix-${{ needs.image.outputs.tag }}-
 
-      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
         run: mix local.hex --force && mix local.rebar --force
 
-      - if: steps.changes.outputs.code == 'true' && steps.deps.outputs.cache-hit != 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
         name: mix deps.get
         run: mix deps.get || { sleep 15; mix deps.get; } || { sleep 30; mix deps.get; }
 
       # The old job test compiled in dev and in test before its browser step, and so does this job (conductor#416). The
       # stylesheet scans _build/dev/phoenix-colocated for classes (assets/css/app.css), which only the dev compile
       # writes; the cache can hold a stale copy.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The colocated parts for the stylesheet
         run: env MIX_ENV=dev mix compile
       # A Storybook snippet prints the attributes of a variation in the order of its map, which is the order in which
       # the VM made the atoms. Here `mix test` only loads the compiled app, as on the workstation: when it compiled the
       # app itself, the snippets of top_bar and big_card differed from their baselines (CI runs 19979 and 19991).
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The compiled app for the browser step
         run: mix compile
       # The programs tailwind and esbuild, which the browser tests run. A cache hit may hold neither. One try inside a
       # test failed both jobs at one 504 of GitHub (conductor#705), so this step tries 3 times, as mix deps.get does.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The programs of the stylesheet and the scripts
         run: mix assets.setup || { sleep 15; mix assets.setup; } || { sleep 30; mix assets.setup; }
       # The end-to-end checks (conductor#248): a real browser opens the screen designs of test/visual/designs/ in each
@@ -719,13 +853,13 @@ jobs:
       # `mix test.e2e` runs the part PART of the job (conductor#438).
       # The Nix store is kept as a binary cache in ~/nix-cache, keyed on the flake: a run downloads the browser and the
       # tools again only when flake.nix or flake.lock changes.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         uses: actions/cache@v3
         with:
           path: ~/nix-cache
           key: ${{ runner.os }}-nix-${{ hashFiles('flake.nix', 'flake.lock') }}
       # Nix in a container, as in the job laws: no init system and no sandbox; root uses the store directly.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: Install Nix
         run: |
           mkdir -p "$HOME/nix-cache"
@@ -734,7 +868,7 @@ jobs:
               --extra-conf "extra-substituters = file://$HOME/nix-cache?trusted=1"
           echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
       # The browser, the fonts and Node of the devShell, for the steps below; then the devShell goes into the cache.
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: The browser and the fonts of flake.nix
         run: |
           nix develop --profile "$HOME/dev-shell" --command sh -c '
@@ -743,7 +877,7 @@ jobs:
             echo "FONTCONFIG_FILE=$FONTCONFIG_FILE"' >> "$GITHUB_ENV"
           nix develop --command sh -c 'dirname "$(command -v node)"' >> "$GITHUB_PATH"
           nix copy --to "file://$HOME/nix-cache?compression=zstd" "$HOME/dev-shell"
-      - if: steps.changes.outputs.code == 'true'
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         name: End-to-end checks in a real browser
         run: |
           (cd test/visual && npm ci)
@@ -751,11 +885,26 @@ jobs:
       # The log holds one line for each picture that differs from its baseline or has no baseline; the pictures (the new
       # picture, its baseline and their diff) are in this artifact of the run (test/visual/reporter.mjs). Each part has an
       # artifact of its own, so the pictures of one part never replace those of the other.
-      - if: failure() && steps.changes.outputs.code == 'true'
+      - if: failure() && steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
         uses: actions/upload-artifact@v3
         with:
           name: visual-pictures-${{ env.PART }}
           path: test/visual/out/pictures/
+
+      # The record of a green job. These two steps are the last ones and have no status call in their if. So the runner
+      # skips them when a step before them failed, or when the run is cancelled.
+      # v4.1.2 and not v3: the save step of v3 holds the CI place 3 minutes after it saved. From v4.2.0 on, the action uses
+      # a newer cache protocol.
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
+        name: These inputs passed
+        run: |
+          mkdir -p ~/passed-inputs
+          echo "run $GITHUB_RUN_ID, commit $GITHUB_SHA" > ~/passed-inputs/run
+      - if: steps.changes.outputs.code == 'true' && steps.passed.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4.1.2
+        with:
+          path: ~/passed-inputs
+          key: ${{ steps.inputs.outputs.key }}
 
   suite:
     # The test suite with its coverage, the full Secret Scan test and the changed-lines step.

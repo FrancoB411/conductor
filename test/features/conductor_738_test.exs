@@ -13,7 +13,7 @@ defmodule Conductor.Features.Conductor738Test do
   setup %{tmp_dir: tmp}, do: {:ok, ConductorCommand.setup(tmp)}
 
   defgiven ~r/^no copy of Conductor runs\z/, _, ctx do
-    ConductorCommand.unit(ctx, StartCopy.works(ctx.home, ctx.sessions, 1))
+    ConductorCommand.unit(ctx, StartCopy.works_once_awaited(ctx.home, ctx.sessions))
     {:ok, %{}}
   end
 

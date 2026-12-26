@@ -158,12 +158,21 @@ defmodule Conductor.Architecture.DepsFromCacheTest do
   defp text_faults(_step, false), do: []
 
   defp step_faults(step, earlier) do
-    skip =
-      case Regex.run(~r/steps\.([\w-]+)\.outputs\.cache-hit != 'true'/, field(step, "if") || "") do
-        [_skip, id] ->
-          cache_faults(step, id, Enum.find(earlier, &(field(&1, "id") == id)))
+    hits =
+      for [id] <-
+            Regex.scan(~r/steps\.([\w-]+)\.outputs\.cache-hit != 'true'/, field(step, "if") || "",
+              capture: :all_but_first
+            ),
+          cache <- [Enum.find(earlier, &(field(&1, "id") == id))],
+          not record_lookup?(cache),
+          do: {id, cache}
 
-        nil ->
+    skip =
+      case hits do
+        [{id, cache} | _hits] ->
+          cache_faults(step, id, cache)
+
+        [] ->
           ["the step at line #{step.line} runs mix with no `if:` that skips it on a cache-hit"]
       end
 
@@ -187,6 +196,12 @@ defmodule Conductor.Architecture.DepsFromCacheTest do
     ]
     |> Enum.reject(&(&1 == true))
   end
+
+  # The step that looks for a record of the same inputs (conductor#776). It holds no deps.
+  defp record_lookup?(nil), do: false
+
+  defp record_lookup?(step),
+    do: String.starts_with?(field(step, "uses") || "", "actions/cache/restore@")
 
   defp cache_step?(step), do: String.starts_with?(field(step, "uses") || "", "actions/cache@")
 

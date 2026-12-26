@@ -36,13 +36,19 @@ const lightPage = "/robots.txt"
 
 test.beforeAll(() => expect(base, "START_URL names the start page that Conductor serves").toBeTruthy())
 
-// Before the page's own scripts run, the page counts each transition of the side menu that starts.
+// Before the page's own scripts run, the page counts each transition of the side menu that starts, and records the
+// will-change of the menu at the start of each slide.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.menuRuns = []
+    window.slideWillChange = []
     document.addEventListener(
       "transitionrun",
-      (event) => event.target.id === "side-menu" && window.menuRuns.push(event.propertyName),
+      (event) => {
+        if (event.target.id !== "side-menu") return
+        window.menuRuns.push(event.propertyName)
+        if (event.propertyName === "transform") window.slideWillChange.push(getComputedStyle(event.target).willChange)
+      },
       true,
     )
   })
@@ -212,10 +218,6 @@ test("the side menu moves only transform and opacity within 250 ms", async ({ pa
       }
     })
 
-  // The will-change of the menu one frame after a press, while it slides.
-  const willChangeInSlide = (page) =>
-    page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(getComputedStyle(document.getElementById("side-menu")).willChange))))
-
   for (const path of ["/", ...appPages]) {
     const { menu, icon } = await openFresh(page, path)
     // Out of the page flow at each width, so the slide moves nothing beside it.
@@ -226,13 +228,18 @@ test("the side menu moves only transform and opacity within 250 ms", async ({ pa
     if ((await icon.getAttribute("aria-expanded")) === "false") {
       await icon.click()
       await expect(menu).toBeVisible()
+      // This slide ends before the first press of the loop, so the record below holds no slide of it.
+      await expect.poll(() => style(menu).then((s) => s.willChange), `${path}: the menu is open and at rest`).toBe("auto")
     }
 
     // Out: ease-in, the keyword or Tailwind's curve of it. In: ease-out, likewise.
     const easings = { out: ["ease-in", "cubic-bezier(0.4, 0, 1, 1)"], in: ["ease-out", "cubic-bezier(0, 0, 0.2, 1)"] }
     for (const direction of ["out", "in"]) {
+      await page.evaluate(() => (window.slideWillChange = []))
       await icon.click()
-      expect(await willChangeInSlide(page), `${path} ${direction}: will-change while it slides`).toBe("transform")
+      // The page itself records the will-change when the slide starts. A read from the test can come after the slide on
+      // a busy CI runner.
+      await expect.poll(() => page.evaluate(() => window.slideWillChange), `${path} ${direction}: will-change while it slides`).toEqual(["transform"])
       // The hook changes the menu's classes in the frame after the press, which a busy browser can draw late, so the test
       // waits for the curve of this direction before it reads the rest.
       await expect.poll(async () => easings[direction].includes((await style(menu)).easing), `${path} slides ${direction} on its curve`).toBe(true)
