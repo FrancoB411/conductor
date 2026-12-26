@@ -63,9 +63,19 @@ defmodule Conductor.Adapters.GitHost.Gitea.WorkflowsTest do
           name <- Workflows.required(path, File.read!(path), :unknown),
           do: name
 
-    assert "PR QA / test (pull_request)" in names
-
-    # dendral/conductor#339: the job stays as a no-op, because master's CI files name the required checks.
-    assert "PR current / pr-current (pull_request)" in names
+    # The jobs that check something, each by its own name (conductor#775).
+    assert names == [
+             "Code Scan / code-scan (pull_request)",
+             "Code Scan / image (pull_request)",
+             "PR QA / checks (pull_request)",
+             "PR QA / e2e-1 (pull_request)",
+             "PR QA / e2e-2 (pull_request)",
+             "PR QA / image (pull_request)",
+             "PR QA / law-mutants (pull_request)",
+             "PR QA / laws (pull_request)",
+             "PR QA / lint-workflows (pull_request)",
+             "PR QA / suite (pull_request)",
+             "Secret Scan / secret-scan (pull_request)"
+           ]
   end
 end

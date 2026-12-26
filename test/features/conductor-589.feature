@@ -16,4 +16,4 @@ Feature: CI jobs start from a ready image
   Scenario: The image build fails
     Given a Dockerfile whose ci stage does not build
     When CI runs
-    Then the gate job test fails and names each job that did not pass
+    Then the image job and each job that needs its image fail, each by its own name
