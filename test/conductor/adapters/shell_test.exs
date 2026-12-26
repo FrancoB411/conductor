@@ -201,6 +201,11 @@ defmodule Conductor.Adapters.ShellTest do
     end
   end
 
+  test "the load of the workstation is one number of /proc/loadavg (conductor#783)" do
+    assert {load, ""} = Float.parse(Shell.load())
+    assert load >= 0
+  end
+
   # Every OS call of Deploy goes through the Shell Adapter (guides/architecture/boundary.md, rule 4).
   test "no module of Deploy calls the operating system itself" do
     calls = ~r/System\.cmd|Port\.open|:os\.cmd|System\.shell/

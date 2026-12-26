@@ -17,6 +17,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   alias Conductor.Runtime.Deploy.Failed
   alias Conductor.Runtime.Deploy.Standby
   alias Conductor.Runtime.StateKeeper
+  alias Conductor.Test.APIRequests
   alias ExUnit.CaptureLog
 
   @moduletag :tmp_dir
@@ -57,10 +58,11 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   end
 
   # The two parts of a Deploy job, as the check runs them; a standby that did not pass is stopped. A failed build gives
-  # `{:error, step, why}`, a failed smoke test `{:error, why}`.
+  # `{:error, step, why}`, a failed smoke test `{:error, why}`, and one whose time ran out `:late` for `:error`.
   defp deploy(copy, commit) do
     with {:ok, pid} <- Standby.start(copy, commit, fn -> false end),
-         {:error, _why} = error <- Standby.smoke(copy, commit, pid, fn -> false end) do
+         {kind, _why} = error when kind in [:error, :late] <-
+           Standby.smoke(copy, commit, pid, fn -> false end) do
       Shell.stop(pid)
       error
     end
@@ -83,6 +85,12 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
 
   # The failed Deploy that the failed-commit file names (conductor#213).
   defp read_failed(world), do: Decision.read_failed(File.read!(failed(world)))
+
+  # A failed-commit file that names a build of `commit` that failed.
+  defp failed_text(commit) do
+    failed = %{commit: commit, step: "build", kind: :failed, tries: 1, at: nil}
+    Decision.failed_text(Map.merge(failed, %{error: "why", log_tail: ""}), 2_000)
+  end
 
   # The items of the TechLead's to-do list for a failed Deploy (conductor#213).
   defp deploy_items do
@@ -245,8 +253,8 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
          %{tmp_dir: tmp} = tags do
       DataCase.setup_sandbox(tags)
       world = blue(tmp)
-      File.write!(failed(world), Decision.failed_text("abc", "build", "why", "", 2_000))
-      assert Failed.report() == "abc"
+      File.write!(failed(world), failed_text("abc"))
+      assert %{commit: "abc"} = Failed.report()
 
       # A folder in place of the file: File.read/1 gives :eisdir.
       File.rm!(failed(world))
@@ -262,17 +270,93 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       # The StateKeeper reads the database when it starts, so the test shares its sandbox with it.
       DataCase.setup_sandbox(tags)
       world = blue(tmp)
-      File.write!(failed(world), Decision.failed_text("abc", "build", "why", "", 2_000))
+      File.write!(failed(world), failed_text("abc"))
 
       # The StateKeeper of the test app runs under the work's Supervisor; the test starts it again after.
       :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
 
       try do
-        log = CaptureLog.capture_log(fn -> assert Failed.report() == "abc" end)
+        log = CaptureLog.capture_log(fn -> assert %{commit: "abc"} = Failed.report() end)
         assert log =~ "the StateKeeper did not take the failed Deploy"
       after
         {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
       end
+    end
+  end
+
+  describe "the tries of a commit that ran out of time (conductor#783)" do
+    # The StateKeeper gives the time, and writes the Stops at each Clock Fact.
+    setup tags do
+      DataCase.setup_sandbox(tags)
+      APIRequests.clock_fact()
+    end
+
+    test "the count of the tries stays after a restart of Conductor", %{tmp_dir: tmp} do
+      world = blue(tmp, build: [["sleep", "30"]], build_secs: 3)
+      start_copy()
+      b = DeployWorld.commit(world, "b.txt")
+      DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no Deploy failed")
+      DeployWorld.eventually(fn -> read_failed(world).at != nil end, "the wait did not start")
+      assert %{commit: ^b, kind: :out_of_time, tries: 1} = read_failed(world)
+
+      stop_supervised!(Deploy.Supervisor)
+      DeployWorld.pass_ten_minutes()
+      start_copy()
+
+      DeployWorld.eventually(fn -> read_failed(world).tries == 2 end, "no second try")
+      assert %{commit: ^b, kind: :out_of_time} = read_failed(world)
+    end
+
+    test "a smoke test that gave no result in time is out of time, and waits for its next try", %{
+      tmp_dir: tmp
+    } do
+      server = ["sh", "-c", "echo $$ > ../green.pid; exec sleep 30"]
+      world = blue(tmp, server: server, smoke_secs: 1)
+      start_copy()
+      DeployWorld.commit(world, "b.txt")
+      DeployWorld.eventually(fn -> File.exists?(failed(world)) end, "no Deploy failed")
+
+      assert %{step: "smoke test", kind: :out_of_time, tries: 1, error: why} = read_failed(world)
+
+      assert why =~
+               ~r/\Athe smoke test did not end in 1 s; the load of the workstation was [\d.]+\z/
+
+      assert Check.check() == :skip
+    end
+
+    test "the wait starts at the first time of the StateKeeper, which the file keeps", %{
+      tmp_dir: tmp
+    } do
+      world = blue(tmp)
+      Failed.record("green", "abc", "build", "late", :out_of_time)
+
+      # The StateKeeper of the test app runs under the work's Supervisor; the test starts it again after.
+      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
+
+      try do
+        assert Failed.report() == %{commit: "abc", kind: :out_of_time, tries: 1, waited: 0}
+      after
+        {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+      end
+
+      # A StateKeeper that started again has no time before its first Clock Fact.
+      assert %{waited: 0} = Failed.report()
+      assert read_failed(world).at == nil
+
+      APIRequests.clock_fact()
+      assert %{waited: 0} = Failed.report()
+      assert is_integer(read_failed(world).at)
+      DeployWorld.pass_ten_minutes()
+      assert %{waited: 600} = Failed.report()
+    end
+
+    test "a new commit counts its tries from one", %{tmp_dir: tmp} do
+      world = blue(tmp)
+      for _try <- 1..2, do: Failed.record("green", "abc", "build", "late", :out_of_time)
+      assert %{commit: "abc", tries: 2} = read_failed(world)
+
+      Failed.record("green", "def", "build", "late", :out_of_time)
+      assert %{commit: "def", tries: 1} = read_failed(world)
     end
   end
 
@@ -338,7 +422,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
       b = DeployWorld.commit(world, "b.txt")
 
       assert deploy("green", b) ==
-               {:error, "build", "the build took longer than 3 s (at sleep 30)"}
+               {:late, "build", "the build took longer than 3 s (at sleep 30)"}
     end
 
     test "a migration that fails stops the Deploy before the standby starts, and names its step",
@@ -362,7 +446,7 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
 
       b = DeployWorld.commit(world, "b.txt")
 
-      assert deploy("green", b) == {:error, "the smoke test did not end in 1 s"}
+      assert deploy("green", b) == {:late, "the smoke test did not end in 1 s"}
       refute Shell.alive?(DeployWorld.copy_pid(world.home, "green"))
     end
 

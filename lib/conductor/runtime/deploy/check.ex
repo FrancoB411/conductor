@@ -10,7 +10,8 @@ defmodule Conductor.Runtime.Deploy.Check do
   - **idle:** master is the commit this copy runs.
   - **skip:** master is the commit in the failed-commit file, or the commit of the Deploy that runs. The check reads
     the file each time, so the Owner deletes it to try a commit again, for example after a failure that was not the
-    commit's fault.
+    commit's fault. A commit that only ran out of time gets its next try with no help, at most three in all
+    (conductor#783).
   - **replace:** a Deploy of an older commit runs (conductor#214). The check keeps the newest master it read, and the
     job asks it before each step, so the Deploy stops at its next step: before a build step, before the start of the
     standby, or on its smoke wait, whose last read comes before the hand-over. The check then stops the standby,
@@ -27,8 +28,9 @@ defmodule Conductor.Runtime.Deploy.Check do
   never takes the lock later; a failure or a crash goes to the failed-commit file with its step and the end of the
   build log (`Deploy.Failed`), and this copy keeps working.
 
-  The TechLead learns of a failed Deploy on its to-do list (conductor#213): at each check, and at once after a failure,
-  the check hands the failed Deploy of the failed-commit file to the StateKeeper (`Deploy.Failed.report/0`). The file
+  The TechLead learns of a Deploy that failed for good on its to-do list (conductor#213, conductor#783): at each check,
+  and at once after a failure, the check hands the failed Deploy of the failed-commit file to the StateKeeper
+  (`Deploy.Failed.report/0`). The file
   names one commit, and the StateKeeper keeps the newest Fact, so each failed commit gives one item, however often the
   check reads master at it. A StateKeeper that does not answer, as during its restart, gets the Fact at the next
   check.
@@ -154,8 +156,9 @@ defmodule Conductor.Runtime.Deploy.Check do
     state
   end
 
-  # The smoke test failed: its step is the smoke test.
+  # The smoke test failed, or gave no result in time: its step is the smoke test.
   defp next({:error, why}, job, state), do: next({:error, "smoke test", why}, job, state)
+  defp next({:late, why}, job, state), do: next({:late, "smoke test", why}, job, state)
 
   defp next(:ok, job, state) do
     if Shell.alive?(job.pid) do
@@ -169,9 +172,12 @@ defmodule Conductor.Runtime.Deploy.Check do
     end
   end
 
-  defp next({:error, step, why}, job, state) do
+  defp next({:error, step, why}, job, state), do: failed(:failed, step, why, job, state)
+  defp next({:late, step, why}, job, state), do: failed(:out_of_time, step, why, job, state)
+
+  defp failed(kind, step, why, job, state) do
     stop_standby(job)
-    Failed.record(job.copy, job.commit, step, why)
+    Failed.record(job.copy, job.commit, step, why, kind)
     _failed = Failed.report()
 
     Logger.error(

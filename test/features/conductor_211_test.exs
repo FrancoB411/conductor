@@ -86,7 +86,9 @@ defmodule Conductor.Features.Conductor211Test do
   defgiven ~r/^a commit in deploy-failed\z/, _, %{tmp: tmp} do
     world = DeployWorld.home(tmp)
     b = DeployWorld.commit(world, "b.txt")
-    text = Decision.failed_text(b, "after the hand-over", "blue exited", "", 2_000)
+    failed = %{commit: b, step: "after the hand-over", kind: :failed, tries: 1}
+    failed = Map.merge(failed, %{at: nil, error: "blue exited", log_tail: ""})
+    text = Decision.failed_text(failed, 2_000)
     File.mkdir_p!(world.home)
     File.write!(Path.join(world.home, "deploy-failed"), text)
     {:ok, %{world: world, b: b}}

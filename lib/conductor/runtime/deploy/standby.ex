@@ -21,6 +21,9 @@ defmodule Conductor.Runtime.Deploy.Standby do
   - **`smoke/4`** reads the copy's smoke file on the shared wait until it holds a result for the commit, the standby
     exits, or `smoke_secs` (5 minutes) end.
 
+  **Out of time (conductor#783):** a part whose time limit ended gives `:late` in place of `:error`: the time that ran
+  out says nothing about the commit, so Deploy tries the commit again (`Conductor.Runtime.Deploy.Decision.decide/2`).
+
   **A newer commit (conductor#214):** each part gets `moved?`, which tells if master moved past the commit. Each part
   asks it before each step of the build, before the start of the server, and on each read of the smoke wait, and gives
   `:stopped` when it is true. A step that runs ends first, so no command stops halfway, and a migration of the commit
@@ -43,11 +46,12 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
   @doc """
   Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}`, `{:error, step, why}` with
-  the part of the failed step: `checkout`, `build` or `migrate` (conductor#213), or `:stopped` when master moved before
-  a step or before the start of the server (conductor#214).
+  the part of the failed step: `checkout`, `build` or `migrate` (conductor#213), `{:late, step, why}` when the time of
+  the build ran out in it (conductor#783), or `:stopped` when master moved before a step or before the start of the
+  server (conductor#214).
   """
   @spec start(Copy.t(), String.t(), moved?()) ::
-          {:ok, pos_integer()} | {:error, String.t(), String.t()} | :stopped
+          {:ok, pos_integer()} | {:error | :late, String.t(), String.t()} | :stopped
   # The paths come from the app's config, never from a Card or a user.
   # sobelow_skip ["Traversal.FileModule"]
   def start(copy, commit, moved?) do
@@ -108,7 +112,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
     case outcome do
       :ok -> {:cont, :ok}
-      {:error, why} -> {:halt, {:error, part, why}}
+      {kind, why} -> {:halt, {kind, part, why}}
     end
   end
 
@@ -141,7 +145,7 @@ defmodule Conductor.Runtime.Deploy.Standby do
   defp outcome({:ok, out}, _step, _secs), do: {out, :ok}
 
   defp outcome({:error, :late, out}, step, secs),
-    do: {out, {:error, "the build took longer than #{secs} s (at #{Enum.join(step, " ")})"}}
+    do: {out, {:late, "the build took longer than #{secs} s (at #{Enum.join(step, " ")})"}}
 
   # The output of the step is in the build log, whose end the failed-commit file keeps (conductor#213).
   defp outcome({:error, code, out}, step, _secs),
@@ -149,11 +153,12 @@ defmodule Conductor.Runtime.Deploy.Standby do
 
   @doc """
   Waits for the result of the smoke test of the standby `pid` of `commit` in `copy`: `:ok` when it passed,
-  `{:error, why}`, or `:stopped` when master moved past the commit (conductor#214), even after a pass, so the
+  `{:error, why}` when it failed or the standby exited, `{:late, why}` when the standby still runs and gave no result in
+  time (conductor#783), or `:stopped` when master moved past the commit (conductor#214), even after a pass, so the
   standby never takes the lock for an old commit.
   """
   @spec smoke(Copy.t(), String.t(), pos_integer(), moved?()) ::
-          :ok | {:error, String.t()} | :stopped
+          :ok | {:error | :late, String.t()} | :stopped
   def smoke(copy, commit, pid, moved?) do
     secs = Copy.config(:smoke_secs)
 
@@ -172,10 +177,10 @@ defmodule Conductor.Runtime.Deploy.Standby do
     case Tester.read(copy) do
       %{commit: ^commit, result: :ok} -> :ok
       %{commit: ^commit, result: {:error, why}} -> {:error, "the smoke test failed: #{why}"}
-      _none -> {:error, not_passed(Shell.alive?(pid), secs)}
+      _none -> not_passed(Shell.alive?(pid), secs)
     end
   end
 
-  defp not_passed(true, secs), do: "the smoke test did not end in #{secs} s"
-  defp not_passed(false, _secs), do: "the standby exited before its smoke test ended"
+  defp not_passed(true, secs), do: {:late, "the smoke test did not end in #{secs} s"}
+  defp not_passed(false, _secs), do: {:error, "the standby exited before its smoke test ended"}
 end

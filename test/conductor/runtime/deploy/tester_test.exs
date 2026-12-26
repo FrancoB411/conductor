@@ -54,6 +54,17 @@ defmodule Conductor.Runtime.Deploy.TesterTest do
     assert Tester.run("green", "abc") == {:error, "its web page: the page answered HTTP 500"}
   end
 
+  test "a smoke test that fails gives its error before the wait of the working copy ends (conductor#783)",
+       %{tmp_dir: tmp} do
+    port = DeployPage.serve(500)
+    ports = %{"blue" => 1, "green" => port}
+    DeployWorld.configure(%{home: tmp}, "green", ports: ports, smoke_secs: 5)
+
+    {micros, result} = :timer.tc(fn -> Tester.run("green", "abc") end)
+    assert result == {:error, "its web page: the page answered HTTP 500"}
+    assert micros < 5_000_000
+  end
+
   test "a Board read that fails fails the smoke test, and names the error of the GitHost", %{
     tmp_dir: tmp
   } do

@@ -24,20 +24,35 @@ defmodule Conductor.Runtime.DeployTest do
 
   describe "decide/2" do
     test "gives idle, skip, deploy or replace for each set of inputs" do
+      failed = fn commit -> %{commit: commit, kind: :failed, tries: 1, waited: 600} end
+
       cases = [
         {%{running: "a", failed: nil, job: nil}, "a", :idle},
-        {%{running: "a", failed: "a", job: nil}, "a", :idle},
-        {%{running: "a", failed: "b", job: nil}, "b", :skip},
+        {%{running: "a", failed: failed.("a"), job: nil}, "a", :idle},
+        {%{running: "a", failed: failed.("b"), job: nil}, "b", :skip},
         {%{running: "a", failed: nil, job: "b"}, "b", :skip},
-        {%{running: "a", failed: "b", job: "c"}, "d", {:replace, "d"}},
+        {%{running: "a", failed: failed.("b"), job: "c"}, "d", {:replace, "d"}},
         {%{running: "a", failed: nil, job: "b"}, "a", {:replace, "a"}},
-        {%{running: "a", failed: "c", job: "b"}, "c", {:replace, "c"}},
-        {%{running: "a", failed: "b", job: nil}, "c", {:deploy, "c"}},
+        {%{running: "a", failed: failed.("c"), job: "b"}, "c", {:replace, "c"}},
+        {%{running: "a", failed: failed.("b"), job: nil}, "c", {:deploy, "c"}},
         {%{running: "a", failed: nil, job: nil}, "b", {:deploy, "b"}}
       ]
 
       for {known, master, decision} <- cases,
           do: assert(Decision.decide(known, master) == decision)
+    end
+
+    test "tries a commit again only when it ran out of time, after 10 minutes, at most three times (conductor#783)" do
+      for kind <- [:failed, :out_of_time], tries <- 1..4, waited <- [0, 599, 600, 6_000] do
+        failed = %{commit: "b", kind: kind, tries: tries, waited: waited}
+        again? = kind == :out_of_time and tries < 3 and waited >= 600
+
+        assert Decision.decide(%{running: "a", failed: failed, job: nil}, "b") ==
+                 if(again?, do: {:deploy, "b"}, else: :skip)
+
+        # A newer commit never waits for the tries of an older one.
+        assert Decision.decide(%{running: "a", failed: failed, job: nil}, "c") == {:deploy, "c"}
+      end
     end
   end
 
