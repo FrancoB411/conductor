@@ -746,9 +746,10 @@ defmodule ConductorWeb.ScreenComponents do
   below or above its icon, and draws it as a drawer from the bottom of a phone. It holds, in this order:
 
     1. the name of the measure and what it counts;
-    2. "Where it stands": a bar from 0 to the end of its scale, green to the goal, amber past it and red past the far
-       line. With `warn_from`, it is amber from that value on, and red past the budget (conductor#732); a tick and a label at the goal; a grey line under the bar for the normal band, and one sentence that names
-       it; a triangle in the color of the state at the value of now. A value past the end of the scale pins the
+    2. "Where it stands": a bar from 0 to the end of its scale. The bar is green to the goal, amber past it and red past
+       the far line. With `warn_from`, it is amber from that value on, and red past the budget (conductor#732). A tick
+       and a label stand at the goal. A grey line under the bar shows the normal band, and one sentence names it. A
+       triangle in the color of the state stands at the value of now. A value past the end of the scale pins the
        triangle at the end, and its text says "(off the scale)";
     3. "When it turns red, usually": two or three causes; a measure with no goal never turns red, so it has none;
     4. "Weak data today", a yellow box, only with a caveat;
