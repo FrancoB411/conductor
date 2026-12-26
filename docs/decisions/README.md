@@ -161,7 +161,7 @@ read a record for the why.
 | The release and its migrations | [A prod release](20261204221606-conductor-runs-as-a-prod-release.md) | [0038](0038-migrate-after-the-hand-over.md), [0028](0028-blue-green-deploy.md), [0018](0018-start-logic-in-a-mix-task.md), [0009](0009-start-command.md) |
 | The server log of a copy | [Logger bounds the server log](20261205203756-logger-bounds-the-server-log.md) | [The server log rotates](20261204153048-server-log-rotates.md), [0028](0028-blue-green-deploy.md) |
 | A newer commit during a Deploy | [Stops a Deploy between steps](20261205061924-a-newer-commit-stops-a-deploy-between-steps.md) |  |
-| A failed Deploy | [One to-do item](20261205053641-a-failed-deploy-is-one-to-do-item.md) |  |
+| A failed Deploy | [Out of time runs again](20261226222708-a-deploy-that-ran-out-of-time-runs-again.md) | [One to-do item](20261205053641-a-failed-deploy-is-one-to-do-item.md) |
 | The front door on port 4010, and the status command | [The front door follows the lock](20261207030405-the-front-door-follows-the-lock.md) | [0034](0034-tool-policy-build.md), [0028](0028-blue-green-deploy.md) |
 | A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |

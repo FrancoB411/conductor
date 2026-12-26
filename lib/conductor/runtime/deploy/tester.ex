@@ -4,8 +4,11 @@ defmodule Conductor.Runtime.Deploy.Tester do
   before it may take the lock: it started (this code runs), its web page answers, and it reads the Board through the
   GitHost Adapter. It only reads, so it changes nothing.
 
-  Each check is tried again on the shared wait (`Conductor.Runtime.Poller.wait_until/2`) until it passes or the
-  smoke time (`smoke_secs`, 10 minutes for all checks) ends. The test writes its result to the smoke file of the copy
+  Each check is tried again on the shared wait (`Conductor.Runtime.Poller.wait_until/2`) until it passes or the time of
+  the test ends: four fifths of `smoke_secs`, 4 of its 5 minutes, for all checks. The copy that runs the Deploy waits
+  the full `smoke_secs` from the start of the standby. So the error of a test that failed reaches it in time, and it
+  does not take the failure for a test that ran out of time (conductor#783). The test writes its result to the
+  smoke file of the copy
   (`Copy.smoke_file/1`), where the copy that runs the Deploy reads it: the commit on the first line, then `ok` or
   `error: <why>`.
 
@@ -28,7 +31,7 @@ defmodule Conductor.Runtime.Deploy.Tester do
   @doc "Runs the smoke test of `copy` at `commit`, and writes its result to the copy's smoke file."
   @spec run(Copy.t(), String.t()) :: result()
   def run(copy, commit) do
-    deadline = System.monotonic_time(:millisecond) + Copy.config(:smoke_secs) * 1000
+    deadline = System.monotonic_time(:millisecond) + Copy.config(:smoke_secs) * 800
 
     result =
       Enum.reduce_while(checks(copy), :ok, fn {name, check}, :ok ->

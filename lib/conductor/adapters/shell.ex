@@ -108,6 +108,13 @@ defmodule Conductor.Adapters.Shell do
   end
 
   @doc """
+  The load of the workstation: the average of the last 5 minutes, about the time of a build, as `/proc/loadavg` gives
+  it, such as `"85.21"`.
+  """
+  @spec load() :: String.t()
+  def load, do: "/proc/loadavg" |> File.read!() |> String.split() |> Enum.at(1)
+
+  @doc """
   Takes the lock file `file` with `flock`, when no other process holds it: `{:ok, holder}`, `{:error, :held}`, or
   `{:error, why}`. The lock lasts while the caller's process lives and holds `holder` open; the kernel frees it when
   the process exits. The caller gets `{holder, {:exit_status, code}}` when `flock` ends while it holds the lock.

@@ -15,6 +15,7 @@ defmodule Conductor.DeployWorld do
   import ExUnit.Callbacks, only: [on_exit: 1]
 
   alias Conductor.Adapters.Shell
+  alias Conductor.Core.Facts.Clock
   alias Conductor.Core.Facts.DeployFailed
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.StateKeeper
@@ -161,6 +162,17 @@ defmodule Conductor.DeployWorld do
 
   defp stop_copy(home, copy) do
     if pid = copy_pid(home, copy), do: Shell.stop(pid)
+  end
+
+  @doc """
+  Moves the time of the StateKeeper 10 minutes on, with a Clock Fact (conductor#783). The test sent the first Clock Fact
+  (`Conductor.Test.APIRequests.clock_fact/1`) inside its sandbox.
+  """
+  def pass_ten_minutes do
+    :ok = StateKeeper.update_time(%Clock{now: DateTime.from_unix!(StateKeeper.now() + 600)})
+    # The StateKeeper writes the Stops after its reply, so none runs after the sandbox ends.
+    _state = :sys.get_state(StateKeeper)
+    :ok
   end
 
   @doc "Waits at most 20 s until `fun` gives a true value, on the shared wait; fails the test with `why` after."

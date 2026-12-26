@@ -127,8 +127,8 @@ defmodule Conductor.Features.Conductor671Test do
     commit = merge_in_copy()
     :ok = Failed.record("blue", commit, "smoke test", "its web page: HTTP 500")
     # The check of Deploy hands each failure to the StateKeeper at once, and again at each check.
-    assert Failed.report() == commit
-    assert Failed.report() == commit
+    assert %{commit: ^commit} = Failed.report()
+    assert %{commit: ^commit} = Failed.report()
     good_deploy()
   end
 
@@ -147,7 +147,7 @@ defmodule Conductor.Features.Conductor671Test do
 
     assert watch.secs == 300
     assert RollBack.record(watch, "green", "the-commit-before") =~ "(RollBack)"
-    assert Failed.report() == commit
+    assert %{commit: ^commit} = Failed.report()
     good_deploy()
   end
 
