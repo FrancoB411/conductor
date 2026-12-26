@@ -17,6 +17,19 @@ defmodule Conductor.Test.StartCopy do
     background(home, sessions, "sleep #{secs}; exec '#{release}' '#{lock}' blue #{commit}")
   end
 
+  @doc """
+  A copy that takes the Lock only after the command began to wait for it: the command asks tmux for the session of the
+  copy in its wait and at no other time, and the stand-in tmux writes that call to its log. A fixed time would lose the
+  race on a busy CI runner.
+  """
+  def works_once_awaited(home, sessions) do
+    lock = Path.join(home, "conductor/lock/conductor.lock")
+    release = Path.expand("test/fixtures/shell/release")
+    log = Path.join(home, "tmux.log")
+    awaited = "until grep -q has-session '#{log}' 2>/dev/null; do sleep 0.05; done"
+    background(home, sessions, "#{awaited}; exec '#{release}' '#{lock}' blue #{@commit}")
+  end
+
   @doc "A copy that holds the Lock at once, and writes its name into the Lock file only after one second."
   def works_unnamed(home, sessions) do
     lock = Path.join(home, "conductor/lock/conductor.lock")
