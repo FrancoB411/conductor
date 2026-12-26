@@ -9,7 +9,10 @@ defmodule Conductor.Inputs.Sensors.Capacity.Queries do
     WSL are no disk. The space that the file system keeps for root counts as used.
   - `load`: the 15-minute load of each machine, for each of its CPU threads. A machine that sends no
     `node_cpu_seconds_total` has no load signal, as no other metric tells its CPU threads: the TechLead's list then says so.
-  - `container`: the memory in use of each container with a memory limit, in percent of its limit.
+  - `container`: the memory of each container with a memory limit that the kernel cannot free (RSS), in percent of its
+    limit. It leaves out file cache, which the kernel frees when the container needs memory (conductor#772). It also
+    leaves out shared memory, files in a `tmpfs` and swapped memory: a container that fills its limit with those gives
+    no warning. No container with a limit is known to use much shared memory or `tmpfs`.
   """
 
   @no_disk ~s(fstype!~"tmpfs|devtmpfs|ramfs|rootfs|overlay|squashfs|iso9660",mountpoint!~"/usr/lib/wsl/.*")
@@ -26,7 +29,7 @@ defmodule Conductor.Inputs.Sensors.Capacity.Queries do
       "max by (host) (node_load15) / on (host) " <>
         ~s[count by (host) (node_cpu_seconds_total{mode="idle"})],
     container:
-      "max by (host, name) (100 * container_memory_working_set_bytes / (container_spec_memory_limit_bytes > 0))"
+      "max by (host, name) (100 * container_memory_rss / (container_spec_memory_limit_bytes > 0))"
   ]
 
   # The busy share of the CPU of each machine, in percent. It is no capacity signal: only a chart shows it.
