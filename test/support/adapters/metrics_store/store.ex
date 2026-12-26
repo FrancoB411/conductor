@@ -3,9 +3,9 @@ defmodule Conductor.Adapters.MetricsStore.Store do
   The store of the machine metrics, VictoriaMetrics 1.x, as the tests see it (conductor#669).
 
   - `with_recording/2` replays the recorded real answers of the store to one read of a Sensor, with no network. The
-    cassette `test/cassettes/metrics_store_range.json` holds those of the Capacity Sensor, and
-    `metrics_store_charts.json` those of the CapacityHours Sensor (conductor#732), recorded on Fri 2026-12-25 from the
-    store of the workstation. The filter drops the random end of each container name, so no file names a deployment.
+    cassette `test/cassettes/metrics_store_range.json` holds those of the Capacity Sensor, recorded on Sat
+    2026-12-26, and `metrics_store_charts.json` those of the CapacityHours Sensor (conductor#732), recorded on Fri
+    2026-12-25, both from the store of the workstation. The filter drops the random end of each container name, so no file names a deployment.
     To record one again, delete the file and run the test of its Sensor in `test/conductor/inputs/sensors/` with
     `RECORD_CASSETTES=1` on the workstation: each request is a read.
   - `answer/1` answers each range query with the series that a test gives, in the form of the recorded answers.
@@ -27,13 +27,15 @@ defmodule Conductor.Adapters.MetricsStore.Store do
   @step 300
   @samples 288
 
-  # The metric that only the query of each kind of signal names.
+  # The metric that only the query of each kind of signal names. No query names `container_working_set`, the memory of a
+  # container with its file cache: a test gives it to show that Conductor does not judge by it (conductor#772).
   @metrics %{
     memory: "node_memory_MemAvailable_bytes",
     swap: "node_memory_SwapFree_bytes",
     disk: "node_filesystem_avail_bytes",
     load: "node_load15",
-    container: "container_memory_working_set_bytes",
+    container: "container_memory_rss",
+    container_working_set: "container_memory_working_set_bytes",
     cpu: "rate(node_cpu_seconds_total"
   }
 
