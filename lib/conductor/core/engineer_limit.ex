@@ -1,7 +1,7 @@
 defmodule Conductor.Core.EngineerLimit do
   @moduledoc """
   The runtime Settings of the Engineer limit, as pure functions (conductor#203; guides/architecture/card-lifecycle.md,
-  "Which Card gets an Engineer", and guides/architecture/ui-and-operations.md, section 3). The Owner saves each Setting
+  "Which Card is next for an Engineer", and guides/architecture/ui-and-operations.md, section 3). The Owner saves each Setting
   through the API, and each reader reads the saved value at its next pass.
 
   | Setting | What it sets | Start value |
