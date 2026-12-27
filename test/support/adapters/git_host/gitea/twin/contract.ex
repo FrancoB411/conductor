@@ -93,6 +93,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     comments: [],
     user: [["login"]],
     issue_comments: [["id"], ["body"], ["user", "login"], ["updated_at"]],
+    repo_comments: [["body"], ["created_at"]],
     pull_diff: [],
     archive: [],
     labels: [],
@@ -109,6 +110,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
 
   # The fields of the search of the org's Cards that the Gitea Adapter reads (`merged_since/1`, conductor#537).
   @card_search [["number"], ["repository", "full_name"], ["labels"]]
+
+  # The fields of the same search that `texts/2` reads (conductor#596). The recording of `merged_since/1` leaves them out.
+  @text_search [["body"], ["created_at"]]
 
   # The fields of a `label` item of a timeline that the Gitea Adapter reads (`pull_request/1`, conductor#759).
   @label_item [["type"], ["user", "login"], ["label", "name"]]
@@ -170,7 +174,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
         %{route: {:search_issues, _params}, type: "issues"} = recorded,
         {_status, body}
       ),
-      do: field_differences(recorded, @card_search, first(recorded.body), first(body))
+      do:
+        field_differences(
+          recorded,
+          if(match?([%{"body" => _text} | _rest], recorded.body),
+            do: @card_search ++ @text_search,
+            else: @card_search
+          ),
+          first(recorded.body),
+          first(body)
+        )
 
   def differences(%{route: {route, _params}} = recorded, {_status, body}),
     do: field_differences(recorded, @reads[route], first(recorded.body), first(body))
@@ -287,6 +300,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     post(repo_path(seed.repo, "/issues/1/comments"), %{body: "Stop: a comment of the twin."})
     get(repo_path(seed.repo, "/issues/1/comments"), %{})
   end
+
+  # The comments of a repo (conductor#596): the seeded Card gets one first.
+  defp send_call(:repo_comments, _recorded, seed) do
+    Twin.comment(seed.card, "A comment of the twin.", "owner")
+    get(repo_path(seed.repo, "/issues/comments"), %{"since" => "2026-12-01T00:00:00Z"})
+  end
+
+  defp send_call(:org_repos, _recorded, _seed), do: get(org_path("/repos"), %{})
 
   defp send_call(:pull_diff, _recorded, seed),
     do: get(repo_path(seed.repo, "/pulls/#{seed.pull}.diff"), %{})

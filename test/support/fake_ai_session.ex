@@ -172,6 +172,18 @@ defmodule Conductor.FakeAISession do
   defp match_prompts({:prompts, prompts}), do: prompts
   defp match_prompts(_event), do: nil
 
+  # The text replies of the TechLead's session, as the test set them, from `since` on (conductor#596).
+  @impl true
+  def replies(since) do
+    replies = Agent.get(__MODULE__, &for({:reply, reply} <- &1, do: reply))
+    {:ok, for(reply <- replies, reply.at >= since, do: reply)}
+  end
+
+  @doc "The TechLead writes the reply `text` to the Owner at `at` (conductor#596)."
+  @spec reply(String.t(), DateTime.t()) :: :ok
+  def reply(text, at),
+    do: Agent.update(__MODULE__, &[{:reply, %{at: DateTime.to_unix(at), text: text}} | &1])
+
   @doc "Sets the prompts of the TechLead's session (conductor#94)."
   @spec set_prompts([%{at: integer(), text: String.t()}]) :: :ok
   def set_prompts(prompts), do: Agent.update(__MODULE__, &[{:prompts, prompts} | &1])

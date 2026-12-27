@@ -75,4 +75,7 @@ defmodule Conductor.SecondFakeAISession do
   # The second tool runs no TechLead: no line of the Owner.
   @impl true
   def prompts(_since), do: {:ok, []}
+
+  @impl true
+  def replies(_since), do: {:ok, []}
 end

@@ -188,6 +188,10 @@ defmodule Conductor.Features.Conductor722Test do
       {%{"type" => "issues"}, _search} ->
         Req.Test.json(conn, [])
 
+      # The repos whose comments the Sensor reads (conductor#596): this test is of the merges, so the org gives none.
+      {_params, ["/", "api", "v1", "orgs", "dendral", "repos"]} ->
+        Req.Test.json(conn, [])
+
       {_params, ["/", "api", "v1", "repos", "dendral", "conductor", "pulls", number]} ->
         Req.Test.json(conn, %{
           "merged" => true,

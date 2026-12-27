@@ -32,9 +32,10 @@ defmodule ConductorWeb.ProgressRowsTest do
       assert count(page, "#progress-error") == if(error, do: 1, else: 0), state
       assert page |> LazyHTML.query("section[id]") |> LazyHTML.attribute("id") == @panels, state
 
-      # Six measures in the section Speed, and three in Reliability (conductor#582, conductor#611, conductor#671).
+      # Six measures in the section Speed, and four in Reliability (conductor#582, conductor#611, conductor#671,
+      # conductor#596).
       assert count(page, "#performance-speed [data-measure]") == 6, state
-      assert count(page, "#performance-reliability [data-measure]") == 3, state
+      assert count(page, "#performance-reliability [data-measure]") == 4, state
     end
   end
 
@@ -531,6 +532,32 @@ defmodule ConductorWeb.ProgressRowsTest do
 
     assert %{state: :error} =
              measures_of(%{period: "last-24-hours", hours: [hour.(5.5)]})["measure-page_load"]
+  end
+
+  # conductor#596: the goal of the Owner is under 2, and more than 4 is far off goal.
+  test "the rule breaks per 100 sentences show their goal, and turn red past 4" do
+    shown = fn value ->
+      hour = %{
+        at: ~U[2026-12-07 14:00:00Z],
+        hour: 9,
+        measures: [measure("rule_breaks_per_100", value, 2)]
+      }
+
+      measures_of(%{period: "last-24-hours", hours: [hour]})["measure-rule_breaks_per_100"]
+    end
+
+    assert %{
+             label: "Rule breaks per 100 sentences",
+             group: "Reliability",
+             value: "1.5",
+             unit: "",
+             state: :success,
+             detail: "1.5 per 100 sentences in 24 h · goal under 2"
+           } = shown.(1.5)
+
+    assert %{state: :warning} = shown.(2.0)
+    assert %{state: :warning} = shown.(4.0)
+    assert %{state: :error, value: "8.5"} = shown.(8.5)
   end
 
   # conductor#582: a time of a day or more shows in days, and a time far over its goal is red.

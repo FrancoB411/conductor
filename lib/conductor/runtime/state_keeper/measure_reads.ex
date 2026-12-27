@@ -31,6 +31,7 @@ defmodule Conductor.Runtime.StateKeeper.MeasureReads do
          merges: fact.merges,
          owner_messages: fact.owner_messages,
          page_loads: fact.page_loads,
+         texts: fact.texts,
          starts: starts,
          stops: stops,
          delays: delays,

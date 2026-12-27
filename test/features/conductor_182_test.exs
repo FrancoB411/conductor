@@ -161,7 +161,7 @@ defmodule Conductor.Features.Conductor182Test do
     :ok
   end
 
-  defthen ~r/^the page shows each of the nine measures, its goal and its line over the last 24 hours\z/,
+  defthen ~r/^the page shows each of the ten measures, its goal and its line over the last 24 hours\z/,
           _,
           %{view: view} do
     for {name, goal} <- measures() do
@@ -303,7 +303,7 @@ defmodule Conductor.Features.Conductor182Test do
     :ok
   end
 
-  # The nine measures of `Conductor.Core.Measures`, in its order, with their goals.
+  # The ten measures of `Conductor.Core.Measures`, in its order, with their goals.
   defp measures,
     do: [
       {"cards_merged", "Speed"},
@@ -314,7 +314,8 @@ defmodule Conductor.Features.Conductor182Test do
       {"page_load", "Speed"},
       {"delays", "Reliability"},
       {"change_failure_rate", "Reliability"},
-      {"owner_messages_per_card", "Reliability"}
+      {"owner_messages_per_card", "Reliability"},
+      {"rule_breaks_per_100", "Reliability"}
     ]
 
   # The points of the polyline of `html`, as {x, y}.

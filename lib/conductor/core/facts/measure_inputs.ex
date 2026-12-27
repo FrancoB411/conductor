@@ -18,6 +18,8 @@ defmodule Conductor.Core.Facts.MeasureInputs do
     `:not_measured` when the log could not be read.
   - `page_loads` (conductor#611): each page load of the period that Conductor keeps, as the start of its hour and its
     seconds, or `:not_measured` when the store of page loads did not answer. Conductor keeps the loads of today only.
+  - `texts` (conductor#596): each text that the TechLead or an Engineer wrote in the period, as its time, its count of
+    sentences and its count of rule breaks, never the text. `:not_measured` when the TechLead chat log could not be read.
   """
 
   @type t :: %__MODULE__{
@@ -27,9 +29,19 @@ defmodule Conductor.Core.Facts.MeasureInputs do
           merges: [Conductor.Core.Measures.merge()],
           budget_merges: [%{card: String.t(), green_at: DateTime.t(), merged_at: DateTime.t()}],
           owner_messages: [DateTime.t()] | :not_measured,
-          page_loads: [{DateTime.t(), number()}] | :not_measured
+          page_loads: [{DateTime.t(), number()}] | :not_measured,
+          texts: [Conductor.Core.Measures.text()] | :not_measured
         }
 
   @enforce_keys [:period, :from, :to, :merges, :owner_messages]
-  defstruct [:period, :from, :to, :merges, :owner_messages, budget_merges: [], page_loads: []]
+  defstruct [
+    :period,
+    :from,
+    :to,
+    :merges,
+    :owner_messages,
+    budget_merges: [],
+    page_loads: [],
+    texts: []
+  ]
 end

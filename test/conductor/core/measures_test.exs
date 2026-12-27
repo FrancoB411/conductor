@@ -1,5 +1,5 @@
 defmodule Conductor.Core.MeasuresTest do
-  # dendral/conductor#94, conductor#581, conductor#611, conductor#671: each of the nine measures has the value that a
+  # dendral/conductor#94, conductor#581, conductor#611, conductor#671, conductor#596: each of the ten measures has the value that a
   # hand count of the same data gives, a measure with no data is not measured, never zero, and each hour of today is the
   # measures of its hour.
   use ExUnit.Case, async: true
@@ -44,7 +44,8 @@ defmodule Conductor.Core.MeasuresTest do
           delays: [],
           failed_deploys: [],
           owner_messages: [],
-          page_loads: []
+          page_loads: [],
+          texts: []
         },
         fields
       )
@@ -81,6 +82,8 @@ defmodule Conductor.Core.MeasuresTest do
     delays = [delay(at(10, 15)), delay(at(14)), delay(DateTime.add(@from, -60))]
     owner_messages = for minute <- 1..6, do: at(9, minute)
     # 10 page loads of 0.1 s to 1.0 s at 9 AM, and one of yesterday that does not count.
+    # 120 sentences with 3 breaks, 80 with 5, and a text of yesterday that does not count.
+    texts = [{at(9), 120, 3}, {at(13), 80, 5}, {DateTime.add(@from, -60), 100, 50}]
     page_loads = [{DateTime.add(@from, -3600), 9.0} | for(k <- 1..10, do: {at(9), k / 10})]
 
     values =
@@ -91,7 +94,8 @@ defmodule Conductor.Core.MeasuresTest do
           stops: stops,
           delays: delays,
           owner_messages: owner_messages,
-          page_loads: page_loads
+          page_loads: page_loads,
+          texts: texts
         })
       )
 
@@ -109,6 +113,8 @@ defmodule Conductor.Core.MeasuresTest do
     assert values["delays"] == 2
     assert values["change_failure_rate"] == 0.25
     assert values["owner_messages_per_card"] == 1.5
+    # 8 breaks in 200 sentences.
+    assert values["rule_breaks_per_100"] == 4.0
   end
 
   test "each measure names its goal and the Owner's target, in the order of the tray" do
@@ -121,7 +127,8 @@ defmodule Conductor.Core.MeasuresTest do
              {"page_load", "Speed", 2},
              {"delays", "Reliability", 0},
              {"change_failure_rate", "Reliability", 0.15},
-             {"owner_messages_per_card", "Reliability", 1}
+             {"owner_messages_per_card", "Reliability", 1},
+             {"rule_breaks_per_100", "Reliability", 2}
            ]
   end
 
@@ -156,6 +163,19 @@ defmodule Conductor.Core.MeasuresTest do
 
     assert values(inputs(%{page_loads: [{DateTime.add(@from, -60), 1.0}]}))["page_load"] ==
              :not_measured
+  end
+
+  # The same Rule for the rule breaks per 100 sentences (conductor#596).
+  test "a period with no sentence, or with texts not read, has no rule breaks per 100 sentences, never zero" do
+    breaks = &values(inputs(%{texts: &1}))["rule_breaks_per_100"]
+
+    assert breaks.([]) == :not_measured
+    assert breaks.(:not_measured) == :not_measured
+    # A text of code only has no sentence.
+    assert breaks.([{at(9), 0, 0}]) == :not_measured
+    assert breaks.([{DateTime.add(@from, -60), 10, 1}, {at(24), 10, 1}]) == :not_measured
+    # Sentences with no break are a count of nothing.
+    assert breaks.([{at(9), 10, 0}]) == 0.0
   end
 
   # conductor#671: the CI wait of a Card is its rounds times the minutes of each one.
@@ -365,7 +385,8 @@ defmodule Conductor.Core.MeasuresTest do
         since = Measures.compute(%{inputs | to: DateTime.add(point.at, 3600)})
 
         for name <-
-              ~w(queue_wait build_to_merge ci_rounds ci_round_minutes change_failure_rate owner_messages_per_card),
+              ~w(queue_wait build_to_merge ci_rounds ci_round_minutes change_failure_rate owner_messages_per_card) ++
+                ["rule_breaks_per_100"],
             do: assert(value(point.measures, name) == value(since, name))
       end
     end
@@ -410,14 +431,21 @@ defmodule Conductor.Core.MeasuresTest do
       all(
         {merges, starts, stops} <- tuple({list_of(merge()), starts(), list_of(wait())}),
         {delays, messages} <- tuple({delays(), messages()}),
-        page_loads <- page_loads()
+        page_loads <- page_loads(),
+        texts <- texts()
       ),
-      do: %{day(merges, starts, stops, delays, messages) | page_loads: page_loads}
+      do: %{
+        day(merges, starts, stops, delays, messages)
+        | page_loads: page_loads,
+          texts: texts
+      }
     )
   end
 
   # Page loads of 0 to 30 s, each at the start of an hour of today, as the store of page loads gives the time of a load.
   defp page_loads, do: list_of(tuple({map(integer(0..23), &at/1), float(min: 0.0, max: 30.0)}))
+
+  defp texts, do: list_of(tuple({minute(), integer(0..50), integer(0..5)}))
 
   defp starts, do: map(list_of(tuple({card(), minute()})), &Map.new/1)
   defp delays, do: list_of(map(minute(), &delay/1))

@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor94Test do
     %{card: card, conn: build_conn()}
   end
 
-  # Scenario: Conductor computes the nine measures for a week
+  # Scenario: Conductor computes the ten measures for a week
 
   defgiven ~r/^a week with 3 merged Cards, one with a red master, and one Delay\z/, _, _context do
     [a, b, c] = cards(3)
@@ -111,8 +111,9 @@ defmodule Conductor.Features.Conductor94Test do
   end
 
   defthen ~r/^each measure names its goal, Speed or Reliability\z/, _, %{measures: measures} do
-    # The measures of conductor#581, the page load of conductor#611, and the split measures of conductor#671.
-    assert map_size(measures) == 9
+    # The measures of conductor#581, the page load of conductor#611, the split measures of conductor#671,
+    # and the rule breaks of conductor#596.
+    assert map_size(measures) == 10
 
     for {_name, measure} <- measures,
         do: assert(measure["goal"] in ["Speed", "Reliability"])

@@ -2,12 +2,14 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
   # conductor#524: the Measures Sensor reads each prompt of the TechLead chat log from the AI Session Adapter, and
   # keeps only those that `Conductor.Core.EngineerState.from/2` names as the Owner's. conductor#581: it reads the merges
   # of the period from the GitHost and the statuses of master on each merge commit. conductor#611: it reads the page
-  # loads of the period that `Conductor.Inputs.PageLoads` keeps. The StateKeeper, the test GitHost
+  # loads of the period that `Conductor.Inputs.PageLoads` keeps. conductor#596: it counts the sentences and the rule
+  # breaks of each text of the period. The StateKeeper, the test GitHost
   # and the test Engineer give their answers through Mimic, in this process only.
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog, only: [capture_log: 1]
 
+  alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Fake
   alias Conductor.Core.Facts.MeasureInputs
   alias Conductor.Inputs.PageLoads
@@ -17,6 +19,13 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
 
   @from ~U[2026-12-17 05:00:00Z]
   @to ~U[2026-12-18 05:00:00Z]
+
+  # No session wrote a text, unless the test says so.
+  setup do
+    Mimic.stub(GitHost, :texts, fn _from, _to -> {:ok, []} end)
+    Mimic.stub(Conductor.FakeAISession, :replies, fn _since -> {:ok, []} end)
+    :ok
+  end
 
   defp at(seconds), do: @from |> DateTime.add(seconds) |> DateTime.to_unix()
 
@@ -306,6 +315,66 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
              "could not read the page loads"
 
     assert_received {:fact, %MeasureInputs{page_loads: :not_measured}}
+  end
+
+  # conductor#596: the Fact holds the time and the two counts of each text, never the text.
+  describe "the texts of the sessions" do
+    setup do
+      Mimic.stub(Fake, :merged_since, fn _since -> {:ok, []} end)
+      Mimic.stub(PageLoads, :between, fn _from, _to -> {:ok, []} end)
+      Mimic.stub(Conductor.FakeAISession, :prompts, fn _since -> {:ok, []} end)
+      Mimic.stub(StateKeeper, :measures_due, fn -> {:ok, [today()]} end)
+      test = self()
+
+      Mimic.stub(StateKeeper, :update, fn fact ->
+        send(test, {:fact, fact})
+        :ok
+      end)
+
+      :ok
+    end
+
+    test "Many: the Sensor counts each text of the Git host and each reply of the TechLead in the period" do
+      Mimic.stub(GitHost, :texts, fn @from, @to ->
+        {:ok, [%{at: at(180), text: "Last."}, %{at: at(60), text: "Hi. Card 5 is next."}]}
+      end)
+
+      since = DateTime.to_unix(@from)
+
+      Mimic.stub(Conductor.FakeAISession, :replies, fn ^since ->
+        # A reply after the end of the day counts in the next day.
+        {:ok, [%{at: at(120), text: "Done."}, %{at: DateTime.to_unix(@to), text: "Tomorrow."}]}
+      end)
+
+      assert Measures.read() == :ok
+      assert_received {:fact, %MeasureInputs{texts: texts}}
+
+      # Oldest first, whatever the order of the Git host.
+      assert texts == [
+               {DateTime.add(@from, 60), 2, 1},
+               {DateTime.add(@from, 120), 1, 0},
+               {DateTime.add(@from, 180), 1, 0}
+             ]
+    end
+
+    test "Exceptions: a chat log that cannot be read gives the texts as not measured" do
+      Mimic.stub(GitHost, :texts, fn _from, _to -> {:ok, [%{at: at(60), text: "Done."}]} end)
+      Mimic.stub(Conductor.FakeAISession, :replies, fn _since -> {:error, :no_log} end)
+
+      assert capture_log(fn -> assert Measures.read() == :ok end) =~
+               "could not read the TechLead's replies: :no_log"
+
+      assert_received {:fact, %MeasureInputs{texts: :not_measured, merges: []}}
+    end
+
+    test "Exceptions: a failed read of the Git host sends no Fact and gives the error" do
+      Mimic.stub(GitHost, :texts, fn _from, _to -> {:error, :down} end)
+
+      assert capture_log(fn -> assert Measures.read() == {:error, :down} end) =~
+               "could not read the texts of 2026-12-17: :down"
+
+      refute_received {:fact, _fact}
+    end
   end
 
   # conductor#685: the loop of the Sensor reads through `Measures.FirstClock`: it waits for the StateKeeper's first

@@ -2,7 +2,7 @@ defmodule ConductorWeb.ProgressLive do
   @moduledoc """
   The Progress page, `/progress` (conductor#182; guides/architecture/ui-and-operations.md, section 2). It shows the
   Owner's to-do list of Delays, the TechLead's list of Waits under budget, the Engineers panel and the Milestones panel.
-  It shows the nine Performance measures in the sections Speed and Reliability, each as a chart of the last 24 hours
+  It shows the ten Performance measures in the sections Speed and Reliability, each as a chart of the last 24 hours
   (conductor#581, conductor#582, conductor#611, conductor#619). The section Capacity shows how full the CI places, the
   CPU, the memory and the disk are (conductor#732). Above them, one wide tile shows the Cards done on each of
   the last 30 days (conductor#733). The page head shows the count of the Cards merged

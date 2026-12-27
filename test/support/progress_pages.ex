@@ -373,7 +373,7 @@ defmodule ConductorWeb.ProgressPages do
         do: %{day: Date.add(~D[2026-11-08], i), cards: cards}
   end
 
-  # `count` hours of the tray's window of the nine measures, from the Owner's midnight, the newest last. Each hour is
+  # `count` hours of the tray's window of the ten measures, from the Owner's midnight, the newest last. Each hour is
   # a little better than the one before (conductor#581). No Card merged in the first hour, so its "Build to merge" is
   # not measured.
   defp today(count),
@@ -405,7 +405,8 @@ defmodule ConductorWeb.ProgressPages do
       measure("page_load", "Speed", 2, 0.6 + rem(i, 4) * 0.3),
       measure("delays", "Reliability", 0, rem(i + 1, 2)),
       measure("change_failure_rate", "Reliability", 0.15, 0.2 - i * 0.02),
-      measure("owner_messages_per_card", "Reliability", 1, 2.5 - i * 0.5)
+      measure("owner_messages_per_card", "Reliability", 1, 2.5 - i * 0.5),
+      measure("rule_breaks_per_100", "Reliability", 2, 5.0 - i * 0.6)
     ]
 
   defp measure(name, goal, target, value),

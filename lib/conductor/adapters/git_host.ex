@@ -480,6 +480,18 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback merged_since(since :: String.t()) :: {:ok, [merged()]} | {:error, term()}
 
+  @typedoc "A text that a session wrote on the Git host, with no writer mark, and the time of its writing in Unix seconds."
+  @type written :: %{at: integer(), text: String.t()}
+
+  @doc """
+  Each Card body and each comment of the org that the TechLead or an Engineer wrote from `from` (included) to `to`
+  (excluded), as it stands now (conductor#596). The writer mark `from=tech-lead` or `from=engineer` at its start or its
+  end names the writer. A text with no such mark, such as a comment of Conductor, is left out.
+  """
+  @callback texts(from :: DateTime.t(), to :: DateTime.t()) ::
+              {:ok, [written()]} | {:error, term()}
+  @optional_callbacks texts: 2
+
   @doc """
   The checks that the commit or branch `ref` of the repo `repo` requires of a pull request that changes `files`
   (conductor#122): the name of each job of its CI files that runs on that pull request, as the Git host names its
@@ -592,6 +604,10 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Each merged pull request of the org that the Git host updated from `since` on."
   @spec merged_since(String.t()) :: {:ok, [merged()]} | {:error, term()}
   def merged_since(since), do: host().merged_since(since)
+
+  @doc "Each Card body and comment that the TechLead or an Engineer wrote from `from` to `to` (conductor#596)."
+  @spec texts(DateTime.t(), DateTime.t()) :: {:ok, [written()]} | {:error, term()}
+  def texts(from, to), do: host().texts(from, to)
 
   @doc "The checks that `ref` of `repo` requires of a pull request."
   @spec required_checks(String.t(), String.t(), [String.t()] | :unknown) ::

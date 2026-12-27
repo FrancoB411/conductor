@@ -3,7 +3,7 @@ defmodule ConductorWeb.ProgressLiveTest do
   The Progress page (conductor#182; `ConductorWeb.ProgressLive`) reads again at each Event of the EventBus: when a
   Card's Stop changes, the open page shows the new state with no reload. A read that fails keeps the state it read last
   on the page and shows the error notice, and the next read that works clears it. A renamed `actions` table stands in
-  for a StateKeeper that cannot read the Performance measures. The page shows the nine measures of the last 24 hours
+  for a StateKeeper that cannot read the Performance measures. The page shows the ten measures of the last 24 hours
   (conductor#619). The StateKeeper computes them at each read (conductor#581). The page shows them in the sections Speed
   and Reliability (conductor#582).
 
@@ -262,9 +262,9 @@ defmodule ConductorWeb.ProgressLiveTest do
     if pid = Process.whereis(name), do: :sys.resume(pid)
   end
 
-  # The Rule "The Progress page shows the nine measures of the last 24 hours in two sections" (conductor#581,
+  # The Rule "The Progress page shows the ten measures of the last 24 hours in two sections" (conductor#581,
   # conductor#582, conductor#619).
-  test "the page shows the nine measures of the last 24 hours in the sections Speed and Reliability, each with its value at the hour of the read and its chart" do
+  test "the page shows the ten measures of the last 24 hours in the sections Speed and Reliability, each with its value at the hour of the read and its chart" do
     # 10:05 AM: the hour of 10 AM has begun.
     StopsPass.run(DateTime.add(@t0, 5 * 60))
 
@@ -301,7 +301,8 @@ defmodule ConductorWeb.ProgressLiveTest do
 
     for {section, names} <- [
           {"speed", ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes)},
-          {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
+          {"reliability",
+           ~w(delays change_failure_rate owner_messages_per_card rule_breaks_per_100)}
         ],
         name <- names,
         do: assert(has_element?(view, "#performance-#{section} #measure-#{name}[data-measure]"))

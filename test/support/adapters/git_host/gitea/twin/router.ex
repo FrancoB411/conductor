@@ -51,6 +51,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   defp match(["api", "v1", "repos", org, repo, "issues"], "GET"),
     do: {:repo_issues, %{"org" => org, "repo" => repo}}
 
+  # The comments of each issue of a repo in one list (conductor#596).
+  defp match(["api", "v1", "repos", org, repo, "issues", "comments"], "GET"),
+    do: {:repo_comments, %{"org" => org, "repo" => repo}}
+
   # The repos of the org, and the milestones of one repo (conductor#485).
   defp match(["api", "v1", "orgs", org, "repos"], "GET"), do: {:org_repos, %{"org" => org}}
 

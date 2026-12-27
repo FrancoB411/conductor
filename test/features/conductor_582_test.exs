@@ -53,7 +53,7 @@ defmodule Conductor.Features.Conductor582Test do
 
   # Scenario: The tray shows two sections
 
-  defgiven ~r/^the StateKeeper holds today's nine measures\z/, _, _ do
+  defgiven ~r/^the StateKeeper holds today's ten measures\z/, _, _ do
     for k <- 1..3, do: merged(k, at(9, 10 * k))
     MeasuresPass.run(at(10, 5))
     :ok
@@ -76,7 +76,7 @@ defmodule Conductor.Features.Conductor582Test do
   end
 
   # conductor#611 adds "Page load (p90)" to the section Speed, and conductor#671 splits the lead time and the CI wait.
-  defthen ~r/^the tray shows the section Speed with six measures and the section Reliability with three\z/,
+  defthen ~r/^the tray shows the section Speed with six measures and the section Reliability with four\z/,
           _,
           %{view: view} do
     assert has_element?(view, "#performance-speed h3", "Speed")
@@ -85,7 +85,8 @@ defmodule Conductor.Features.Conductor582Test do
     for {section, names} <- [
           {"speed",
            ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes page_load)},
-          {"reliability", ~w(delays change_failure_rate owner_messages_per_card)}
+          {"reliability",
+           ~w(delays change_failure_rate owner_messages_per_card rule_breaks_per_100)}
         ] do
       doc = LazyHTML.from_fragment(render(element(view, "#performance-#{section}")))
       ids = doc |> LazyHTML.query("[data-measure]") |> LazyHTML.attribute("id")
@@ -267,7 +268,8 @@ defmodule Conductor.Features.Conductor582Test do
               {"ci_round_minutes", "Speed", 7, 5.0},
               {"delays", "Reliability", 0, 0},
               {"change_failure_rate", "Reliability", 0.15, 0.05},
-              {"owner_messages_per_card", "Reliability", 1, 0.5}
+              {"owner_messages_per_card", "Reliability", 1, 0.5},
+              {"rule_breaks_per_100", "Reliability", 2, 1.0}
             ],
             do: %{
               name: name,

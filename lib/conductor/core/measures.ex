@@ -1,6 +1,6 @@
 defmodule Conductor.Core.Measures do
   @moduledoc """
-  The nine Performance measures of Conductor, as pure functions (conductor#94, conductor#581, conductor#611): how
+  The ten Performance measures of Conductor, as pure functions (conductor#94, conductor#581, conductor#611): how
   fast and how reliably Conductor moves Cards. The Owner decided them on 2026-12-18, with their goals, in `test/visual/designs/progress-motion.html`.
   Since conductor#671 each measure names one cause: the Owner reads what to fix, not only that a number is high.
   Each measure names its goal of dendral/guides `goals.md`, Speed or Reliability, and the Owner's target. Conductor
@@ -17,6 +17,7 @@ defmodule Conductor.Core.Measures do
   | `delays` | The Stops that became a Delay in the period, and that the Owner ends. | Reliability | 0 |
   | `change_failure_rate` | The share of the merges that failed. | Reliability | under 15% |
   | `owner_messages_per_card` | The lines that the Owner typed in the TechLead chat, per merged Card. | Reliability | under 1 |
+  | `rule_breaks_per_100` | The rule breaks per 100 sentences that the TechLead and the Engineers wrote (`Conductor.Core.ReplyScan.legibility/1`, conductor#596). | Reliability | under 2 |
 
   **A wait in the Build queue** is an `engineer-waiting` Stop. A Card that Conductor started with no such Stop waited 0
   seconds. A Card with no Stop and no start in the Action log has no data.
@@ -34,12 +35,14 @@ defmodule Conductor.Core.Measures do
 
   A measure with no data is `:not_measured`, never zero: a period with no merge has no wait, no build
   time, no CI rounds and no change failure rate, and a period with no CI round has no minutes per round. A chat log that
-  Conductor could not read has no Owner messages, and an hour with no page load has no page load time. A count stays
+  Conductor could not read has no Owner messages, and an hour with no page load has no page load time. A period with
+  no sentence, or with texts that Conductor could not read, has no rule breaks per 100 sentences. A count stays
   a count: a period with no merge has 0 Cards merged.
 
   `hourly/2` slices the tray's window, the last 24 hours (`today/1`, conductor#619), into hours. The two counts,
   `cards_merged` and `delays`, and `page_load` cover only their hour. The others cover the Cards merged from the
-  start of the window to the end of that hour. So an hour with no merge breaks no line, and midnight empties no chart.
+  start of the window to the end of that hour, or the sentences written in that time. So an hour with no merge breaks
+  no line, and midnight empties no chart.
   A saved period is a day or an ISO week of the Owner's time zone. It starts at the Owner's midnight
   (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at a summer-time switch
   lasts 23 or 25 hours.
@@ -77,7 +80,8 @@ defmodule Conductor.Core.Measures do
   Card; the Stops of the merged Cards; each Stop that became a Delay; the commit of each Deploy that failed or that
   a RollBack followed; and the time of each line that the Owner typed in the
   TechLead chat (`:not_measured` when the chat log was not read); and each page load, as the start of its hour and its
-  seconds (conductor#611). The functions keep only what falls in the period.
+  seconds (conductor#611); and each text of the TechLead and the Engineers, as its time, its sentences and its rule
+  breaks (conductor#596). The functions keep only what falls in the period.
   """
   @type inputs :: %{
           required(:from) => DateTime.t(),
@@ -89,8 +93,12 @@ defmodule Conductor.Core.Measures do
           required(:failed_deploys) => [String.t()],
           required(:owner_messages) => [DateTime.t()] | :not_measured,
           optional(:page_loads) => [{DateTime.t(), number()}] | :not_measured,
+          optional(:texts) => [text()] | :not_measured,
           optional(atom()) => term()
         }
+
+  @typedoc "One text that a session wrote: its time, its count of sentences and its count of rule breaks (conductor#596)."
+  @type text :: {DateTime.t(), non_neg_integer(), non_neg_integer()}
 
   @typedoc "One measure: its name, its value (`:not_measured` for no data), its goal and its target."
   @type measure :: %{name: String.t(), value: term(), goal: String.t(), target: number()}
@@ -107,8 +115,8 @@ defmodule Conductor.Core.Measures do
   @typedoc "The Cards merged on one day of the Owner, nil for a day with no saved count (conductor#733)."
   @type day_count :: %{day: Date.t(), cards: non_neg_integer() | nil}
 
-  # The Owner's target of each measure, in the units of its value: Cards per hour, seconds, a count, minutes, a share
-  # and a count per Card. The targets of the split measures keep the Owner's old totals (conductor#671): 3.5 h from
+  # The Owner's target of each measure, in the units of its value: Cards per hour, seconds, a count, minutes, a share,
+  # a count per Card and a count per 100 sentences. The targets of the split measures keep the Owner's old totals (conductor#671): 3.5 h from
   # Build to merge is 1 h of wait and 2.5 h of work, and 20 min of CI per Card is 3 rounds of under 7 min.
   @targets [
     {"cards_merged", "Speed", 2},
@@ -119,7 +127,8 @@ defmodule Conductor.Core.Measures do
     {"page_load", "Speed", 2},
     {"delays", "Reliability", 0},
     {"change_failure_rate", "Reliability", 0.15},
-    {"owner_messages_per_card", "Reliability", 1}
+    {"owner_messages_per_card", "Reliability", 1},
+    {"rule_breaks_per_100", "Reliability", 2}
   ]
 
   # The one period name of the tray's window, the last 24 hours.
@@ -221,7 +230,8 @@ defmodule Conductor.Core.Measures do
 
   @doc """
   The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when
-  `today` holds another window, other merges, other results of master on them, or other Owner lines than `saved`. The window moves at each new hour
+  `today` holds another window, other merges, other results of master on them, other Owner lines or other texts
+  than `saved`. The window moves at each new hour
   (conductor#619), so an open page gains the new hour and rolls "Merged today" at midnight. It gives none for nil. The
   end of the read (`to`) changes at each read, so it gives no Event. New page loads give no Event (conductor#611).
   Each load of the Progress page records one, so an Event would make each open page load again at each read, without
@@ -234,9 +244,9 @@ defmodule Conductor.Core.Measures do
     do: if(key(saved) == key(today), do: [], else: [%MeasuresChanged{period: today.period}])
 
   defp key(nil), do: nil
-  defp key(fact), do: {fact.period, fact.from, fact.merges, fact.owner_messages}
+  defp key(fact), do: {fact.period, fact.from, fact.merges, fact.owner_messages, fact.texts}
 
-  @doc "The nine measures of the period of `inputs`, in the order of the table above."
+  @doc "The ten measures of the period of `inputs`, in the order of the table above."
   @spec compute(inputs()) :: [measure()]
   def compute(inputs) do
     merges =
@@ -269,6 +279,9 @@ defmodule Conductor.Core.Measures do
 
   defp value("owner_messages_per_card", _merges, cards, inputs),
     do: inputs.owner_messages |> Enum.filter(&within?(&1, inputs)) |> per_card(cards)
+
+  defp value("rule_breaks_per_100", _merges, _cards, inputs),
+    do: rule_breaks(Map.get(inputs, :texts, []), inputs)
 
   @doc """
   The measures of each hour of the period of `inputs`, from its start to `now`, the oldest hour first. Each hour has
@@ -350,6 +363,18 @@ defmodule Conductor.Core.Measures do
     case for({at, seconds} <- loads, within?(at, inputs), do: seconds) do
       [] -> :not_measured
       seconds -> Float.round(p90(seconds) * 1.0, 2)
+    end
+  end
+
+  # The rule breaks per 100 sentences of the texts of the period (conductor#596).
+  defp rule_breaks(:not_measured, _inputs), do: :not_measured
+
+  defp rule_breaks(texts, inputs) do
+    counts = for {at, sentences, breaks} <- texts, within?(at, inputs), do: {sentences, breaks}
+
+    case Enum.sum_by(counts, &elem(&1, 0)) do
+      0 -> :not_measured
+      sentences -> ratio(100 * Enum.sum_by(counts, &elem(&1, 1)), sentences)
     end
   end
 

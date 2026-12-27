@@ -51,6 +51,12 @@ defmodule Conductor.Core.Events.MeasuresChangedTest do
     assert [%MeasuresChanged{}] = Measures.changed(@today, %{@today | merges: [red]})
   end
 
+  # conductor#596: an open page shows the rule breaks of each new text.
+  test "a new text of a session gives one Event" do
+    assert [%MeasuresChanged{}] =
+             Measures.changed(@today, %{@today | texts: [{~U[2026-12-07 15:01:00Z], 4, 1}]})
+  end
+
   test "a later read of the same merges and Owner lines, and no today Fact, give no Event" do
     assert [] = Measures.changed(@today, %{@today | to: ~U[2026-12-07 15:10:00Z]})
     assert [] = Measures.changed(@today, nil)

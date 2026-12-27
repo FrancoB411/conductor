@@ -147,6 +147,15 @@ defmodule Conductor.Adapters.AISession do
   """
   @callback prompts(since :: integer()) :: {:ok, [prompt()]} | {:error, term()}
 
+  @typedoc "One text reply of the TechLead: its time in Unix seconds, and its text."
+  @type reply :: %{at: integer(), text: String.t()}
+
+  @doc """
+  The text replies of the TechLead's session since `since` (Unix seconds), from the tool's own chat log
+  (conductor#596): only what the TechLead wrote to the Owner, never its thoughts or a tool call.
+  """
+  @callback replies(since :: integer()) :: {:ok, [reply()]} | {:error, term()}
+
   @doc """
   Renews the login of the AI coding tool of each running Engineer, when the tool keeps a copy of it for each Engineer
   (conductor#107). `Conductor.Runtime.LoginWatch` calls it at each change of a file of `login_files/0` (conductor#564).
@@ -319,11 +328,20 @@ defmodule Conductor.Adapters.AISession do
   the TechLead (conductor#94).
   """
   @spec prompts(DateTime.t(), DateTime.t()) :: {:ok, [prompt()]} | {:error, term()}
-  def prompts(from, to) do
-    with {:ok, prompts} <- default().prompts(DateTime.to_unix(from)) do
-      {:ok, Enum.filter(prompts, &(&1.at < DateTime.to_unix(to)))}
-    end
-  end
+  def prompts(from, to), do: from |> DateTime.to_unix() |> default().prompts() |> before(to)
+
+  @doc """
+  The text replies of the TechLead's session from `from` (included) to `to` (excluded), from the default tool, which
+  runs the TechLead (conductor#596).
+  """
+  @spec replies(DateTime.t(), DateTime.t()) :: {:ok, [reply()]} | {:error, term()}
+  def replies(from, to), do: from |> DateTime.to_unix() |> default().replies() |> before(to)
+
+  # The lines of a chat log before `to`, or the error of its read.
+  defp before({:ok, lines}, to),
+    do: {:ok, Enum.filter(lines, &(&1.at < DateTime.to_unix(to)))}
+
+  defp before(error, _to), do: error
 
   @doc """
   Ends the session of the Engineer of `card`, keeps its clone, and starts it again with its first prompt, which lists
