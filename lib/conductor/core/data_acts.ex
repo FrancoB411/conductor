@@ -17,7 +17,8 @@ defmodule Conductor.Core.DataActs do
 
   @data ~w(Card file table row comment list setting guide text line label branch commit folder message note)
 
-  @actions ~w(holds keeps waits says knows wants gets gives takes goes moves runs starts stops leaves stays)
+  # "runs" is left out: most of its places are a plural noun, as in "after 1,000 Card runs".
+  @actions ~w(holds keeps waits says knows wants gets gives takes goes moves starts stops leaves stays)
 
   # The place, with the one word before it, so that the reader finds it: "The Card waits".
   @place Regex.compile!(

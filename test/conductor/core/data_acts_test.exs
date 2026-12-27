@@ -50,7 +50,7 @@ defmodule Conductor.Core.DataActsTest do
     "The profile holds.",
     "The Cards of this milestone are done.",
     "The worker runs the job and stops.",
-    "The guide is in the folder guides.",
+    "The table has 900 rows after 1,000 Card runs.",
     "The module that reads the file gets a new name."
   ]
 
