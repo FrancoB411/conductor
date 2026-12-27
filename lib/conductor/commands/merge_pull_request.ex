@@ -3,6 +3,12 @@ defmodule Conductor.Commands.MergePullRequest do
   Merges a Card's pull request through the GitHost Adapter: the fix Command of the Check `PullRequestMerged`.
   It asks the Authorizer first; only the system Scope and the Owner may merge.
 
+  **A merge with no second CI run** (conductor#777). In a repo of `config :conductor, :merge_without_second_ci`, the
+  GitHost no longer refuses a branch behind master, so the Command keeps that rule itself. It reads the pull request and master right before the merge, because another merge may have moved master since
+  the walk. It merges a branch behind master only when the walk found that the Card needs no second CI run (`master`, the
+  commit of master that the walk compared with), and the new read says the same. Otherwise it updates the branch, as for a
+  refused merge. One merge of a repo runs at a time, so two merges never compare with the same old master.
+
   When the GitHost refuses the merge, the Command tries to pass the Check (conductor#49;
   docs/decisions/20261205235729-commands-try-to-pass-their-checks.md):
 
@@ -31,19 +37,25 @@ defmodule Conductor.Commands.MergePullRequest do
     name: :merge_pull_request,
     moves_card: true,
     params: [card: "card", head: "head"],
+    optional: [master: "master"],
     input: [:head]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
   alias Conductor.Commands.Board.Draft
+  alias Conductor.Core.SecondCI
   alias Conductor.Scope
 
   @doc "Merges the pull request of `card` at its newest commit `head`, when `scope` may merge."
-  @spec run(Scope.t(), %{card: String.t(), head: String.t()}) ::
+  @spec run(Scope.t(), %{
+          required(:card) => String.t(),
+          required(:head) => String.t(),
+          optional(:master) => String.t() | nil
+        }) ::
           :ok | {:ok, :branch_updated} | {:cancel, term()} | {:error, term()}
-  def run(%Scope{} = scope, %{card: card, head: head}) do
+  def run(%Scope{} = scope, %{card: card, head: head} = params) do
     with :ok <- Authorizer.authorize(scope, :merge_pull_request, card) do
-      case GitHost.merge(card, head) do
+      case merge(card, head, params[:master]) do
         {:error, {:not_in_project, _project}} = refusal ->
           Draft.put(card, :merge_pull_request, refusal)
 
@@ -53,6 +65,45 @@ defmodule Conductor.Commands.MergePullRequest do
         merged_or_error ->
           stop(merged_or_error)
       end
+    end
+  end
+
+  # The merge, after the fresh compare with master in a repo with `merge_without_second_ci`.
+  defp merge(card, head, master) do
+    repo = card |> String.split("#", parts: 2) |> hd()
+
+    if repo in Application.fetch_env!(:conductor, :merge_without_second_ci),
+      do: one_at_a_time(repo, fn -> merge_current(card, head, master) end),
+      else: GitHost.merge(card, head)
+  end
+
+  # Only the copy of Conductor that holds the lock runs Commands, so a lock of this node is enough.
+  defp one_at_a_time(repo, merge),
+    do: :global.trans({{__MODULE__, repo}, self()}, merge, [node()])
+
+  defp merge_current(card, head, master) do
+    case GitHost.pull_request(card) do
+      # The newest commit of the open pull request lacks the commit `behind` of master.
+      {:ok, %{merged: false, head: ^head, behind: behind} = pull} when is_binary(behind) ->
+        if no_second_ci?(card, pull, master),
+          do: GitHost.merge(card, head),
+          else: {:error, {:behind_master, head, "master moved to #{behind}"}}
+
+      {:ok, _current} ->
+        GitHost.merge(card, head)
+
+      error ->
+        error
+    end
+  end
+
+  # nil `master`: the walk saw the newest master, so it compared no files. A failed read keeps the second CI run.
+  defp no_second_ci?(_card, _pull, nil), do: false
+
+  defp no_second_ci?(card, pull, _master) do
+    case GitHost.newer_master(card, pull.number, pull.head, pull.behind) do
+      {:ok, read} -> not SecondCI.needed?(read)
+      _failed -> false
     end
   end
 

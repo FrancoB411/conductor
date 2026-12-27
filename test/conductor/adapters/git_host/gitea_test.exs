@@ -299,7 +299,9 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
     assert {:ok, read} = Route.cassette(fn -> Gitea.merge_statuses("conductor#1", "c1") end)
     assert read.ci == "failure"
-    assert "smoke" in read.failed
+
+    # A cancelled job is no result: a newer commit of master cancels the run of an older one (conductor#777).
+    assert read.failed == ["PR QA / laws (push)", "smoke"]
 
     assert read.jobs == %{
              "PR QA / laws (push)" => :failed,

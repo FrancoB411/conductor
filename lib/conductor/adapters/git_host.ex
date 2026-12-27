@@ -14,7 +14,9 @@ defmodule Conductor.Adapters.GitHost do
   Card through it (`link_blocker/2`, `unlink_blocker/2`, conductor#338). The GitHost Sensor reads the column of each open blocker of a Card, and the
   checks that the repo's CI files require, through it (conductor#122). The Query `ci_log` reads the log of each failed CI
   job of a red commit through it (`failed_job_logs/2`, conductor#341). The CI Sensor reads the runs, the jobs and the
-  workflows of CI through it (`ci_runs/1`, conductor#670). `add/2` adds one Card that
+  workflows of CI through it (`ci_runs/1`, conductor#670). The MasterCI Sensor reads the newest commits of master through
+  it (`master_commits/1`), and the GitHost Sensor and the MergePullRequest Command read what master gained since a branch
+  last held it (`newer_master/4`, conductor#777). `add/2` adds one Card that
   is in no column to a column of the Board (conductor#77). Conductor never adds Cards to the Board on its own: only a
   Command that needs its own Card on the Board will add that one Card, to Draft (conductor#49). The MergePullRequest
   and UpdateBranch Commands update a pull request's branch from master through it (`update_branch/1`, conductor#49).
@@ -252,6 +254,48 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback ci_workflow(ci_file()) :: {:ok, ci_workflow()} | {:error, term()}
   @optional_callbacks ci_runs: 1, ci_jobs: 1, ci_workflow: 1
+
+  @typedoc """
+  What a branch behind master and master changed since the branch last held it (conductor#777), as
+  `Conductor.Core.SecondCI.needed?/1` reads it: the files that the pull request changes, with the old path of each renamed
+  one; the files of each commit of master that the branch lacks (`:unknown` when the Git host does not name them all);
+  and the CI result of the newest commit of master, as `t:master_commit/0` gives it.
+  """
+  @type newer_master :: %{
+          changed: [String.t()],
+          gained: [String.t()] | :unknown,
+          master_ci: String.t() | nil
+        }
+
+  @doc """
+  What the open pull request `number` of the Card at the commit `head`, and master at `master`, changed since the branch
+  last held master (conductor#777).
+  """
+  @callback newer_master(
+              card(),
+              number :: pos_integer(),
+              head :: String.t(),
+              master :: String.t()
+            ) :: {:ok, newer_master()} | {:error, term()}
+
+  @typedoc """
+  One commit of master (conductor#777): its CI result, `success`, `failure` or `pending`, or nil for none; the names of its
+  failed CI jobs; and the Card whose merge made it, nil for a commit of no Card. The CI of master holds only the jobs of
+  the workflows that run on a pull request and at each push to master. A run that a newer commit cancelled gives none.
+  """
+  @type master_commit :: %{
+          sha: String.t(),
+          ci: String.t() | nil,
+          failed: [String.t()],
+          card: card() | nil
+        }
+
+  @doc """
+  The commits that a merge or a push put on master of `repo` (conductor#777), the newest first, back to the newest one
+  whose CI passed, and at most the newest 20.
+  """
+  @callback master_commits(repo :: String.t()) :: {:ok, [master_commit()]} | {:error, term()}
+  @optional_callbacks newer_master: 4, master_commits: 1
 
   @doc """
   The statuses on the merge commit `commit` of the Card's repo, but Conductor's own `conductor/` statuses
@@ -643,6 +687,16 @@ defmodule Conductor.Adapters.GitHost do
   @doc "The name of the workflow of `file`, and the jobs that each of its jobs needs (conductor#670)."
   @spec ci_workflow(ci_file()) :: {:ok, ci_workflow()} | {:error, term()}
   def ci_workflow(file), do: host().ci_workflow(file)
+
+  @doc "What master and the pull request `number` at `head` changed since the branch last held master (conductor#777)."
+  @spec newer_master(card(), pos_integer(), String.t(), String.t()) ::
+          {:ok, newer_master()} | {:error, term()}
+  def newer_master(card, number, head, master),
+    do: host().newer_master(card, number, head, master)
+
+  @doc "The newest commits of master of `repo`, back to the newest one whose CI passed (conductor#777)."
+  @spec master_commits(String.t()) :: {:ok, [master_commit()]} | {:error, term()}
+  def master_commits(repo), do: host().master_commits(repo)
 
   @doc ~s(The Board column of the Card, such as `"Build"`: the Board Sensor reads one Card on a webhook, or a Card that left Build and Review.)
   @spec column(card()) :: {:ok, String.t()} | {:error, term()}

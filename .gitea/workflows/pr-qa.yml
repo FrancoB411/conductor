@@ -1,12 +1,15 @@
 name: PR QA
 
-# PR QA runs on each pull request. It also runs each night at 08:00 UTC on master (conductor#613).
+# PR QA runs on each pull request, and on each new commit of master (conductor#777): a Card can merge with no second CI
+# run, so this run tests its merge. It also runs each night at 08:00 UTC on master (conductor#613).
 # The job laws picks its case count by the event, and the job law-mutants runs only for a change of its inputs.
 # guides/architecture/capacity.md, "The Laws Run Fewer Cases on a Pull Request", gives the rule.
 on:
   pull_request:
     branches: [master]
     types: [opened, synchronize, reopened]
+  push:
+    branches: [master]
   schedule:
     - cron: "0 8 * * *"
 
@@ -14,8 +17,9 @@ on:
 # (guides/architecture/capacity.md), so a stale run takes slots that the other pull requests wait for.
 concurrency:
   # A new push cancels the old run of its pull request. A re-run (run_attempt above 1) adds its own head commit, so it
-  # never cancels the run of a newer commit (conductor#555).
-  group: ${{ gitea.workflow }}-${{ gitea.ref }}${{ gitea.run_attempt > 1 && format('-{0}', gitea.event.pull_request.head.sha) || '' }}
+  # never cancels the run of a newer commit (conductor#555). A new commit of master cancels the run of the older one. The
+  # event is part of the group, so it never cancels the nightly run on master (conductor#777).
+  group: ${{ gitea.workflow }}-${{ gitea.event_name }}-${{ gitea.ref }}${{ gitea.run_attempt > 1 && format('-{0}', gitea.event.pull_request.head.sha) || '' }}
   cancel-in-progress: true
 
 # Each job takes a fixed share of the workstation (conductor#456, guides/architecture/capacity.md): the CI runner runs 4
@@ -62,7 +66,7 @@ jobs:
           # Each workflow on pull_request declares the shared group, so a re-run never cancels the run of another
           # commit (conductor#555). d holds the dollar sign, so Gitea does not fill the group in this script.
           d='$'
-          group="  group: ${d}{{ gitea.workflow }}-${d}{{ gitea.ref }}${d}{{ gitea.run_attempt > 1 && format('-{0}', gitea.event.pull_request.head.sha) || '' }}"
+          group="  group: ${d}{{ gitea.workflow }}-${d}{{ gitea.event_name }}-${d}{{ gitea.ref }}${d}{{ gitea.run_attempt > 1 && format('-{0}', gitea.event.pull_request.head.sha) || '' }}"
           other=$(grep -l '^  pull_request:' .gitea/workflows/*.yml | xargs -r grep -LxF -- "$group" || true)
           if [ -n "$other" ]; then
             echo "Each workflow on pull_request must declare the shared group (conductor#555):"

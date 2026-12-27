@@ -108,7 +108,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
           trees: %{},
           commits: 0,
           master: "master-0",
-          masters: 0
+          masters: 0,
+          # The files and the Card of each commit of master, by its number (conductor#777).
+          master_log: %{}
         })
       )
 
@@ -351,13 +353,23 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
   @doc """
   The state with a new commit on master of the Card's repo, as a merge of another Card makes it (conductor#49): each
-  open pull request of the repo is behind master now.
+  open pull request of the repo is behind master now. The commit changes `files`, and the merge of the Card `from` made
+  it, nil for a push (conductor#777).
   """
-  @spec move_master(map(), String.t()) :: map()
-  def move_master(state, card) do
+  @spec move_master(map(), String.t(), [String.t()], String.t() | nil) :: map()
+  def move_master(state, card, files, from) do
     {repo, _number} = parse(card)
-    move_repo_master(state, repo)
+    state = move_repo_master(state, repo)
+    put_in(state, [:repos, repo, :master_log, state.repos[repo].masters], {files, from})
   end
+
+  @doc "The newest commit of master of `repo` (conductor#777)."
+  @spec master(map(), String.t()) :: String.t()
+  def master(state, repo), do: state.repos[repo].master
+
+  @doc "The state with the commit status `status` posted on the commit `sha` of `repo` (conductor#777)."
+  @spec post_on(map(), String.t(), String.t(), map()) :: map()
+  def post_on(state, repo, sha, status), do: put_posted(state, repo, sha, status)
 
   @doc """
   The answer to a merge that another merge passes in between (conductor#308), and the state after it: master of `repo`
@@ -983,10 +995,25 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     with [base, head] <- String.split(basehead, "...", parts: 2),
          %{merge_base: "master-" <> from} <- Enum.find(Map.values(r.pulls), &(&1.head == base)),
          "master-" <> to <- head do
-      {{200, compare_json(String.to_integer(from), String.to_integer(to))}, state}
+      {{200, compare_json(r, String.to_integer(from), String.to_integer(to))}, state}
     else
       _unknown -> {@not_found, state}
     end
+  end
+
+  # The commits of master, the newest first, each with its first parent and the message of its merge (conductor#777). No
+  # recording holds this answer: its form comes from the API description of Gitea 28.3.0 and from the messages of
+  # the repo's own merge commits.
+  defp repo_answer(state, :commits, _repo, r, %{"sha" => "master"} = params) do
+    commits =
+      for n <- r.masters..0//-1 do
+        parents = if n > 0, do: [%{"sha" => "master-#{n - 1}"}], else: []
+        {_files, from} = Map.get(r.master_log, n, {[], nil})
+        message = master_message(n, from)
+        %{"sha" => "master-#{n}", "parents" => parents, "commit" => %{"message" => message}}
+      end
+
+    {{200, page(commits, params)}, state}
   end
 
   defp repo_answer(state, :pull, repo, r, %{"number" => n}),
@@ -1077,8 +1104,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         {@not_found, state}
 
       pull ->
-        {{200, page(Enum.map(pull.files, &%{"filename" => &1, "status" => "modified"}), params)},
-         state}
+        {{200, page(Enum.map(pull.files, &pull_file/1), params)}, state}
     end
   end
 
@@ -1271,11 +1297,48 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  # Gitea's compare answer: the master commits after master-`from`, up to master-`to`.
-  defp compare_json(from, to) do
-    commits = for n <- (from + 1)..to//1, do: %{"sha" => "master-#{n}"}
+  # A changed file of a pull request; a renamed one is `{old, new}` (conductor#777).
+  defp pull_file({old, new}),
+    do: %{"filename" => new, "previous_filename" => old, "status" => "renamed"}
+
+  defp pull_file(file), do: %{"filename" => file, "status" => "modified"}
+
+  defp master_message(n, nil), do: "Commit #{n} of a person\n"
+
+  defp master_message(n, card) do
+    {_repo, number} = parse(card)
+
+    "Merge pull request 'A title (#{card})' (##{1000 + n}) from engineer/#{number}-work into master\n\nReviewed.\n"
+  end
+
+  # Gitea's compare answer: the master commits after master-`from`, up to master-`to`, the newest first. Each has the
+  # files that it changes, its first parent, and the commit of the branch that it merged. That commit is a merge of
+  # master into the branch, so its files are older files of master, `test/old_master.exs` here (conductor#777). The
+  # recordings hold no files. The API description of Gitea 28.3.0 gives the form. The Gitea tool of a session showed on
+  # Sun 2026-12-27 that the real compare 1a3b0de4...9028dc12 lists such commits and files.
+  defp compare_json(r, from, to) do
+    commits =
+      for n <- to..(from + 1)//-1, commit <- [:master, :branch] do
+        {files, _from} = Map.get(r.master_log, n, {["lib/other.ex"], nil})
+        compared(commit, n, files)
+      end
+
     %{"total_commits" => length(commits), "commits" => commits}
   end
+
+  defp compared(:master, n, files),
+    do: %{
+      "sha" => "master-#{n}",
+      "parents" => [%{"sha" => "master-#{n - 1}"}, %{"sha" => "branch-#{n}"}],
+      "files" => files && Enum.map(files, &%{"filename" => &1, "status" => "modified"})
+    }
+
+  defp compared(:branch, n, _files),
+    do: %{
+      "sha" => "branch-#{n}",
+      "parents" => [],
+      "files" => [%{"filename" => "test/old_master.exs", "status" => "modified"}]
+    }
 
   # The state with `pull` merged. Gitea closes the Card that the pull request links with `closes`, and no other.
   defp merge_pull(state, repo, pull, by, at \\ nil) do

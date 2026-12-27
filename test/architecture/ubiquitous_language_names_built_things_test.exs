@@ -96,6 +96,8 @@ defmodule Conductor.Architecture.UbiquitousLanguageNamesBuiltThingsTest do
     "Setting" => "card 203 adds it back: the Owner saves each one through the API",
     "Engineer limit" =>
       "card 203 adds it: a Card in Build waits until fewer Engineers than it run",
+    "MasterCI Sensor" => "card 777 adds it: it reads the CI result of the commits of master",
+    "Second CI run" => "card 777 adds it: a Card that shares no code file with master needs none",
     "Merge queue" =>
       "card 548 adds it: only its top Card of each repo gets an update from master",
     "Build queue" => "card 575 adds it: each waiting Card shows On deck and its place in it",

@@ -565,6 +565,32 @@ defmodule Conductor.Core.CommandPicker do
   def with_card_text(commands, %{card: card, card_text: _text, epic: _epic, feature: _f} = event),
     do: with_card_text(commands, %{card_texts: %{card => event}})
 
+  @doc """
+  `commands` with the newest commit of master that the branch lacks (`:master`) in the merge of `event`, a `CardChanged`
+  (conductor#777): nil for a branch that has the newest master. MergePullRequest merges a branch behind master only when
+  this commit is there, as only then the walk found that the Card needs no second CI run. It is context, not input: no
+  key of ObanUniqueJob holds it. `pick/1` does not call it, so the laws of `pick/1` stay as they are.
+
+      iex> merge = %{command: :merge_pull_request, card: "c#1", fingerprint: "f", head: "abc"}
+      iex> Conductor.Core.CommandPicker.with_master([merge], %{behind: "m2"})
+      [%{command: :merge_pull_request, card: "c#1", fingerprint: "f", head: "abc", master: "m2"}]
+      iex> Conductor.Core.CommandPicker.with_master([%{merge | command: :move_card}], %{behind: "m2"})
+      [%{command: :move_card, card: "c#1", fingerprint: "f", head: "abc"}]
+  """
+  @spec with_master([command()], %{
+          required(:behind) => binary() | nil,
+          optional(atom()) => term()
+        }) ::
+          [command()]
+  def with_master(commands, %{behind: behind}),
+    do: for(command <- commands, do: merge_with(command, behind))
+
+  # The key goes in with a comprehension, as in `with_texts/2`.
+  defp merge_with(%{command: @merge_pull_request} = command, behind),
+    do: for(pair <- [master: behind], into: command, do: pair)
+
+  defp merge_with(command, _behind), do: command
+
   # The Card text, the Epic and the Feature of `card` in `texts`; nil for each of a Card that `texts` does not name.
   defp texts_of(texts, card) do
     case texts do

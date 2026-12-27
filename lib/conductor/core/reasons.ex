@@ -121,8 +121,15 @@ defmodule Conductor.Core.Reasons do
   defp sentence(%{command: :write_settings, card: account}, %{event: event}),
     do: "Wrote the tool settings of #{account}: #{settings_event(event)}."
 
+  # The reason of each merge tells whether CI ran on the branch with the newest master (conductor#777).
+  defp sentence(%{command: :merge_pull_request, head: head}, %{behind: master})
+       when is_binary(master),
+       do:
+         "Merged the pull request at #{head} with no second CI run: it shares no code file with the new part of " <>
+           "master, up to #{master}."
+
   defp sentence(%{command: :merge_pull_request, head: head}, _changed),
-    do: "Merged the pull request at #{head}: each Check of ReviewToDone before the merge passed."
+    do: "Merged the pull request at #{head}: its CI run passed with the newest master."
 
   defp sentence(%{command: :move_card, column: "Done"}, %{column: column}),
     do: "Moved from #{column} to Done: the pull request is merged."
