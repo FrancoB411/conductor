@@ -103,26 +103,25 @@ defmodule Conductor.RetiredWords do
     end
   end
 
-  # The text of each text file that git lists under `paths`, but the skipped places, sorted by path. The paths come from
-  # `git ls-files` of the work tree that CI or the Engineer checked out, never from a Card or a user, so Sobelow's
-  # traversal finding does not apply.
-  # sobelow_skip ["Traversal.FileModule"]
+  # The text of each text file that git lists under `paths`, but the skipped places, sorted by path.
   defp files(dir, paths) do
     case System.cmd("git", ["ls-files", "-co", "--exclude-standard", "--" | paths],
            cd: dir,
            stderr_to_stdout: true
          ) do
-      {out, 0} ->
-        {:ok,
-         for file <- out |> String.split("\n", trim: true) |> Enum.uniq() |> Enum.sort(),
-             not Enum.any?(@skipped, &String.starts_with?(file, &1)),
-             {:ok, text} <- [File.read(Path.join(dir, file))],
-             String.valid?(text) do
-           {file, text}
-         end}
-
-      {out, _} ->
-        {:error, String.trim(out)}
+      {out, 0} -> {:ok, read(out, dir)}
+      {out, _} -> {:error, String.trim(out)}
     end
+  end
+
+  # The paths come from `git ls-files` of the work tree that CI or the Engineer checked out, never from a Card or a
+  # user, so Sobelow's traversal finding does not apply.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp read(out, dir) do
+    for file <- out |> String.split("\n", trim: true) |> Enum.uniq() |> Enum.sort(),
+        not Enum.any?(@skipped, &String.starts_with?(file, &1)),
+        {:ok, text} <- [File.read(Path.join(dir, file))],
+        String.valid?(text),
+        do: {file, text}
   end
 end
