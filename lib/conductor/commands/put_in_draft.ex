@@ -8,6 +8,11 @@ defmodule Conductor.Commands.PutInDraft do
   Draft already, refuses a Card in another column, and never takes a Card of another project. A refused Card stops
   the job with its reason, as a second try gives the same answer: the Owner moves a Card on the Board.
 
+  Before the add, it reads the text of the Card and refuses a Card that breaks a rule of `Conductor.Core.CardSpec`
+  (conductor#433). So `SpecValid` does not stop the Card for that text after the Owner starts it. ObanUniqueJob writes
+  each broken rule into the Action log. The TechLead fixes the text and sends the Command again. The Command reads the
+  text from the GitHost, as Conductor can have no Fact, or an old one, of a Card on no board.
+
   It asks the Authorizer first; only the system Scope, the Owner and the TechLead may put a Card in Draft.
   """
 
@@ -20,18 +25,32 @@ defmodule Conductor.Commands.PutInDraft do
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Authorizer
+  alias Conductor.Core.CardSpec
   alias Conductor.Scope
 
-  @doc "Adds `card` to the Draft column when it is on no column, when `scope` may do it."
+  @doc """
+  Adds `card` to the Draft column when it is on no column and its text breaks no rule of the Card spec, when `scope`
+  may do it.
+  """
   @spec run(Scope.t(), %{card: String.t()}) :: :ok | {:cancel, term()} | {:error, term()}
   def run(%Scope{} = scope, %{card: card}) do
-    with :ok <- Authorizer.authorize(scope, :put_in_draft, card) do
+    with :ok <- Authorizer.authorize(scope, :put_in_draft, card),
+         {:ok, %{body: body}} <- GitHost.card(card),
+         :ok <- follows_spec(body) do
       case GitHost.add(card, "Draft") do
         :ok -> :ok
         {:error, {:on_board, _column} = reason} -> {:cancel, reason}
         {:error, {:other_project, _project} = reason} -> {:cancel, reason}
         error -> error
       end
+    end
+  end
+
+  # A second try reads the same text, so a broken rule stops the job.
+  defp follows_spec(body) do
+    case CardSpec.problems(body) do
+      [] -> :ok
+      problems -> {:cancel, "Card spec: " <> Enum.join(problems, "; ")}
     end
   end
 end

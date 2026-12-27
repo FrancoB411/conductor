@@ -4,6 +4,11 @@ defmodule Conductor.Core.CardSpecTest do
   use ExUnitProperties
 
   alias Conductor.Core.CardSpec
+  alias Conductor.Core.Facts
+  alias Conductor.Core.Facts.Card
+  alias Conductor.Core.Facts.Column
+  alias Conductor.Core.Lifecycle
+  alias Conductor.Core.Lifecycle.Checks.SpecValid
   alias Conductor.Test.CardText
 
   doctest CardSpec
@@ -126,6 +131,18 @@ defmodule Conductor.Core.CardSpecTest do
                @no_reuse
              ]
     end
+  end
+
+  # Enforced Rules (conductor#433): put_in_draft reads the text once, so SpecValid still reads each later text.
+  test "SpecValid keeps a Card in Draft when its text breaks a rule after the move into Build (conductor#433)" do
+    moved = Facts.put(%{}, %Column{card: "c#1", column: "Build"})
+    good = Facts.put(moved, %Card{card: "c#1", body: CardText.valid()})
+    assert {%{stage: :build}, saved} = Lifecycle.walk("c#1", good, %{})
+
+    broken = Facts.put(good, %Card{card: "c#1", body: CardText.valid(drop: "Out of Scope")})
+
+    assert {%{stage: :draft}, %{SpecValid => %{result: :fail}}} =
+             Lifecycle.walk("c#1", broken, saved)
   end
 
   test "Interfaces: a heading inside a code fence is no section, and Windows line ends read as plain ones" do

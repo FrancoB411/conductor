@@ -42,10 +42,14 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   end
 
   # The process id of the standby, once the check knows it. The standby writes its pid file before the check gets the
-  # result of the start, and a stop of the work in between finds no standby to stop.
+  # result of the start, and a stop of the work in between finds no standby to stop. The copy starts the check after it
+  # takes the lock, so at first the check can be absent (conductor#433).
   defp standby(world) do
     DeployWorld.eventually(
-      fn -> match?(%{job: %{pid: pid}} when is_integer(pid), :sys.get_state(Check)) end,
+      fn ->
+        check = Process.whereis(Check)
+        check && match?(%{job: %{pid: pid}} when is_integer(pid), :sys.get_state(check))
+      end,
       "no standby started"
     )
 

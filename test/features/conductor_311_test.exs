@@ -18,6 +18,9 @@ defmodule Conductor.Features.Conductor311Test do
   alias Conductor.Adapters.AISession.ClaudeCode
   alias Conductor.Adapters.AISession.ClaudeCode.TestSetup
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.BoardActions
   alias Conductor.Core.Facts.Blockers
   alias Conductor.Core.Facts.Card
   alias Conductor.Core.Facts.PullRequest
@@ -105,11 +108,15 @@ defmodule Conductor.Features.Conductor311Test do
     assert FakeAISession.running?(card)
   end
 
-  # Scenario: The TechLead puts a new Card in Draft
+  # Scenario: The TechLead puts a new Card in Draft. put_in_draft reads the text of the Card (conductor#433), so the
+  # step files the Card on the Gitea twin, which can keep a Card on no board.
 
   defgiven ~r/^a Card that is on no board\z/, _, _ do
-    card = "conductor##{System.unique_integer([:positive])}"
-    assert Fake.column(card) == {:error, :not_in_project}
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    card = Twin.add_card()
+    Twin.take_off_board(card)
+    assert Twin.column(card) == nil
     {:ok, %{card: card}}
   end
 
@@ -125,7 +132,7 @@ defmodule Conductor.Features.Conductor311Test do
   defthen ~r/^the Card is in Draft on its board\z/, _, %{card: card, reply: reply} do
     assert %{"isError" => false, "content" => [%{"text" => text}]} = result(reply)
     assert Jason.decode!(text) == %{"kept" => "put_in_draft", "card" => card}
-    assert Fake.column(card) == {:ok, "Draft"}
+    assert Twin.column(card) == "Draft"
   end
 
   # Scenario: The token never shows
