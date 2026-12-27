@@ -124,7 +124,10 @@ defmodule Conductor.Features.Conductor54Test do
   end
 
   defthen ~r/^it passes\z/, _, %{result: result} do
-    assert result == {"no retired word in lib, guides, docs, priv, test, config, ROADMAP.md\n", 0}
+    # The second line is of the other part of the script (conductor#787).
+    assert result ==
+             {"no retired word in lib, guides, docs, priv, test, config, ROADMAP.md\n" <>
+                "no data acts in guides, AGENTS.md, priv/prompts\n", 0}
   end
 
   # The word check as CI runs it: plain elixir, on the git work tree `dir`.

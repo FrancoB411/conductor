@@ -10,6 +10,10 @@ defmodule Conductor.Core.DataActs do
   The module skips code, text in quotation marks and links: a quote is the words of someone else, and a link often
   contains the title of a Card.
 
+  Two callers use it: the Stop hook, for a reply of the TechLead, and the word check of CI, for the guides, the prompts
+  and AGENTS.md (conductor#787). CI loads this file with plain `elixir`, before Mix fetches any dependency. So the module
+  calls no dependency, and no module of Conductor but its helper `Prose`, which the script loads too.
+
   With two word lists, the module gives the same answer each time, and the Owner can read the lists. The module misses
   each word that is not on them.
   """
