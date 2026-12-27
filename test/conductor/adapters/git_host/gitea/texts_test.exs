@@ -1,13 +1,16 @@
 defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
   # dendral/conductor#596: the Gitea module gives each Card body and comment that the TechLead or an Engineer wrote in a
   # period, by its writer mark. The first test replays a real answer of Gitea. The others run over the Gitea twin.
-  # Each test has its own test org, so the tests are async.
-  use ExUnit.Case, async: true
+  # Not async: the tests on the twin name the Gitea module as the GitHost Adapter in the app's config, as
+  # `GitHost.texts/2` keeps the texts of the period.
+  use ExUnit.Case, async: false
 
   import Conductor.Adapters.GitHost.Gitea.Cassette, only: [with_gitea_stub: 2, read: 1]
 
+  alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.BoardActions
 
   @from ~U[2026-12-07 05:00:00Z]
   @to ~U[2026-12-08 05:00:00Z]
@@ -21,7 +24,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
   # proves the texts (`Twin.Contract` keeps its fields equal to the recorded ones).
   test "Interfaces: the recorded Card and comment have no writer mark, so they give no text" do
     with_gitea_stub("gitea_texts", fn ->
-      assert Gitea.texts(~U[2026-12-01 00:00:00Z], ~U[2026-12-06 00:00:00Z]) == {:ok, []}
+      assert Gitea.texts("2026-12-01T00:00:00Z") == {:ok, []}
     end)
 
     for %{"request" => %{"uri" => uri}, "response" => %{"body_json" => [item | _rest]}} <-
@@ -33,11 +36,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
   describe "on the twin" do
     setup do
       Twin.new_org()
+      BoardActions.use_git_host(Gitea)
       {:ok, card: Twin.add_card()}
     end
 
     defp texts do
-      {:ok, texts} = Gitea.texts(@from, @to)
+      {:ok, texts} = GitHost.texts(@from, @to)
       texts |> Enum.map(& &1.text) |> Enum.sort()
     end
 
@@ -54,7 +58,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
       Twin.comment(card, "Question: why?\n\n<!-- from=engineer question -->", "bot", @noon)
 
       assert texts() == ["A Card.", "A comment.", "Question: why?"]
-      assert {:ok, [%{at: at} | _more]} = Gitea.texts(@from, @to)
+      assert {:ok, [%{at: at} | _more]} = GitHost.texts(@from, @to)
       assert at == DateTime.to_unix(@noon)
     end
 
@@ -90,7 +94,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
 
     test "Exceptions: a failed read of the comments of one repo is an error" do
       Twin.fail_repo("conductor", :repo_comments, 500)
-      assert {:error, "Gitea answered 500" <> _message} = Gitea.texts(@from, @to)
+      assert {:error, "Gitea answered 500" <> _message} = GitHost.texts(@from, @to)
     end
   end
 end

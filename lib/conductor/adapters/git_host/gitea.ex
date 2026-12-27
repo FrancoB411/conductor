@@ -578,43 +578,31 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The Card bodies and the comments that the TechLead or an Engineer wrote from `from` to `to` (conductor#596). Its spec
-  is the callback's. One search gives the org's Cards that Gitea updated from `from` on. One list of the comments of
-  each repo that keeps issues gives those updated from `from` on, on Cards and on pull requests. All sessions write with
-  one account, so only the writer mark names the writer.
-
-  A text counts at its `created_at`, which no later edit changes. So a move or a comment on an old Card does not count
-  the body of that Card again.
+  The Card bodies and the comments that the TechLead or an Engineer wrote, updated from `since` on (conductor#596). Its
+  spec is the callback's. One search gives the org's Cards. One list of the comments of each repo that keeps issues gives
+  those on Cards and on pull requests. All sessions write with one account, so only the writer mark names the writer. The
+  time of a text is Gitea's `created_at`.
   """
-  def texts(from, to) do
+  def texts(since) do
     org = setting(:org)
-    since = DateTime.to_iso8601(from)
+    search = [owner: org, state: "all", type: "issues", since: since]
 
-    with {:ok, cards} <-
-           all("/api/v1/repos/issues/search",
-             owner: org,
-             state: "all",
-             type: "issues",
-             since: since
-           ),
+    with {:ok, cards} <- all("/api/v1/repos/issues/search", search),
          {:ok, repos} <- all("/api/v1/orgs/#{org}/repos"),
+         repos = for(%{"name" => name} = repo <- repos, repo["has_issues"] != false, do: name),
          {:ok, comments} <-
-           repos
-           |> Enum.filter(&(&1["has_issues"] != false))
-           |> GitHost.read_each(
-             &all("/api/v1/repos/#{org}/#{&1["name"]}/issues/comments", since: since)
-           ) do
-      period = DateTime.to_unix(from)..(DateTime.to_unix(to) - 1)//1
-      {:ok, Enum.flat_map(cards ++ Enum.concat(comments), &written(&1, period))}
-    end
+           GitHost.read_each(
+             repos,
+             &all("/api/v1/repos/#{org}/#{&1}/issues/comments", since: since)
+           ),
+         do: {:ok, Enum.flat_map(cards ++ Enum.concat(comments), &written/1)}
   end
 
-  # The text of `item`, a Card or a comment, without its writer mark, as a list of one; none for a text of no session or
-  # of another period.
-  defp written(%{"created_at" => created_at, "body" => body}, period) do
+  # The text of `item`, a Card or a comment, without its writer mark, as a list of one; none for a text of no session.
+  defp written(%{"created_at" => created_at, "body" => body}) do
     at = unix(created_at)
 
-    if at in period and (body || "") =~ @writer_mark,
+    if at != nil and (body || "") =~ @writer_mark,
       do: [%{at: at, text: body |> String.replace(@writer_mark, "") |> String.trim()}],
       else: []
   end

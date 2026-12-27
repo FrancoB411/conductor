@@ -484,13 +484,13 @@ defmodule Conductor.Adapters.GitHost do
   @type written :: %{at: integer(), text: String.t()}
 
   @doc """
-  Each Card body and each comment of the org that the TechLead or an Engineer wrote from `from` (included) to `to`
-  (excluded), as it stands now (conductor#596). The writer mark `from=tech-lead` or `from=engineer` at its start or its
+  Each Card body and each comment of the org that the TechLead or an Engineer wrote, and that the Git host updated from
+  `since` on, an RFC 3339 time (conductor#596). A text written earlier and updated later is in the list too: `texts/2`
+  keeps those written in its period. The text is the one that stands now. The writer mark `from=tech-lead` or `from=engineer` at its start or its
   end names the writer. A text with no such mark, such as a comment of Conductor, is left out.
   """
-  @callback texts(from :: DateTime.t(), to :: DateTime.t()) ::
-              {:ok, [written()]} | {:error, term()}
-  @optional_callbacks texts: 2
+  @callback texts(since :: String.t()) :: {:ok, [written()]} | {:error, term()}
+  @optional_callbacks texts: 1
 
   @doc """
   The checks that the commit or branch `ref` of the repo `repo` requires of a pull request that changes `files`
@@ -605,9 +605,18 @@ defmodule Conductor.Adapters.GitHost do
   @spec merged_since(String.t()) :: {:ok, [merged()]} | {:error, term()}
   def merged_since(since), do: host().merged_since(since)
 
-  @doc "Each Card body and comment that the TechLead or an Engineer wrote from `from` to `to` (conductor#596)."
+  @doc """
+  Each Card body and comment that the TechLead or an Engineer wrote from `from` (included) to `to` (excluded)
+  (conductor#596). A text counts at the time of its writing, which no later edit changes. So a move or a comment on an
+  old Card does not count the body of that Card again.
+  """
   @spec texts(DateTime.t(), DateTime.t()) :: {:ok, [written()]} | {:error, term()}
-  def texts(from, to), do: host().texts(from, to)
+  def texts(from, to) do
+    with {:ok, texts} <- host().texts(DateTime.to_iso8601(from)) do
+      {from, to} = {DateTime.to_unix(from), DateTime.to_unix(to)}
+      {:ok, Enum.filter(texts, &(&1.at >= from and &1.at < to))}
+    end
+  end
 
   @doc "The checks that `ref` of `repo` requires of a pull request."
   @spec required_checks(String.t(), String.t(), [String.t()] | :unknown) ::

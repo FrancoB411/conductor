@@ -362,7 +362,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
       Mimic.stub(Conductor.FakeAISession, :replies, fn _since -> {:error, :no_log} end)
 
       assert capture_log(fn -> assert Measures.read() == :ok end) =~
-               "could not read the TechLead's replies: :no_log"
+               "could not read the TechLead replies: :no_log"
 
       assert_received {:fact, %MeasureInputs{texts: :not_measured, merges: []}}
     end

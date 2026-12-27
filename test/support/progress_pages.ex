@@ -390,7 +390,9 @@ defmodule ConductorWeb.ProgressPages do
         )
     }
 
-  defp hour(i),
+  defp hour(i), do: speed(i) ++ reliability(i)
+
+  defp speed(i),
     do: [
       measure("cards_merged", "Speed", 2, rem(i, 3) * 1.0),
       measure("queue_wait", "Speed", 3600, 5400 - i * 900),
@@ -402,7 +404,11 @@ defmodule ConductorWeb.ProgressPages do
       ),
       measure("ci_rounds", "Speed", 3, 6 - i * 1.0),
       measure("ci_round_minutes", "Speed", 7, 12 - i * 2.0),
-      measure("page_load", "Speed", 2, 0.6 + rem(i, 4) * 0.3),
+      measure("page_load", "Speed", 2, 0.6 + rem(i, 4) * 0.3)
+    ]
+
+  defp reliability(i),
+    do: [
       measure("delays", "Reliability", 0, rem(i + 1, 2)),
       measure("change_failure_rate", "Reliability", 0.15, 0.2 - i * 0.02),
       measure("owner_messages_per_card", "Reliability", 1, 2.5 - i * 0.5),

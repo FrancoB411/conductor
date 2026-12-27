@@ -12,6 +12,7 @@ defmodule Conductor.Features.Conductor596Test do
   import Phoenix.ConnTest, only: [build_conn: 0, get: 2]
   import Phoenix.LiveViewTest
 
+  alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
@@ -144,7 +145,7 @@ defmodule Conductor.Features.Conductor596Test do
   # Scenario: A day with no text is not measured
 
   defgiven ~r/^nobody wrote a reply, a Card or a comment today\z/, _, _ do
-    assert Gitea.texts(DateTime.add(@now, -86_400), @now) == {:ok, []}
+    assert GitHost.texts(DateTime.add(@now, -86_400), @now) == {:ok, []}
     assert FakeAISession.replies(0) == {:ok, []}
     :ok
   end

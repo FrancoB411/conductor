@@ -1,7 +1,7 @@
 defmodule Conductor.Core.MeasuresTest do
-  # dendral/conductor#94, conductor#581, conductor#611, conductor#671, conductor#596: each of the ten measures has the value that a
-  # hand count of the same data gives, a measure with no data is not measured, never zero, and each hour of today is the
-  # measures of its hour.
+  # dendral/conductor#94, conductor#581, conductor#611, conductor#671, conductor#596: each of the ten measures has the
+  # value that a hand count of the same data gives, a measure with no data is not measured, never zero, and each hour of
+  # today is the measures of its hour.
   use ExUnit.Case, async: true
   use ExUnitProperties
 
@@ -425,21 +425,20 @@ defmodule Conductor.Core.MeasuresTest do
 
   defp minute, do: map(integer(0..(24 * 60 - 1)), &at(0, &1))
 
-  # A day of merges, starts, CI rounds and waits, Delays and Owner lines, at any minute, and page loads, at any hour.
+  # A day of merges, starts, CI rounds and waits, Delays, Owner lines and texts, at any minute, and page loads, at any
+  # hour.
   defp day do
-    gen(
-      all(
-        {merges, starts, stops} <- tuple({list_of(merge()), starts(), list_of(wait())}),
-        {delays, messages} <- tuple({delays(), messages()}),
-        page_loads <- page_loads(),
-        texts <- texts()
-      ),
-      do: %{
-        day(merges, starts, stops, delays, messages)
-        | page_loads: page_loads,
-          texts: texts
-      }
-    )
+    %{
+      merges: list_of(merge()),
+      starts: starts(),
+      stops: list_of(wait()),
+      delays: delays(),
+      owner_messages: messages(),
+      page_loads: page_loads(),
+      texts: texts()
+    }
+    |> fixed_map()
+    |> map(&inputs/1)
   end
 
   # Page loads of 0 to 30 s, each at the start of an hour of today, as the store of page loads gives the time of a load.
@@ -450,16 +449,6 @@ defmodule Conductor.Core.MeasuresTest do
   defp starts, do: map(list_of(tuple({card(), minute()})), &Map.new/1)
   defp delays, do: list_of(map(minute(), &delay/1))
   defp messages, do: one_of([constant(:not_measured), list_of(minute())])
-
-  defp day(merges, starts, stops, delays, messages),
-    do:
-      inputs(%{
-        merges: merges,
-        starts: starts,
-        stops: stops,
-        delays: delays,
-        owner_messages: messages
-      })
 
   defp card, do: map(integer(1..6), &"c##{&1}")
 

@@ -116,8 +116,9 @@ defmodule Conductor.Core.Measures do
   @type day_count :: %{day: Date.t(), cards: non_neg_integer() | nil}
 
   # The Owner's target of each measure, in the units of its value: Cards per hour, seconds, a count, minutes, a share,
-  # a count per Card and a count per 100 sentences. The targets of the split measures keep the Owner's old totals (conductor#671): 3.5 h from
-  # Build to merge is 1 h of wait and 2.5 h of work, and 20 min of CI per Card is 3 rounds of under 7 min.
+  # a count per Card and a count per 100 sentences. The targets of the split measures keep the Owner's old totals
+  # (conductor#671): 3.5 h from Build to merge is 1 h of wait and 2.5 h of work, and 20 min of CI per Card is 3 rounds
+  # of under 7 min.
   @targets [
     {"cards_merged", "Speed", 2},
     {"queue_wait", "Speed", 3600},
