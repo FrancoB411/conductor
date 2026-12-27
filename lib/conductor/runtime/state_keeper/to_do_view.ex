@@ -19,6 +19,7 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
   @type item ::
           ToDo.item()
           | ToDo.deploy_item()
+          | ToDo.master_item()
           | ToDo.sensor_item()
           | ToDo.capacity_item()
           | ToDo.unsigned_item()
@@ -58,7 +59,8 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
 
   @typedoc """
   What a list reads of what the StopRecorder keeps: the time of the last Clock Fact, the last failed Deploy, the reads of
-  each pull Sensor, the state of each capacity signal (conductor#669), what it keeps of CI (conductor#670), and the
+  each pull Sensor, the state of each capacity signal (conductor#669), what it keeps of CI (conductor#670), the newest
+  commits of master of each repo (conductor#777), and the
   comments of each Card with no valid signature (conductor#760).
   """
   @type stops :: %{
@@ -67,13 +69,14 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
           required(:sensors) => sensor_reads(),
           required(:capacity) => capacity(),
           required(:ci) => ci(),
+          required(:masters) => %{binary() => list()},
           required(:unsigned) => %{binary() => [pos_integer()]},
           optional(atom()) => term()
         }
 
   @doc """
   The to-do list of `role` (`Conductor.Core.ToDo`) from `stops`: the unreachable Sensors (conductor#205), the last
-  failed Deploy (conductor#213), the capacity signals of the machines (conductor#669) and of CI (conductor#670), and the
+  failed Deploy (conductor#213), each red master (conductor#777), the capacity signals of the machines (conductor#669) and of CI (conductor#670), and the
   comments with no valid signature (conductor#760) first, then the open Stops at `now`, the time of the last Clock Fact;
   no Stop before the first one. `:error` when the read fails.
   """
@@ -84,6 +87,7 @@ defmodule Conductor.Runtime.StateKeeper.ToDoView do
            {:ok,
             ToDo.sensors(stops.sensors, role) ++
               ToDo.deploy(stops.deploy_failed, role) ++
+              ToDo.red_master(stops.masters, role) ++
               ToDo.capacity(Map.merge(stops.capacity, stops.ci.signals), role) ++
               ToDo.unsigned(stops.unsigned, role) ++ items}
   end

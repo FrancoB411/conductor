@@ -182,11 +182,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
   @doc """
   The Engineer opens a pull request of the Card, with `head` as its newest commit, that changes the files `files`. Its
-  body closes the Card, `Closes #<n>`, unless the option `body` gives another. The option `branch` names its branch
+  body closes the Card, `Closes #<n>`, unless the option `body` gives another. A renamed file is `{old, new}` (conductor#777). The option `branch` names its branch
   (default `feature/<n>-work`). The option `at` gives the time Gitea saw it open (conductor#533). The twin links it to
   the Card by Gitea's rule (conductor#160).
   """
-  @spec open_pull_request(String.t(), String.t(), [String.t()], keyword()) :: :ok
+  @spec open_pull_request(
+          String.t(),
+          String.t(),
+          [String.t() | {String.t(), String.t()}],
+          keyword()
+        ) :: :ok
   def open_pull_request(card, head, files \\ [], options \\ []),
     do: update(&{:ok, Answers.open_pull(&1, card, head, files, options)})
 
@@ -361,9 +366,58 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec status_posts(String.t()) :: non_neg_integer()
   def status_posts(card), do: read(&Answers.status_posts(&1, card))
 
-  @doc "Another Card merges: master of the Card's repo gets a new commit, so its open pull requests are behind master."
-  @spec move_master(String.t()) :: :ok
-  def move_master(card), do: update(&{:ok, Answers.move_master(&1, card)})
+  @doc """
+  Another Card merges: master of the Card's repo gets a new commit, so its open pull requests are behind master. The
+  option `files` gives the files that the commit changes (default `["lib/other.ex"]`, nil for an answer of Gitea that
+  names none), and `from` the Card that merged (conductor#777).
+  """
+  @spec move_master(String.t(), keyword()) :: :ok
+  def move_master(card, options \\ []) do
+    files = Keyword.get(options, :files, ["lib/other.ex"])
+    update(&{:ok, Answers.move_master(&1, card, files, options[:from])})
+  end
+
+  @doc """
+  The repo `repo` gets the CI file of PR QA with the job `test`, which runs on each pull request and at each push to
+  master (conductor#777).
+  """
+  @spec ci_on_master(String.t()) :: :ok
+  def ci_on_master(repo) do
+    text = """
+    name: PR QA
+    on:
+      pull_request:
+        branches: [master]
+      push:
+        branches: [master]
+    jobs:
+      test: {}
+    """
+
+    commit_file(repo, ".gitea/workflows/pr-qa.yml", text)
+  end
+
+  @doc """
+  The CI job `job` of PR QA reports `state` on the newest commit of master of `repo` (conductor#777). The option
+  `description` gives its text, such as `Canceled after 22s`, and `on` another commit.
+  """
+  @spec master_ci(String.t(), String.t(), String.t(), keyword()) :: :ok
+  def master_ci(repo, job, state, options \\ []) do
+    org = Application.fetch_env!(:conductor, Gitea)[:org]
+
+    status = %{
+      "context" => "PR QA / #{job} (push)",
+      "status" => state,
+      "description" => options[:description] || "",
+      "target_url" => "/#{org}/#{repo}/actions/runs/9/jobs/1"
+    }
+
+    update(&{:ok, Answers.post_on(&1, repo, options[:on] || Answers.master(&1, repo), status)})
+  end
+
+  @doc "The newest commit of master of `repo` (conductor#777)."
+  @spec master(String.t()) :: String.t()
+  def master(repo), do: read(&Answers.master(&1, repo))
 
   @doc """
   Gitea has not yet stored the true merge base of the Card's newest pull request (conductor#495): its read answers an

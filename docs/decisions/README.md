@@ -86,6 +86,7 @@ read a record for the why.
 | A repeat of `put_in_draft` | [Each request runs](20261223144249-each-put-in-draft-runs.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
 | A branch update that Gitea refuses with a 5xx | [Oban tries the update again](20261220203754-oban-tries-a-failed-branch-update.md) |  |
+| A merge with no second CI run, and the CI of master | [Only a shared code file needs the second run](20261227041233-a-merge-needs-a-second-ci-run-only-for-a-shared-code-file.md) |  |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
 | A merge of a commit that is no longer the newest | [The merge stops](20261223185217-a-merge-of-an-old-commit-stops.md) |  |
 | The Action log of each Card | [The Action log](20261206042638-action-log.md) |  |
@@ -130,6 +131,7 @@ read a record for the why.
 | The shell shapes that the tool policy reads, and a command that hides its words | [A written grammar](20261209230237-the-tool-policy-reads-a-written-grammar.md) | [0034](0034-tool-policy-build.md) |
 | A refusal by the AI Coding Tool's own guard | [A refusal holds only while the Engineer is stuck](20261217230830-a-refusal-holds-only-while-the-engineer-is-stuck.md) | [A guard refusal is a Wait](20261205191436-a-guard-refusal-is-a-wait.md) |
 | The scan of each reply and tool output | [A hook scans each reply and tool output](20261206000126-scan-each-reply-and-tool-output.md) |  |
+| Data that acts in a guide or a prompt | [The word check of CI finds it](20261227045315-ci-refuses-a-guide-in-which-data-acts.md) |  |
 | Data that acts in a TechLead reply | [Conductor finds it with two word lists](20261227041834-conductor-finds-data-that-acts-with-two-word-lists.md) |  |
 | The forms of the secret filter | [Escaped quotes](20261225182933-the-secret-filter-reads-escaped-quotes.md) | [The whole login header and the Elixir map](20261224142211-the-secret-filter-knows-the-whole-header-and-the-elixir-map.md), its item 4 |
 | A long command of the TechLead | [In the background](20261205060630-long-command-in-the-background.md) |  |

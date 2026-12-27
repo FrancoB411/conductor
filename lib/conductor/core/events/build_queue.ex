@@ -1,7 +1,7 @@
 defmodule Conductor.Core.Events.BuildQueue do
   @moduledoc """
   The Event the StateKeeper publishes at each `Engineers` Fact (conductor#203; guides/architecture/card-lifecycle.md,
-  "Which Card gets an Engineer"): the Cards in Build that wait for an Engineer, the top Card of the Build column first,
+  "Which Card is next for an Engineer"): the Cards in Build that wait for an Engineer, the top Card of the Build column first,
   how many Engineers run, and the Engineer limit that the Owner saved. A Card waits when its Stage is Build, its work
   is not over (`Conductor.Core.Work.over/2`, conductor#741), no Engineer runs on it, and no start or
   restart of its Engineer waits or ran since the newest `Engineers` Fact. So a Card whose Engineer ended while its work goes on waits again (conductor#654). From it the CommandPicker picks the start of the
@@ -17,7 +17,7 @@ defmodule Conductor.Core.Events.BuildQueue do
   no milestone from the GitHost.
 
   `merging` is the merge queue (conductor#548; card-lifecycle.md, "Which Card merges next"): one entry for each repo
-  with a green Card behind master. Its `order` holds each Card whose walk stops at MasterCurrent, with the newest commit
+  with a green Card behind master that needs a second CI run (conductor#777). Its `order` holds each Card whose walk stops at MasterCurrent, with the newest commit
   of its pull request and the newest commit of master that its branch lacks, in the Board order of the Build column, the top Card first. `held` is true while another Card of
   the repo holds its turn: Conductor updated its branch, and its new commit is not merged yet. From it the CommandPicker
   picks one `update_branch` for each repo that no Card holds, for the head of its order. Each other Card of the order

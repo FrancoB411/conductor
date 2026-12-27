@@ -116,7 +116,7 @@ defmodule Conductor.MixProject do
         # scripts/check-shortcut-tags.sh --card calls it with plain elixir, as check/1 above (conductor#311).
         {Conductor.ShortcutTags, :card, 2},
         # scripts/check-retired-words.exs calls it with plain elixir, before Mix fetches any dependency (conductor#54).
-        {Conductor.RetiredWords, :check, 1},
+        {Conductor.RetiredWords, :check, 2},
         # Conductor.Start calls it when it compiles, and mix_unused sees no call at compile time (conductor#328).
         {Conductor.Start.EnvExample, :names, 0},
         # config/runtime.exs calls it at the boot of each copy, before any code of lib/ runs (conductor#115).

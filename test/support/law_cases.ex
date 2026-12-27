@@ -6,7 +6,8 @@ defmodule Conductor.LawCases do
   Each `check all` of `test/laws/` sets `max_runs: LawCases.max_runs(full)`. `full` is the count that the law names.
   `test/architecture/law_case_count_test.exs` fails any other `max_runs`.
 
-  The job `laws` of PR QA sets `LAW_CASES`. It sets `full` in the nightly run of master, and `pr` on a pull request.
+  The job `laws` of PR QA sets `LAW_CASES`. It sets `full` in the nightly run of master, and `pr` on a pull
+  request and at a push to master.
   With `full`, StreamData runs the full count of each law. With a number, such as `LAW_CASES=50000`, StreamData runs
   that many cases of each law: a developer looks for a rare failing case so (conductor#703). With any other value, or
   none, StreamData runs at most 200 cases of each law. The workstation sets no value.

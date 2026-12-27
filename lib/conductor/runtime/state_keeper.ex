@@ -473,6 +473,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def ci_held, do: GenServer.call(__MODULE__, :ci_held)
 
   @doc """
+  The newest commits of master of `repo`, the newest first, from its newest `MasterCI` Fact (conductor#777): [] before
+  the first one. Deploy takes the newest one whose CI passed.
+  """
+  @spec master_commits(binary()) :: [map()]
+  def master_commits(repo), do: GenServer.call(__MODULE__, {:master_commits, repo})
+
+  @doc """
   The Cards whose last `Column` Fact names one of `columns`, and each Card of the newest `Engineers` Fact or of an open
   Stop that the StateKeeper does not hold. The Board Sensor reads them to see a Card that left those columns
   (conductor#98), the Card of each running Engineer that a start with no Facts of it does not know (conductor#541):
@@ -560,6 +567,9 @@ defmodule Conductor.Runtime.StateKeeper do
     do: {:reply, for({card, _entry} <- state.cards, do: card), state}
 
   def handle_call(:ci_held, _from, state), do: {:reply, StopRecorder.ci_held(state.stops), state}
+
+  def handle_call({:master_commits, repo}, _from, state),
+    do: {:reply, state.stops.masters[repo] || [], state}
 
   def handle_call(:board_read?, _from, state), do: {:reply, state.stops.ordered?, state}
 
@@ -654,6 +664,11 @@ defmodule Conductor.Runtime.StateKeeper do
     publish_all(events)
     {:reply, :ok, %{state | stops: stops}}
   end
+
+  # The newest commits of master of one repo: a Fact of no one Card (conductor#777). It names the Fact by its field
+  # `master_commits`, which no other Fact has.
+  def handle_call({:update, %{master_commits: _commits} = fact}, _from, state),
+    do: {:reply, :ok, %{state | stops: StopRecorder.keep_master(state.stops, fact)}}
 
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
   # It names the Fact by its field `cards`, which no other Fact has.

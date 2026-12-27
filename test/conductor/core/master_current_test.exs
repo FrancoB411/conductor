@@ -44,6 +44,18 @@ defmodule Conductor.Core.MasterCurrentTest do
     assert MasterCurrent.outside_work?()
   end
 
+  test "passes a green branch behind master that needs no second CI run, and no other one (conductor#777)" do
+    read = %{changed: ["lib/a.ex"], gained: ["lib/b.ex"], master_ci: "success"}
+    pull_request = PullRequest.with_second_ci(@behind.pull_request, read)
+    assert MasterCurrent.check(%{@behind | pull_request: pull_request}) == :pass
+
+    pending = PullRequest.with_second_ci(%{@behind.pull_request | ci: "pending"}, read)
+    assert MasterCurrent.check(%{@behind | pull_request: pending}) == :fail
+
+    unread = PullRequest.with_second_ci(@behind.pull_request, nil)
+    assert MasterCurrent.check(%{@behind | pull_request: unread}) == :fail
+  end
+
   test "the walk stops a green branch behind master at MasterCurrent, and the merge queue gives its update" do
     # The stop names no fingerprint, so the Card's own Event updates no branch: the merge queue of the Build queue pass
     # updates it in its turn, keyed by the newest commit (conductor#548).

@@ -1,6 +1,6 @@
 # About the guides
 
-This folder holds the guides that apply only to Conductor.
+This folder contains the guides that apply only to Conductor.
 For the guides that apply to every repo, see [dendral/guides](https://git.dendral.net/dendral/guides/src/branch/master/README.md).
 For the Elixir and Phoenix guides, see `dendral/app-template`.
 

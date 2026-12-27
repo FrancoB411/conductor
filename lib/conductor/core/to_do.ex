@@ -21,6 +21,10 @@ defmodule Conductor.Core.ToDo do
     error and the end of the build log, each secret redacted (`Conductor.Core.Helpers.Redact`). The file names one
     commit, so the list holds one such item at most, however often Deploy reads master at that commit.
 
+  - **The TechLead's list also holds each red master** (conductor#777): one item for each repo whose newest finished CI of
+    master failed (`red_master/2`). It names the failed CI jobs and each Card that merged since the last green master.
+    The item goes when a newer commit of master is green.
+
   - **The TechLead's list also holds each comment that holds a marker of Conductor with no valid signature**
     (conductor#760): one item for each comment on an open Card. The item goes when the comment goes or the Card is Done.
 
@@ -83,6 +87,20 @@ defmodule Conductor.Core.ToDo do
         }
 
   @typedoc """
+  The item of a red master (conductor#777): no Card, the Cause `master-red`, its line, the repo, the red commit, its failed
+  CI jobs and the Cards that merged since the last green master.
+  """
+  @type master_item :: %{
+          card: nil,
+          cause: String.t(),
+          waits_on: String.t(),
+          repo: String.t(),
+          commit: String.t(),
+          failed: [String.t()],
+          merged: [String.t()]
+        }
+
+  @typedoc """
   The item of a comment that holds a marker with no valid signature: no Card, the Cause `unsigned-comment`, and the
   comment as `<repo>#<n>/<id>`.
   """
@@ -129,6 +147,7 @@ defmodule Conductor.Core.ToDo do
     ci_log: "CILog",
     engineers: "Engineers",
     git_host: "GitHost",
+    master_ci: "MasterCI",
     measures: "Measures"
   }
 
@@ -216,6 +235,46 @@ defmodule Conductor.Core.ToDo do
     ]
 
   def deploy(_failed, _role), do: []
+
+  @doc """
+  The items of `masters`, the newest commits of master of each repo (`Conductor.Core.Facts.MasterCI`, conductor#777), on
+  the list of `role`: one for the TechLead for each repo whose newest finished CI of master failed, and none for the
+  Owner. While CI runs on a newer commit, the item stays.
+
+      iex> commits = [
+      ...>   %{sha: "c3", ci: "pending", failed: [], card: "conductor#3"},
+      ...>   %{sha: "b2", ci: "failure", failed: ["PR QA / suite (push)"], card: "conductor#2"},
+      ...>   %{sha: "a1", ci: "success", failed: [], card: "conductor#1"}
+      ...> ]
+      iex> [item] = Conductor.Core.ToDo.red_master(%{"conductor" => commits}, :tech_lead)
+      iex> item.waits_on
+      "CI failed on master of conductor at commit b2: PR QA / suite (push). " <>
+        "Merged since the last green master: conductor#3, conductor#2"
+      iex> Conductor.Core.ToDo.red_master(%{"conductor" => tl(tl(commits))}, :tech_lead)
+      []
+      iex> Conductor.Core.ToDo.red_master(%{"conductor" => commits}, :owner)
+      []
+  """
+  @spec red_master(%{String.t() => [map()]}, role()) :: [master_item()]
+  def red_master(masters, :tech_lead) do
+    for {repo, commits} <- Enum.sort(masters),
+        %{ci: "failure"} = red <- [Enum.find(commits, &(&1.ci in ["success", "failure"]))],
+        merged =
+          commits |> Enum.take_while(&(&1.ci != "success")) |> Enum.map(&(&1.card || &1.sha)),
+        do: %{
+          card: nil,
+          cause: "master-red",
+          waits_on:
+            "CI failed on master of #{repo} at commit #{red.sha}: #{Enum.join(red.failed, ", ")}. " <>
+              "Merged since the last green master: #{Enum.join(merged, ", ")}",
+          repo: repo,
+          commit: red.sha,
+          failed: red.failed,
+          merged: merged
+        }
+  end
+
+  def red_master(_masters, _role), do: []
 
   @doc ~S"""
   The items of `unsigned`, the ids of the comments of each Card that hold a marker with no valid signature
@@ -316,7 +375,8 @@ defmodule Conductor.Core.ToDo do
       iex> Conductor.Core.ToDo.key(%{card: nil, cause: "capacity", signal: "server memory", state: :over})
       "capacity server memory over"
   """
-  @spec key(item() | deploy_item() | unsigned_item() | capacity_item()) :: String.t()
+  @spec key(item() | deploy_item() | master_item() | unsigned_item() | capacity_item()) ::
+          String.t()
   def key(%{card: nil, cause: cause, commit: commit}), do: cause <> " " <> commit
 
   def key(%{card: nil, cause: cause, signal: signal, state: :over}),
@@ -334,7 +394,8 @@ defmodule Conductor.Core.ToDo do
   order (`Conductor.Core.Fingerprinter.hash/1`). The same items give the same fingerprint, also after a restart, and an
   item that comes, goes or starts again gives a new one. The time left of an item does not change it.
   """
-  @spec fingerprint([item() | deploy_item() | unsigned_item() | capacity_item()]) :: String.t()
+  @spec fingerprint([item() | deploy_item() | master_item() | unsigned_item() | capacity_item()]) ::
+          String.t()
   def fingerprint(items), do: Fingerprinter.hash(Enum.map(items, &key/1))
 
   @doc ~S"""
@@ -372,7 +433,8 @@ defmodule Conductor.Core.ToDo do
       iex> Conductor.Core.ToDo.text([%{item | new: false}, %{item | card: "conductor#2", text: nil, new: false}])
       "1. conductor#1 CI failed (ci-failed), 10 min left:\nRed\nlog\n\n2. conductor#2 CI failed (ci-failed), 10 min left."
   """
-  @spec text([item() | deploy_item() | unsigned_item() | capacity_item()]) :: String.t()
+  @spec text([item() | deploy_item() | master_item() | unsigned_item() | capacity_item()]) ::
+          String.t()
   def text(items) do
     items
     |> Enum.with_index(1)
@@ -409,6 +471,8 @@ defmodule Conductor.Core.ToDo do
 
   defp new(%{new: true}), do: "NEW "
   defp new(_item), do: ""
+
+  defp block(%{card: nil, commit: _commit, merged: _cards, waits_on: words}), do: words <> "."
 
   defp block(%{card: nil, commit: commit, step: step, error: error}),
     do: with_text("a failed Deploy of Conductor at commit #{commit}, step #{step}", error)
@@ -449,7 +513,10 @@ defmodule Conductor.Core.ToDo do
   the TechLead's wait for it, and the words of the Cause of the item as its text. It keeps the comment of an item of
   `unsigned/2` and the signal of an item of `capacity/2`, which tell the items of no Card apart.
   """
-  @spec not_acknowledged(item() | deploy_item() | unsigned_item() | capacity_item(), DateTime.t()) ::
+  @spec not_acknowledged(
+          item() | deploy_item() | master_item() | unsigned_item() | capacity_item(),
+          DateTime.t()
+        ) ::
           map()
   def not_acknowledged(item, joined_at),
     do:

@@ -102,6 +102,7 @@ defmodule Conductor.Runtime.EventBus do
 
     (CommandPicker.pick(event) ++ CommandPicker.update(event))
     |> CommandPicker.with_card_text(event)
+    |> CommandPicker.with_master(event)
     |> hand_all(event)
   end
 

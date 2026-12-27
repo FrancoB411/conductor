@@ -16,7 +16,7 @@ defmodule Conductor.Features.Conductor555Test do
   @d "\x24"
 
   # The shared group: the pull request on a first run, and the pull request and its head commit on a re-run.
-  @shared "#{@d}{{ gitea.workflow }}-#{@d}{{ gitea.ref }}#{@d}{{ gitea.run_attempt > 1 && " <>
+  @shared "#{@d}{{ gitea.workflow }}-#{@d}{{ gitea.event_name }}-#{@d}{{ gitea.ref }}#{@d}{{ gitea.run_attempt > 1 && " <>
             "format('-{0}', gitea.event.pull_request.head.sha) || '' }}"
 
   @code_scan ".gitea/workflows/code-scan.yml"
@@ -133,7 +133,7 @@ defmodule Conductor.Features.Conductor555Test do
   test "the lint step fails and names a workflow on pull_request with another group", %{
     tmp_dir: tmp
   } do
-    old = "#{@d}{{ gitea.workflow }}-#{@d}{{ gitea.ref }}"
+    old = "#{@d}{{ gitea.workflow }}-#{@d}{{ gitea.event_name }}-#{@d}{{ gitea.ref }}"
 
     write_workflows!(tmp, %{
       "good.yml" => workflow("pull_request", @shared),
@@ -186,6 +186,7 @@ defmodule Conductor.Features.Conductor555Test do
   end
 
   defp term("gitea.workflow", workflow, _sha, _attempt), do: workflow["name"]
+  defp term("gitea.event_name", _workflow, _sha, _attempt), do: "pull_request"
   defp term("gitea.ref", _workflow, _sha, _attempt), do: "refs/pull/7/head"
 
   defp term(

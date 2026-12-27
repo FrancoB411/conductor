@@ -99,12 +99,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           | %{required(:log_tail) => term()}
           | %{required(:sensor) => atom(), required(:result) => atom()}
           | %{required(:card) => binary(), required(:unsigned) => [pos_integer()]}
+          | %{required(:repo) => binary(), required(:master_commits) => [map()]}
 
   @typedoc """
   What the helper keeps between two Facts: the newest Engineers, the state of each AI session from its hooks, the ids of
   those sessions, the day of
   the last delete, the Card and the id of each open Stop that showed, the time of the last Clock Fact, the last failed Deploy of Conductor, the Score rows that wait for the next Clock Fact, the
-  failed reads in a row of each pull Sensor, the state of each capacity signal, what it keeps of CI, what it knows of the TechLead's list in the TechLead's session, the time of
+  failed reads in a row of each pull Sensor, the state of each capacity signal, what it keeps of CI, the newest commits of
+  master of each repo (`masters`, conductor#777), what it knows of the TechLead's list in the TechLead's session, the time of
   the Clock Fact before the newest `Engineers` Fact (`engineers_at`), the time of the first Clock Fact since the start
   (`booted_at`, conductor#649), the counts of the refusals that wait for the next Clock Fact (conductor#761), and whether a `BuildOrder` Fact came since the
   start (`ordered?`): the daily delete of the Action log waits for it, so it deletes no log of a Card that the
@@ -123,6 +125,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
           sensors: ToDoRecorder.sensor_reads(),
           capacity: ToDoRecorder.capacity(),
           ci: ToDoRecorder.ci(),
+          masters: %{binary() => [map()]},
           to_do: ToDoRecorder.t(),
           unsigned: %{binary() => [pos_integer()]},
           engineers_at: DateTime.t() | nil,
@@ -150,6 +153,7 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
       sensors: %{},
       capacity: %{},
       ci: ToDoRecorder.new_ci(),
+      masters: %{},
       to_do: ToDoRecorder.new(),
       unsigned: %{},
       engineers_at: nil,
@@ -261,6 +265,14 @@ defmodule Conductor.Runtime.StateKeeper.StopRecorder do
     {ci, events} = ToDoRecorder.put_ci(stops.ci, fact, stops.now)
     {%{stops | ci: ci}, events}
   end
+
+  @doc """
+  Keeps the newest commits of master of a `MasterCI` Fact, for the TechLead's to-do list and for Deploy (conductor#777).
+  """
+  @spec keep_master(t(), %{required(:repo) => binary(), required(:master_commits) => [map()]}) ::
+          t()
+  def keep_master(stops, %{repo: repo, master_commits: commits}),
+    do: put_in(stops.masters[repo], commits)
 
   @doc "What the CI Sensor must know before a read (`StateKeeper.CiRecorder.held/2`, conductor#670)."
   @spec ci_held(t()) :: map()

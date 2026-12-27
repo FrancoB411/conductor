@@ -696,11 +696,15 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   request (`Conductor.Adapters.GitHost.Gitea.Workflows`, conductor#449). A repo with no such folder gives none. Its spec
   is the callback's.
   """
-  def required_checks(repo, ref, files) do
+  def required_checks(repo, ref, files),
+    do: jobs_of_workflows(repo, ref, &Workflows.required(&1, &2, files))
+
+  # The jobs that `names` gives for the path and the text of each CI file at `ref`.
+  defp jobs_of_workflows(repo, ref, names) do
     with {:ok, entries} <- contents(repo, ref, @workflows) do
       (entries || [])
       |> Enum.filter(&workflow_file?/1)
-      |> Enum.reduce_while({:ok, []}, &add_required(repo, ref, files, &1, &2))
+      |> Enum.reduce_while({:ok, []}, &add_jobs(repo, ref, names, &1, &2))
     end
   end
 
@@ -709,10 +713,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   defp workflow_file?(_entry), do: false
 
-  defp add_required(repo, ref, files, %{"path" => path}, {:ok, names}) do
+  defp add_jobs(repo, ref, names_of, %{"path" => path}, {:ok, names}) do
     case contents(repo, ref, path) do
       {:ok, %{"content" => content}} ->
-        {:cont, {:ok, names ++ Workflows.required(path, decode(content), files)}}
+        {:cont, {:ok, names ++ names_of.(path, decode(content))}}
 
       {:ok, nil} ->
         {:cont, {:ok, names}}
@@ -1098,8 +1102,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @doc """
   The statuses on the merge commit `commit` of the Card's repo, but those that Conductor posted (conductor#514): each
   status of a CI job of master, and each status that a script posts, such as the smoke test that `dendral infra apply`
-  posts. Their combined state counts them as `ci/1` counts the jobs of a pull request, and `failed` names each red one
-  by its context. `jobs` gives the result of each Gitea Actions job that ended, by its context (conductor#671).
+  posts. Gitea cancels the CI run of a commit of master at a newer commit, so a cancelled job has no result: the combined
+  state is `pending`, also when each other status passed, and `failure` when another status is red (conductor#777). With
+  no cancelled job, the state counts the statuses as `ci/1` counts the jobs of a pull request. `failed` names each red
+  status by its context, but a cancelled job. `jobs` gives the result of each Gitea Actions job that ended, by its
+  context (conductor#671).
   """
   @spec merge_statuses(String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.merge_statuses()} | {:error, term()}
@@ -1107,16 +1114,25 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     {repo, _number} = parse(card)
 
     with {:ok, statuses} <- commit_statuses(repo, commit) do
-      statuses = Enum.reject(statuses, &own?/1)
+      {cancelled, ended} =
+        statuses |> Enum.reject(&own?/1) |> Enum.split_with(&(red?(&1) and cancelled?(&1)))
 
       {:ok,
        %{
-         ci: combined(statuses),
-         failed: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name),
-         jobs: results(statuses)
+         ci: merge_ci(combined(ended), cancelled),
+         failed: red_names(ended),
+         jobs: results(ended)
        }}
     end
   end
+
+  defp red_names(statuses),
+    do: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name)
+
+  # The combined state of a merge commit, from the state of its other statuses and its cancelled jobs `cancelled`.
+  defp merge_ci("failure", _cancelled), do: "failure"
+  defp merge_ci(_state, [_job | _more]), do: "pending"
+  defp merge_ci(state, []), do: state
 
   # The result of each Gitea Actions job of `statuses` that ended, by its context: none for a job that is pending or
   # that was cancelled.
@@ -1256,6 +1272,104 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       {:ok, response} -> {:error, why(response)}
       {:error, exception} -> {:error, "Gitea gave no answer: #{inspect(exception)}"}
     end
+  end
+
+  @impl true
+  @doc """
+  What the pull request and master changed since the branch last held master (conductor#777). Its spec is the callback's.
+
+  Gitea's list of the files of a pull request names a renamed file by its new path, and its old path as
+  `previous_filename`: both count as changed. Gitea's compare of `head...master` names the files of each commit that
+  the head lacks, a merge commit against its first parent. Only the line of master counts, from `master` through the
+  first parent of each commit: a merge of master into another branch names files that the head holds already. An answer
+  that holds fewer commits than it counts, or a commit of that line with no list of files, gives `:unknown`.
+  """
+  def newer_master(card, number, head, master) do
+    {repo, _number} = parse(card)
+    base = "/api/v1/repos/#{setting(:org)}/#{repo}"
+
+    with {:ok, files} <- all("#{base}/pulls/#{number}/files"),
+         {:ok, compare} <-
+           get("#{base}/compare/#{head}...#{master}", verification: false, files: true),
+         {:ok, names} <- jobs_of_master(repo),
+         {:ok, %{ci: ci}} <- master_ci(repo, master, names) do
+      {:ok, %{changed: changed(files), gained: gained(compare, master), master_ci: ci}}
+    end
+  end
+
+  defp changed(files),
+    do:
+      for(
+        file <- files,
+        path <- [file["filename"], file["previous_filename"]],
+        is_binary(path),
+        do: path
+      )
+
+  # The names of the CI jobs that test each commit of master.
+  defp jobs_of_master(repo), do: jobs_of_workflows(repo, "master", &Workflows.on_master/2)
+
+  # The files of the commits of the line of master that a compare holds, or `:unknown`.
+  defp gained(%{"total_commits" => count, "commits" => [_ | _] = commits}, master)
+       when length(commits) == count do
+    by_sha = Map.new(commits, &{&1["sha"], &1})
+    lists = for sha <- [master | older(master, by_sha)], do: by_sha[sha]["files"]
+
+    if Enum.all?(lists, &is_list/1),
+      do: Enum.uniq(for(files <- lists, %{"filename" => name} <- files, do: name)),
+      else: :unknown
+  end
+
+  defp gained(_compare, _master), do: :unknown
+
+  # The newest commits of master that one read takes.
+  @master_commits 20
+
+  @impl true
+  @doc """
+  The newest commits of master of `repo`, back to the newest one whose CI passed (conductor#777). Its spec is the
+  callback's. The first parent of each commit leads to the commit before it on master, so the commits of the branches
+  stay out. One read takes the newest page of commits, and then the statuses of each of at most #{@master_commits}
+  commits. The CI files of master name the CI jobs.
+  """
+  def master_commits(repo) do
+    with {:ok, [%{"sha" => newest} | _older] = commits} <-
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits",
+             sha: "master",
+             stat: false,
+             verification: false,
+             files: false,
+             limit: page_size()
+           ),
+         {:ok, names} <- jobs_of_master(repo) do
+      by_sha = Map.new(commits, &{&1["sha"], &1})
+
+      [newest | older(newest, by_sha)]
+      |> Enum.take(@master_commits)
+      |> to_newest_green(repo, names, by_sha, [])
+    end
+  end
+
+  defp to_newest_green([], _repo, _names, _by_sha, read), do: {:ok, Enum.reverse(read)}
+
+  defp to_newest_green([sha | older], repo, names, by_sha, read) do
+    with {:ok, ci} <- master_ci(repo, sha, names) do
+      commit = Map.merge(ci, %{sha: sha, card: Actions.merged_card(repo, by_sha[sha])})
+      older = if ci.ci == "success", do: [], else: older
+      to_newest_green(older, repo, names, by_sha, [commit | read])
+    end
+  end
+
+  # The CI result of the commit `sha` of master over the jobs `names`, and its failed jobs (`Actions.master_ci/2`).
+  defp master_ci(repo, sha, names) do
+    with {:ok, statuses} <- commit_statuses(repo, sha),
+         do: {:ok, Actions.master_ci(names, Map.new(jobs(statuses), &{&1["context"], state(&1)}))}
+  end
+
+  defp state(status) do
+    if red?(status) and cancelled?(status),
+      do: :cancelled,
+      else: result(status) || :running
   end
 
   # The newest commit of master when the open pull request lacks it (conductor#49), or nil. Gitea stores the pull

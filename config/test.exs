@@ -146,6 +146,9 @@ config :conductor, Conductor.Inputs.Sensors.Clock, first_read: false
 # every other repo uses the app template's list (config/config.exs).
 config :conductor, Conductor.Core.Approval, locked_files: %{"own-list" => ["X.md"]}
 
+# No repo merges without a second CI run (conductor#777): a test of it names its own repo.
+config :conductor, :merge_without_second_ci, []
+
 # The Docs at /docs (conductor#363): a stand-in folder of two pages, so no test runs `mix docs`. The build of a Deploy
 # writes the real Docs to priv/static/docs.
 config :conductor, docs_from: Path.expand("../test/fixtures/docs", __DIR__)

@@ -45,6 +45,7 @@ defmodule Conductor.Core do
       RefactorList,
       PunchList,
       Measures,
+      SecondCI,
       OwnerTime,
       Roadmap,
       EngineerLimit,

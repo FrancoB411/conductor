@@ -41,8 +41,37 @@ defmodule Conductor.Runtime.Deploy.Decision do
   @tail_line "--- the end of the build log ---"
 
   @doc """
-  What Deploy does with the newest master commit `master`, from the commit this copy runs, the failed Deploy of the
-  failed-commit file (nil for none), and the commit of a Deploy that runs (nil when none runs):
+  The commit of master that Deploy takes (conductor#777): the newest one of `commits` whose CI passed, and never one that
+  is older than `running`, the commit that this copy runs. `commits` holds the newest commits of master, the newest first.
+  With no such commit, it is `running`, so Deploy does nothing.
+
+      iex> commits = [%{sha: "d", ci: "pending"}, %{sha: "c", ci: "success"}, %{sha: "b", ci: "success"}]
+      iex> Conductor.Runtime.Deploy.Decision.newest_green(commits, "a")
+      "c"
+      iex> Conductor.Runtime.Deploy.Decision.newest_green(commits, "c")
+      "c"
+      iex> Conductor.Runtime.Deploy.Decision.newest_green([%{sha: "d", ci: "failure"}, %{sha: "c", ci: "success"}], "d")
+      "d"
+  """
+  @spec newest_green(
+          [
+            %{
+              required(:sha) => String.t(),
+              required(:ci) => String.t() | nil,
+              optional(atom()) => term()
+            }
+          ],
+          String.t()
+        ) :: String.t()
+  def newest_green(commits, running) do
+    commits
+    |> Enum.take_while(&(&1.sha != running))
+    |> Enum.find_value(running, &if(&1.ci == "success", do: &1.sha))
+  end
+
+  @doc """
+  What Deploy does with the newest green master commit `master` (`newest_green/2`), from the commit this copy
+  runs, the failed Deploy of the failed-commit file (nil for none), and the commit of a Deploy that runs (nil when none runs):
 
   - **skip:** a Deploy of master runs, or master failed its last Deploy. A broken commit is built and tested once: its
     kind is `:failed`. A commit of the kind `:out_of_time` waits #{@wait_secs} seconds for its next try, and has at
