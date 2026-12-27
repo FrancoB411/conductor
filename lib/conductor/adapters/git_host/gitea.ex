@@ -9,6 +9,12 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   lists the issues of one column. `move/2` moves an issue by its global id (not its number in the repo), and `add/2`
   adds an issue in no column to a column by its global id too.
 
+  The Adapter finds the Board once, and keeps the ids of the project and its columns for 10 minutes
+  (`Conductor.Adapters.GitHost.Gitea.BoardIds`, conductor#123). It never keeps the Cards of a column. When an answer
+  shows that the kept ids can be wrong, the Adapter finds the Board again in the same call. Such an answer is a 404, a
+  title that no kept column has, or a Card that no kept column holds. When the Board has other columns now, the Adapter
+  asks once more with them. Otherwise the first answer stands.
+
   For the roadmap graph (conductor#73), `open_cards/2` lists the open issues of one milestone of a repo, `open_cards_in/1` the open issues of one column of the Board with their milestones (conductor#465),
   `milestone/2` reads a milestone with the count of its open and closed issues (conductor#302), `close_milestone/2`
   closes it (conductor#425), `blockers/1` reads the
@@ -45,6 +51,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   - `merge_token`: the token of the merge. Only the reviewer and the Owner may merge.
   - `req_options`: config/test.exs routes each request to `Req.Test`, which replays the cassette of the test.
   - `page_size`: the size of a page of a Gitea list, 50 when it is not set.
+  - `board_ids_secs`: how many seconds the Adapter keeps the ids of the Board, 600 when it is not set.
   - `archive_limit`: the most bytes that the files of one archive may hold, 100 MB when it is not set.
   """
 
@@ -52,12 +59,16 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea.Actions
+  alias Conductor.Adapters.GitHost.Gitea.BoardIds
   alias Conductor.Adapters.GitHost.Gitea.Workflows
 
   # The folder of the CI files of a repo (conductor#122).
   @workflows ".gitea/workflows"
 
   @limit 50
+
+  # How long the Adapter keeps the ids of the Board, in seconds (conductor#123).
+  @board_ids_secs 600
 
   # The most bytes that the files of one archive may hold in all, unpacked (conductor#198).
   @archive_limit 100_000_000
@@ -75,9 +86,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @doc "The column of the Board project that holds the Card, or `{:error, :not_in_project}`."
   @spec column(String.t()) :: {:ok, String.t()} | {:error, term()}
   def column(card) do
-    with {:ok, board} <- board(),
-         {:ok, column, _issue} <- locate(board, card),
-         do: {:ok, column["title"]}
+    on_board(fn board ->
+      with {:ok, column, _issue} <- locate(board, card), do: {:ok, column["title"]}
+    end)
   end
 
   @impl true
@@ -86,9 +97,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def cards_in(title) do
     org = setting(:org)
 
-    with {:ok, board} <- board(),
-         {:ok, column} <- column_titled(board, title),
-         {:ok, issues} <- all(issues_path(board, column)) do
+    with {:ok, issues} <- issues_in(title) do
       {:ok,
        for(
          %{"repository" => %{"full_name" => full_name}, "number" => number} <- issues,
@@ -107,9 +116,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def open_cards_in(title) do
     org = setting(:org)
 
-    with {:ok, board} <- board(),
-         {:ok, column} <- column_titled(board, title),
-         {:ok, issues} <- all(issues_path(board, column)) do
+    with {:ok, issues} <- issues_in(title) do
       {:ok,
        for(
          %{"repository" => %{"full_name" => full_name}, "state" => "open"} = issue <- issues,
@@ -277,11 +284,12 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   """
   @spec move(String.t(), String.t()) :: :ok | {:error, term()}
   def move(card, title) do
-    with {:ok, board} <- board(),
-         {:ok, to} <- column_titled(board, title),
-         {:ok, from, issue} <- in_board(board, card) do
-      if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to)
-    end
+    on_board(fn board ->
+      with {:ok, to} <- column_titled(board, title),
+           {:ok, from, issue} <- in_board(board, card) do
+        if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to)
+      end
+    end)
   end
 
   @impl true
@@ -295,9 +303,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   (conductor#49), with no add.
   """
   @spec add(String.t(), String.t()) :: :ok | {:error, term()}
-  def add(card, title) do
-    with {:ok, board} <- board(),
-         {:ok, %{"id" => to_id} = to} <- column_titled(board, title) do
+  def add(card, title), do: on_board(&add_on(&1, card, title))
+
+  defp add_on(board, card, title) do
+    with {:ok, %{"id" => to_id} = to} <- column_titled(board, title) do
       case locate(board, card) do
         {:error, :not_in_project} -> send_add(board, card, to)
         {:ok, %{"id" => ^to_id}, _issue} -> :ok
@@ -827,14 +836,62 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # Gitea gives a file's text in base64, with a line end after each 60 signs.
   defp decode(content), do: content |> String.replace(~r/\s/, "") |> Base.decode64!()
 
-  # The Board project: its id, the path of its API, and its columns in the Board's order.
-  defp board do
-    projects = "/api/v1/orgs/#{setting(:org)}/projects"
+  # The answer of `fun` for the Board, with the kept ids of the Board, or with the ids of a new search when none are kept.
+  defp on_board(fun) do
+    case BoardIds.kept(projects_path(), setting(:project), board_ids_secs()) do
+      nil -> with {:ok, board} <- find_board(), do: on_found(board, fun)
+      kept -> kept |> fun.() |> checked(kept, fun)
+    end
+  end
 
-    with {:ok, project} <- project(projects),
-         path = "#{projects}/#{project}",
-         {:ok, columns} <- get("#{path}/columns", limit: @limit),
-         do: {:ok, %{path: path, columns: Enum.sort_by(columns, &{&1["sorting"], &1["id"]})}}
+  defp on_found(board, fun) do
+    :ok = BoardIds.keep(projects_path(), setting(:project), board)
+    fun.(board)
+  end
+
+  # `answer`, which `fun` gave for the kept Board `kept`. When it can come from wrong ids, one new search checks them:
+  # on another Board than the kept one, `fun` runs once more. A failed search gives its error.
+  defp checked(answer, kept, fun) do
+    if wrong_ids?(answer) do
+      case find_board() do
+        {:ok, ^kept} -> answer
+        {:ok, board} -> on_found(board, fun)
+        error -> error
+      end
+    else
+      answer
+    end
+  end
+
+  # Whether the answer can come from ids that the Board no longer has, or from a column that the Owner made later.
+  defp wrong_ids?({:error, "Gitea answered 404" <> _}), do: true
+  defp wrong_ids?({:error, :not_in_project}), do: true
+
+  defp wrong_ids?({:error, {reason, _name}}),
+    do: reason in [:no_column, :not_in_project, :other_project]
+
+  defp wrong_ids?(_answer), do: false
+
+  defp board_ids_secs, do: setting(:board_ids_secs) || @board_ids_secs
+
+  defp projects_path, do: "/api/v1/orgs/#{setting(:org)}/projects"
+
+  # The Board project, from a search of Gitea: the path of its API, and the id and the title of each of its columns, in
+  # the Board's order.
+  defp find_board do
+    with {:ok, project} <- project(projects_path()),
+         path = "#{projects_path()}/#{project}",
+         {:ok, columns} <- get("#{path}/columns", limit: @limit) do
+      columns = Enum.sort_by(columns, &{&1["sorting"], &1["id"]})
+      {:ok, %{path: path, columns: Enum.map(columns, &Map.take(&1, ["id", "title"]))}}
+    end
+  end
+
+  # Every issue of the column titled `title`.
+  defp issues_in(title) do
+    on_board(fn board ->
+      with {:ok, column} <- column_titled(board, title), do: all(issues_path(board, column))
+    end)
   end
 
   defp column_titled(board, title) do
@@ -1477,9 +1534,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   defp refusal(response), do: why(response)
 
-  defp in_project(card) do
-    with {:ok, board} <- board(), do: in_board(board, card)
-  end
+  defp in_project(card), do: on_board(&in_board(&1, card))
 
   # The Card's open pull request, as Gitea's read of one pull request gives it; `:ok` for a merged one, whose merge is
   # done and whose branch needs no update (conductor#307); or `{:no_pull_request, card}` for none. The `with` of each
@@ -1539,7 +1594,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   # The first item of a Gitea list that `match?` holds, page by page; nil after the last page.
-  # shortcut: [sc-47607d98] reads every page until a match, on each read; the upgrade path is conductor#123
   defp find(path, params, match?, page \\ 1) do
     size = page_size()
 

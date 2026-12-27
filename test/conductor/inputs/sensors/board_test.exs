@@ -6,6 +6,7 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Inputs.Sensors.Board
+  alias Conductor.KeptBoardIds
   alias Conductor.Runtime.StateKeeper
   alias Conductor.StateKeeperReads
 
@@ -16,6 +17,8 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
     Application.put_env(:conductor, :git_host, Gitea)
     on_exit(fn -> Application.put_env(:conductor, :git_host, host) end)
     start_supervised!(Conductor.FakeAISession)
+    # The Gitea Adapter keeps the ids of the Board, as in production (conductor#123).
+    KeptBoardIds.keep()
 
     card = Twin.add_card("board-#{System.unique_integer([:positive])}")
     Twin.move(card, "Build")
@@ -29,6 +32,18 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
     Twin.move(card, "Done")
     :ok = Board.read_all()
     assert StateKeeperReads.facts(card).column == "Done"
+  end
+
+  # dendral/conductor#123: "A move of the Owner reaches the StateKeeper at the next tick", with the kept ids of the Board.
+  test "Many: each move of the Owner reaches the StateKeeper at the next tick, with one search for the Board",
+       %{card: card} do
+    for column <- ["Review", "Build", "Draft", "Build", "Done"] do
+      Twin.move(card, column)
+      :ok = Board.read_all()
+      assert StateKeeperReads.facts(card).column == column
+    end
+
+    assert Enum.count(KeptBoardIds.reads(), &(&1 == :projects)) == 1
   end
 
   test "One: a Card that the Owner merged and moved from Review to Done in one tick reaches Done",

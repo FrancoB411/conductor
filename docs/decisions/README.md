@@ -60,6 +60,7 @@ read a record for the why.
 | The timer scan | [A test, not a Credo check](20261205165627-the-timer-scan-is-a-test.md) |  |
 | A label is an input | [Labels by scoped name](20261205061452-labels-are-inputs-by-scoped-name.md) |  |
 | Which Cards the GitHost Adapter reads | [0004](0004-gitea-adapter.md) |  |
+| The kept ids of the Board | [The Gitea Adapter keeps them for 10 minutes](20261227051141-the-gitea-adapter-keeps-the-ids-of-the-board.md) |  |
 | A Card's pull request | [The link from Gitea](20261204203810-pull-request-link-from-gitea.md) | [0004](0004-gitea-adapter.md) |
 | The branch of a merged pull request | [Gitea deletes it by a repo setting](20261209174936-gitea-deletes-the-branch-at-merge.md) |  |
 | The read of the Measures Sensor | [The merges are read in parallel, and a failed read runs again soon](20261223155245-the-measures-read-is-parallel-and-tries-again-soon.md) |  |
