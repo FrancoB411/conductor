@@ -1,8 +1,8 @@
 defmodule Conductor.Features.Conductor794Test do
   # dendral/conductor#794: a Card whose pull request is a draft, and whose Engineer paused, waits on the TechLead.
-  # Before it, Dendral-Platform#989 got a conductor-error Stop that said "Conductor has a bug", while no Command of
-  # Conductor ends a draft. The steps drive one Card through the test GitHost (test/support/adapters/git_host/fake.ex), the test
-  # Engineer and the Clock, as conductor#496 does.
+  # Before it, a Card with a paused draft got a conductor-error Stop that said "Conductor has a bug", while no Command
+  # of Conductor ends a draft. The steps drive one Card through the test GitHost
+  # (test/support/adapters/git_host/fake.ex), the test Engineer and the Clock, as conductor#496 does.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
   use Cabbage.Feature, async: false, file: "conductor-794.feature"

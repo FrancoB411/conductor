@@ -40,8 +40,9 @@ defmodule Conductor.Core.Stops.Known do
     CI, on a spent code review, on a blocker or on a broken Card text from that Check, and never from the raw Facts
     again. So a branch behind master, which passes `RequiredChecksReported`, never waits on a CI job that master added.
 
-  - **A wait that no Command ends is no error of Conductor** (`Conductor.Core.Stops.EngineerActs`, conductor#794). Only the Engineer ends a
-    draft pull request or removes a shortcut tag, so an idle Engineer's Card waits on the TechLead, who tells it to go on.
+  - **A wait that no Command ends is no error of Conductor** (`Conductor.Core.Stops.EngineerActs`, conductor#794). Only
+    the Engineer ends a draft pull request or removes a shortcut tag, so an idle Engineer's Card waits on the TechLead,
+    who tells it to go on.
 
   The functions are pure and small, so Lynx translates them, and Lean proves its laws for every input
   (`test/laws/support/stops_laws.ex`).
