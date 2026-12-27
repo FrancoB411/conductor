@@ -122,6 +122,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       | columns: Enum.with_index(@columns, fn {_id, title}, i -> {first + i, title} end)
     }
 
+  @doc "The state with a new column titled `title` after the last column of the Board, with the next id."
+  @spec add_column(map(), String.t()) :: map()
+  def add_column(state, title) do
+    {last, _title} = List.last(state.columns)
+    %{state | columns: state.columns ++ [{last + 1, title}]}
+  end
+
   @doc "The state with the Card on another project of the organization, titled `title`, and in no column of the Board."
   @spec put_other_project(map(), String.t(), String.t()) :: map()
   def put_other_project(state, card, title) do

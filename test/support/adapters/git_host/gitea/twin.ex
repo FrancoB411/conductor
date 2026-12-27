@@ -163,6 +163,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec renumber_columns(pos_integer()) :: :ok
   def renumber_columns(first), do: update(&{:ok, Answers.renumber_columns(&1, first)})
 
+  @doc "The Owner makes a new column titled `title`, after the last column of the Board (conductor#123)."
+  @spec add_column(String.t()) :: :ok
+  def add_column(title), do: update(&{:ok, Answers.add_column(&1, title)})
+
   @doc "The TechLead writes the Card's text: `body`, the whole text of its issue."
   @spec write_card(String.t(), String.t()) :: :ok
   def write_card(card, body), do: update(&{:ok, Answers.put_body(&1, card, body)})

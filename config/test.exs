@@ -67,6 +67,9 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
   public_url: "https://git.dendral.net",
   org: "dendral",
   project: "Conductor",
+  # The tests share one store of the kept ids of the Board and run at the same time, so the Adapter keeps none. A test
+  # of the kept ids turns them on (test/support/kept_board_ids.ex, conductor#123).
+  board_ids_secs: 0,
   req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route]
 
 # The AI Session Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_ai_session.ex).

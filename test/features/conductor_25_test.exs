@@ -5,6 +5,11 @@ defmodule Conductor.Features.Conductor25Test do
   # async: false: the second scenario runs Credo on the whole repo, and Credo keeps its run state in shared processes.
   use Cabbage.Feature, async: false, file: "conductor-25.feature"
 
+  # The second scenario runs all of Credo on the whole repo: about 16 s on a free machine, and over ExUnit's 60 s on a
+  # busy CI runner (the first CI run of conductor#123). A tuple, not `timeout: ...`: Cabbage runs each module tag as a
+  # step tag, and fails on a keyword list.
+  @moduletag {:timeout, :timer.minutes(5)}
+
   alias Conductor.CodeSimple
   alias Credo.Check.Design.DuplicatedCode
 
