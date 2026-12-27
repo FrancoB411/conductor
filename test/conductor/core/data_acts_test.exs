@@ -71,7 +71,7 @@ defmodule Conductor.Core.DataActsTest do
              [{"The Card waits", 1}, {"the file holds", 1}, {"a note says", 6}]
   end
 
-  test "code, quoted text and links never count" do
+  test "the module never counts code, quoted text and links" do
     for text <- [
           "Run this:\n```\nThe Card waits\n```",
           "I read `the Card waits` in the log.",

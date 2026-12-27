@@ -4,7 +4,7 @@ defmodule Conductor.Core.DataActs do
   people act; data contains, is or has. In such a sentence, a reader cannot see who or what really acts.
 
   A place is a word of `@data` right before a word of `@actions`, with one space between them. When `of`, `in` or `for`
-  comes before the data in the same clause, the module skips the place: in "the Engineer of the Card waits", the Engineer
+  is before the data in the same clause, the module skips the place: in "the Engineer of the Card waits", the Engineer
   waits. The end of a clause is a punctuation mark or the end of the line.
 
   The module skips code, text in quotation marks and links: a quote is the words of someone else, and a link often

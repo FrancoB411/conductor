@@ -162,10 +162,11 @@ defmodule Conductor.Core.ReplyScan do
   # Each reply rule that `reply` breaks, in order: its name and the words found. `allowed` are the command prefixes
   # that the session may run.
   #
-  # `sentence-length` (conductor#540) and `data-acts` (conductor#786) are the style rules here. A word count and a word
-  # list are exact: the same reply always gets the same result. The other style rules of the communication guide,
-  # such as "the first sentence gives the answer", need a reader's judgment. Plain code cannot make it, and a model
-  # check on each reply costs time and tokens and could refuse a good reply. The Owner judges those by reading.
+  # `sentence-length` (conductor#540) and `data-acts` (conductor#786) are the style rules here. With a word count
+  # and a word list, the hook gives the same answer for the same reply each time. For the other style rules of the
+  # communication guide, such as "the first sentence gives the answer", a reader must judge. Plain code cannot judge
+  # them. A model would spend time and tokens on each reply, and could refuse a good reply. The Owner judges those by
+  # reading.
   defp reply_rules(reply, allowed) do
     {prose, code} = Prose.split(reply)
 
