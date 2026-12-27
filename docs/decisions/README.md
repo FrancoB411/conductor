@@ -92,6 +92,7 @@ read a record for the why.
 | A merged pull request | [Shipped only warns after the merge](20261218020136-shipped-only-warns.md) | [A merge ends the Card](20261204203015-a-merge-ends-the-card.md) |
 | An Epic and its Epic test | [The milestone is the Epic](20261212224205-the-milestone-is-the-epic.md) | [A Card names its Epic on a line](20261205234854-a-card-names-its-epic-on-a-line.md) |
 | Card validation before Build | [SpecValid runs rules only](20261205174337-spec-valid-runs-rules-only.md) |  |
+| Card validation before Draft | [`put_in_draft` refuses a broken Card spec](20261227052300-put-in-draft-refuses-a-broken-card-spec.md) |  |
 | The start of an Engineer | [0005](0005-engineer-start.md) |  |
 | The state of an AI session: working, idle or asking | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md) |  |
 | A session with no known state, and a late hook of an older session | [A tool call proves that a session works](20261225220024-a-tool-call-proves-that-a-session-works.md) | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md), a part of item 2 |

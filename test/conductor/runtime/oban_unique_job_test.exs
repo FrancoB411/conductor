@@ -195,6 +195,24 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
            ]
   end
 
+  # Unit (conductor#433): a reason of 400 characters stays whole, and a longer one is cut there.
+  test "the Action log keeps the first 400 characters of a reason", %{card: card} do
+    :ok = APIRequests.clock_fact()
+    job = %{"command" => "start_engineer", "card" => card, "fingerprint" => "#{card}:long"}
+
+    for length <- [400, 401] do
+      expect(StartEngineer, :run, fn %Scope{}, _params ->
+        {:cancel, String.duplicate("a", length)}
+      end)
+
+      ObanUniqueJob.perform(%Oban.Job{args: job})
+    end
+
+    assert {:ok, actions} = StateKeeper.actions_of(card)
+    kept = "stopped: " <> String.duplicate("a", 400)
+    assert Enum.map(actions, & &1.result) == [kept, kept]
+  end
+
   # Unit (conductor#59): a StateKeeper that does not answer never fails the Command.
   test "a failed write to the log gives back the Command's result", %{card: card} do
     expect(StartEngineer, :run, fn %Scope{}, _params -> :ok end)

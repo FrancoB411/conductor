@@ -15,6 +15,8 @@ defmodule Conductor.Features.Conductor491Test do
   import Plug.Conn, only: [put_req_header: 3]
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.Adapters.GitHost.MarkerSignature
   alias Conductor.BoardActions
   alias Conductor.Core.CodeReview.Comment
@@ -112,8 +114,14 @@ defmodule Conductor.Features.Conductor491Test do
 
   defgiven ~r/^a Card on no column of the Board\z/, _, %{conn: conn} do
     clock_fact(@merged_at)
-    card = "conductor##{System.unique_integer([:positive])}"
-    assert Fake.column(card) == {:error, :not_in_project}
+
+    # put_in_draft reads the text of the Card (conductor#433), so the Card lives on the Gitea twin, which holds a Card
+    # on no board.
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    card = Twin.add_card()
+    Twin.take_off_board(card)
+    assert Twin.column(card) == nil
     # No Sensor read the Card yet, so its column is unknown (conductor#649).
     assert column(conn, card) == "unknown"
     {:ok, %{card: card}}
@@ -128,7 +136,7 @@ defmodule Conductor.Features.Conductor491Test do
 
     assert json_response(reply, 202) == %{"kept" => "put_in_draft", "card" => card}
     Oban.drain_queue(queue: :default)
-    assert Fake.column(card) == {:ok, "Draft"}
+    assert Twin.column(card) == "Draft"
     :ok
   end
 

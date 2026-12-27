@@ -27,6 +27,10 @@ defmodule Conductor.Runtime.ObanUniqueJob.Log do
   # The Reason of a job that an older release kept, before jobs carried their Reason.
   @no_reason "No reason: the job is older than conductor#59."
 
+  # The longest reason in a result, in characters. A Card with no required section at all breaks each section rule, and
+  # those rules together have under 300 characters (conductor#433).
+  @longest 400
+
   @doc """
   Writes the run of `job` into the Action log and its result text into the job, and gives back `result`, the result of
   its Command.
@@ -100,6 +104,6 @@ defmodule Conductor.Runtime.ObanUniqueJob.Log do
   defp outcome({:cancel, reason}), do: "stopped: " <> short(reason)
   defp outcome(other), do: short(other)
 
-  defp short(reason) when is_binary(reason), do: String.slice(reason, 0, 120)
-  defp short(reason), do: reason |> inspect() |> String.slice(0, 120)
+  defp short(reason) when is_binary(reason), do: String.slice(reason, 0, @longest)
+  defp short(reason), do: reason |> inspect() |> String.slice(0, @longest)
 end

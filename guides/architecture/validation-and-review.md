@@ -26,7 +26,8 @@ Before an Engineer builds a Card, Conductor validates the **Card spec**: the tex
 
 ### How Conductor Uses Validation Results
 
-- **Conductor blocks on the rules.** When the Card's text breaks a rule, `SpecValid` records Fail. The Card stays in `Draft`, so no Engineer starts, even after the Owner moves it into Build.
+- **Conductor refuses a broken Card before the Owner sees it.** The Command `put_in_draft` runs the same rules before it adds a Card to the Board. When the text breaks a rule, the Card stays off the Board, and the Action log names each broken rule. The TechLead fixes the text and sends the Command again ([conductor#433](https://git.dendral.net/dendral/conductor/issues/433)) (kept by `test/conductor/commands/put_in_draft_test.exs`).
+- **Conductor blocks on the rules.** When the Card's text breaks a rule, `SpecValid` records Fail. The Card stays in `Draft`, so no Engineer starts, even after the Owner moves it into Build (kept by `test/conductor/core/card_spec_test.exs`).
 - **Conductor sends failures to the TechLead.** The Card gets a `spec-invalid` Stop whose text names each broken rule. The [TechLead's to-do list](ui-and-operations.md#2-displays-and-the-progress-page) shows it. When the Stop passes its time budget, it becomes a Delay on the Owner's list, so a Card that waits on the TechLead does not wait unseen.
 - **The TechLead fixes the text.** No Command fixes the Card. The TechLead edits the Card's text, and the next walk passes the Card.
 - **The move into Build approves the Card as it stands.** When its Story changes after the move, Conductor writes the change on the Card for the Owner, and the Card goes on ([The Owner's Two Approvals](card-lifecycle.md#the-owners-two-approvals)).
