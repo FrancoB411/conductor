@@ -46,6 +46,7 @@ defmodule Conductor.Inputs.API.RefusalCountsTest do
     "allowlist" => "Then push:\n```\ngit push origin fix/295-x\n```",
     "card-title" => "Card 298 is ready.",
     "sentence-length" => String.duplicate("word ", 26),
+    "data-acts" => "The Card waits in Review.",
     "checked" => "I propose a new list."
   }
 
