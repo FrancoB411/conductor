@@ -1,7 +1,7 @@
 defmodule Conductor.Runtime.StateKeeper.EngineerQueue do
   @moduledoc """
   The helper of the StateKeeper that gives the Engineers their turns (conductor#203; guides/architecture/
-  card-lifecycle.md, "Which Card gets an Engineer"). At each pass of the Engineers Sensor (an `Engineers` Fact) and of
+  card-lifecycle.md, "Which Card is next for an Engineer"). At each pass of the Engineers Sensor (an `Engineers` Fact) and of
   the board reconcile (a `BuildOrder` Fact) it reads the saved Settings, so a Setting that the Owner saved holds at the
   next pass, with no restart. Then it:
 

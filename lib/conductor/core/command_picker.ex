@@ -131,7 +131,7 @@ defmodule Conductor.Core.CommandPicker do
 
   @doc """
   The Commands for `event`, a `BuildQueue` Event of an `Engineers` Fact or of a `BuildOrder` Fact (conductor#203;
-  guides/architecture/card-lifecycle.md, "Which Card gets an Engineer"): `:start_engineer` for each of the top waiting
+  guides/architecture/card-lifecycle.md, "Which Card is next for an Engineer"): `:start_engineer` for each of the top waiting
   Cards, the top Card of the Build column first, while fewer Engineers than the limit run. So the Commands never start
   more Engineers than the limit. The fingerprint is `<card>:start_engineer`, so a pass that picks the same top Card
   again before its Engineer runs adds no second start. `after_end/2` adds the end of the session that the start follows
