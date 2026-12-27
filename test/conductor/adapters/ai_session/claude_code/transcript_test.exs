@@ -270,6 +270,69 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.TranscriptTest do
     end
   end
 
+  describe "replies/3 (conductor#596)" do
+    test "it gives each text of the TechLead with its time, and no thought, tool call, subagent line or error of the API",
+         %{projects: projects, folder: folder} do
+      text = &%{"type" => "text", "text" => &1}
+      call = %{"type" => "tool_use", "id" => "t1", "name" => "Bash", "input" => %{}}
+
+      entries = [
+        assistant("2026-12-05T17:00:00.000Z", [text.("I read the Card.")]),
+        assistant("2026-12-05T17:01:00.000Z", [
+          %{"type" => "thinking", "thinking" => "a thought"},
+          text.("Done."),
+          call,
+          text.("Next.")
+        ]),
+        assistant("2026-12-05T17:02:00.000Z", [call]),
+        assistant("2026-12-05T17:03:00.000Z", [text.(" ")]),
+        Map.put(
+          assistant("2026-12-05T17:04:00.000Z", [text.("a subagent")]),
+          "isSidechain",
+          true
+        ),
+        put_in(
+          assistant("2026-12-05T17:05:00.000Z", [text.("API Error")]),
+          ["message", "model"],
+          "<synthetic>"
+        ),
+        assistant("2026-12-05T17:06:00.000Z", "not a list"),
+        user("2026-12-05T17:07:00.000Z", ~s(the "assistant" is a word of a prompt)),
+        # Before `since`.
+        assistant("2026-12-05T16:59:59.000Z", [text.("old")])
+      ]
+
+      File.write!(
+        Path.join(folder, "tech-lead.jsonl"),
+        Enum.map_join(entries, "\n", &Jason.encode!/1) <> "\nnot json \"assistant\"\n"
+      )
+
+      since = DateTime.to_unix(~U[2026-12-05 17:00:00Z])
+
+      assert Transcript.replies(projects, @clone, since) ==
+               {:ok,
+                [
+                  %{at: since, text: "I read the Card."},
+                  %{at: since + 60, text: "Done.\nNext."}
+                ]}
+    end
+
+    test "Zero: a folder with no transcript gives none, and an unreadable one gives the file and the reason",
+         %{projects: projects, folder: folder} do
+      assert Transcript.replies(projects, "/no/such/folder", 0) == {:ok, []}
+      unreadable = Path.join(folder, "session.jsonl")
+      File.mkdir_p!(unreadable)
+      assert Transcript.replies(projects, @clone, 0) == {:error, {unreadable, :eisdir}}
+    end
+  end
+
+  defp assistant(timestamp, content),
+    do: %{
+      "type" => "assistant",
+      "timestamp" => timestamp,
+      "message" => %{"role" => "assistant", "model" => "claude-opus-5-5", "content" => content}
+    }
+
   defp user(timestamp, content),
     do: %{
       "type" => "user",

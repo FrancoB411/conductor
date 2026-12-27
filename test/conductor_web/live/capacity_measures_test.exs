@@ -54,7 +54,7 @@ defmodule ConductorWeb.CapacityMeasuresTest do
     assert %{value: "67", unit: "%"} = tile(capacity, "disk_server")
 
     tray = ProgressMeasures.of(%{period: nil, hours: []}, capacity)
-    assert Enum.map(tray, & &1.tile) == Enum.to_list(1..15)
+    assert Enum.map(tray, & &1.tile) == Enum.to_list(1..16)
     assert %{id: "measure-disk_server", labels: [nil, "12 PM"]} = List.last(tray)
 
     assert for(name <- @names, do: tile(capacity(3.94, :ok), name).detail) == [

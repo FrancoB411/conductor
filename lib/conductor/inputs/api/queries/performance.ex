@@ -17,7 +17,7 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   - `refusals/2` (conductor#761): how often each rule of Conductor refused or warned a session in the last days: the hook,
     the rule, the Role and the count, the highest count first. The Owner decides from it which rules to keep. No line
     holds a command, a reply or a secret.
-  - `today/1` (conductor#581, conductor#619): the nine measures of the last 24 hours by the hour, for the Progress
+  - `today/1` (conductor#581, conductor#619): the ten measures of the last 24 hours by the hour, for the Progress
     page. The StateKeeper computes them at each read. It gives the window and each hour of it with its measures. A
     measure with no data has the value `:not_measured`.
   - `cards_per_day/1` (conductor#733): the Cards merged on each of the last 29 full days, the oldest first, for the
@@ -81,7 +81,7 @@ defmodule Conductor.Inputs.API.Queries.Performance do
   end
 
   @doc """
-  The nine measures of the last 24 hours by the hour (`StateKeeper.today/0`), when the Authorizer allows `scope` to read the measures;
+  The ten measures of the last 24 hours by the hour (`StateKeeper.today/0`), when the Authorizer allows `scope` to read the measures;
   `{:error, reason}` when the StateKeeper cannot read them. Before the Measures Sensor read today, no hour.
   """
   @spec today(Scope.t()) :: {:ok, map()} | {:error, term()}

@@ -573,6 +573,40 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
+  # The mark of the TechLead or of an Engineer, at the start or the end of a text (conductor#596).
+  @writer_mark ~r/\A\s*<!-- from=(?:tech-lead|engineer)\b[^>]*-->|<!-- from=(?:tech-lead|engineer)\b[^>]*-->\s*\z/
+
+  @impl true
+  @doc """
+  The Card bodies and the comments that the TechLead or an Engineer wrote, updated from `since` on (conductor#596). Its
+  spec is the callback's. Gitea gives the org's Cards in one search, and the comments on the Cards and the pull
+  requests of each repo in one list. All sessions write with one account, so this function knows the writer by the
+  writer mark only. The time of a text is Gitea's `created_at`.
+  """
+  def texts(since) do
+    org = setting(:org)
+    search = [owner: org, state: "all", type: "issues", since: since]
+
+    with {:ok, cards} <- all("/api/v1/repos/issues/search", search),
+         {:ok, repos} <- all("/api/v1/orgs/#{org}/repos"),
+         repos = for(%{"name" => name} = repo <- repos, repo["has_issues"] != false, do: name),
+         {:ok, comments} <-
+           GitHost.read_each(
+             repos,
+             &all("/api/v1/repos/#{org}/#{&1}/issues/comments", since: since)
+           ),
+         do: {:ok, Enum.flat_map(cards ++ Enum.concat(comments), &written/1)}
+  end
+
+  # The text of `item`, a Card or a comment, without its writer mark, as a list of one; none for a text of no session.
+  defp written(%{"created_at" => created_at, "body" => body}) do
+    at = unix(created_at)
+
+    if at != nil and (body || "") =~ @writer_mark,
+      do: [%{at: at, text: body |> String.replace(@writer_mark, "") |> String.trim()}],
+      else: []
+  end
+
   @impl true
   @doc """
   Each merged pull request of the org that Gitea updated from `since` on, with its Card, Gitea's `merged_at` and its

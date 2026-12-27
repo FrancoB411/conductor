@@ -480,6 +480,19 @@ defmodule Conductor.Adapters.GitHost do
   """
   @callback merged_since(since :: String.t()) :: {:ok, [merged()]} | {:error, term()}
 
+  @typedoc "A text that a session wrote on the Git host, with no writer mark, and the time of its writing in Unix seconds."
+  @type written :: %{at: integer(), text: String.t()}
+
+  @doc """
+  Each Card body and each comment of the org that the TechLead or an Engineer wrote (conductor#596). The list has those
+  that the Git host updated from `since` on, an RFC 3339 time. So it also has a text that a session wrote earlier, and
+  `texts/2` leaves that text out. The Adapter gives the newest version of each text. It knows the writer by the mark
+  `from=tech-lead` or `from=engineer` at the start or the end of the text. It leaves out a text with no such mark, such
+  as a comment of Conductor.
+  """
+  @callback texts(since :: String.t()) :: {:ok, [written()]} | {:error, term()}
+  @optional_callbacks texts: 1
+
   @doc """
   The checks that the commit or branch `ref` of the repo `repo` requires of a pull request that changes `files`
   (conductor#122): the name of each job of its CI files that runs on that pull request, as the Git host names its
@@ -592,6 +605,19 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Each merged pull request of the org that the Git host updated from `since` on."
   @spec merged_since(String.t()) :: {:ok, [merged()]} | {:error, term()}
   def merged_since(since), do: host().merged_since(since)
+
+  @doc """
+  Each Card body and comment that the TechLead or an Engineer wrote from `from` (included) to `to` (excluded)
+  (conductor#596). The time of a text is the time at which a session first wrote it. So Conductor does not count the
+  body of an old Card again after a session moves the Card or comments on it.
+  """
+  @spec texts(DateTime.t(), DateTime.t()) :: {:ok, [written()]} | {:error, term()}
+  def texts(from, to) do
+    with {:ok, texts} <- host().texts(DateTime.to_iso8601(from)) do
+      {from, to} = {DateTime.to_unix(from), DateTime.to_unix(to)}
+      {:ok, Enum.filter(texts, &(&1.at >= from and &1.at < to))}
+    end
+  end
 
   @doc "The checks that `ref` of `repo` requires of a pull request."
   @spec required_checks(String.t(), String.t(), [String.t()] | :unknown) ::

@@ -17,7 +17,9 @@ defmodule ConductorWeb.WorkBudget do
   loads each page once and sums the reductions of the caller, of the page's process, of each task of its background
   load and of the StateKeeper, from `live/2` to the end of the load. The work of the caller holds one render of the
   ended page, and no render while the test waits (conductor#730). Each one calls its target once before it counts, so
-  the count holds no first load of code. `over/1` names each target over its budget, with its count.
+  the count includes no first load of code. It also collects the garbage of the caller and of the StateKeeper before it
+  counts, so the count includes no collection of older data (conductor#596). `over/1` names each target over its budget,
+  with its count.
 
   It lives in the boundary of ConductorWeb, as `ConductorWeb.DisplayLoads` does. It calls each Query with `apply/3`.
   """
@@ -169,10 +171,22 @@ defmodule ConductorWeb.WorkBudget do
   # of each task of a load that ended in it; and the count of those tasks.
   defp count(work) do
     keeper = Process.whereis(StateKeeper)
+    Enum.each([self(), keeper], &collect/1)
     before = reductions(self()) + reductions(keeper)
     more = work.()
     {tasks, loads} = load_reductions(0, 0)
     {reductions(self()) + reductions(keeper) - before + more + tasks, loads}
+  end
+
+  # The VM counts a garbage collection as reductions of the process, and it chooses the moment by the data of earlier
+  # calls. With the big heap of the StateKeeper, the VM added up to 24,000 reductions for one collection to a Query of
+  # 9,200. In the full collection, the VM drops the old data. In the minor one, the VM moves the kept data out of the
+  # reach of the next minor one.
+  defp collect(nil), do: :ok
+
+  defp collect(pid) do
+    :erlang.garbage_collect(pid)
+    :erlang.garbage_collect(pid, type: :minor)
   end
 
   defp load_reductions(sum, loads) do

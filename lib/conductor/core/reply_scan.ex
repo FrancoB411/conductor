@@ -35,6 +35,11 @@ defmodule Conductor.Core.ReplyScan do
   - `data-acts` (conductor#786): a place in which data acts, as `Conductor.Core.DataActs` finds it. The hook
     names each place in the reason.
 
+  **The count of the measure** (conductor#596). `legibility/1` counts the sentences of any text, and each break of
+  `card-title` and `sentence-length` in it, for the measure "Rule breaks per 100 sentences". It calls the same
+  functions as the Stop hook, so the code has one set of rules. The hook refuses a reply for the first break.
+  `legibility/1` counts each break, and it reads the scenarios of a Card as prose too.
+
   No other style (lists, headings, where the answer stands) counts: `reply_rules/2` says why. The hook refuses a reply once per turn: a reply written again after a
   refusal (`stop_hook_active`) goes to the Owner as it is.
   """
@@ -159,6 +164,28 @@ defmodule Conductor.Core.ReplyScan do
     end
   end
 
+  @doc ~S"""
+  How many sentences `text` has, and how many times its writer broke `card-title` or `sentence-length`
+  (conductor#596). A fence marked `gherkin` is prose here, and each other fence is code. The function reads the
+  scenarios after the other prose. So it counts each break that the Stop hook refuses, also when the writer names the
+  same Card with its title in a scenario.
+
+      iex> Conductor.Core.ReplyScan.legibility("The scan is done. Card 5 is next, then card 6.")
+      %{sentences: 2, breaks: 2}
+      iex> Conductor.Core.ReplyScan.legibility("")
+      %{sentences: 0, breaks: 0}
+  """
+  @spec legibility(String.t()) :: %{sentences: non_neg_integer(), breaks: non_neg_integer()}
+  def legibility(text) do
+    {prose, _code} = Prose.split(text)
+    prose = prose <> "\n" <> Prose.gherkin(text)
+
+    %{
+      sentences: length(sentences(prose)),
+      breaks: length(untitled_cards(prose)) + length(long_sentences(prose))
+    }
+  end
+
   # Each reply rule that `reply` breaks, in order: its name and the words found. `allowed` are the command prefixes
   # that the session may run.
   #
@@ -174,8 +201,8 @@ defmodule Conductor.Core.ReplyScan do
       {"time-zone", time(prose)},
       {"cleanup", first(@cleanup, prose)},
       {"allowlist", allowed_command(code, allowed)},
-      {"card-title", untitled_card(prose)},
-      {"sentence-length", long_sentence(prose)},
+      {"card-title", List.first(untitled_cards(prose))},
+      {"sentence-length", List.first(long_sentences(prose))},
       {"data-acts", data_acts(reply)}
     ]
     |> Enum.filter(fn {_rule, found} -> found end)
@@ -307,37 +334,33 @@ defmodule Conductor.Core.ReplyScan do
     end
   end
 
-  # The first mention of a Card by its number alone, when no earlier mention named the same number with its title.
-  defp untitled_card(prose) do
-    @card
-    |> Regex.scan(prose)
-    |> Enum.reduce_while(MapSet.new(), fn
-      [_found, number, _colon], titled ->
-        {:cont, MapSet.put(titled, number)}
+  # Each mention of a Card by its number alone, when the writer did not name the same number with its title before.
+  defp untitled_cards(prose) do
+    {found, _titled} =
+      @card
+      |> Regex.scan(prose)
+      |> Enum.flat_map_reduce(MapSet.new(), fn
+        [_found, number, _colon], titled -> {[], MapSet.put(titled, number)}
+        [found, number], titled -> {if(number in titled, do: [], else: [found]), titled}
+      end)
 
-      [found, number], titled ->
-        if number in titled, do: {:cont, titled}, else: {:halt, String.trim(found)}
-    end)
-    |> case do
-      %MapSet{} -> nil
-      found -> found
-    end
+    Enum.map(found, &String.trim/1)
   end
 
-  # The first prose sentence of more than `@max_words` words, without its links, its URLs and the mark of a list item,
-  # a heading or a quote. Table rows never count.
-  defp long_sentence(prose) do
+  # Each prose sentence of more than `@max_words` words.
+  defp long_sentences(prose), do: prose |> sentences() |> Enum.filter(&(words(&1) > @max_words))
+
+  # Each prose sentence with a word, without its links, its URLs and the mark of a list item, a heading or a quote.
+  # The function leaves out each table row.
+  defp sentences(prose) do
     prose
     |> String.split("\n")
     |> Enum.reject(&(&1 =~ ~r/^\s*\|/))
     |> Enum.map(&String.replace(&1, ~r/^\s*(?:(?:[-*+>]|\d+[.)]|#+)\s+)*/, ""))
     |> Enum.map(&String.replace(&1, ~r/!?\[[^\]\n]*\]\([^)\n]*\)|<?https?:\/\/[^\s>]+>?/, ""))
     |> Enum.flat_map(&String.split(&1, ~r/(?<=[.!?])\s+/))
-    |> Enum.find(&(words(&1) > @max_words))
-    |> case do
-      nil -> nil
-      sentence -> String.trim(sentence)
-    end
+    |> Enum.map(&String.trim/1)
+    |> Enum.filter(&(words(&1) > 0))
   end
 
   # The words of `sentence`: each part between spaces with a letter or a digit, so a dash or a list mark is no word.

@@ -42,7 +42,8 @@ defmodule Conductor.Features.Conductor645Test do
     "page_load" => 0.1,
     "delays" => 1,
     "change_failure_rate" => 0.0,
-    "owner_messages_per_card" => 2.7
+    "owner_messages_per_card" => 2.7,
+    "rule_breaks_per_100" => 8.5
   }
 
   # Scenario: The Owner opens the info of a chart
@@ -207,7 +208,8 @@ defmodule Conductor.Features.Conductor645Test do
                 {"page_load", "Speed", 2},
                 {"delays", "Reliability", 0},
                 {"change_failure_rate", "Reliability", 0.15},
-                {"owner_messages_per_card", "Reliability", 1}
+                {"owner_messages_per_card", "Reliability", 1},
+                {"rule_breaks_per_100", "Reliability", 2}
               ],
               do: %{name: name, goal: goal, target: target, value: @now[name]}
 

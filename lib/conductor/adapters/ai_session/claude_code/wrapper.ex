@@ -74,4 +74,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Wrapper do
   itself.
   """
   defdelegate prompts(projects, dir, since), to: Transcript
+
+  @doc "The text replies of the same session, from the same files (`ClaudeCode.Transcript.replies/3`, conductor#596)."
+  defdelegate replies(projects, dir, since), to: Transcript
 end

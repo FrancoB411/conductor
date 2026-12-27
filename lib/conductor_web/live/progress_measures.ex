@@ -1,6 +1,6 @@
 defmodule ConductorWeb.ProgressMeasures do
   @moduledoc """
-  The nine Performance measures of the Progress page over the last 24 hours (conductor#182, conductor#581,
+  The ten Performance measures of the Progress page over the last 24 hours (conductor#182, conductor#581,
   conductor#582, conductor#611, conductor#619). It gives them in the words and numbers of the `measure` part of
   `ConductorWeb.ScreenComponents`.
 
@@ -42,7 +42,8 @@ defmodule ConductorWeb.ProgressMeasures do
     {"page_load", "Page load (p90)", "Speed", :under, {0.3, 1.5}},
     {"delays", "Delays that wait on you", "Reliability", :at_most, {0, 1}},
     {"change_failure_rate", "Change failure rate", "Reliability", :under, {0, 0.15}},
-    {"owner_messages_per_card", "Owner messages per Card", "Reliability", :under, {0, 1}}
+    {"owner_messages_per_card", "Owner messages per Card", "Reliability", :under, {0, 1}},
+    {"rule_breaks_per_100", "Rule breaks per 100 sentences", "Reliability", :under, {0, 2}}
   ]
 
   # Far off goal: a value past this line is red.
@@ -54,7 +55,8 @@ defmodule ConductorWeb.ProgressMeasures do
     "page_load" => {:over, 5},
     "delays" => {:at_least, 3},
     "change_failure_rate" => {:over, 0.25},
-    "owner_messages_per_card" => {:over, 2}
+    "owner_messages_per_card" => {:over, 2},
+    "rule_breaks_per_100" => {:over, 4}
   }
 
   # The info pop-up of each measure (conductor#645), in the words of the design that the Owner approved, "Progress
@@ -159,6 +161,20 @@ defmodule ConductorWeb.ProgressMeasures do
       next: :owner_to_do,
       caveat:
         "It counts every line you type, design talk too. A night of design talk raises it, though no Card needed you."
+    },
+    "rule_breaks_per_100" => %{
+      counts:
+        "How many times the TechLead and the Engineers break a writing rule, per 100 sentences of their replies, " <>
+          "Cards and comments.",
+      scale: 10,
+      red: [
+        "A writer writes a sentence of more than 25 words.",
+        "A writer names a Card by its number, without its title."
+      ],
+      next: "owner_messages_per_card",
+      caveat:
+        "Conductor counts the breaks of two exact rules only. A writer can keep both rules and still write a text " <>
+          "that is hard to read. Conductor counts the chat replies of the TechLead, not those of an Engineer."
     }
   }
 
@@ -169,12 +185,12 @@ defmodule ConductorWeb.ProgressMeasures do
   @merges_from_hour 9
 
   @doc """
-  Every tile of the sections of the tray: the nine measures of `today`, then the six charts of `capacity`
+  Every tile of the sections of the tray: the ten measures of `today`, then the six charts of `capacity`
   (`ConductorWeb.CapacityMeasures`, conductor#732), nil before their first read.
   """
   @spec of(%{period: String.t() | nil, hours: [map()]}, map() | nil) :: [map()]
   def of(today, capacity) do
-    measures = nine(today)
+    measures = ten(today)
     labels = if capacity, do: Enum.map(capacity.hours, &@clock[&1]), else: []
 
     measures ++
@@ -184,11 +200,11 @@ defmodule ConductorWeb.ProgressMeasures do
       )
   end
 
-  # The nine measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
+  # The ten measures of `today`, the window of the last 24 hours and its hours, the oldest first. Each measure has its
   # value at the newest hour, and the value, the state and the axis label of each hour. A measure with no value
   # at the newest hour is "not measured". Each measure of an unread window, with no hour, is `loading`. `tile` is the
   # place of the measure on the page, from 1, after "Cards done per day" (`ConductorWeb.CardsPerDay`).
-  defp nine(%{hours: hours} = today) do
+  defp ten(%{hours: hours} = today) do
     newest = List.last(hours) || %{measures: []}
 
     labels = Enum.map(hours, &@clock[&1.hour])
@@ -367,6 +383,9 @@ defmodule ConductorWeb.ProgressMeasures do
   defp note(per_card, now, _unit, _sum, goal)
        when per_card in ~w(ci_rounds owner_messages_per_card),
        do: "#{now} per Card now · #{goal}"
+
+  defp note("rule_breaks_per_100", now, _unit, _sum, goal),
+    do: "#{now} per 100 sentences in 24 h · #{goal}"
 
   defp sum(values), do: values |> Enum.reject(&is_nil/1) |> Enum.sum() |> decimal()
 

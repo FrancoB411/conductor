@@ -14,6 +14,7 @@ defmodule Conductor.Features.Conductor685Test do
   import ConductorWeb.DisplayLoads, only: [loaded: 1]
   use Conductor.MeasuresWorld
 
+  alias Conductor.Adapters.GitHost
   alias Conductor.BoardActions
   alias Conductor.Inputs.API.Queries.Performance
   alias Conductor.Inputs.MeasuresPass
@@ -28,7 +29,7 @@ defmodule Conductor.Features.Conductor685Test do
   @now ~U[2026-12-21 22:00:00Z]
 
   @names ~w(cards_merged queue_wait build_to_merge ci_rounds ci_round_minutes page_load delays) ++
-           ~w(change_failure_rate owner_messages_per_card)
+           ~w(change_failure_rate owner_messages_per_card rule_breaks_per_100)
 
   # The sections that the Measures Sensor fills. The CI Sensor fills two charts of the section Capacity (conductor#732).
   @trays ~w(#performance-speed #performance-reliability)
@@ -37,6 +38,10 @@ defmodule Conductor.Features.Conductor685Test do
     # `setup_sandbox/1` restarts the StateKeeper, as a start does.
     Conductor.DataCase.setup_sandbox(tags)
     {:ok, _card} = BoardActions.start_board()
+
+    # No session wrote a text, for the loop of the Measures Sensor in its own process too (conductor#596).
+    Mimic.set_mimic_global()
+    Mimic.stub(GitHost, :texts, fn _from, _to -> {:ok, []} end)
     # Gitea merged 2 Cards today, before the start.
     for minutes <- [30, 90], do: cards(1) |> hd() |> merged(DateTime.add(@now, -minutes * 60))
     %{conn: build_conn()}

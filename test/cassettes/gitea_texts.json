@@ -1,0 +1,362 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-27T18:20:33.098312Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "host": [
+            "git.dendral.net"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ],
+          "x-forwarded-proto": [
+            "https"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&owner=dendral&page=1&since=2026-12-01T00%3A00%3A00Z&state=all&type=issues",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/issues/search"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "Filed by the tech lead, Tue 2026-12-01, on the Owner's words: \"put it down as the first card on that repo ... it seems dumb to deploy a landing page without the ability to update it quickly.\"\n\n### Now We Can\nA commit to `master` of this repo goes live at https://conductor.dendral.net with no other step.\n\n### Why It Matters\nToday a page change goes live only after a manual redeploy (a Terraform apply or Coolify's Redeploy button). Coolify builds this repo (Dendral-Platform#728), but Gitea does not tell Coolify about a push.\n\n### Story\n```gherkin\nFeature: A push redeploys the landing page\n  As the Owner\n  So that a page change goes live in minutes with no manual step\n  I want a push to master to start a Coolify deploy\n\n  Scenario: A push goes live\n    Given the landing page live at conductor.dendral.net\n    When a commit that changes the page is pushed to master\n    Then Coolify deploys it, and the live page shows the change\n```\n\n### What It Is\nOne Gitea push webhook on this repo to Coolify (`<COOLIFY_ENDPOINT>/webhooks/source/gitea/events/manual`, push events, branch `master`), with the secret of `random_password.webhook_secret` in `terraform/conductor-landing` of Dendral-Platform.\n\n### Implementation Plan\n- Reuse the shared webhook step of Dendral-Platform's new-app card (filed with this one), or the `webhook` subcommand of `scripts/create-bracewater-app.sh` until it exists.\n- The webhook needs repo admin on this repo (the Owner).\n- Check: `terraform/conductor-landing/verify-conductor-landing.sh` after a test push (Dendral-Platform#728, scenario 3).\n\n### Out of Scope\nAny change to the page itself.\n",
+            "closed_at": null,
+            "comments": 1,
+            "content_version": 0,
+            "created_at": "2026-12-01T23:56:14Z",
+            "due_date": null,
+            "html_url": "https://git.dendral.net/dendral/conductor-landing-site/issues/1",
+            "id": 2485,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 1,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": null,
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor-landing-site",
+              "id": 29,
+              "name": "conductor-landing-site",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "A push to master redeploys conductor.dendral.net by itself",
+            "updated_at": "2026-12-04T15:23:31Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor-landing-site/issues/1",
+            "user": {
+              "active": false,
+              "avatar_url": "https://git.dendral.net/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "https://git.dendral.net/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 27 Dec 2026 18:20:33 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "1"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-27T18:20:33.145428Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "host": [
+            "git.dendral.net"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ],
+          "x-forwarded-proto": [
+            "https"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/orgs/dendral/repos"
+      },
+      "response": {
+        "body_json": [
+          {
+            "has_packages": true,
+            "open_issues_count": 1,
+            "watchers_count": 4,
+            "mirror_interval": "",
+            "projects_mode": "all",
+            "branch_count": 1,
+            "allow_fast_forward_only_merge": true,
+            "has_wiki": true,
+            "mirror": false,
+            "full_name": "dendral/conductor-landing-site",
+            "original_url": "",
+            "template": false,
+            "has_projects": true,
+            "autodetect_manual_merge": false,
+            "website": "",
+            "empty": false,
+            "internal": false,
+            "object_format_name": "sha1",
+            "link": "",
+            "archived_at": "1970-01-01T00:00:00Z",
+            "updated_at": "2026-12-01T22:24:25Z",
+            "has_releases": true,
+            "has_actions": true,
+            "description": "",
+            "open_pr_counter": 0,
+            "default_update_style": "merge",
+            "name": "conductor-landing-site",
+            "id": 29,
+            "private": false,
+            "allow_rebase": true,
+            "allow_rebase_explicit": true,
+            "allow_squash_merge": true,
+            "default_branch": "master",
+            "avatar_url": "",
+            "mirror_updated": "0001-01-01T00:00:00Z",
+            "topics": [],
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor-landing-site",
+            "allow_merge_commits": true,
+            "has_issues": true,
+            "has_code": true,
+            "size": 276,
+            "owner": {
+              "active": false,
+              "avatar_url": "https://git.dendral.net/avatars/aa9881871851b719a1952b7860d6b972",
+              "created": "2026-08-20T04:21:40Z",
+              "description": "",
+              "email": "",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "https://git.dendral.net/dendral",
+              "id": 3,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "Organization",
+              "username": "dendral",
+              "visibility": "public",
+              "website": ""
+            },
+            "allow_manual_merge": false,
+            "allow_rebase_update": true,
+            "mirror_last_sync_at": "0001-01-01T00:00:00Z",
+            "permissions": {
+              "admin": false,
+              "pull": true,
+              "push": false
+            },
+            "default_delete_branch_after_merge": false,
+            "stars_count": 0,
+            "allow_merge_update": true,
+            "language": "JavaScript",
+            "fork": false,
+            "release_counter": 0,
+            "html_url": "https://git.dendral.net/dendral/conductor-landing-site",
+            "forks_count": 0,
+            "default_merge_style": "merge",
+            "internal_tracker": {
+              "allow_only_contributors_to_track_time": true,
+              "enable_issue_dependencies": true,
+              "enable_time_tracker": true
+            },
+            "ssh_url": "ssh://user@example.com:22222/dendral/conductor-landing-site.git",
+            "has_pull_requests": true,
+            "default_allow_maintainer_edit": true,
+            "clone_url": "https://git.dendral.net/dendral/conductor-landing-site.git",
+            "ignore_whitespace_conflicts": false,
+            "archived": false,
+            "licenses": [],
+            "created_at": "2026-12-01T22:21:10Z",
+            "languages_url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor-landing-site/languages"
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 27 Dec 2026 18:20:33 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "1"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-27T18:20:34.010368Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "host": [
+            "git.dendral.net"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ],
+          "x-forwarded-proto": [
+            "https"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1&since=2026-12-01T00%3A00%3A00Z",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor-landing-site/issues/comments"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "body": "Fri 2026-12-04, about 10:25 AM EST: the Owner added the Gitea webhook \"Coolify deploy\" (push events, branch master, URL https://coolify.dendral.net/webhooks/source/gitea/events/manual, secret from `terraform output -raw webhook_secret`).\n\nTest: Gitea's \"Test Push Event\" got 200 and the body \"Nothing to do. Branch deleted.\" Coolify reads a push with no new commit as a deleted branch, and Gitea's test push carries none. So the test proves the URL reaches Coolify, but not the secret or a deploy. Coolify's last deployment of the app is still 2026-12-01 (is_webhook false).\n\nOpen: the first real push to master (through a reviewed change) proves it. Check then that Coolify lists a deployment with is_webhook true and status finished for that commit.",
+            "created_at": "2026-12-04T15:23:31Z",
+            "html_url": "https://git.dendral.net/dendral/conductor-landing-site/issues/1#issuecomment-46366",
+            "id": 46366,
+            "issue_url": "https://git.dendral.net/dendral/conductor-landing-site/issues/1",
+            "original_author": "",
+            "original_author_id": 0,
+            "pull_request_url": "",
+            "updated_at": "2026-12-04T15:23:31Z",
+            "user": {
+              "active": false,
+              "avatar_url": "https://git.dendral.net/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "https://git.dendral.net/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "1713"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Sun, 27 Dec 2026 18:20:33 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "1"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}

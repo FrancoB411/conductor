@@ -64,6 +64,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       body: state.card_body,
       comments: [],
       edits: 0,
+      # The time Gitea saw the Card filed (conductor#596).
+      created_at: now(),
       # The moves of the issue between the Board's columns, oldest first (conductor#122): its timeline holds one
       # item for its add to the Board and one for each move. Each move names its type, its account and the count of
       # the comments before it, so the timeline holds the moves and the comments in order (conductor#740). Each add and
@@ -163,6 +165,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     state
     |> put_in([:repos, repo, :issues, number, :body], body)
     |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
+  end
+
+  @doc "The state with the Card filed at `at` with the text `body` (conductor#596)."
+  @spec put_filed(map(), String.t(), String.t(), DateTime.t()) :: map()
+  def put_filed(state, card, body, at) do
+    {repo, number} = parse(card)
+    state |> put_body(card, body) |> put_in([:repos, repo, :issues, number, :created_at], at)
   end
 
   @doc "The state with the label `name` on the Card, which the Owner adds."
@@ -284,7 +293,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     state
     |> update_in(
       [:repos, repo, :issues, number, :comments],
-      &(&1 ++ [%{body: body, author: author, at: at}])
+      &(&1 ++ [%{body: body, author: author, created_at: at, at: at}])
     )
     |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
   end
@@ -1050,7 +1059,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         {@not_found, state}
 
       issue ->
-        comments = issue.comments ++ [%{body: body, author: @login, at: now()}]
+        comments = issue.comments ++ [%{body: body, author: @login, created_at: now(), at: now()}]
         state = put_in(state, [:repos, repo, :issues, issue.number, :comments], comments)
         {{201, %{"id" => length(comments), "body" => body}}, state}
     end
@@ -1073,14 +1082,29 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         {{200,
           for(
             {comment, id} <- Enum.with_index(issue.comments, 1),
-            do: %{
-              "id" => id,
-              "body" => comment.body,
-              "user" => %{"login" => comment.author},
-              "updated_at" => DateTime.to_iso8601(comment.at)
-            }
+            do: comment_json(comment, id)
           )}, state}
     end
+  end
+
+  # Gitea lists the comments of each issue of a repo in one list, the oldest first (conductor#596). It gives only
+  # those that an account wrote or edited from `since` on.
+  defp repo_answer(state, :repo_comments, _repo, r, params) do
+    {:ok, since, _offset} = DateTime.from_iso8601(params["since"])
+
+    comments =
+      for issue <- Map.values(r.issues),
+          comment <- issue.comments,
+          DateTime.compare(comment.at, since) != :lt,
+          do: comment
+
+    comments =
+      comments
+      |> Enum.sort_by(& &1.created_at, DateTime)
+      |> Enum.with_index(1)
+      |> Enum.map(fn {comment, id} -> comment_json(comment, id) end)
+
+    {{200, page(comments, params)}, state}
   end
 
   # Gitea gives the archive of a commit or a branch as a gzipped tar, each path under `<repo>/` (conductor#198).
@@ -1582,12 +1606,23 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "default" => sorting == 1
     }
 
+  defp comment_json(comment, id),
+    do: %{
+      "id" => id,
+      "body" => comment.body,
+      "user" => %{"login" => comment.author},
+      "created_at" => DateTime.to_iso8601(comment.created_at),
+      "updated_at" => DateTime.to_iso8601(comment.at)
+    }
+
   defp issue_json(state, repo, issue),
     do: %{
       "id" => issue.id,
       "number" => issue.number,
       "state" => issue.state,
       "title" => issue.title,
+      "body" => issue.body,
+      "created_at" => DateTime.to_iso8601(issue.created_at),
       "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
       # The projects of the organization that hold the issue, or null for none, as Gitea gives it (conductor#49).
       "projects" => projects_json(state, issue),

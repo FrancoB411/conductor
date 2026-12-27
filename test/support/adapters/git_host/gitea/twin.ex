@@ -171,6 +171,16 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec write_card(String.t(), String.t()) :: :ok
   def write_card(card, body), do: update(&{:ok, Answers.put_body(&1, card, body)})
 
+  @doc """
+  A session files a Card in `repo` with the text `body` at `at`, the time that Gitea stamps on it (conductor#596).
+  """
+  @spec file_card(String.t(), String.t(), DateTime.t()) :: String.t()
+  def file_card(repo, body, at) do
+    card = add_card(repo)
+    :ok = update(&{:ok, Answers.put_filed(&1, card, body, at)})
+    card
+  end
+
   @doc ~s(The Owner or the TechLead adds the label `name` to the Card, such as "change/irreversible".)
   @spec label(String.t(), String.t()) :: :ok
   def label(card, name), do: update(&{:ok, Answers.put_label(&1, card, name)})

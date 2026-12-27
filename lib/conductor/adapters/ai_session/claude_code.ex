@@ -162,6 +162,15 @@ defmodule Conductor.Adapters.AISession.ClaudeCode do
 
   @impl true
   @doc """
+  The text replies of the TechLead's session since `since` (Unix seconds), from the same transcripts as `prompts/1`
+  (`ClaudeCode.Wrapper.replies/3`, conductor#596).
+  """
+  @spec replies(integer()) :: {:ok, [map()]} | {:error, term()}
+  def replies(since),
+    do: Wrapper.replies(Place.projects(:tech_lead), Place.dir(:tech_lead), since)
+
+  @impl true
+  @doc """
   Ends the Engineer of `card`: types `/exit` and Enter into its session when it runs, waits up to `stop_wait`
   milliseconds for Claude Code to quit, and ends the session only when it did not. Then deletes the Card's Linux user
   with its home and clone (`CardHome.delete/1`), whatever the clone holds: the Card's work lives in its pushed branch

@@ -84,14 +84,29 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Transcript do
   """
   @spec prompts(Path.t(), Path.t(), integer()) ::
           {:ok, [%{at: integer(), text: String.t()}]} | {:error, term()}
-  def prompts(projects, dir, since) do
+  def prompts(projects, dir, since), do: texts(projects, dir, since, "user")
+
+  @doc """
+  The text replies of the session that Claude Code ran in folder `dir`, with their times in Unix seconds, from `since`
+  (Unix seconds) on, from the same files as `prompts/3` (conductor#596).
+
+  A reply is the text of an entry of `"type": "assistant"`. An entry with only a thought or a tool call has no text. A
+  line of a subagent is no reply. A line whose model is `<synthetic>`, such as an error of the API, is no reply either:
+  Claude Code wrote it, not the session.
+  """
+  @spec replies(Path.t(), Path.t(), integer()) ::
+          {:ok, [%{at: integer(), text: String.t()}]} | {:error, term()}
+  def replies(projects, dir, since), do: texts(projects, dir, since, "assistant")
+
+  # The text of each entry of the type `type` in the session files of the folder, from `since` on, the oldest first.
+  defp texts(projects, dir, since, type) do
     projects
     |> Path.expand()
     |> Path.join(folder_name(Path.expand(dir)))
     |> Path.join("*.jsonl")
     |> Path.wildcard()
     |> Enum.reduce_while({:ok, []}, fn file, {:ok, lines} ->
-      case prompts_in(file, since) do
+      case texts_in(file, since, type) do
         {:ok, found} -> {:cont, {:ok, lines ++ found}}
         {:error, reason} -> {:halt, {:error, {file, reason}}}
       end
@@ -102,50 +117,55 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Transcript do
     end
   end
 
-  # The prompts in `file` from `since` on; none when the file changed before `since`.
+  # The texts in `file` from `since` on; none when Claude Code last wrote the file before `since`.
   # sobelow_skip ["Traversal.FileModule"]
-  defp prompts_in(file, since) do
+  defp texts_in(file, since, type) do
     with {:ok, %{mtime: mtime}} when mtime >= since <- File.stat(file, time: :posix),
          {:ok, text} <- File.read(file) do
-      {:ok, prompt_lines(text, since)}
+      {:ok, text_lines(text, since, type)}
     else
       {:ok, _changed_before} -> {:ok, []}
       error -> error
     end
   end
 
-  defp prompt_lines(text, since) do
+  defp text_lines(text, since, type) do
     for line <- :binary.split(text, "\n", [:global]),
-        String.contains?(line, ~s("user")),
-        prompt = prompt_line(line),
-        prompt != nil,
-        prompt.at >= since,
-        do: prompt
+        String.contains?(line, ~s("#{type}")),
+        found = text_line(line, type),
+        found != nil,
+        found.at >= since,
+        do: found
   end
 
-  # One prompt, with its time, or nil.
-  defp prompt_line(line) do
+  # The text of one entry of the type `type`, with its time, or nil.
+  defp text_line(line, type) do
     with {:ok,
-          %{"type" => "user", "timestamp" => stamp, "message" => %{"content" => content}} = entry} <-
-           Jason.decode(line),
+          %{"type" => ^type, "timestamp" => stamp, "message" => %{"content" => content} = message} =
+            entry} <- Jason.decode(line),
          false <- Enum.any?(~w(isMeta isSidechain isCompactSummary), &(entry[&1] == true)),
-         text when is_binary(text) <- text(content),
+         false <- message["model"] == "<synthetic>",
+         text when is_binary(text) <- text(type, content),
          {:ok, at, _offset} <- DateTime.from_iso8601(stamp) do
       %{at: DateTime.to_unix(at), text: text}
     else
-      _no_prompt -> nil
+      _no_text -> nil
     end
   end
 
-  # The text of a prompt: a string, or text blocks with no tool result; nil for any other content.
-  defp text(content) when is_binary(content), do: content
+  # The text of a reply: its text blocks, without its thoughts and its tool calls; nil with no text block.
+  defp text("assistant", blocks) when is_list(blocks),
+    do: blank(Enum.join(for(%{"type" => "text", "text" => text} <- blocks, do: text), "\n"))
 
-  defp text(blocks) when is_list(blocks) do
+  # The text of a prompt: a string, or text blocks with no tool result; nil for any other content.
+  defp text("user", content) when is_binary(content), do: content
+
+  defp text("user", blocks) when is_list(blocks) do
     if Enum.all?(blocks, &match?(%{"type" => type} when type in ["text", "image"], &1)),
       do: blocks |> Enum.map_join("\n", &Map.get(&1, "text", "")) |> blank()
   end
 
-  defp text(_content), do: nil
+  defp text(_type, _content), do: nil
 
   defp blank(text), do: if(String.trim(text) == "", do: nil, else: text)
 

@@ -4,6 +4,7 @@ defmodule Conductor.Core.ReplyScanTest do
   # reply rule of the TechLead has a bad and a good reply, ported from the reply gate of the harness
   # (scripts/test-reply-gate.sh of the platform repo).
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Conductor.Core.Helpers.Redact
   alias Conductor.Core.ReplyScan
@@ -214,6 +215,74 @@ defmodule Conductor.Core.ReplyScanTest do
 
     test "the rule holds for the TechLead only" do
       assert ReplyScan.stop(words(30), :engineer, @paths, []) == nil
+    end
+  end
+
+  # The Rule "The Stop hook and the measure use the same rules" (conductor#596).
+  describe "the count of the measure" do
+    defp count(text), do: ReplyScan.legibility(text)
+
+    test "Zero: a text with no word has no sentence" do
+      for text <- ["", "\n\n", "---", "```sh\nls -la\n```", "| a | b |"],
+          do: assert(count(text) == %{sentences: 0, breaks: 0}, inspect(text))
+    end
+
+    test "Many: each long sentence and each Card with no title is one break" do
+      text = "#{words(26)}. Card 5 is next.\n- #{words(30)}\n- card 5 waits for card 6"
+      assert count(text) == %{sentences: 4, breaks: 5}
+    end
+
+    test "Boundaries: 25 words are no break, and 26 are one" do
+      assert count(words(25) <> ".") == %{sentences: 1, breaks: 0}
+      assert count(words(26) <> ".") == %{sentences: 1, breaks: 1}
+    end
+
+    test "a Card named with its title makes each later short name pass, also in a scenario" do
+      text = "card 5: The title. Then card 5.\n```gherkin\nGiven card 5 is done\n```"
+      assert count(text) == %{sentences: 3, breaks: 0}
+    end
+
+    test "a fence marked gherkin is prose, without its inline code, and each other fence is code" do
+      for {fence, breaks} <- [{"gherkin", 1}, {"Gherkin", 1}, {" gherkin", 1}, {"sh", 0}, {"", 0}] do
+        assert count("```#{fence}\nThen #{words(29)}\n```").breaks == breaks, fence
+      end
+
+      assert count("```gherkin\nThen `#{words(40)}` runs\n```") == %{sentences: 1, breaks: 0}
+    end
+
+    # The hook and `legibility/1` can differ only when the code defines a rule twice.
+    test "lib/ defines each of the two rules in one place" do
+      code = Enum.map_join(Path.wildcard("lib/**/*.ex"), "\n", &File.read!/1)
+
+      for definition <- [
+            ~s({"card-title", ),
+            ~s({"sentence-length", ),
+            "defp untitled_cards(",
+            "defp long_sentences(",
+            "@max_words 25"
+          ],
+          do: assert(length(String.split(code, definition)) == 2, definition)
+    end
+
+    property "each break of the two rules that the Stop hook refuses is a break of the count" do
+      line =
+        one_of([
+          map(integer(1..40), &(words(&1) <> ".")),
+          map(integer(1..3), &"Card #{&1} is next."),
+          map(integer(1..3), &"card #{&1}: The title of the Card."),
+          member_of(["```", "```sh", "```gherkin", "", "| card 1 | cell |", "- `card 2`"])
+        ])
+
+      check all(lines <- list_of(line, max_length: 12)) do
+        text = Enum.join(lines, "\n")
+        refused = ReplyScan.stop(text, :tech_lead, [], []) || %{rules: []}
+        kept = Enum.filter(refused.rules, &(&1 in ["card-title", "sentence-length"]))
+        assert count(text).breaks >= length(kept), text
+
+        # With no fence, the hook and `legibility/1` read the same prose, so the two functions agree on each text.
+        if not String.contains?(text, "```"),
+          do: assert(count(text).breaks > 0 == (kept != []), text)
+      end
     end
   end
 

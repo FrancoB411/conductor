@@ -29,7 +29,8 @@ defmodule ConductorWeb.ProgressMeasuresTest do
     {"page_load", "Speed", 2, 0.1},
     {"delays", "Reliability", 0, 1},
     {"change_failure_rate", "Reliability", 0.15, 0.0},
-    {"owner_messages_per_card", "Reliability", 1, 2.7}
+    {"owner_messages_per_card", "Reliability", 1, 2.7},
+    {"rule_breaks_per_100", "Reliability", 2, 8.5}
   ]
 
   # Two hours of today, each with the value of each measure.
@@ -46,10 +47,10 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   end
 
   # The tiles of Speed and Reliability: the section Capacity has its own test (conductor#732).
-  defp nine(today), do: today |> ProgressMeasures.of(nil) |> Enum.take(9)
+  defp ten(today), do: today |> ProgressMeasures.of(nil) |> Enum.take(10)
 
   test "each measure of the tray has its info text" do
-    measures = nine(today())
+    measures = ten(today())
     ids = MapSet.new(measures, &("#" <> &1.id))
     assert length(measures) == length(@targets)
 
@@ -73,7 +74,7 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   end
 
   test "each tile has its info icon, and its pop-up holds the four parts of the design in order" do
-    for measure <- nine(today()) do
+    for measure <- ten(today()) do
       doc = render_component(&ScreenComponents.measure/1, measure) |> LazyHTML.from_fragment()
       pop = LazyHTML.query(doc, "##{measure.id}-info")
 
@@ -103,7 +104,7 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   test "a window that no Sensor read since the start is unknown: each measure loads, and the merged count is no 0" do
     unread = %{period: "last-24-hours", hours: []}
 
-    for measure <- nine(unread) do
+    for measure <- ten(unread) do
       assert %{loading: true, detail: "", value: nil} = measure
 
       doc = render_component(&ScreenComponents.measure/1, measure) |> LazyHTML.from_fragment()
@@ -122,7 +123,7 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   test "a read window with no value of a measure shows that measure as not measured, not as loading" do
     %{hours: [first, second]} = read = today()
     hours = for hour <- [first, second], do: %{hour | measures: tl(hour.measures)}
-    [no_value | measured] = nine(%{read | hours: hours})
+    [no_value | measured] = ten(%{read | hours: hours})
 
     assert %{id: "measure-cards_merged", loading: false, measured: false} = no_value
     doc = render_component(&ScreenComponents.measure/1, no_value) |> LazyHTML.from_fragment()
@@ -134,7 +135,7 @@ defmodule ConductorWeb.ProgressMeasuresTest do
   end
 
   test "a measure with no hour of today still has its info, with no value of now" do
-    for %{info: info} <- nine(%{period: nil, hours: []}) do
+    for %{info: info} <- ten(%{period: nil, hours: []}) do
       assert info.now == nil
       assert info.goal == nil
       assert info.counts != ""

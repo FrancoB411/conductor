@@ -48,6 +48,9 @@ Conductor.WorkspaceGit.guard(File.cwd!())
 # The tests of the GitHost reads of the TechLead's start text and of its Checked line (conductor#310): a read that
 # raises or never answers.
 Mimic.copy(Conductor.Adapters.GitHost.Fake)
+
+# The passes of the Measures Sensor on the old test GitHost, which has no text of a session (conductor#596).
+Mimic.copy(Conductor.Adapters.GitHost)
 Mimic.copy(Conductor.FakeAISession)
 
 # The test of the Measures Sensor gives the page loads of its period, or a store that does not answer (conductor#611).

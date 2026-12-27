@@ -2,7 +2,7 @@ defmodule Conductor.Runtime.StateKeeper.PerformanceRecorder do
   @moduledoc """
   The helper of the StateKeeper that records and reads how well Conductor works (conductor#94). It gives the green time
   of each Card in Review and the merge budget (`Conductor.Core.Stops.merge_budget/1`), from the times that Gitea
-  stamped (conductor#537). It gives the Punch list of the Stops (`Conductor.Core.PunchList`), and the nine Performance
+  stamped (conductor#537). It gives the Punch list of the Stops (`Conductor.Core.PunchList`), and the ten Performance
   measures (`Conductor.Core.Measures`, conductor#581). It computes those of the last 24 hours by the hour at each read
   (conductor#619), from the newest today `MeasureInputs` Fact in memory. It computes those of each due day and week
   once, and `StateKeeper.MeasureTable` saves them. It records each failed Deploy for the change failure rate
