@@ -39,7 +39,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   Every Gitea link that Conductor writes names the public url of Gitea, so the Owner opens it from any device
   (conductor#505). Each request names the public host, so Gitea writes the links of its answer with it
-  (`Conductor.Adapters.GitHost.Gitea.Settings.public_host/0`). `card_link/1` and the address of a milestone also start with the public url.
+  (`Conductor.Adapters.GitHost.Gitea.Settings.public_host/0`). `card_link/1` and the address of a milestone also start
+  with the public url.
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`):
 
