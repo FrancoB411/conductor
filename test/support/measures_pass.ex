@@ -4,9 +4,9 @@ defmodule Conductor.Inputs.MeasuresPass do
   `Conductor.Inputs.StopsPass` does, then the Measures Sensor reads and sends the inputs of each due period. It lives in
   the boundary of the Sensors, as `StopsPass` does (docs/decisions/0016-no-test-helpers-in-lib.md).
 
-  The old test GitHost takes no new rule (docs/decisions/20261219211001-one-gitea-stand-in.md), so it holds no text of a
-  session (`GitHost.texts/2`, conductor#596). The pass answers that read with none. A test of the texts names the Gitea
-  Adapter, which reads them from the Gitea twin.
+  The old test GitHost has no text of a session (`GitHost.texts/2`, conductor#596), because an Engineer adds no new rule
+  to it (docs/decisions/20261219211001-one-gitea-stand-in.md). So the pass answers that read with none. A test of the
+  texts sets the Gitea Adapter, which reads them from the Gitea twin.
   """
 
   alias Conductor.Adapters.GitHost

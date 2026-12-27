@@ -1,9 +1,10 @@
 defmodule Conductor.Inputs.Sensors.Measures.Written do
   @moduledoc """
-  What the Owner and the sessions wrote in a period, as the Measures Sensor reads it (conductor#94, conductor#596): the
-  time of each line of the Owner in the TechLead chat, and the counts of each text of the TechLead and the Engineers. It
-  gives no text, only times and counts. It stands apart from `Conductor.Inputs.Sensors.Measures` to keep that module
-  under the limit of its dependencies (guides/architecture/changing-code.md, "A Module With Too Many Jobs").
+  Reads what the Owner and the sessions wrote in a period, for the Measures Sensor (conductor#94, conductor#596). It
+  gives the time of each line of the Owner in the TechLead chat. It also gives the time and the counts of each text of
+  the TechLead and the Engineers, never the text. It is a module of its own because
+  `Conductor.Inputs.Sensors.Measures` would else have more dependencies than Credo allows
+  (guides/architecture/changing-code.md, "A Module With Too Many Jobs").
   """
 
   require Logger
@@ -15,8 +16,8 @@ defmodule Conductor.Inputs.Sensors.Measures.Written do
   alias Conductor.Core.ReplyScan
 
   @doc """
-  The time of each prompt of the Owner in the TechLead chat log from `from` (included) to `to` (excluded). A chat log
-  that cannot be read logs one line and gives `:not_measured`.
+  The time of each prompt of the Owner in the TechLead chat log from `from` (included) to `to` (excluded). When
+  this function cannot read the chat log, it logs one line and gives `:not_measured`.
   """
   @spec owner_messages(DateTime.t(), DateTime.t()) :: [DateTime.t()] | :not_measured
   def owner_messages(from, to) do
@@ -31,11 +32,12 @@ defmodule Conductor.Inputs.Sensors.Measures.Written do
 
   @doc """
   The time, the sentences and the rule breaks of each text that the TechLead or an Engineer wrote from `from` (included)
-  to `to` (excluded): the texts of the Git host and the replies of the TechLead. A failed read of the Git host is an
-  error. When Conductor cannot read the chat log, it cannot count the TechLead, so this function gives `:not_measured`.
+  to `to` (excluded): the texts of the Git host and the replies of the TechLead. When this function cannot read the Git
+  host, it gives the error. When it cannot read the chat log, it cannot count the replies of the TechLead, so it logs
+  one line and gives `:not_measured`.
 
-  This function sorts the counts oldest first, whatever the order of the Git host. So a new order of the same texts is
-  no change of the Fact (`Conductor.Core.Measures.changed/2`).
+  This function sorts the counts, the oldest first. So `Conductor.Core.Measures.changed/2` finds no change when the Git
+  host gives the same texts in a new order.
   """
   @spec texts(DateTime.t(), DateTime.t()) ::
           {:ok, [Measures.text()] | :not_measured} | {:error, term()}

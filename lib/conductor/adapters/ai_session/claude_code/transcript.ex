@@ -117,7 +117,7 @@ defmodule Conductor.Adapters.AISession.ClaudeCode.Transcript do
     end
   end
 
-  # The texts in `file` from `since` on; none when the file changed before `since`.
+  # The texts in `file` from `since` on; none when Claude Code last wrote the file before `since`.
   # sobelow_skip ["Traversal.FileModule"]
   defp texts_in(file, since, type) do
     with {:ok, %{mtime: mtime}} when mtime >= since <- File.stat(file, time: :posix),

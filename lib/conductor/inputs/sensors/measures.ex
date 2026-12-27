@@ -9,8 +9,9 @@ defmodule Conductor.Inputs.Sensors.Measures do
   reads, through the AI Session Adapter, the prompts of the TechLead chat log in the period. It keeps the prompts that `Conductor.Core.EngineerState.from/2` names as the Owner's (conductor#524). It also reads the
   page loads of the period that `Conductor.Inputs.PageLoads` keeps (conductor#611). It reads the texts that the sessions
   wrote in the period: the Card bodies and comments from the Git host, and the TechLead's replies from the chat log
-  (conductor#596). `Conductor.Core.ReplyScan.legibility/1` counts each text, and the Sensor keeps the counts, never the
-  text (`Conductor.Inputs.Sensors.Measures.Written`). It sends all this as one `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
+  (conductor#596). `Conductor.Core.ReplyScan.legibility/1` counts the sentences and the rule breaks of each text. The
+  Sensor keeps the counts, never the text (`Conductor.Inputs.Sensors.Measures.Written`). It sends all this as one
+  `MeasureInputs` Fact. It takes the time from the StateKeeper, never from the
   system: the Clock is the one reader of the time (conductor#126).
 
   With today it also sends the merges of the merge budget (conductor#537). They are the newest 100 merges of
@@ -19,9 +20,9 @@ defmodule Conductor.Inputs.Sensors.Measures do
   times. So a late read or a restart of Conductor gives the same budget.
 
   A failed read of the Git host sends no Fact of its periods, and `read/0` gives the error, so the loop reads again
-  soon (`Conductor.Inputs.PollerPass`, conductor#722). A chat log that cannot be read gives the Owner's messages and
-  the texts as not measured, so the other measures of the period still count. So does a store of page loads that does
-  not answer, for the page loads.
+  soon (`Conductor.Inputs.PollerPass`, conductor#722). When the Sensor cannot read the chat log, it
+  sends the Owner's messages and the texts as not measured. When the store of page loads does not answer, it sends the
+  page loads as not measured. So Conductor still computes the other measures of the period.
   """
 
   require Logger
@@ -38,9 +39,9 @@ defmodule Conductor.Inputs.Sensors.Measures do
   @budget_merges 100
 
   @doc """
-  Reads and sends the inputs of today and of each due period. A failed read of the statuses or the texts of a
-  period logs one line and sends nothing for that period, and the other periods still go. A failed read of the merges
-  logs one line and sends nothing. The result is then the first error. With no period, before the first Clock
+  Reads and sends the inputs of today and of each due period. When it cannot read the statuses or the texts of a
+  period, it logs one line, sends nothing for that period, and still sends the other periods. When it cannot read the
+  merges, it logs one line and sends nothing. The result is then the first error. With no period, before the first Clock
   Fact, it reads nothing: `{:error, :no_clock}`.
   """
   @spec read() :: :ok | {:error, term()}

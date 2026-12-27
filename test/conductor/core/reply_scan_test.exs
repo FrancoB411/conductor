@@ -279,7 +279,7 @@ defmodule Conductor.Core.ReplyScanTest do
         kept = Enum.filter(refused.rules, &(&1 in ["card-title", "sentence-length"]))
         assert count(text).breaks >= length(kept), text
 
-        # With no fence, the hook reads all that the measure reads, so the two agree on each text.
+        # With no fence, the hook and `legibility/1` read the same prose, so the two functions agree on each text.
         if not String.contains?(text, "```"),
           do: assert(count(text).breaks > 0 == (kept != []), text)
       end

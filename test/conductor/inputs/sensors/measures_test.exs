@@ -317,7 +317,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
     assert_received {:fact, %MeasureInputs{page_loads: :not_measured}}
   end
 
-  # conductor#596: the Fact holds the time and the two counts of each text, never the text.
+  # conductor#596: the Fact has the time and the two counts of each text, never the text.
   describe "the texts of the sessions" do
     setup do
       Mimic.stub(Fake, :merged_since, fn _since -> {:ok, []} end)
@@ -357,7 +357,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
              ]
     end
 
-    test "Exceptions: a chat log that cannot be read gives the texts as not measured" do
+    test "Exceptions: the Sensor sends the texts as not measured when it cannot read the chat log" do
       Mimic.stub(GitHost, :texts, fn _from, _to -> {:ok, [%{at: at(60), text: "Done."}]} end)
       Mimic.stub(Conductor.FakeAISession, :replies, fn _since -> {:error, :no_log} end)
 
@@ -367,7 +367,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
       assert_received {:fact, %MeasureInputs{texts: :not_measured, merges: []}}
     end
 
-    test "Exceptions: a failed read of the Git host sends no Fact and gives the error" do
+    test "Exceptions: the Sensor sends no Fact and gives the error when it cannot read the Git host" do
       Mimic.stub(GitHost, :texts, fn _from, _to -> {:error, :down} end)
 
       assert capture_log(fn -> assert Measures.read() == {:error, :down} end) =~

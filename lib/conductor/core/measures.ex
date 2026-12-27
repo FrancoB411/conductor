@@ -36,13 +36,13 @@ defmodule Conductor.Core.Measures do
   A measure with no data is `:not_measured`, never zero: a period with no merge has no wait, no build
   time, no CI rounds and no change failure rate, and a period with no CI round has no minutes per round. A chat log that
   Conductor could not read has no Owner messages, and an hour with no page load has no page load time. A period with
-  no sentence, or with texts that Conductor could not read, has no rule breaks per 100 sentences. A count stays
+  no sentence, or with texts that Conductor could not read, has no rule breaks per 100 sentences. A count is still
   a count: a period with no merge has 0 Cards merged.
 
   `hourly/2` slices the tray's window, the last 24 hours (`today/1`, conductor#619), into hours. The two counts,
   `cards_merged` and `delays`, and `page_load` cover only their hour. The others cover the Cards merged from the
-  start of the window to the end of that hour, or the sentences written in that time. So an hour with no merge breaks
-  no line, and midnight empties no chart.
+  start of the window to the end of that hour, or the sentences that the sessions wrote in that time. So a line
+  has no gap at an hour with no merge, and a chart is not empty after midnight.
   A saved period is a day or an ISO week of the Owner's time zone. It starts at the Owner's midnight
   (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at a summer-time switch
   lasts 23 or 25 hours.
@@ -79,9 +79,9 @@ defmodule Conductor.Core.Measures do
   The data of one period: its times; the merges that Gitea made in it; the first start of the Engineer of each merged
   Card; the Stops of the merged Cards; each Stop that became a Delay; the commit of each Deploy that failed or that
   a RollBack followed; and the time of each line that the Owner typed in the
-  TechLead chat (`:not_measured` when the chat log was not read); and each page load, as the start of its hour and its
-  seconds (conductor#611); and each text of the TechLead and the Engineers, as its time, its sentences and its rule
-  breaks (conductor#596). The functions keep only what falls in the period.
+  TechLead chat (`:not_measured` when Conductor could not read the chat log); and each page load, as the start of its
+  hour and its seconds (conductor#611). It also has the time, the count of sentences and the count of rule breaks of
+  each text of the TechLead and the Engineers (conductor#596). The functions keep only the data of the period.
   """
   @type inputs :: %{
           required(:from) => DateTime.t(),
@@ -116,7 +116,7 @@ defmodule Conductor.Core.Measures do
   @type day_count :: %{day: Date.t(), cards: non_neg_integer() | nil}
 
   # The Owner's target of each measure, in the units of its value: Cards per hour, seconds, a count, minutes, a share,
-  # a count per Card and a count per 100 sentences. The targets of the split measures keep the Owner's old totals
+  # a count per Card and a count per 100 sentences. The targets of the split measures add up to the Owner's old totals
   # (conductor#671): 3.5 h from Build to merge is 1 h of wait and 2.5 h of work, and 20 min of CI per Card is 3 rounds
   # of under 7 min.
   @targets [
@@ -231,9 +231,8 @@ defmodule Conductor.Core.Measures do
 
   @doc """
   The Event of the today Fact going from `saved` to `today` (conductor#582). It gives one `MeasuresChanged` when
-  `today` holds another window, other merges, other results of master on them, other Owner lines or other texts
-  than `saved`. The window moves at each new hour
-  (conductor#619), so an open page gains the new hour and rolls "Merged today" at midnight. It gives none for nil. The
+  `today` has another window, other merges, other results of master on them, other Owner lines or other texts than
+  `saved`. The window moves at each new hour (conductor#619), so an open page gains the new hour and rolls "Merged today" at midnight. It gives none for nil. The
   end of the read (`to`) changes at each read, so it gives no Event. New page loads give no Event (conductor#611).
   Each load of the Progress page records one, so an Event would make each open page load again at each read, without
   end. The page shows them at its next load.

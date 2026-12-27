@@ -22,7 +22,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
   # A recording with no token: Gitea gives only the one public repo of the org. It holds one Card and one comment, and
   # neither has a writer mark. So the recording proves the three calls and the fields of each answer, and the twin
   # proves the texts (`Twin.Contract` keeps its fields equal to the recorded ones).
-  test "Interfaces: the recorded Card and comment have no writer mark, so they give no text" do
+  test "Interfaces: the recorded Card and comment have no writer mark, so the Adapter gives no text" do
     with_gitea_stub("gitea_texts", fn ->
       assert Gitea.texts("2026-12-01T00:00:00Z") == {:ok, []}
     end)
@@ -50,9 +50,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
       assert texts() == []
     end
 
-    test "each mark at the start or the end names a writer, and the text comes without it", %{
-      card: card
-    } do
+    test "the Adapter knows the writer by a mark at the start or the end, and gives the text without it",
+         %{
+           card: card
+         } do
       Twin.file_card("guides", @tech_lead <> "A Card.", @noon)
       Twin.comment(card, "A comment." <> @engineer, "bot", @noon)
       Twin.comment(card, "Question: why?\n\n<!-- from=engineer question -->", "bot", @noon)
@@ -62,14 +63,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
       assert at == DateTime.to_unix(@noon)
     end
 
-    test "a comment of Conductor counts nowhere, also when it quotes a mark", %{card: card} do
+    test "the Adapter leaves out a comment of Conductor, also when Conductor quotes a mark", %{
+      card: card
+    } do
       Twin.comment(card, "<!-- from=conductor -->\nConductor: no.", "bot", @noon)
       Twin.comment(card, "The mark `<!-- from=engineer -->` is missing.", "bot", @noon)
       Twin.comment(card, "A review.\n\n<!-- code-review verdict=pass -->", "bot", @noon)
       assert texts() == []
     end
 
-    test "Boundaries: the start of the period counts and its end does not", %{card: card} do
+    test "Boundaries: a text of the start of the period is in the list, and a text of its end is not",
+         %{card: card} do
       for {text, at} <- [
             {"before", DateTime.add(@from, -1)},
             {"start", @from},
@@ -81,13 +85,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
       assert texts() == ["last", "start"]
     end
 
-    test "an edit in the period does not count an old text again", %{card: card} do
+    test "the Adapter leaves out an old text that a session edits in the period", %{card: card} do
       Twin.comment(card, "old" <> @engineer, "bot", DateTime.add(@from, -60))
       Twin.edit_comment(card, 1, "old, with an edit" <> @engineer, @noon)
       assert texts() == []
     end
 
-    test "Many: the comments of a second page count too", %{card: card} do
+    test "Many: the Adapter reads the comments of a second page too", %{card: card} do
       for n <- 1..51, do: Twin.comment(card, "#{n}" <> @engineer, "bot", @noon)
       assert length(texts()) == 51
     end

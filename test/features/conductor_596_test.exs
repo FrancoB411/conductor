@@ -57,7 +57,7 @@ defmodule Conductor.Features.Conductor596Test do
     Twin.comment(other, prose([long()], 50) <> @engineer, "bot", @written)
     FakeAISession.reply(prose([long(), "Card 8 waits."], 50), @written)
 
-    # The texts of two days ago count in no hour of the window.
+    # Conductor counts the texts of two days ago in no hour of the window.
     old = DateTime.add(@written, -2 * 86_400)
     Twin.file_card("conductor", @tech_lead <> prose([long()], 1), old)
     Twin.comment(card, prose([long()], 1) <> @engineer, "bot", old)
@@ -125,7 +125,7 @@ defmodule Conductor.Features.Conductor596Test do
 
   # Scenario: Conductor's own comments do not count
 
-  # A review that quotes the mark of an Engineer in its text is still a comment of Conductor.
+  # A review with the mark of an Engineer in its text is still a comment of Conductor.
   defgiven ~r/^Conductor wrote a code review comment today\z/, _, _ do
     review =
       "Conductor's code review: Fail. #{long()} The mark `<!-- from=engineer -->` is missing.\n\n" <>

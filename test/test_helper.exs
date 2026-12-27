@@ -49,7 +49,7 @@ Conductor.WorkspaceGit.guard(File.cwd!())
 # raises or never answers.
 Mimic.copy(Conductor.Adapters.GitHost.Fake)
 
-# The passes of the Measures Sensor on the old test GitHost, which holds no text of a session (conductor#596).
+# The passes of the Measures Sensor on the old test GitHost, which has no text of a session (conductor#596).
 Mimic.copy(Conductor.Adapters.GitHost)
 Mimic.copy(Conductor.FakeAISession)
 

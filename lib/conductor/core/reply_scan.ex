@@ -36,9 +36,9 @@ defmodule Conductor.Core.ReplyScan do
     names each place in the reason.
 
   **The count of the measure** (conductor#596). `legibility/1` counts the sentences of any text, and each break of
-  `card-title` and `sentence-length` in it. It runs the same functions as the Stop hook, so the hook and the measure
-  "Rule breaks per 100 sentences" have one set of rules. The hook refuses a reply for the first break. The measure
-  counts each break, and it reads the scenarios of a Card as prose too.
+  `card-title` and `sentence-length` in it, for the measure "Rule breaks per 100 sentences". It calls the same
+  functions as the Stop hook, so the code has one set of rules. The hook refuses a reply for the first break.
+  `legibility/1` counts each break, and it reads the scenarios of a Card as prose too.
 
   No other style (lists, headings, where the answer stands) counts: `reply_rules/2` says why. The hook refuses a reply once per turn: a reply written again after a
   refusal (`stop_hook_active`) goes to the Owner as it is.
@@ -165,9 +165,10 @@ defmodule Conductor.Core.ReplyScan do
   end
 
   @doc ~S"""
-  How many sentences `text` has, and how many times it breaks `card-title` or `sentence-length` (conductor#596). A
-  fence marked `gherkin` is prose here, and each other fence is code. The scan reads the scenarios after the other
-  prose. So it counts each break that the Stop hook refuses, also when a scenario names the same Card with its title.
+  How many sentences `text` has, and how many times its writer broke `card-title` or `sentence-length`
+  (conductor#596). A fence marked `gherkin` is prose here, and each other fence is code. The function reads the
+  scenarios after the other prose. So it counts each break that the Stop hook refuses, also when the writer names the
+  same Card with its title in a scenario.
 
       iex> Conductor.Core.ReplyScan.legibility("The scan is done. Card 5 is next, then card 6.")
       %{sentences: 2, breaks: 2}
@@ -333,7 +334,7 @@ defmodule Conductor.Core.ReplyScan do
     end
   end
 
-  # Each mention of a Card by its number alone, when no earlier mention named the same number with its title.
+  # Each mention of a Card by its number alone, when the writer did not name the same number with its title before.
   defp untitled_cards(prose) do
     {found, _titled} =
       @card
@@ -350,7 +351,7 @@ defmodule Conductor.Core.ReplyScan do
   defp long_sentences(prose), do: prose |> sentences() |> Enum.filter(&(words(&1) > @max_words))
 
   # Each prose sentence with a word, without its links, its URLs and the mark of a list item, a heading or a quote.
-  # Table rows never count.
+  # The function leaves out each table row.
   defp sentences(prose) do
     prose
     |> String.split("\n")

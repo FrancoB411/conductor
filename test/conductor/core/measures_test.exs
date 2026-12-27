@@ -82,7 +82,7 @@ defmodule Conductor.Core.MeasuresTest do
     delays = [delay(at(10, 15)), delay(at(14)), delay(DateTime.add(@from, -60))]
     owner_messages = for minute <- 1..6, do: at(9, minute)
     # 10 page loads of 0.1 s to 1.0 s at 9 AM, and one of yesterday that does not count.
-    # 120 sentences with 3 breaks, 80 with 5, and a text of yesterday that does not count.
+    # 120 sentences with 3 breaks, 80 with 5, and a text of yesterday, which `compute/1` leaves out.
     texts = [{at(9), 120, 3}, {at(13), 80, 5}, {DateTime.add(@from, -60), 100, 50}]
     page_loads = [{DateTime.add(@from, -3600), 9.0} | for(k <- 1..10, do: {at(9), k / 10})]
 

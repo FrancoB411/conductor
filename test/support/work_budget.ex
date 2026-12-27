@@ -18,7 +18,7 @@ defmodule ConductorWeb.WorkBudget do
   load and of the StateKeeper, from `live/2` to the end of the load. The work of the caller holds one render of the
   ended page, and no render while the test waits (conductor#730). Each one calls its target once before it counts, so
   the count holds no first load of code. It also collects the garbage of the caller and of the StateKeeper before it
-  counts, so the count holds no collection of older data (conductor#596). `over/1` names each target over its budget,
+  counts, so the count contains no collection of older data (conductor#596). `over/1` names each target over its budget,
   with its count.
 
   It lives in the boundary of ConductorWeb, as `ConductorWeb.DisplayLoads` does. It calls each Query with `apply/3`.
