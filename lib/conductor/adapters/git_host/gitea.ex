@@ -1041,9 +1041,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @doc """
   The statuses on the merge commit `commit` of the Card's repo, but those that Conductor posted (conductor#514): each
   status of a CI job of master, and each status that a script posts, such as the smoke test that `dendral infra apply`
-  posts. A cancelled job is no result, so it counts as no status: a newer commit of master cancels the CI run of an older
-  one (conductor#777). Their combined state counts them as `ci/1` counts the jobs of a pull request, and `failed`
-  names each red one by its context. `jobs` gives the result of each Gitea Actions job that ended, by its context (conductor#671).
+  posts. Gitea cancels the CI run of a commit of master at a newer commit, so a cancelled job has no result: the combined
+  state is `pending`, also when each other status passed, and `failure` when another status is red (conductor#777). With
+  no cancelled job, the state counts the statuses as `ci/1` counts the jobs of a pull request. `failed` names each red
+  status by its context, but a cancelled job. `jobs` gives the result of each Gitea Actions job that ended, by its
+  context (conductor#671).
   """
   @spec merge_statuses(String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.merge_statuses()} | {:error, term()}
@@ -1051,16 +1053,25 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     {repo, _number} = parse(card)
 
     with {:ok, statuses} <- commit_statuses(repo, commit) do
-      statuses = Enum.reject(statuses, &(own?(&1) or (red?(&1) and cancelled?(&1))))
+      {cancelled, ended} =
+        statuses |> Enum.reject(&own?/1) |> Enum.split_with(&(red?(&1) and cancelled?(&1)))
 
       {:ok,
        %{
-         ci: combined(statuses),
-         failed: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name),
-         jobs: results(statuses)
+         ci: merge_ci(combined(ended), cancelled),
+         failed: red_names(ended),
+         jobs: results(ended)
        }}
     end
   end
+
+  defp red_names(statuses),
+    do: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name)
+
+  # The combined state of a merge commit, from the state of its other statuses and its cancelled jobs `cancelled`.
+  defp merge_ci("failure", _cancelled), do: "failure"
+  defp merge_ci(_state, [_job | _more]), do: "pending"
+  defp merge_ci(state, []), do: state
 
   # The result of each Gitea Actions job of `statuses` that ended, by its context: none for a job that is pending or
   # that was cancelled.

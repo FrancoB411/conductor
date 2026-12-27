@@ -49,7 +49,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Actions do
   @doc """
   The CI result of a commit of master over the jobs `names`, and its failed jobs (conductor#777), from `states`, the state
   of each job that reported a status. A job with no status yet keeps the result pending. A cancelled job gives no result:
-  a newer commit of master cancels the run of an older one.
+  Gitea cancels the run of a commit of master at a newer commit.
 
       iex> alias Conductor.Adapters.GitHost.Gitea.Actions
       iex> names = ["PR QA / laws (push)", "PR QA / suite (push)"]
