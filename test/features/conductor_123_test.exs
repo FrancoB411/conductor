@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor123Test do
   # dendral/conductor#123: Conductor finds the Board once and keeps its ids, through the real Gitea Adapter and the
-  # Gitea twin. Not async: the test names the Gitea module as the GitHost Adapter in the app's config, the StateKeeper is
-  # a named process, and the kept ids are one store (Conductor.KeptBoardIds).
+  # Gitea twin. Not async: the test names the Gitea module as the GitHost Adapter in the app's config, the StateKeeper
+  # is a named process, and the kept ids are one store (Conductor.KeptBoardIds).
   use Cabbage.Feature, async: false, file: "conductor-123.feature"
 
   alias Conductor.Adapters.GitHost.Gitea

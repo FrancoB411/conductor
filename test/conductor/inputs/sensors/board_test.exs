@@ -34,7 +34,8 @@ defmodule Conductor.Inputs.Sensors.BoardTest do
     assert StateKeeperReads.facts(card).column == "Done"
   end
 
-  # dendral/conductor#123: "A move of the Owner reaches the StateKeeper at the next tick", with the kept ids of the Board.
+  # dendral/conductor#123: "A move of the Owner reaches the StateKeeper at the next tick", with the kept ids of the
+  # Board.
   test "Many: each move of the Owner reaches the StateKeeper at the next tick, with one search for the Board",
        %{card: card} do
     for column <- ["Review", "Build", "Draft", "Build", "Done"] do

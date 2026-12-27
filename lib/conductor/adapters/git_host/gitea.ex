@@ -39,7 +39,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   Every Gitea link that Conductor writes names the public url of Gitea, so the Owner opens it from any device
   (conductor#505). Each request names the public host, so Gitea writes the links of its answer with it
-  (`public_host/0`). `card_link/1` and the address of a milestone also start with the public url.
+  (`Conductor.Adapters.GitHost.Gitea.Settings.public_host/0`). `card_link/1` and the address of a milestone also start with the public url.
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`):
 
@@ -56,6 +56,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   """
 
   @behaviour Conductor.Adapters.GitHost
+
+  import Conductor.Adapters.GitHost.Gitea.Settings,
+    only: [setting: 1, page: 1, public_host: 0, path_part: 1]
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea.Actions
@@ -283,13 +286,13 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   nothing for a Card in no column of the project, and sends no move for a Card in that column already.
   """
   @spec move(String.t(), String.t()) :: :ok | {:error, term()}
-  def move(card, title) do
-    on_board(fn board ->
-      with {:ok, to} <- column_titled(board, title),
-           {:ok, from, issue} <- in_board(board, card) do
-        if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to)
-      end
-    end)
+  def move(card, title), do: on_board(&move_on(&1, card, title))
+
+  defp move_on(board, card, title) do
+    with {:ok, to} <- column_titled(board, title),
+         {:ok, from, issue} <- in_board(board, card) do
+      if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to)
+    end
   end
 
   @impl true
@@ -396,7 +399,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @spec milestone(String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.milestone()} | {:error, term()}
   def milestone(repo, title) do
-    name = URI.encode(title, &URI.char_unreserved?/1)
+    name = path_part(title)
 
     with {:ok, found} <- get("/api/v1/repos/#{setting(:org)}/#{repo}/milestones/#{name}", []),
          do:
@@ -836,7 +839,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # Gitea gives a file's text in base64, with a line end after each 60 signs.
   defp decode(content), do: content |> String.replace(~r/\s/, "") |> Base.decode64!()
 
-  # The answer of `fun` for the Board, with the kept ids of the Board, or with the ids of a new search when none are kept.
+  # The answer of `fun` for the Board, with its kept ids, or with the ids of a new search when none are kept.
   defp on_board(fun) do
     case BoardIds.kept(projects_path(), setting(:project), board_ids_secs()) do
       nil -> with {:ok, board} <- find_board(), do: on_found(board, fun)
@@ -1254,14 +1257,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # The address of a page of Gitea that `path` names, such as `/<org>/<repo>/milestone/<n>`: the public url completes
-  # it, so the Owner opens it from any device (conductor#505).
-  defp page(path), do: public_url() |> URI.merge(path) |> URI.to_string()
-
-  # The address that the Owner opens Gitea at: `public_url` of config, or `url` when config names none, as on a
-  # machine that reaches Gitea at one address.
-  defp public_url, do: setting(:public_url) || setting(:url)
-
   # The newest commit of master when the open pull request lacks it (conductor#49), or nil. Gitea stores the pull
   # request's `merge_base` some time after a push or an update, so a stored `merge_base` that is not the newest
   # commit of the base branch (`base.sha`) can be old (conductor#495). Then Gitea's compare API counts the commits of
@@ -1639,21 +1634,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     |> Req.merge(setting(:req_options) || [])
   end
 
-  # The public host of Gitea and its scheme, for each request (conductor#505). Conductor calls Gitea at `url`, which
-  # opens only on the workstation. Gitea, with `PUBLIC_URL_DETECTION=auto`, builds each link of its answer from the
-  # request's `Host` and `X-Forwarded-Proto`. So each link, such as `html_url`, names the public host. With no public
-  # url in config, the request has no such header.
-  defp public_host do
-    case setting(:public_url) do
-      nil ->
-        []
-
-      url ->
-        %URI{scheme: scheme, authority: authority} = URI.parse(url)
-        [{"host", authority}, {"x-forwarded-proto", scheme}]
-    end
-  end
-
   defp page_size, do: setting(:page_size) || @limit
 
   defp why(response), do: "Gitea answered #{response.status}: #{inspect(response.body)}"
@@ -1662,6 +1642,4 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     [repo, number] = String.split(card, "#", parts: 2)
     {repo, String.to_integer(number)}
   end
-
-  defp setting(key), do: Application.get_env(:conductor, __MODULE__, [])[key]
 end
