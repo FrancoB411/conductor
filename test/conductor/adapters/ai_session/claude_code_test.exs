@@ -963,8 +963,10 @@ defmodule Conductor.Adapters.AISession.ClaudeCodeTest do
     # conductor#94: Conductor reads the TechLead chat log from the transcripts of Conductor's own user, for the folder
     # `tech-lead` of the Engineer folder. The Engineer folder of this test is new, so Claude Code holds no transcript
     # of it. The transcript test reads the lines of a real transcript.
-    test "the prompts come from the TechLead's folder, and a folder with no transcript gives none" do
+    # The replies come from the same folder (conductor#596).
+    test "the prompts and the replies come from the TechLead's folder, and a folder with no transcript gives none" do
       assert ClaudeCode.prompts(0) == {:ok, []}
+      assert ClaudeCode.replies(0) == {:ok, []}
     end
   end
 
