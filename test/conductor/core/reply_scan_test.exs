@@ -153,7 +153,7 @@ defmodule Conductor.Core.ReplyScanTest do
       end
     end
 
-    test "the reason names each place in which data acts, once (conductor#786)" do
+    test "the hook names each place in which data acts, once (conductor#786)" do
       reply = "The Card waits in Review.\nThe file holds a list.\nThe Card waits again."
       %{reason: reason, rules: rules} = ReplyScan.stop(reply, :tech_lead, @paths, [])
       assert rules == ["data-acts"]

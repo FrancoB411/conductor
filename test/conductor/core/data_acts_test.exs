@@ -1,6 +1,6 @@
 defmodule Conductor.Core.DataActsTest do
-  # conductor#786: the places of a text in which data acts. The sample holds 40 sentences of the kind that the TechLead
-  # writes: in the first 20 data acts, in the other 20 it does not.
+  # conductor#786: the places of a text in which data acts. The sample contains 40 sentences of the kind that the
+  # TechLead writes: in the first 20 data acts, in the other 20 it does not.
   use ExUnit.Case, async: true
 
   alias Conductor.Core.DataActs
@@ -30,7 +30,7 @@ defmodule Conductor.Core.DataActsTest do
     "The message says so (the note takes one line)."
   ]
 
-  # The last sentence is a known wrong hit: the module acts, and the file stands at the end of its description.
+  # The last sentence is a known wrong hit: the module acts, and "that reads the file" describes it.
   @data_does_not_act [
     "The Command update_branch changed the Card.",
     "The Card contains a Story.",
@@ -45,8 +45,8 @@ defmodule Conductor.Core.DataActsTest do
     "The StateKeeper holds one row for each Card.",
     "Conductor moves the Card into Review.",
     "The TechLead says that the Card is ready.",
-    "The Card, says Franco, is ready.",
-    "Franco read the comment. Conductor goes on.",
+    "The Card, says the Owner, is ready.",
+    "The Owner read the comment. Conductor goes on.",
     "The profile holds.",
     "The Cards of this milestone are done.",
     "The worker runs the job and stops.",
@@ -75,8 +75,8 @@ defmodule Conductor.Core.DataActsTest do
     for text <- [
           "Run this:\n```\nThe Card waits\n```",
           "I read `the Card waits` in the log.",
-          ~s(Franco wrote "the Card waits" today.),
-          "Franco wrote “the Card waits” today.",
+          ~s(The Owner wrote "the Card waits" today.),
+          "The Owner wrote “the Card waits” today.",
           "Write 'the Card contains', never 'the Card holds'.",
           "[card 5: The Card waits in Review](https://git.dendral.net/x) is done.",
           "The file `a.ex` holds.",
@@ -87,7 +87,7 @@ defmodule Conductor.Core.DataActsTest do
     end
   end
 
-  test "an apostrophe opens no quoted text" do
+  test "an apostrophe is no quotation mark" do
     assert DataActs.find("The Owner's Card waits on the Engineers' answer.") ==
              [{"Owner's Card waits", 1}]
   end

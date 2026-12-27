@@ -32,8 +32,8 @@ defmodule Conductor.Core.ReplyScan do
   - `sentence-length` (conductor#540): a prose sentence of more than 25 words, the limit of the communication guide.
     A table row, a link and a bare URL never count. A line break ends a sentence, so each list item and each heading
     is a sentence of its own.
-  - `data-acts` (conductor#786): a place in which data acts, as `Conductor.Core.DataActs` finds it. The reason names
-    each place.
+  - `data-acts` (conductor#786): a place in which data acts, as `Conductor.Core.DataActs` finds it. The hook
+    names each place in the reason.
 
   No other style (lists, headings, where the answer stands) counts: `reply_rules/2` says why. The hook refuses a reply once per turn: a reply written again after a
   refusal (`stop_hook_active`) goes to the Owner as it is.
@@ -192,7 +192,7 @@ defmodule Conductor.Core.ReplyScan do
     "sentence-length" =>
       "the reply has a prose sentence of more than #{@max_words} words. Split it into sentences of at most #{@max_words} words.",
     "data-acts" =>
-      "the reply says that data acts. Code and people act. Data contains, is or has. Name the code or the person that acts."
+      "data acts in the reply. Code and people act. Data contains, is or has. Name the code or the person that acts."
   }
 
   # Each rule that `reply` breaks, with its line of the reason: the rule `checked` can have more than one line.
@@ -205,7 +205,7 @@ defmodule Conductor.Core.ReplyScan do
 
   defp rule_lines(_role, _reply, _allowed, _files), do: []
 
-  # The words found, in quotation marks: each place of a rule that names more than one.
+  # The words found, in quotation marks: one text, or a list of them.
   defp quoted(found), do: found |> List.wrap() |> Enum.map_join(", ", &~s("#{shown(&1)}"))
 
   defp shown(found), do: found |> Redact.redact() |> String.slice(0, 80)
@@ -342,7 +342,7 @@ defmodule Conductor.Core.ReplyScan do
   # The words of `sentence`: each part between spaces with a letter or a digit, so a dash or a list mark is no word.
   defp words(sentence), do: sentence |> String.split() |> Enum.count(&(&1 =~ ~r/[\p{L}\p{N}]/u))
 
-  # Each place in which data acts, once: the hook refuses a reply once per turn, so the reason names them all.
+  # Each place in which data acts, once: the hook refuses a reply once per turn, so it names them all at once.
   defp data_acts(reply) do
     case DataActs.find(reply) do
       [] -> nil

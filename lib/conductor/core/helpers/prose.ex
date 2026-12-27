@@ -5,8 +5,9 @@ defmodule Conductor.Core.Helpers.Prose do
   """
 
   @doc ~S"""
-  The prose of `text`, without its fenced code blocks and inline code; and the lines inside the fences. Each line of a
-  fenced block leaves an empty line in the prose, so a line of the prose has the same number as in `text`.
+  The prose of `text`, without its fenced code blocks and inline code; and the lines inside the fences. The function
+  puts an empty line in the place of each line of a fenced block, so a line of the prose has the same number as in
+  `text`. When a fence has no end, each line after it is code.
 
       iex> Conductor.Core.Helpers.Prose.split("Run `x` now:\n```\nmix test\n```\nDone.")
       {"Run  now:\n\n\n\nDone.", ["mix test"]}
@@ -20,7 +21,7 @@ defmodule Conductor.Core.Helpers.Prose do
     {String.replace(prose, ~r/`[^`\n]*`/, ""), Enum.reverse(code)}
   end
 
-  # Puts one line into the prose or the code, both newest first. A fence line opens or closes a block.
+  # Puts one line into the prose or the code, both newest first. A fence line is the start or the end of a block.
   defp put_line(line, {prose, code, in_fence}) do
     cond do
       line =~ ~r/^\s*(```|~~~)/ -> {["" | prose], code, not in_fence}

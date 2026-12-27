@@ -1,23 +1,24 @@
 defmodule Conductor.Core.DataActs do
   @moduledoc """
   Finds each place of a text in which data acts, such as "the Card waits" (conductor#786), as a pure function. Code and
-  people act; data contains, is or has. A sentence that gives an action to data hides who or what really acts.
+  people act; data contains, is or has. In such a sentence, a reader cannot see who or what really acts.
 
   A place is a word of `@data` right before a word of `@actions`, with one space between them. When `of`, `in` or `for`
-  comes before the data in the same clause, the place does not count: in "the Engineer of the Card waits", the Engineer
-  waits. A clause ends at a punctuation mark or at the end of the line.
+  comes before the data in the same clause, the module skips the place: in "the Engineer of the Card waits", the Engineer
+  waits. The end of a clause is a punctuation mark or the end of the line.
 
-  Code, text in quotation marks and links never count: a quote is the words of someone else, and a link often contains
-  the title of a Card.
+  The module skips code, text in quotation marks and links: a quote is the words of someone else, and a link often
+  contains the title of a Card.
 
-  Two word lists give the same answer each time, and the Owner can read them. They miss each word that is not on them.
+  With two word lists, the module gives the same answer each time, and the Owner can read the lists. The module misses
+  each word that is not on them.
   """
 
   alias Conductor.Core.Helpers.Prose
 
   @data ~w(Card file table row comment list setting guide text line label branch commit folder message note)
 
-  # "runs" is left out: most of its places are a plural noun, as in "after 1,000 Card runs".
+  # Never add "runs": in most of its places it is a plural noun, as in "after 1,000 Card runs".
   @actions ~w(holds keeps waits says knows wants gets gives takes goes moves starts stops leaves stays)
 
   # The place, with the one word before it, so that the reader finds it: "The Card waits".
@@ -26,7 +27,7 @@ defmodule Conductor.Core.DataActs do
            "u"
          )
 
-  # A quoted text, in double, curly or single quotation marks; a link; and a bare URL. An apostrophe opens no quote.
+  # A text in double, curly or single quotation marks; a link; and a bare URL. An apostrophe is no quotation mark.
   @skipped ~r/"[^"\n]*"|“[^”\n]*”|(?<![\p{L}\p{N}])'[^'\n]+'(?![\p{L}\p{N}])|!?\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/\S+/u
 
   @clause_end ~r/[.,;:!?)|—–](?=\s)|\(/u
