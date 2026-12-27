@@ -579,9 +579,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @impl true
   @doc """
   The Card bodies and the comments that the TechLead or an Engineer wrote, updated from `since` on (conductor#596). Its
-  spec is the callback's. One search gives the org's Cards. One list of the comments of each repo that keeps issues gives
-  those on Cards and on pull requests. All sessions write with one account, so only the writer mark names the writer. The
-  time of a text is Gitea's `created_at`.
+  spec is the callback's. Gitea gives the org's Cards in one search, and the comments on the Cards and the pull
+  requests of each repo in one list. All sessions write with one account, so this function knows the writer by the
+  writer mark only. The time of a text is Gitea's `created_at`.
   """
   def texts(since) do
     org = setting(:org)

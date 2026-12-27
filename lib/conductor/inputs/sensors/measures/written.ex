@@ -32,10 +32,10 @@ defmodule Conductor.Inputs.Sensors.Measures.Written do
   @doc """
   The time, the sentences and the rule breaks of each text that the TechLead or an Engineer wrote from `from` (included)
   to `to` (excluded): the texts of the Git host and the replies of the TechLead. A failed read of the Git host is an
-  error. With no replies the count would miss a writer, so a chat log that cannot be read gives `:not_measured`.
+  error. When Conductor cannot read the chat log, it cannot count the TechLead, so this function gives `:not_measured`.
 
-  The counts go oldest first, whatever the order of the Git host: a new order of the same texts is no change of the Fact
-  (`Conductor.Core.Measures.changed/2`).
+  This function sorts the counts oldest first, whatever the order of the Git host. So a new order of the same texts is
+  no change of the Fact (`Conductor.Core.Measures.changed/2`).
   """
   @spec texts(DateTime.t(), DateTime.t()) ::
           {:ok, [Measures.text()] | :not_measured} | {:error, term()}

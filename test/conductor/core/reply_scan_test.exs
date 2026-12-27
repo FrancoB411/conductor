@@ -250,6 +250,20 @@ defmodule Conductor.Core.ReplyScanTest do
       assert count("```gherkin\nThen `#{words(40)}` runs\n```") == %{sentences: 1, breaks: 0}
     end
 
+    # The hook and the measure can differ only when the code defines a rule twice.
+    test "lib/ defines each of the two rules in one place" do
+      code = Enum.map_join(Path.wildcard("lib/**/*.ex"), "\n", &File.read!/1)
+
+      for definition <- [
+            ~s({"card-title", ),
+            ~s({"sentence-length", ),
+            "defp untitled_cards(",
+            "defp long_sentences(",
+            "@max_words 25"
+          ],
+          do: assert(length(String.split(code, definition)) == 2, definition)
+    end
+
     property "each break of the two rules that the Stop hook refuses is a break of the count" do
       line =
         one_of([

@@ -486,8 +486,9 @@ defmodule Conductor.Adapters.GitHost do
   @doc """
   Each Card body and each comment of the org that the TechLead or an Engineer wrote, and that the Git host updated from
   `since` on, an RFC 3339 time (conductor#596). A text written earlier and updated later is in the list too: `texts/2`
-  keeps those written in its period. The text is the one that stands now. The writer mark `from=tech-lead` or `from=engineer` at its start or its
-  end names the writer. A text with no such mark, such as a comment of Conductor, is left out.
+  keeps those written in its period. The text is the one that stands now. The Adapter knows the writer by the writer
+  mark `from=tech-lead` or `from=engineer` at the start or the end of the text. It leaves out a text with no such mark,
+  such as a comment of Conductor.
   """
   @callback texts(since :: String.t()) :: {:ok, [written()]} | {:error, term()}
   @optional_callbacks texts: 1
@@ -607,8 +608,8 @@ defmodule Conductor.Adapters.GitHost do
 
   @doc """
   Each Card body and comment that the TechLead or an Engineer wrote from `from` (included) to `to` (excluded)
-  (conductor#596). A text counts at the time of its writing, which no later edit changes. So a move or a comment on an
-  old Card does not count the body of that Card again.
+  (conductor#596). The time of a text is the time of its writing, and the Git host changes it at no later edit. So
+  Conductor does not count the body of an old Card again after a move or a comment.
   """
   @spec texts(DateTime.t(), DateTime.t()) :: {:ok, [written()]} | {:error, term()}
   def texts(from, to) do

@@ -171,7 +171,7 @@ read a record for the why.
 | A new copy that crashes after the hand-over | [RollBack in the old copy](20261205201009-rollback-in-the-old-copy.md) | [0028](0028-blue-green-deploy.md) |
 | The jobs of a Done Card | [Done Card jobs go](20261205042153-done-card-jobs-go.md) |  |
 | The Performance measures and the merge history | [Each chart names one cause](20261222051214-each-chart-names-one-cause.md) | [The tray charts the last 24 hours](20261220152655-the-tray-charts-the-last-24-hours.md), [Today's measures on read](20261219180010-todays-measures-on-read.md), [Measures from recorded data](20261207190000-measures-from-recorded-data.md), [0026](0026-record-stops-before-checks.md) |
-| The measure of legibility | [It counts two rules of the Stop hook](20261227182249-the-measure-of-legibility-counts-two-rules-of-the-stop-hook.md) |  |
+| The measure of legibility | [Conductor counts the breaks of two rules of the Stop hook](20261227182249-conductor-measures-legibility-with-two-rules-of-the-stop-hook.md) |  |
 | The tile "Cards done per day" | [The saved measures, in the chart of the other tiles](20261224040245-the-cards-of-each-day-come-from-the-saved-measures.md) |  |
 | The merge budget and the green time | [The merge budget reads Gitea](20261220044155-the-merge-budget-reads-gitea.md) | [Measures from recorded data](20261207190000-measures-from-recorded-data.md) |
 | The speed checks: the work budget in CI and the page load time | [Count work in CI, time real loads](20261220063609-speed-checks-count-work-and-time-real-loads.md) |  |

@@ -168,13 +168,13 @@ defmodule ConductorWeb.ProgressMeasures do
           "Cards and comments.",
       scale: 10,
       red: [
-        "A sentence has more than 25 words.",
-        "A text names a Card by its number, without its title."
+        "A writer writes a sentence of more than 25 words.",
+        "A writer names a Card by its number, without its title."
       ],
       next: "owner_messages_per_card",
       caveat:
-        "It counts two exact rules only. A text can keep both rules and still be hard to read. " <>
-          "It counts the chat replies of the TechLead, not those of an Engineer."
+        "Conductor counts the breaks of two exact rules only. A writer can keep both rules and still write a text " <>
+          "that is hard to read. Conductor counts the chat replies of the TechLead, not those of an Engineer."
     }
   }
 

@@ -167,7 +167,7 @@ defmodule Conductor.Core.ReplyScan do
   @doc ~S"""
   How many sentences `text` has, and how many times it breaks `card-title` or `sentence-length` (conductor#596). A
   fence marked `gherkin` is prose here, and each other fence is code. The scan reads the scenarios after the other
-  prose, so a title in a scenario hides no break that the Stop hook refuses.
+  prose. So it counts each break that the Stop hook refuses, also when a scenario names the same Card with its title.
 
       iex> Conductor.Core.ReplyScan.legibility("The scan is done. Card 5 is next, then card 6.")
       %{sentences: 2, breaks: 2}
