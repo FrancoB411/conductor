@@ -115,8 +115,8 @@ defmodule Conductor.Features.Conductor491Test do
   defgiven ~r/^a Card on no column of the Board\z/, _, %{conn: conn} do
     clock_fact(@merged_at)
 
-    # put_in_draft reads the text of the Card (conductor#433), so the Card lives on the Gitea twin, which holds a Card
-    # on no board.
+    # put_in_draft reads the text of the Card (conductor#433), so the step files the Card on the Gitea twin, which can
+    # keep a Card on no board.
     Twin.new_org()
     BoardActions.use_git_host(Gitea)
     card = Twin.add_card()

@@ -9,9 +9,9 @@ defmodule Conductor.Commands.PutInDraft do
   the job with its reason, as a second try gives the same answer: the Owner moves a Card on the Board.
 
   Before the add, it reads the text of the Card and refuses a Card that breaks a rule of `Conductor.Core.CardSpec`
-  (conductor#433), so `SpecValid` does not stop the Card for that text after the Owner starts it. The Action log names
-  each broken rule. The TechLead fixes the text and sends the Command again. The Command reads the text from the
-  GitHost, as Conductor can have no Fact, or an old one, of a Card on no board.
+  (conductor#433). So `SpecValid` does not stop the Card for that text after the Owner starts it. ObanUniqueJob writes
+  each broken rule into the Action log. The TechLead fixes the text and sends the Command again. The Command reads the
+  text from the GitHost, as Conductor can have no Fact, or an old one, of a Card on no board.
 
   It asks the Authorizer first; only the system Scope, the Owner and the TechLead may put a Card in Draft.
   """

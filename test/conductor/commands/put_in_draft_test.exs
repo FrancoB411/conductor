@@ -1,7 +1,8 @@
 defmodule Conductor.Commands.PutInDraftTest do
   @moduledoc """
   PutInDraft stops its job with the reason when the GitHost refuses the Card for good, and gives any other error so Oban
-  tries again (conductor#311). It refuses a Card whose text breaks a rule of the Card spec (conductor#433). It runs the real Gitea Adapter through the Gitea twin.
+  tries again (conductor#311). It refuses a Card whose text breaks a rule of the Card spec (conductor#433). The tests
+  run the real Gitea Adapter through the Gitea twin.
   """
 
   # Not async: the tests name the Gitea module as the GitHost Adapter in the app's config.

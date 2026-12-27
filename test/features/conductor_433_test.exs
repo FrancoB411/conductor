@@ -68,7 +68,7 @@ defmodule Conductor.Features.Conductor433Test do
   end
 
   # Success Criteria, Many: the TechLead reads each broken rule, up to a Card with every section missing.
-  test "the Action log shows each broken rule of a Card", %{tech_lead: tech_lead} do
+  test "the TechLead reads each broken rule of a Card in the Action log", %{tech_lead: tech_lead} do
     two = CardText.valid(drop: "Out of Scope", put: %{"Audit" => "- **Gaps:** None."})
     card = card_off_board(two)
     put_in_draft(tech_lead, card)

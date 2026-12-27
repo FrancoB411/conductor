@@ -195,8 +195,8 @@ defmodule Conductor.Runtime.ObanUniqueJobTest do
            ]
   end
 
-  # Unit (conductor#433): a reason of 400 characters stays whole, and a longer one is cut there.
-  test "the Action log keeps the first 400 characters of a reason", %{card: card} do
+  # Unit (conductor#433): ObanUniqueJob keeps a reason of 400 characters whole, and cuts a longer one there.
+  test "ObanUniqueJob logs the first 400 characters of a reason", %{card: card} do
     :ok = APIRequests.clock_fact()
     job = %{"command" => "start_engineer", "card" => card, "fingerprint" => "#{card}:long"}
 

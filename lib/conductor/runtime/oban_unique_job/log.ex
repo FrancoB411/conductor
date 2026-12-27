@@ -27,8 +27,8 @@ defmodule Conductor.Runtime.ObanUniqueJob.Log do
   # The Reason of a job that an older release kept, before jobs carried their Reason.
   @no_reason "No reason: the job is older than conductor#59."
 
-  # The longest reason in a result, in characters. A Card with no required section at all breaks each section rule, and
-  # those rules together have under 300 characters (conductor#433).
+  # The longest reason in a result, in characters. For a Card with no required section, PutInDraft names each section
+  # rule, and that reason has under 300 characters (conductor#433).
   @longest 400
 
   @doc """

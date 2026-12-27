@@ -109,7 +109,7 @@ defmodule Conductor.Features.Conductor311Test do
   end
 
   # Scenario: The TechLead puts a new Card in Draft. put_in_draft reads the text of the Card (conductor#433), so the
-  # Card lives on the Gitea twin, which holds a Card on no board.
+  # step files the Card on the Gitea twin, which can keep a Card on no board.
 
   defgiven ~r/^a Card that is on no board\z/, _, _ do
     Twin.new_org()
