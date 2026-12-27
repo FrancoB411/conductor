@@ -250,7 +250,7 @@ defmodule Conductor.Core.ReplyScanTest do
       assert count("```gherkin\nThen `#{words(40)}` runs\n```") == %{sentences: 1, breaks: 0}
     end
 
-    # The hook and the measure can differ only when the code defines a rule twice.
+    # The hook and `legibility/1` can differ only when the code defines a rule twice.
     test "lib/ defines each of the two rules in one place" do
       code = Enum.map_join(Path.wildcard("lib/**/*.ex"), "\n", &File.read!/1)
 

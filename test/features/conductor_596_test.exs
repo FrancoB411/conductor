@@ -160,7 +160,7 @@ defmodule Conductor.Features.Conductor596Test do
   defp prose(breaks, count),
     do: Enum.join(breaks ++ List.duplicate("The scan is done.", count - length(breaks)), " ")
 
-  # A sentence of 26 words, one more than the guide allows.
+  # A sentence of 26 words, one more than the limit of the guide.
   defp long, do: String.capitalize(words(26)) <> "."
 
   defp words(count), do: Enum.map_join(1..count, " ", &"word#{&1}")

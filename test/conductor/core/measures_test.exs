@@ -1,6 +1,6 @@
 defmodule Conductor.Core.MeasuresTest do
   # dendral/conductor#94, conductor#581, conductor#611, conductor#671, conductor#596: each of the ten measures has the
-  # value that a hand count of the same data gives, a measure with no data is not measured, never zero, and each hour of
+  # value of a hand count of the same data, a measure with no data is not measured, never zero, and each hour of
   # today is the measures of its hour.
   use ExUnit.Case, async: true
   use ExUnitProperties

@@ -19,9 +19,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.TextsTest do
   @tech_lead "<!-- from=tech-lead -->\n"
   @engineer "\n\n<!-- from=engineer -->"
 
-  # A recording with no token: Gitea gives only the one public repo of the org. It holds one Card and one comment, and
-  # neither has a writer mark. So the recording proves the three calls and the fields of each answer, and the twin
-  # proves the texts (`Twin.Contract` keeps its fields equal to the recorded ones).
+  # A recording with no token: Gitea gives only the one public repo of the org. It contains one Card and one comment,
+  # and neither has a writer mark. So this test checks the three calls and the fields of each answer against the
+  # recording. The tests on the twin check the texts, and `Twin.Contract` compares the twin's fields with the
+  # recorded ones.
   test "Interfaces: the recorded Card and comment have no writer mark, so the Adapter gives no text" do
     with_gitea_stub("gitea_texts", fn ->
       assert Gitea.texts("2026-12-01T00:00:00Z") == {:ok, []}

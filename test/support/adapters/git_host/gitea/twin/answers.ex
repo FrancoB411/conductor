@@ -1087,8 +1087,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
     end
   end
 
-  # Gitea lists the comments of each issue of a repo in one list, the oldest first (conductor#596). `since` keeps those
-  # that an account wrote or edited from that time on.
+  # Gitea lists the comments of each issue of a repo in one list, the oldest first (conductor#596). It gives only
+  # those that an account wrote or edited from `since` on.
   defp repo_answer(state, :repo_comments, _repo, r, params) do
     {:ok, since, _offset} = DateTime.from_iso8601(params["since"])
 

@@ -40,9 +40,9 @@ defmodule Conductor.Core.Measures do
   a count: a period with no merge has 0 Cards merged.
 
   `hourly/2` slices the tray's window, the last 24 hours (`today/1`, conductor#619), into hours. The two counts,
-  `cards_merged` and `delays`, and `page_load` cover only their hour. The others cover the Cards merged from the
-  start of the window to the end of that hour, or the sentences that the sessions wrote in that time. So a line
-  has no gap at an hour with no merge, and a chart is not empty after midnight.
+  `cards_merged` and `delays`, and `page_load` cover only their hour. `hourly/2` computes the others from the Cards
+  merged from the start of the window to the end of that hour, or the sentences that the sessions wrote in that
+  time. So a line has no gap at an hour with no merge, and a chart is not empty after midnight.
   A saved period is a day or an ISO week of the Owner's time zone. It starts at the Owner's midnight
   (`Conductor.Core.OwnerTime.start_of_day/1`), and its `from` and `to` stay UTC times. A day at a summer-time switch
   lasts 23 or 25 hours.

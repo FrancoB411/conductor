@@ -111,8 +111,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   # The fields of the search of the org's Cards that the Gitea Adapter reads (`merged_since/1`, conductor#537).
   @card_search [["number"], ["repository", "full_name"], ["labels"]]
 
-  # The fields of the same search that `texts/1` reads (conductor#596). The recording of `merged_since/1` leaves them
-  # out.
+  # The fields of the same search that `texts/1` reads (conductor#596). The recording of `merged_since/1` does
+  # not contain them.
   @text_search [["body"], ["created_at"]]
 
   # The fields of a `label` item of a timeline that the Gitea Adapter reads (`pull_request/1`, conductor#759).

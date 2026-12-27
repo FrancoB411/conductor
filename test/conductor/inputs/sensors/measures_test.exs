@@ -342,7 +342,7 @@ defmodule Conductor.Inputs.Sensors.MeasuresTest do
       since = DateTime.to_unix(@from)
 
       Mimic.stub(Conductor.FakeAISession, :replies, fn ^since ->
-        # A reply after the end of the day counts in the next day.
+        # The Sensor counts a reply after the end of the day in the next day.
         {:ok, [%{at: at(120), text: "Done."}, %{at: DateTime.to_unix(@to), text: "Tomorrow."}]}
       end)
 
