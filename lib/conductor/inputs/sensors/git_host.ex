@@ -11,7 +11,8 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   which it sends as an approval marker Fact (conductor#543), and the comments with a marker that Conductor did not
   sign, which it sends as an unsigned comments Fact (conductor#760), then its pull request, its CI result
   and the files it changes, which it sends as a `PullRequest` Fact, after the checks that master requires of it and
-  those that reported on its newest commit, as a `RequiredChecks` Fact (conductor#122). The Comments of the Owner and the TechLead on the Card and its pull
+  those that reported on its newest commit, as a `RequiredChecks` Fact (conductor#122). For a green branch that lacks a
+  commit of master, it also reads what master gained (`GitHost.NewerMasterReader`, conductor#777). The Comments of the Owner and the TechLead on the Card and its pull
   request, which it sends as a `Comments` Fact (conductor#57), come before the text, the review and the pull request: so
   no walk merges a green pull request ahead of a Comment of the same read (conductor#696). The text and the review come first, so the StateKeeper knows the Card's label
   and its review before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
@@ -26,6 +27,7 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   alias Conductor.Core.Facts.Card
   alias Conductor.Inputs.Sensors.GitHost.DependencyReader
   alias Conductor.Inputs.Sensors.GitHost.MarkerReader
+  alias Conductor.Inputs.Sensors.GitHost.NewerMasterReader
   alias Conductor.Inputs.Sensors.GitHost.PullRequestReader
   alias Conductor.Runtime.StateKeeper
 
@@ -60,7 +62,7 @@ defmodule Conductor.Inputs.Sensors.GitHost do
 
     :ok = read_markers(card, text.body, timeline)
     if required, do: :ok = StateKeeper.update(required)
-    StateKeeper.update(pull_request)
+    StateKeeper.update(NewerMasterReader.read(pull_request))
   end
 
   # The open Cards that `card` waits on, each with its column and the time it entered it (conductor#122).

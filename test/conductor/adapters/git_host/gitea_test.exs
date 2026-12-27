@@ -299,13 +299,43 @@ defmodule Conductor.Adapters.GitHost.GiteaTest do
 
     assert {:ok, read} = Route.cassette(fn -> Gitea.merge_statuses("conductor#1", "c1") end)
     assert read.ci == "failure"
-    assert "smoke" in read.failed
+
+    # A cancelled job has no result (conductor#777).
+    assert read.failed == ["PR QA / laws (push)", "smoke"]
 
     assert read.jobs == %{
              "PR QA / laws (push)" => :failed,
              "PR QA / suite (push)" => :passed,
              "PR QA / law-mutants (push)" => :passed
            }
+  end
+
+  # Gitea cancels the CI run of a commit of master at a newer commit (conductor#777). A cancelled job has no result, so
+  # the Check Shipped gives no verdict on the jobs that are left. A stub stands in for Gitea, as above.
+  test "a cancelled job keeps the state of a merge commit pending, unless another status is red" do
+    for {others, ci, failed} <- [
+          {[], "pending", []},
+          {[{"PR QA / laws (push)", "success"}], "pending", []},
+          {[{"PR QA / laws (push)", "pending"}], "pending", []},
+          {[{"PR QA / laws (push)", "success"}, {"smoke", "failure"}], "failure", ["smoke"]}
+        ] do
+      statuses =
+        for {context, state, description} <- [
+              {"PR QA / suite (push)", "failure", "Canceled after 3s"}
+              | for({context, state} <- others, do: {context, state, ""})
+            ],
+            do: %{
+              "context" => context,
+              "status" => state,
+              "description" => description,
+              "target_url" => "/dendral/conductor/actions/runs/7/jobs/1"
+            }
+
+      Test.stub(Gitea, &Test.json(&1, %{"statuses" => statuses}))
+
+      assert {:ok, %{ci: ^ci, failed: ^failed}} =
+               Route.cassette(fn -> Gitea.merge_statuses("conductor#1", "c1") end)
+    end
   end
 
   test "reads the column of a Card from the columns of the Conductor project" do

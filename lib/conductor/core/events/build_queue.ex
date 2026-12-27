@@ -17,7 +17,7 @@ defmodule Conductor.Core.Events.BuildQueue do
   no milestone from the GitHost.
 
   `merging` is the merge queue (conductor#548; card-lifecycle.md, "Which Card merges next"): one entry for each repo
-  with a green Card behind master. Its `order` holds each Card whose walk stops at MasterCurrent, with the newest commit
+  with a green Card behind master that needs a second CI run (conductor#777). Its `order` holds each Card whose walk stops at MasterCurrent, with the newest commit
   of its pull request and the newest commit of master that its branch lacks, in the Board order of the Build column, the top Card first. `held` is true while another Card of
   the repo holds its turn: Conductor updated its branch, and its new commit is not merged yet. From it the CommandPicker
   picks one `update_branch` for each repo that no Card holds, for the head of its order. Each other Card of the order

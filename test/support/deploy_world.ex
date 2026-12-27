@@ -17,6 +17,7 @@ defmodule Conductor.DeployWorld do
   alias Conductor.Adapters.Shell
   alias Conductor.Core.Facts.Clock
   alias Conductor.Core.Facts.DeployFailed
+  alias Conductor.Core.Facts.MasterCI
   alias Conductor.Runtime.Deploy
   alias Conductor.Runtime.StateKeeper
 
@@ -51,8 +52,11 @@ defmodule Conductor.DeployWorld do
     Map.put(ctx, :a, a)
   end
 
-  @doc "Pushes a new commit to master that adds the file `name`, or each file of a list, and gives its sha."
-  def commit(ctx, names) do
+  @doc """
+  Pushes a new commit to master that adds the file `name`, or each file of a list, and gives its sha. The CI of the
+  commit gives `ci`, green by default (conductor#777), and Deploy takes only a green commit.
+  """
+  def commit(ctx, names, ci \\ "success") do
     names = List.wrap(names)
     for name <- names, do: File.write!(Path.join(ctx.work, name), "#{name}\n")
     git!(ctx.work, ["add" | names])
@@ -63,7 +67,23 @@ defmodule Conductor.DeployWorld do
     )
 
     git!(ctx.work, ~w(push --quiet origin master))
-    String.trim(git!(ctx.work, ~w(rev-parse HEAD)))
+    sha = String.trim(git!(ctx.work, ~w(rev-parse HEAD)))
+    :ok = ci(ctx, sha, ci)
+    sha
+  end
+
+  @doc """
+  The CI of the commit `sha` of master gives `ci`, such as "success", as the MasterCI Sensor reads it (conductor#777).
+  """
+  def ci(ctx, sha, ci) do
+    known = Map.new(StateKeeper.master_commits("conductor"), &{&1.sha, &1.ci})
+    known = Map.put(known, sha, ci)
+    shas = git!(ctx.work, ~w(rev-list --first-parent origin/master)) |> String.split()
+
+    commits =
+      for sha <- shas, do: %{sha: sha, ci: Map.get(known, sha, "success"), failed: [], card: nil}
+
+    :ok = StateKeeper.update(%MasterCI{repo: "conductor", master_commits: commits})
   end
 
   @doc "Pushes a new commit to master that deletes the file `name`, or each file of a list, and gives its sha."
@@ -78,7 +98,9 @@ defmodule Conductor.DeployWorld do
     )
 
     git!(ctx.work, ~w(push --quiet origin master))
-    String.trim(git!(ctx.work, ~w(rev-parse HEAD)))
+    sha = String.trim(git!(ctx.work, ~w(rev-parse HEAD)))
+    :ok = ci(ctx, sha, "success")
+    sha
   end
 
   @doc "Puts `commit` in the worktree of `copy`, as a Deploy does."
@@ -97,7 +119,11 @@ defmodule Conductor.DeployWorld do
 
     on_exit(fn ->
       Application.put_env(:conductor, Deploy, old)
-      if Process.whereis(StateKeeper), do: StateKeeper.update(%DeployFailed{})
+
+      if Process.whereis(StateKeeper) do
+        StateKeeper.update(%DeployFailed{})
+        StateKeeper.update(%MasterCI{repo: "conductor", master_commits: []})
+      end
     end)
 
     Application.put_env(

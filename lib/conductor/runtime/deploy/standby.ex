@@ -44,6 +44,14 @@ defmodule Conductor.Runtime.Deploy.Standby do
   @typedoc "Tells if master moved past the commit of the Deploy (conductor#214)."
   @type moved? :: (-> boolean())
 
+  @doc "True while the standby `pid` runs."
+  @spec alive?(pos_integer()) :: boolean()
+  defdelegate alive?(pid), to: Shell
+
+  @doc "Stops the standby `pid`."
+  @spec stop(pos_integer()) :: :ok
+  defdelegate stop(pid), to: Shell
+
   @doc """
   Builds `commit` in the free copy `copy`, and starts it as the standby: `{:ok, os_pid}`, `{:error, step, why}` with
   the part of the failed step: `checkout`, `build` or `migrate` (conductor#213), `{:late, step, why}` when the time of

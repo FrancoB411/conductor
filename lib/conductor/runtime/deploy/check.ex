@@ -4,7 +4,9 @@ defmodule Conductor.Runtime.Deploy.Check do
 
   Every `every` (60 s) the Poller runs `check/0`. In a copy that a Deploy started, the first check comes after
   `watch_secs` (5 minutes), when the old copy no longer watches it from the free folder (RollBack, conductor#211). The
-  check reads the newest master commit with `git ls-remote` through the Shell Adapter, and decides
+  check takes the newest master commit whose CI passed (`Decision.newest_green/2`, conductor#777), from the commits of
+  master that the MasterCI Sensor sent to the StateKeeper. Below, "master" is that commit. A commit with a running or a
+  red CI never goes live. Before the first read of the Sensor, master is the commit that this copy runs. The check decides
   (`Conductor.Runtime.Deploy.Decision.decide/2`):
 
   - **idle:** master is the commit this copy runs.
@@ -40,12 +42,12 @@ defmodule Conductor.Runtime.Deploy.Check do
 
   require Logger
 
-  alias Conductor.Adapters.Shell
   alias Conductor.Runtime.Deploy.Copy
   alias Conductor.Runtime.Deploy.Decision
   alias Conductor.Runtime.Deploy.Failed
   alias Conductor.Runtime.Deploy.Lock
   alias Conductor.Runtime.Deploy.Standby
+  alias Conductor.Runtime.StateKeeper
 
   @doc "Starts the check, as the work starts it. `jobs` is the `Task.Supervisor` of its Deploy jobs."
   @spec start_link(atom()) :: GenServer.on_start()
@@ -60,7 +62,7 @@ defmodule Conductor.Runtime.Deploy.Check do
     # The stop of the work reaches terminate/2, which stops a standby that has not passed.
     Process.flag(:trap_exit, true)
     copy = Copy.current()
-    {:ok, running} = Shell.head(Copy.dir(copy))
+    {:ok, running} = Copy.commit(copy)
     {:ok, %{copy: copy, jobs: jobs, running: running, job: nil, master: nil, handed_over: false}}
   end
 
@@ -69,7 +71,7 @@ defmodule Conductor.Runtime.Deploy.Check do
   def handle_call(:check, _from, %{handed_over: true} = state), do: {:reply, :skip, state}
 
   def handle_call(:check, _from, state) do
-    case Shell.master(Copy.dir(state.copy)) do
+    case master(state.running) do
       {:ok, master} ->
         {decision, state} = decide(%{state | master: master})
         {:reply, decision, state}
@@ -111,6 +113,13 @@ defmodule Conductor.Runtime.Deploy.Check do
 
   @impl true
   def terminate(_reason, state), do: stop_standby(state.job)
+
+  # The newest master commit whose CI passed, or the error of a StateKeeper that does not answer, as during its restart.
+  defp master(running) do
+    {:ok, Decision.newest_green(StateKeeper.master_commits(Copy.config(:repo)), running)}
+  catch
+    :exit, reason -> {:error, "the StateKeeper did not answer: #{inspect(reason, limit: 5)}"}
+  end
 
   # Decides on the newest master that the check read, and acts on the decision.
   defp decide(state) do
@@ -161,7 +170,7 @@ defmodule Conductor.Runtime.Deploy.Check do
   defp next({:late, why}, job, state), do: next({:late, "smoke test", why}, job, state)
 
   defp next(:ok, job, state) do
-    if Shell.alive?(job.pid) do
+    if Standby.alive?(job.pid) do
       Logger.info("deploy: #{job.commit} passed; #{state.copy} hands over the lock")
 
       Failed.clear()
@@ -192,6 +201,6 @@ defmodule Conductor.Runtime.Deploy.Check do
   defp moved?(commit),
     do: fn -> GenServer.call(__MODULE__, :master, :infinity) not in [nil, commit] end
 
-  defp stop_standby(%{pid: pid}) when is_integer(pid), do: Shell.stop(pid)
+  defp stop_standby(%{pid: pid}) when is_integer(pid), do: Standby.stop(pid)
   defp stop_standby(_no_standby), do: :ok
 end

@@ -1,7 +1,7 @@
 defmodule Conductor.Adapters.Shell do
   @moduledoc """
   Connects Conductor to the operating system (guides/architecture/modules.md, section 7 item 3). Deploy is its first
-  user: it reads master and the commit of a copy with `git`, runs the build steps of a copy, starts and stops a copy,
+  user: it reads the commit of a copy with `git`, runs the build steps of a copy, starts and stops a copy,
   and holds the lock file with `flock`. A caller does not know if a function runs Elixir code or a script of
   `priv/adapters/shell/`, so an Engineer can rewrite a script in Elixir and change no caller.
 
@@ -25,15 +25,6 @@ defmodule Conductor.Adapters.Shell do
   # flock exits with this code at once when another process holds the file.
   @held 75
 
-  @doc "The newest commit of master on the remote `origin` of the git clone `dir`: `{:ok, sha}` or `{:error, why}`."
-  @spec master(Path.t()) :: {:ok, String.t()} | {:error, String.t()}
-  def master(dir) do
-    with {:ok, out} <- git(dir, ~w(ls-remote --exit-code origin refs/heads/master)),
-         [sha | _] <- String.split(out),
-         do: {:ok, sha},
-         else: (error -> error)
-  end
-
   @doc "The commit that the git clone `dir` holds: `{:ok, sha}` or `{:error, why}`."
   @spec head(Path.t()) :: {:ok, String.t()} | {:error, String.t()}
   def head(dir) do
@@ -47,10 +38,8 @@ defmodule Conductor.Adapters.Shell do
       {out, 0} ->
         {:ok, out}
 
-      # The error text names no credential of a remote URL (`https://user:token@host/...`).
       {out, code} ->
-        out = Regex.replace(~r{://[^/\s@]+@}, String.trim(out), "://")
-        {:error, "git #{Enum.join(args, " ")} in #{dir} exited #{code}: #{out}"}
+        {:error, "git #{Enum.join(args, " ")} in #{dir} exited #{code}: #{String.trim(out)}"}
     end
   end
 

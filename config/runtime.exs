@@ -135,6 +135,14 @@ if no_ci_started_after = setting.("NO_CI_STARTED_AFTER") do
   config :conductor, :no_ci_started_after, String.to_integer(no_ci_started_after)
 end
 
+# The repos whose green Cards merge without a second CI run when master changed other files (conductor#777), separated by
+# commas, or `off` for none. With no value, the list of config/config.exs stays. The tests and the laws keep theirs.
+if (repos = setting.("MERGE_WITHOUT_SECOND_CI")) && config_env() not in [:test, :laws] do
+  config :conductor,
+         :merge_without_second_ci,
+         if(repos == "off", do: [], else: String.split(repos, [",", " "], trim: true))
+end
+
 # The secret that signs each webhook of Gitea (conductor#97). With none, the API takes no webhook.
 if gitea_webhook_secret = setting.("GITEA_WEBHOOK_SECRET") do
   config :conductor, Conductor.Inputs.API.Authenticator,

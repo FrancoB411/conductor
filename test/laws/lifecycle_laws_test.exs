@@ -15,9 +15,12 @@ defmodule Conductor.Laws.LifecycleLawsTest do
     the green branch gets no update from its own Event: its stop at `MasterCurrent` has no fingerprint, so
     `CommandPicker.update/1` picks nothing, and only the merge queue of the Build queue pass updates it in its turn.
     A request to run `MasterCurrent` again still updates it at once. Since conductor#630 the green branch reaches
-    `MasterCurrent` only once `NoShortcuts` and `CodeReviewPassed` passed.
+    `MasterCurrent` only once `NoShortcuts` and `CodeReviewPassed` passed. Since conductor#777 a green branch behind master
+    stops at `MasterCurrent`, unless it may merge without a second CI run (`second_ci` false): then it reaches the merge
+    (test/laws/merge_without_second_ci_test.exs says when).
   - `ReviewBeforeBranchUpdate` (conductor#630; card-lifecycle.md, `BuildToReview`): the code review runs after the
-    first green CI and before the branch update. The walk of a green branch behind master stops at `MasterCurrent`,
+    first green CI and before the branch update. A green branch behind master gets its update, or its merge without a
+    second CI run (conductor#777), only after its review passed. The walk of a green branch behind master stops at `MasterCurrent`,
     whose fix updates the branch, only when the code review passed its newest commit; while no review of that commit
     exists, the walk stops in Build at `NoShortcuts` or at `CodeReviewPassed`, whose fix runs the review.
   - `NoUpdateWhileOwnerWaits` (conductor#652; card-lifecycle.md, "The Owner's Two Approvals"): no branch update for a
@@ -166,14 +169,16 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   #     Then it passes, and the walk stops at MasterCurrent with the fix update_branch once the branch's CI is green,
   #     and at CIEnded while it runs
   #     And the green branch gets no update from its own Event (conductor#548)
+  #     And a branch that needs no second CI run never stops at MasterCurrent (conductor#777)
   property "BehindBranchReachesMasterCurrent: a branch behind master never waits on a job of master's CI files" do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
             head <- member_of(["a1b2c3d", "0f9e8d7"]),
             ci <- member_of(["success", "pending", nil]),
+            second_ci <- member_of([true, true, false]),
             max_runs: LawCases.max_runs(2_000)
           ) do
-      behind = lacks_a_job(facts, {head, ci}, "9999999")
+      behind = facts |> lacks_a_job({head, ci}, "9999999") |> second_ci(second_ci)
       {walk, results} = Lifecycle.walk(card, behind, saved)
       ran = Lifecycle.ran(behind, results)
 
@@ -183,13 +188,20 @@ defmodule Conductor.Laws.LifecycleLawsTest do
         assert {RequiredChecksReported, :pass} in ran
 
         # A green branch reaches MasterCurrent only after its review (conductor#630): `ReviewBeforeBranchUpdate`.
-        if ci == "success" do
-          assert %{stage: :build, check: check} = walk
+        case {ci, second_ci} do
+          {"success", true} ->
+            assert %{stage: :build, check: check} = walk
 
-          assert check in [NoShortcuts, CodeReviewPassed, Reversible, MasterCurrent],
-                 inspect(walk)
-        else
-          assert %{stage: :build, check: CIEnded, fix: nil} = walk
+            assert check in [NoShortcuts, CodeReviewPassed, Reversible, MasterCurrent],
+                   inspect(walk)
+
+          {"success", false} ->
+            assert walk.check in [NoShortcuts, CodeReviewPassed, Reversible] or
+                     match?(%{stage: :review, fix: :merge_pull_request}, walk),
+                   inspect(walk)
+
+          _ci_did_not_end ->
+            assert %{stage: :build, check: CIEnded, fix: nil} = walk
         end
 
         if match?(%{check: MasterCurrent}, walk) do
@@ -221,21 +233,27 @@ defmodule Conductor.Laws.LifecycleLawsTest do
   #   Rule: The code review runs after the first green CI and before the branch update (conductor#630)
   #     Given any Card state whose open pull request passed CI on its newest commit and lacks a commit of master
   #     And no code review, or a review of that commit with any verdict
+  #     And the branch needs a second CI run or not (conductor#777)
   #     When the walk runs
-  #     Then the walk stops at MasterCurrent, whose fix updates the branch, only when NoShortcuts and CodeReviewPassed
-  #     passed that commit, and with no review of that commit it stops in Build at NoShortcuts or CodeReviewPassed
-  property "ReviewBeforeBranchUpdate: a green branch behind master gets its update only after its review passed" do
+  #     Then the walk stops at MasterCurrent, whose fix updates the branch, or reaches the merge, only when NoShortcuts
+  #     and CodeReviewPassed passed that commit. With no review of that commit it stops in Build at NoShortcuts or
+  #     CodeReviewPassed
+  property "ReviewBeforeBranchUpdate: a green branch behind master gets its update or merge only after its review" do
     check all(
             {card, facts, saved} <- CoreGenerators.history(),
             head <- member_of(["a1b2c3d", "0f9e8d7"]),
             verdict <- member_of([nil, "pass", "fail", "stop"]),
+            second_ci <- boolean(),
             max_runs: LawCases.max_runs(2_000)
           ) do
-      behind = facts |> green_behind(head) |> reviewed(card, head, verdict)
+      behind =
+        facts |> green_behind(head) |> second_ci(second_ci) |> reviewed(card, head, verdict)
+
       {walk, results} = Lifecycle.walk(card, behind, saved)
       ran = Lifecycle.ran(behind, results)
 
-      if match?(%{check: MasterCurrent}, walk) do
+      if match?(%{check: MasterCurrent}, walk) or walk.stage == :review do
+        assert match?(%{check: MasterCurrent}, walk) == second_ci, inspect(walk)
         assert {NoShortcuts, :pass} in ran, inspect(walk)
         assert {CodeReviewPassed, :pass} in ran, inspect(walk)
         assert verdict == "pass"
@@ -394,6 +412,10 @@ defmodule Conductor.Laws.LifecycleLawsTest do
       reported: ["PR QA / test (pull_request)"]
     })
   end
+
+  # `facts` whose pull request needs a second CI run before its merge, or needs none (conductor#777).
+  defp second_ci(facts, second_ci),
+    do: Facts.put(facts, %{facts.pull_request | second_ci: second_ci})
 
   # `facts` with no code review when `verdict` is nil, and else with a review of `head` that gave `verdict`.
   defp reviewed(facts, _card, _head, nil), do: Map.delete(facts, :code_review)

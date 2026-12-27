@@ -64,7 +64,7 @@ defmodule Conductor.Runtime.Deploy.Lock do
   def init(opts) do
     copy = Copy.current()
     standby = Copy.config(:standby)
-    {:ok, sha} = Shell.head(Copy.dir(copy))
+    {:ok, sha} = Copy.commit(copy)
 
     {:ok,
      Map.merge(opts, %{

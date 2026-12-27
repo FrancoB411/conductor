@@ -14,6 +14,8 @@ defmodule Conductor.Inputs.PollerPass do
     tick, `measures_retry` later (30 s), until one succeeds (conductor#722).
   - `:ci`: the CI jobs of every repo of the org (`Sensors.CI.read/0`, conductor#670), every `ci_every` milliseconds, for
     at most `ci_timeout`.
+  - `:master_ci`: the CI result of the newest commits of master (`Sensors.MasterCI.read/0`, conductor#777), every
+    `master_ci_every` (30 s).
   - `:capacity`: the capacity signals of the machines (`Sensors.Capacity.read/0`, conductor#669), every `capacity_every`
     (10 minutes).
   - `:clock`: the time (`Sensors.Clock.read/0`), every `clock_every` (1 s), so the StateKeeper records the Stops each
@@ -42,8 +44,8 @@ defmodule Conductor.Inputs.PollerPass do
   # The Sensors of this config: the GitHost Sensor reads dependencies only when the config names a roadmap repo.
   defp sensors do
     if Application.get_env(:conductor, :roadmap),
-      do: [:board, :engineers, :git_host, :measures, :capacity, :ci, :clock],
-      else: [:board, :engineers, :measures, :capacity, :ci, :clock]
+      do: [:board, :engineers, :git_host, :measures, :capacity, :ci, :master_ci, :clock],
+      else: [:board, :engineers, :measures, :capacity, :ci, :master_ci, :clock]
   end
 
   defp loop(:clock, config),
@@ -64,6 +66,9 @@ defmodule Conductor.Inputs.PollerPass do
       every: Keyword.get(config, :ci_every, 600_000),
       timeout: Keyword.get(config, :ci_timeout, 5_000)
     ]
+
+  defp loop(:master_ci, config),
+    do: [every: Keyword.get(config, :master_ci_every, 30_000)] ++ Keyword.take(config, [:timeout])
 
   defp loop(_sensor, config), do: Keyword.take(config, [:every, :timeout])
 
@@ -86,5 +91,6 @@ defmodule Conductor.Inputs.PollerPass do
   defp telemetry_id(:measures), do: :conductor_sensor_measures
   defp telemetry_id(:capacity), do: :conductor_sensor_capacity
   defp telemetry_id(:ci), do: :conductor_sensor_ci
+  defp telemetry_id(:master_ci), do: :conductor_sensor_master_ci
   defp telemetry_id(:clock), do: :conductor_sensor_clock
 end

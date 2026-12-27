@@ -111,6 +111,13 @@ defmodule Conductor.Inputs.PollerPassTest do
                on_overlap: :ignore,
                telemetry_id: :conductor_sensor_ci
              },
+             # The MasterCI Sensor reads every 30 seconds (conductor#777).
+             conductor_sensor_master_ci: %{
+               every: 30_000,
+               timeout: 60_000,
+               on_overlap: :ignore,
+               telemetry_id: :conductor_sensor_master_ci
+             },
              conductor_sensor_clock: %{
                every: 1_000,
                timeout: 60_000,

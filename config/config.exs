@@ -63,7 +63,14 @@ config :conductor, Conductor.Runtime.Poller,
   # The CI Sensor reads every 10 minutes, and stops a read that runs past 5 seconds (conductor#670).
   ci_every: 600_000,
   ci_timeout: 5_000,
+  # The MasterCI Sensor reads every 30 seconds (conductor#777), so Deploy, which checks each minute, sees a green commit
+  # at its next check.
+  master_ci_every: 30_000,
   timeout: 60_000
+
+# The repos whose green Cards merge without a second CI run when master changed other files (conductor#777,
+# Conductor.Core.SecondCI). MERGE_WITHOUT_SECOND_CI names other repos, or `off` for none (config/runtime.exs).
+config :conductor, :merge_without_second_ci, ["conductor"]
 
 # The login watch (conductor#564) waits 500 ms after an event of the login file. So the events of one write give one
 # copy of the login.
@@ -88,6 +95,8 @@ config :conductor, Conductor.Inputs.Sensors.DraftCards, timeout: 1_500
 # start command (lib/conductor/start.ex) runs the same `build`, `migrate` and `server`. `:commit` in a checkout step is
 # the commit of the Deploy.
 config :conductor, Conductor.Runtime.Deploy,
+  # The repo of Conductor itself: Deploy takes a commit of its master only when CI passed on it (conductor#777).
+  repo: "conductor",
   home: "~/conductor",
   copy: nil,
   standby: nil,

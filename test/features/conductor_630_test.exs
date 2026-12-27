@@ -15,14 +15,11 @@ defmodule Conductor.Features.Conductor630Test do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
-  alias Conductor.Core.Facts.BuildOrder
-  alias Conductor.Core.Facts.Column
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.FakeAISession
   alias Conductor.FakeReviewer
+  alias Conductor.Inputs.CardPass
   alias Conductor.Inputs.HookPass
-  alias Conductor.Inputs.Sensors
-  alias Conductor.Runtime.StateKeeper
   alias Conductor.Runtime.Storage.Repo
   alias Conductor.StateKeeperReads
   alias Conductor.Test.CardText
@@ -86,7 +83,7 @@ defmodule Conductor.Features.Conductor630Test do
   end
 
   defwhen ~r/^Conductor walks the Card\z/, _, %{card: card} do
-    tick(card)
+    CardPass.run(card)
     :ok
   end
 
@@ -121,7 +118,7 @@ defmodule Conductor.Features.Conductor630Test do
   defthen ~r/^the Card shows in Build, and its Engineer gets a Fresh Start that names the review comment\z/,
           _,
           %{card: card} do
-    tick(card)
+    CardPass.run(card)
     assert [review] = reviews(card)
     assert review =~ "round=1 blocking=DOD 2 verdict=fail"
     assert StateKeeperReads.stage(card) == :build
@@ -138,7 +135,7 @@ defmodule Conductor.Features.Conductor630Test do
   defgiven ~r/^the code review passed the newest commit of a Card\z/, _, _ do
     card = green_card()
     Twin.move_master(card)
-    tick(card)
+    CardPass.run(card)
     assert [review] = reviews(card)
     assert review =~ "commit=c0ffee1 "
     assert review =~ "verdict=pass"
@@ -215,7 +212,7 @@ defmodule Conductor.Features.Conductor630Test do
     )
 
     Twin.move(card, "Build")
-    tick(card)
+    CardPass.run(card)
     HookPass.send(card, "Stop", DateTime.utc_now(), %{})
     Twin.open_pull_request(card, "c0ffee1", ["lib/report.ex"])
     Twin.diff(card, @diff)
@@ -246,16 +243,5 @@ defmodule Conductor.Features.Conductor630Test do
         )
       )
 
-  defp ticks(card, n), do: for(_n <- 1..n, do: tick(card))
-
-  # One Poller pass for one Card: each Sensor reads it, the board reconcile gives the Board order of the Build column,
-  # and ObanUniqueJob runs each Command picked.
-  defp tick(card) do
-    {:ok, column} = Gitea.column(card)
-    :ok = StateKeeper.update(%Column{card: card, column: column})
-    :ok = Sensors.GitHost.read(card)
-    :ok = StateKeeper.update(%BuildOrder{order: [card]})
-    Oban.drain_queue(queue: :default)
-    :ok
-  end
+  defp ticks(card, n), do: for(_n <- 1..n, do: CardPass.run(card))
 end
