@@ -183,13 +183,17 @@ open StopsCommon
 
 /-- A Stop's Cause matches the Check that stops the walk (conductor#531): for each Check and each result,
 `Known.waits_on/2` gives `ci-running` only for `RequiredChecksReported` or `CIEnded`, and `ci-failed` only for
-`CIGreen`. Each clause of `waits_on/2` gives its Cause, and its last clause gives `no-reason`, which names no CI. -/
+`CIGreen`. Each clause of `waits_on/2` gives its Cause, and its last clause reads
+`EngineerActs.act/2` (conductor#794) and gives `tech-lead-decision` or `no-reason`, which name no CI. -/
 theorem waits_on_names_its_check (check result : Lynx.Term) :
     (do
       let c ← Elixir.Conductor.Core.Stops.Known.«waits_on/2» check result
       «ci_check?/2» check c) = .ok Lynx.Term.true := by
   unfold Elixir.Conductor.Core.Stops.Known.«waits_on/2»
-  split <;> first | rfl | decide
+  split <;> first
+    | rfl
+    | decide
+    | (unfold Elixir.Conductor.Core.Stops.EngineerActs.«act/2»; split <;> rfl)
 
 /-- Each Cause by its kind and each value of `over`: `Known.named/2` never gives `no-reason`, and `Known.ender/2`
 names who ends the Stop; with `waits_on_names_its_check`, a Cause of CI comes only from a Check of CI. -/

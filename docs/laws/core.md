@@ -768,6 +768,14 @@ in Review from 10 minutes on, else nil; then an Engineer with no hook gives nil;
 - Check: property test. Why: the Rules are an ordered `cond` over seven fields; the property re-states the table as a
   reference function and compares on generated views, so a new Rule in the wrong place fails at once.
 
+**Law 7.1.3a. The Rules give each new state its waiter (conductor#794).** For each Check of `BuildToReview` and
+`ReviewToDone`, and each result that stops a walk: when `Known.waits_on/2` gives `no-reason`, a Command of Conductor or
+the next read of the GitHost Sensor ends the wait. `NotDraft`, and `NoShortcuts` with Fail, give `tech-lead-decision`:
+only the Engineer ends them.
+- Where: `stops/known.ex`, `waits_on/2`; `stops/engineer_acts.ex`, `act/2`.
+- Check: unit test over the whole input (`stops_laws_test.exs`). Why: the Checks and their results are a small fixed
+  list, and a new Check fails the test until it names its waiter.
+
 **Law 7.1.4. A notice is `:ended` only with an end, `:delayed` at most once per Stop, and `:shown` from 2 minutes on.**
 For any open Stop, changes and `now`: `notices/3` is `[]` with no open Stop; with an end it is `[:ended]` if and only if
 the Stop was shown at the end time or has `delayed_at`; with no change it holds `:shown` if and only if 120 seconds

@@ -99,6 +99,7 @@ read a record for the why.
 | The state of an AI session: working, idle or asking | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md) |  |
 | A session with no known state, and a late hook of an older session | [A tool call proves that a session works](20261225220024-a-tool-call-proves-that-a-session-works.md) | [The state comes from its hooks](20261207031820-engineer-state-from-hooks.md), a part of item 2 |
 | A turn that ends on an API error | [A Stop of the TechLead](20261224130803-an-api-error-is-a-stop-of-the-tech-lead.md) |  |
+| A draft pull request, or a shortcut tag that stays, of an idle Engineer | [It waits on the TechLead](20261227192401-a-draft-of-an-idle-engineer-waits-on-the-tech-lead.md) |  |
 | A CI round, and what ends a wait on CI | [A `ci-running` Stop belongs to one push](20261224144746-a-ci-running-stop-belongs-to-one-push.md) |  |
 | Remote Control of an Engineer | [0013](0013-engineer-remote-control.md) | [0005](0005-engineer-start.md) |
 | When the CommandPicker starts an Engineer, and what CI is | [Engineers start from the Build queue](20261207234749-engineers-start-from-the-build-queue.md) | [0033](0033-engineer-from-the-build-stage.md), [0005](0005-engineer-start.md), [Tell the Engineer once](20261202000610-tell-engineer-on-red-ci.md) |

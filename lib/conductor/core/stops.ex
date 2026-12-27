@@ -118,6 +118,11 @@ defmodule Conductor.Core.Stops do
      blocked: a person must change AGENTS.md", and the TechLead reads it first. An idle Engineer whose own background
      job still runs (`jobs`, conductor#492) waits on that job: its Card gets no `tech-lead-decision` from this Rule and
      no Stop from Rule 18.
+  17a. The Card is in Build, its Engineer is idle, and its walk stops at a Check that only the Engineer ends
+     (`Known.engineer_act/2`, conductor#794): `tech-lead-decision`. The Check is `NotDraft`, a pull request that is
+     still a draft, or `NoShortcuts` with Fail, a shortcut tag that stays. No Command of Conductor ends either wait, so
+     the TechLead tells the Engineer to go on. Its text names the pull request and the act. While the Engineer works
+     the Card has no Stop (Rule 11), and with no Engineer it waits on Conductor, which starts one (Rule 18).
   18. Nothing above matches: the Card waits on Conductor's next Command (conductor#492), such as the move into Review
      after the Engineer's last push, the Fresh Start after a failed code review, or the start of the Engineer after a
      move into Build (conductor#496). Within the acting budget it has no Stop; past it Conductor has a bug:
@@ -735,7 +740,11 @@ defmodule Conductor.Core.Stops do
   # with the time that the state began when the Card knows it, or nil. The Rules give the Cause, and
   # `Conductor.Core.Stops.Known` reads it against the finished Commands and the unread Facts (conductor#491).
   defp cause(view, now) do
-    view = view |> Map.put(:waits_on, walk_cause(view)) |> Map.replace(:queued, Known.place(view))
+    view =
+      view
+      |> Map.put(:waits_on, walk_cause(view))
+      |> Map.put(:engineer_act, engineer_act(view))
+      |> Map.replace(:queued, Known.place(view))
 
     {cause, since} = rules(view, now)
 
@@ -826,12 +835,14 @@ defmodule Conductor.Core.Stops do
   # (conductor#630), whatever the Engineer runs. A Card in Build that the Build queue holds waits its turn for an
   # Engineer first. The merge queue holds only a Card whose walk stops at MasterCurrent (conductor#548), so a stale
   # place in it gives no `merge-waiting` here. An Irreversible Card with no grant of its merge waits the same way, on
-  # the Owner (`Reversible` with Wait, conductor#652).
+  # the Owner (`Reversible` with Wait, conductor#652). A wait that only the Engineer ends (`engineer_act`) follows the
+  # state of the Engineer below (Rule 17a, conductor#794).
   defp rules(%{stage: :review, waits_on: cause}, _now) when cause in @decisions,
     do: {cause, nil}
 
   defp rules(%{stage: :build, waits_on: cause} = view, _now)
-       when cause in @decisions and (not is_map_key(view, :waiting?) or view.waiting? != true),
+       when cause in @decisions and view.engineer_act == nil and
+              (not is_map_key(view, :waiting?) or view.waiting? != true),
        do: {cause, nil}
 
   # Only the Owner merges an irreversible Card: it waits on the Owner from its green CI (conductor#94).
@@ -955,6 +966,9 @@ defmodule Conductor.Core.Stops do
   defp waits(_engineer, %{waits_on: "ci-failed", owner_step: step}) when is_binary(step),
     do: "owner-decision"
 
+  # Only an Engineer ends this wait, and none runs: the Card waits on Conductor, which starts one (conductor#794).
+  defp waits(nil, %{engineer_act: act}) when act != nil, do: "no-reason"
+
   # Each other Card waits on what the Check that stops its walk names (conductor#531): CI while a required check has no
   # status or CI runs, such as after `update_branch` (conductor#496), a red CI, or Conductor's next Command.
   defp waits(_engineer, view), do: view.waits_on
@@ -962,6 +976,10 @@ defmodule Conductor.Core.Stops do
   # The Cause of the Check that stops the Card's walk, with its result (`Known.waits_on/2`, conductor#531).
   defp walk_cause(%{stopped_at: {check, result}}), do: Known.waits_on(check, result)
   defp walk_cause(_view), do: Known.waits_on(nil, nil)
+
+  # The act of the Engineer that alone ends the wait of the Card's walk (`Known.engineer_act/2`, conductor#794), or nil.
+  defp engineer_act(%{stopped_at: {check, result}}), do: Known.engineer_act(check, result)
+  defp engineer_act(_view), do: nil
 
   defp start(nil, _at, _view), do: []
   defp start(:unknown, _at, _view), do: []
@@ -1093,8 +1111,29 @@ defmodule Conductor.Core.Stops do
       else: String.slice(question, 0, @text_length)
   end
 
+  # A wait that only the idle Engineer ends (Rule 17a, conductor#794): the text names the pull request and the act,
+  # unless the Engineer's turn ended on an API error.
+  defp text("tech-lead-decision", %{engineer: %Engineer{} = engineer} = view) do
+    act = engineer_act(view)
+
+    if act == nil or EngineerState.api_error?(engineer),
+      do: text(nil, view),
+      else: String.slice(paused(act, view) <> said(engineer), 0, @text_length)
+  end
+
   defp text(_cause, %{engineer: engineer}),
     do: engineer && engineer.text && String.slice(engineer.text, 0, @text_length)
+
+  # What the pull request of an idle Engineer waits on (conductor#794).
+  defp paused(:end_draft, view),
+    do:
+      "Pull request ##{view[:pull]} is still a draft, and its Engineer is idle. Only the Engineer removes `WIP:` from " <>
+        "its title: the TechLead tells it to go on."
+
+  defp paused(:remove_shortcut, view),
+    do:
+      "Pull request ##{view[:pull]} still has a shortcut tag that the Card fixes, and its Engineer is idle. Only the " <>
+        "Engineer removes the tag: the TechLead tells it to go on."
 
   # What a `logged-out` Stop waits on (conductor#564): Conductor's one restart, or the TechLead once that restart ran.
   defp logged_out(%{command: "restart_engineer"}),
