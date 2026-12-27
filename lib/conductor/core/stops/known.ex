@@ -40,6 +40,9 @@ defmodule Conductor.Core.Stops.Known do
     CI, on a spent code review, on a blocker or on a broken Card text from that Check, and never from the raw Facts
     again. So a branch behind master, which passes `RequiredChecksReported`, never waits on a CI job that master added.
 
+  - **A wait that no Command ends is no error of Conductor** (`Conductor.Core.Stops.EngineerActs`, conductor#794). Only the Engineer ends a
+    draft pull request or removes a shortcut tag, so an idle Engineer's Card waits on the TechLead, who tells it to go on.
+
   The functions are pure and small, so Lynx translates them, and Lean proves its laws for every input
   (`test/laws/support/stops_laws.ex`).
   """
@@ -47,12 +50,12 @@ defmodule Conductor.Core.Stops.Known do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
-  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.NoBlockers
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.SpecValid
+  alias Conductor.Core.Stops.EngineerActs
 
   @typedoc """
   The fields of a Stop view (`t:Conductor.Core.Stops.view/0`) that this step reads: the Stage, whether Conductor merged
@@ -121,8 +124,10 @@ defmodule Conductor.Core.Stops.Known do
   `tech-lead-decision` for a code review that still blocks after its last fix try (`CodeReviewPassed` with Fail,
   conductor#650), `owner-decision` for an Irreversible Card that waits on the Owner's grant of its merge (`Reversible`
   with Wait, conductor#652), `blocked` for an open blocker (`NoBlockers`), and `spec-invalid` for a broken Card text
-  (`SpecValid`). Each other
-  Check, and a walk that no Check stops (nil), gives `no-reason`: the other Rules name what the Card waits on.
+  (`SpecValid`). A Check that only the Engineer ends (`Conductor.Core.Stops.EngineerActs`, conductor#794) gives
+  `tech-lead-decision`: a draft pull request (`NotDraft`), and a shortcut tag that stays (`NoShortcuts` with Fail). Each
+  other Check, and a walk that no Check stops (nil), gives `no-reason`: the other Rules name what the Card waits on, or
+  Conductor itself ends the wait.
   """
   @spec waits_on(module() | nil, :pass | :fail | :wait | nil) :: String.t()
   def waits_on(RequiredChecksReported, _result), do: "ci-running"
@@ -132,7 +137,20 @@ defmodule Conductor.Core.Stops.Known do
   def waits_on(Reversible, :wait), do: "owner-decision"
   def waits_on(NoBlockers, _result), do: "blocked"
   def waits_on(SpecValid, _result), do: "spec-invalid"
-  def waits_on(_check, _result), do: "no-reason"
+  def waits_on(check, result), do: no_command(EngineerActs.act(check, result))
+
+  # The Cause of a Check that no clause above names, by the act of the Engineer that alone ends its wait.
+  defp no_command(nil), do: "no-reason"
+  defp no_command(_act), do: "tech-lead-decision"
+
+  @doc "The act of the Engineer that alone ends a walk that stops at `check` with `result` (`EngineerActs.act/2`), or nil."
+  @spec engineer_act(module() | nil, :pass | :fail | :wait | nil) ::
+          :end_draft | :remove_shortcut | nil
+  defdelegate engineer_act(check, result), to: EngineerActs, as: :act
+
+  @doc "True when a walk that stops at `check` waits for the Engineer's answer to a Comment (`EngineerActs.comment?/1`)."
+  @spec comment?(module() | nil) :: boolean()
+  defdelegate comment?(check), to: EngineerActs
 
   @doc """
   True when a walk that stops at `check` waits on a required check with no status (`RequiredChecksReported`,
@@ -142,14 +160,6 @@ defmodule Conductor.Core.Stops.Known do
   @spec unreported?(module() | nil) :: boolean()
   def unreported?(RequiredChecksReported), do: true
   def unreported?(_check), do: false
-
-  @doc """
-  True when a walk that stops at `check` waits for the Engineer's answer to a Comment (`CommentAnswered`, conductor#696):
-  the Engineer acts, so the Card has words and no Stop.
-  """
-  @spec comment?(module() | nil) :: boolean()
-  def comment?(CommentAnswered), do: true
-  def comment?(_check), do: false
 
   @doc """
   The Cause of an idle Engineer's Card from `cause`, the Cause of the Rules, when `jobs?` tells whether a background

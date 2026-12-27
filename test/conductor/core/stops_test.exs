@@ -16,6 +16,8 @@ defmodule Conductor.Core.StopsTest do
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
   alias Conductor.Core.Lifecycle.Checks.MasterCurrent
   alias Conductor.Core.Lifecycle.Checks.NoBlockers
+  alias Conductor.Core.Lifecycle.Checks.NoShortcuts
+  alias Conductor.Core.Lifecycle.Checks.NotDraft
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
   alias Conductor.Core.Lifecycle.Checks.Reversible
   alias Conductor.Core.Lifecycle.Checks.SpecValid
@@ -435,6 +437,46 @@ defmodule Conductor.Core.StopsTest do
       # Zero: a failed review with fix tries left stops the walk at ReviewNotFailed: the Rules of the Engineer give the
       # Cause.
       assert cause(view(stage: :build, engineer: engineer("UserPromptSubmit")), @now) == nil
+    end
+
+    # conductor#794: only the Engineer ends a draft or a shortcut tag that stays, so its state gives the Cause.
+    test "a wait that only the Engineer ends is tech-lead-decision only while the Engineer is idle" do
+      for {stop, words} <- [
+            {{NotDraft, :fail}, "Pull request #12 is still a draft"},
+            {{NoShortcuts, :fail}, "Pull request #12 still has a shortcut tag"}
+          ] do
+        waits = fn fields ->
+          view([stage: :build, ci: "success", pull: 12, stopped_at: stop] ++ fields)
+        end
+
+        # One: an idle Engineer. The text names the pull request, and quotes the Engineer.
+        idle = waits.(engineer: engineer("Stop", text: "I wait."))
+
+        assert [{:start, %{cause: "tech-lead-decision", began_at: @before, text: text}}] =
+                 Stops.changes(nil, idle, @now)
+
+        assert text =~ words
+        assert text =~ "I wait."
+
+        # An open question of the Engineer keeps its own text.
+        asks = Map.put(idle, :question, "Question: go on?")
+        assert [{:start, %{text: "Question: go on?"}}] = Stops.changes(nil, asks, @now)
+
+        # Zero: the Engineer works, or waits on its own background job.
+        assert cause(waits.(engineer: engineer("UserPromptSubmit")), @now) == nil
+        assert cause(waits.(engineer: engineer("Stop", jobs: 1)), @now) == nil
+
+        # No Engineer: Conductor starts one, so its delay stays an error of Conductor.
+        assert cause(waits.([]), @before) == nil
+        assert cause(waits.([]), @now) == {"conductor-error", @past}
+        assert cause(waits.(waiting?: true), @now) == {"engineer-waiting", @now}
+
+        # Exceptions: a turn that ended on an API error keeps the text of the error.
+        failed = waits.(engineer: engineer("StopFailure", text: "rate_limit"))
+
+        assert [{:start, %{cause: "tech-lead-decision", text: "rate_limit"}}] =
+                 Stops.changes(nil, failed, @now)
+      end
     end
 
     # conductor#630: the merge queue holds only a Card whose walk stops at MasterCurrent (conductor#548), and the Build

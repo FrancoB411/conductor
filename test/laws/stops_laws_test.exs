@@ -36,6 +36,8 @@ defmodule Conductor.Laws.StopsTest do
     (conductor#564).
   - "No CI started" means CI stopped (conductor#673): a `ci-running` Stop says "No CI started" only when no required
     check of the commit runs, and the wait passed after the later of the push and the newest end of a required check.
+  - The Rules give each new state its waiter (conductor#794): each Check of BuildToReview and ReviewToDone that gives
+    `no-reason` names what Conductor runs to end that wait, so `conductor-error` is always an error of Conductor.
   - No two Stops of one Card overlap (conductor#492): over a run of Clock Facts, each Stop starts at or after the end
     of the Stop before it, and ends at or after its own start.
   - A Stop holds no engineer and no last_hook (conductor#528): each Stop that starts holds only its Cause, its start and
@@ -72,6 +74,7 @@ defmodule Conductor.Laws.StopsTest do
 
   alias Conductor.Core.Approval
   alias Conductor.Core.Capacity.Crossings
+  alias Conductor.Core.CommandNames
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.EngineerState
   alias Conductor.Core.Events.BuildQueue
@@ -86,7 +89,21 @@ defmodule Conductor.Laws.StopsTest do
   alias Conductor.Core.Lifecycle.Checks.CIEnded
   alias Conductor.Core.Lifecycle.Checks.CIGreen
   alias Conductor.Core.Lifecycle.Checks.CodeReviewPassed
+  alias Conductor.Core.Lifecycle.Checks.CommentAnswered
+  alias Conductor.Core.Lifecycle.Checks.CommitMatches
+  alias Conductor.Core.Lifecycle.Checks.EpicTestMatchesFeature
+  alias Conductor.Core.Lifecycle.Checks.MasterCurrent
+  alias Conductor.Core.Lifecycle.Checks.NoConflicts
+  alias Conductor.Core.Lifecycle.Checks.NoShortcuts
+  alias Conductor.Core.Lifecycle.Checks.NotDraft
+  alias Conductor.Core.Lifecycle.Checks.PullRequestMerged
+  alias Conductor.Core.Lifecycle.Checks.PullRequestOpen
   alias Conductor.Core.Lifecycle.Checks.RequiredChecksReported
+  alias Conductor.Core.Lifecycle.Checks.Reversible
+  alias Conductor.Core.Lifecycle.Checks.ReviewNotFailed
+  alias Conductor.Core.Lifecycle.Checks.Shipped
+  alias Conductor.Core.Lifecycle.Transitions.BuildToReview
+  alias Conductor.Core.Lifecycle.Transitions.ReviewToDone
   alias Conductor.Core.Stops
   alias Conductor.Core.Stops.Known
   alias Conductor.Core.ToDo
@@ -131,6 +148,39 @@ defmodule Conductor.Laws.StopsTest do
 
   # The acting budget in seconds (`config :conductor, Conductor.Core.Stops, acting_budget:`).
   @acting_budget Application.compile_env!(:conductor, [Stops, :acting_budget])
+
+  # What Conductor itself runs to end the wait of each Check that gives no-reason (conductor#794): the Command, or the
+  # next read of the GitHost Sensor. Past the acting budget such a wait is a real error of Conductor.
+  @conductor_ends %{
+    # The Engineer opens the pull request: Conductor starts one for each Card in Build. An idle Engineer with no pull
+    # request gets `tech-lead-decision` from Rule 17.
+    {PullRequestOpen, :fail} => :start_engineer,
+    {CommitMatches, :wait} => :git_host_sensor,
+    {NoConflicts, :fail} => :update_branch,
+    {ReviewNotFailed, :fail} => :fresh_start,
+    {EpicTestMatchesFeature, :fail} => :notify_engineer,
+    {NoShortcuts, :wait} => :find_shortcuts,
+    {CodeReviewPassed, :wait} => :review_code,
+    {CommentAnswered, :wait} => :notify_engineer,
+    {MasterCurrent, :fail} => :update_branch,
+    {PullRequestMerged, :wait} => :merge_pull_request
+  }
+
+  # The results that no walk stops at: each Check gives Fail or Wait as its module says, and Shipped runs only after
+  # the merge, where its result stops no walk (conductor#514).
+  @never [
+    {PullRequestOpen, :wait},
+    {CommitMatches, :fail},
+    {NoConflicts, :wait},
+    {ReviewNotFailed, :wait},
+    {EpicTestMatchesFeature, :wait},
+    {CommentAnswered, :fail},
+    {Reversible, :fail},
+    {MasterCurrent, :wait},
+    {PullRequestMerged, :fail},
+    {Shipped, :fail},
+    {Shipped, :wait}
+  ]
 
   #   Rule: A green Card that waits its turn has a Stop that names its place, and no Delay (conductor#548)
   #     Given any open Card in Build with green CI and a passed code review, an idle Engineer or none, and any count of
@@ -1229,6 +1279,37 @@ defmodule Conductor.Laws.StopsTest do
       # no-reason is no Cause: `Known.named/2` gives the Card that no Check names its Cause (conductor#536).
       assert cause == "no-reason" or cause in @causes, seen
     end
+  end
+
+  #   Rule: The Rules give each new state its waiter (conductor#794)
+  #     Given each Check of BuildToReview and ReviewToDone, with each result that stops a walk
+  #     When `Known.waits_on/2` gives no-reason, which becomes `conductor-error` past the acting budget
+  #     Then @conductor_ends names what Conductor itself runs to end that wait
+  #   A new Check fails here until it has a Cause of its own, or a line of @conductor_ends.
+  test "a Check that no Command of Conductor ends never gives no-reason" do
+    unnamed =
+      for check <- Enum.uniq(BuildToReview.checks() ++ ReviewToDone.checks()),
+          result <- [:fail, :wait],
+          {check, result} not in @never,
+          Known.waits_on(check, result) == "no-reason",
+          do: {check, result}
+
+    assert Enum.sort(unnamed) == Enum.sort(Map.keys(@conductor_ends))
+
+    # Each line names a real Command, and a Check with a fix Command names that one.
+    for {{check, _result} = stop, by} <- @conductor_ends do
+      assert by == :git_host_sensor or by in CommandNames.all(), inspect(stop)
+      assert check.fix() in [nil, by], inspect(stop)
+    end
+  end
+
+  # Unit (conductor#794): only the Engineer ends a draft or a shortcut tag that stays.
+  test "a Check that only the Engineer ends gives tech-lead-decision" do
+    for result <- [nil, :pass, :fail, :wait],
+        do: assert(Known.waits_on(NotDraft, result) == "tech-lead-decision")
+
+    assert Known.waits_on(NoShortcuts, :fail) == "tech-lead-decision"
+    assert Known.waits_on(NoShortcuts, :wait) == "no-reason"
   end
 
   # The Stop that starts one acting budget after the Card left its open Stop at `left` (conductor#649), or nil.
