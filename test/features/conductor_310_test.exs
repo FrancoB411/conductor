@@ -186,7 +186,7 @@ defmodule Conductor.Features.Conductor310Test do
     {:ok,
      %{
        reply:
-         "The Engineer opened the pull request, and CI passed. The Card waits for your review in the Review column."
+         "The Engineer opened the pull request, and CI passed. The Engineer waits for your review in the Review column."
      }}
   end
 

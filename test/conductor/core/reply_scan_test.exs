@@ -83,7 +83,8 @@ defmodule Conductor.Core.ReplyScanTest do
       {"card-title", "[card 136](http://127.0.0.1:3000/dendral/conductor/issues/136) is done."},
       {"sentence-length",
        "The scan reads each line of the reply and counts the words of each sentence so that the Owner " <>
-         "reads a short reply fast and sees each wrong design early."}
+         "reads a short reply fast and sees each wrong design early."},
+      {"data-acts", "The Card waits in Review."}
     ]
 
     # A good reply: style is no mistake, and Eastern time, a titled Card and code are fine.
@@ -100,6 +101,9 @@ defmodule Conductor.Core.ReplyScanTest do
       {"a command that the session may not run",
        "Only you can run this:\n```\ndirenv allow\n```\nSay done when it ends."},
       {"inline code is not prose", "I ran `make spawn-card CARD=card 12` for the login card."},
+      {"code acts", "The Command update_branch changed the Card."},
+      {"data has a state", "The Card contains a Story. The file has 40 lines."},
+      {"the Actor stands before the data", "The Engineer of the Card waits for an answer."},
       {"code is not prose", "```\n# kill the tmux sessions at 07:00 UTC of card 5\n```"}
     ]
 
@@ -147,6 +151,14 @@ defmodule Conductor.Core.ReplyScanTest do
         assert reason =~ "- card-title: ", reply
         assert reason =~ ~s(Found: "#{found}"), reply
       end
+    end
+
+    test "the reason names each place in which data acts, once (conductor#786)" do
+      reply = "The Card waits in Review.\nThe file holds a list.\nThe Card waits again."
+      %{reason: reason, rules: rules} = ReplyScan.stop(reply, :tech_lead, @paths, [])
+      assert rules == ["data-acts"]
+      assert reason =~ "Code and people act. Data contains, is or has."
+      assert reason =~ ~s(Found: "The Card waits", "The file holds".)
     end
 
     test "the words found show no secret" do

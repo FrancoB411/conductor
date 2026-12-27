@@ -32,11 +32,15 @@ defmodule Conductor.Core.ReplyScan do
   - `sentence-length` (conductor#540): a prose sentence of more than 25 words, the limit of the communication guide.
     A table row, a link and a bare URL never count. A line break ends a sentence, so each list item and each heading
     is a sentence of its own.
+  - `data-acts` (conductor#786): a place in which data acts, as `Conductor.Core.DataActs` finds it. The reason names
+    each place.
 
   No other style (lists, headings, where the answer stands) counts: `reply_rules/2` says why. The hook refuses a reply once per turn: a reply written again after a
   refusal (`stop_hook_active`) goes to the Owner as it is.
   """
 
+  alias Conductor.Core.DataActs
+  alias Conductor.Core.Helpers.Prose
   alias Conductor.Core.Helpers.Redact
 
   @eastern ~w(EST EDT ET)
@@ -158,19 +162,20 @@ defmodule Conductor.Core.ReplyScan do
   # Each reply rule that `reply` breaks, in order: its name and the words found. `allowed` are the command prefixes
   # that the session may run.
   #
-  # `sentence-length` is the one style rule of the communication guide here (conductor#540). A word count is exact:
-  # the same reply always gets the same result, and the rule refuses only a real long sentence. The other style rules,
+  # `sentence-length` (conductor#540) and `data-acts` (conductor#786) are the style rules here. A word count and a word
+  # list are exact: the same reply always gets the same result. The other style rules of the communication guide,
   # such as "the first sentence gives the answer", need a reader's judgment. Plain code cannot make it, and a model
   # check on each reply costs time and tokens and could refuse a good reply. The Owner judges those by reading.
   defp reply_rules(reply, allowed) do
-    {prose, code} = split(reply)
+    {prose, code} = Prose.split(reply)
 
     [
       {"time-zone", time(prose)},
       {"cleanup", first(@cleanup, prose)},
       {"allowlist", allowed_command(code, allowed)},
       {"card-title", untitled_card(prose)},
-      {"sentence-length", long_sentence(prose)}
+      {"sentence-length", long_sentence(prose)},
+      {"data-acts", data_acts(reply)}
     ]
     |> Enum.filter(fn {_rule, found} -> found end)
   end
@@ -185,18 +190,23 @@ defmodule Conductor.Core.ReplyScan do
     "card-title" =>
       "the reply names a Card by its number alone. Write \"card <number>: <Title>\".",
     "sentence-length" =>
-      "the reply has a prose sentence of more than #{@max_words} words. Split it into sentences of at most #{@max_words} words."
+      "the reply has a prose sentence of more than #{@max_words} words. Split it into sentences of at most #{@max_words} words.",
+    "data-acts" =>
+      "the reply says that data acts. Code and people act. Data contains, is or has. Name the code or the person that acts."
   }
 
   # Each rule that `reply` breaks, with its line of the reason: the rule `checked` can have more than one line.
   defp rule_lines(:tech_lead, reply, allowed, files) do
     for(
       {rule, found} <- reply_rules(reply, allowed),
-      do: {rule, ~s(- #{rule}: #{@messages[rule]} Found: "#{shown(found)}".)}
+      do: {rule, "- #{rule}: #{@messages[rule]} Found: #{quoted(found)}."}
     ) ++ for(line <- checked_lines(reply, files), do: {"checked", line})
   end
 
   defp rule_lines(_role, _reply, _allowed, _files), do: []
+
+  # The words found, in quotation marks: each place of a rule that names more than one.
+  defp quoted(found), do: found |> List.wrap() |> Enum.map_join(", ", &~s("#{shown(&1)}"))
 
   defp shown(found), do: found |> Redact.redact() |> String.slice(0, 80)
 
@@ -223,7 +233,7 @@ defmodule Conductor.Core.ReplyScan do
 
   # The word of `@proposes` in the prose of `reply`, or nil.
   defp proposes(reply) do
-    {prose, _code} = split(reply)
+    {prose, _code} = Prose.split(reply)
     first(@proposes, prose)
   end
 
@@ -283,23 +293,6 @@ defmodule Conductor.Core.ReplyScan do
 
   defp fold(text), do: text |> String.replace(~r/\s+/u, " ") |> String.trim()
 
-  # The prose of a reply, without its fenced code blocks and inline code; and the lines inside the fences.
-  defp split(reply) do
-    {prose, code, _in_fence} =
-      reply
-      |> String.split("\n")
-      |> Enum.reduce({[], [], false}, fn line, {prose, code, fence} ->
-        cond do
-          line =~ ~r/^\s*(```|~~~)/ -> {prose, code, not fence}
-          fence -> {prose, [line | code], fence}
-          true -> {[line | prose], code, fence}
-        end
-      end)
-
-    {prose |> Enum.reverse() |> Enum.join("\n") |> String.replace(~r/`[^`\n]*`/, ""),
-     Enum.reverse(code)}
-  end
-
   defp time(prose) do
     @time
     |> Regex.scan(prose)
@@ -348,6 +341,14 @@ defmodule Conductor.Core.ReplyScan do
 
   # The words of `sentence`: each part between spaces with a letter or a digit, so a dash or a list mark is no word.
   defp words(sentence), do: sentence |> String.split() |> Enum.count(&(&1 =~ ~r/[\p{L}\p{N}]/u))
+
+  # Each place in which data acts, once: the hook refuses a reply once per turn, so the reason names them all.
+  defp data_acts(reply) do
+    case DataActs.find(reply) do
+      [] -> nil
+      places -> places |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    end
+  end
 
   # The first line of code that starts with an allowed prefix, after a `$ ` prompt or a `cd <dir> && `.
   defp allowed_command(code, allowed) do

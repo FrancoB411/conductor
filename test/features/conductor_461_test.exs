@@ -55,7 +55,7 @@ defmodule Conductor.Features.Conductor461Test do
   end
 
   defgiven ~r/^its last reply asked nothing\z/, _, %{tech_lead: tech_lead} do
-    reply("The Card waits on its milestone. I hold it in Ready.", tech_lead)
+    reply("The Engineer waits on its milestone. I hold it in Ready.", tech_lead)
     :ok
   end
 

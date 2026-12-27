@@ -64,6 +64,10 @@ defmodule Conductor.Inputs.API.OutputScanRouteTest do
 
   test "a reply written again after a refusal of the same turn passes", %{tech_lead: tech_lead} do
     assert json_response(stop(tech_lead, "TOKEN=abc123", true), 200)["checked"] == false
+
+    waits = "The Card waits in Review."
+    assert json_response(stop(tech_lead, waits), 200)["decision"] == "block"
+    assert json_response(stop(tech_lead, waits, true), 200)["checked"] == false
   end
 
   # conductor#695: plug 1.21.0 reads 1 MB of a JSON body by default, and a refused body gets no scan.
