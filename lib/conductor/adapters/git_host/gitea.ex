@@ -12,8 +12,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   The Adapter finds the Board once, and keeps the ids of the project and its columns for 10 minutes
   (`Conductor.Adapters.GitHost.Gitea.BoardIds`, conductor#123). It never keeps the Cards of a column. When an answer
   shows that the kept ids can be wrong, the Adapter finds the Board again in the same call. Such an answer is a 404, a
-  title that no kept column has, or a Card that no kept column holds. When the Board has other columns now, the Adapter
-  asks once more with them. Otherwise the first answer stands.
+  title that no kept column has, or a Card that no kept column contains. When the Board has other columns now, the
+  Adapter asks once more with them. Otherwise the first answer stands.
 
   For the roadmap graph (conductor#73), `open_cards/2` lists the open issues of one milestone of a repo, `open_cards_in/1` the open issues of one column of the Board with their milestones (conductor#465),
   `milestone/2` reads a milestone with the count of its open and closed issues (conductor#302), `close_milestone/2`

@@ -47,7 +47,7 @@ defmodule Conductor.Features.Conductor123Test do
   # Scenario: A kept id is gone
 
   defgiven ~r/^the Owner deleted a column and made it again\z/, _, _ do
-    # The twin gives Draft, Build, Review and Done the ids 121 to 124. A Card comes into the new Build.
+    # The twin gives Draft, Build, Review and Done the ids 121 to 124. The Owner moves a Card into the new Build.
     Twin.renumber_columns(121)
     new = Twin.add_card("board-#{System.unique_integer([:positive])}")
     Twin.move(new, "Build")

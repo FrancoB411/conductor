@@ -4,13 +4,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.BoardIds do
   docs/decisions/20261227051141-the-gitea-adapter-keeps-the-ids-of-the-board.md): the path of the project, and the id and the title of each of its columns.
   The Adapter decides when it finds the Board again (`Conductor.Adapters.GitHost.Gitea`).
 
-  The ids live in `:persistent_term`, because the Adapter reads them at each call and changes them seldom: a change
-  costs one garbage collection of the whole VM. They are no state of a Card. A restart loses them, and the next call
-  finds the Board again. The age comes from the monotonic clock, so a change of the system time changes no age.
+  This module keeps the ids in `:persistent_term`, because the Adapter reads them at each call and changes them seldom:
+  the VM does one garbage collection of all its processes at a change. The ids are no state of a Card. After a restart,
+  the next call finds the Board again. This module reads the age from the monotonic clock, so the age stays correct when
+  a person changes the system time.
 
   **Bound:** one entry for each project that config names, under 1 kB, however many Cards run.
 
-  **Remover:** the next search of the Adapter replaces the entry. The end of the VM removes it.
+  **Remover:** the next search of the Adapter replaces the entry. The VM removes it when it stops.
   """
 
   @typedoc "The path of the Board project in Gitea's API, and its columns in the Board's order."

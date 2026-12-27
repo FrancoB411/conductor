@@ -1,8 +1,9 @@
 defmodule Conductor.KeptBoardIds do
   @moduledoc """
   The kept ids of the Board (`Conductor.Adapters.GitHost.Gitea.BoardIds`) in a test (conductor#123). The tests share one
-  store and one Board path, so config/test.exs keeps no ids. A test module with `async: false` calls `keep/0` in its
-  setup: the Gitea Adapter then keeps the ids for the time of production, and the test starts and ends with none.
+  store and one Board path, so the Gitea Adapter keeps no ids in the other tests. A test module with `async: false` calls
+  `keep/0` in its setup: the Gitea Adapter then keeps the ids for the time of production, and the test starts and ends
+  with none.
   """
 
   alias Conductor.Adapters.GitHost.Gitea
