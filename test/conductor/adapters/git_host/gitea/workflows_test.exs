@@ -78,4 +78,17 @@ defmodule Conductor.Adapters.GitHost.Gitea.WorkflowsTest do
              "Secret Scan / secret-scan (pull_request)"
            ]
   end
+
+  # conductor#777: the jobs that test a commit of master.
+  test "a file tests master in each form of `on` that names a pull request and a push" do
+    names = fn on -> Workflows.on_master("w.yml", "name: W\non: #{on}\njobs:\n  a: {}\n") end
+
+    assert names.("[pull_request, push]") == ["W / a (push)"]
+    assert names.("{pull_request: {}, push: {}}") == ["W / a (push)"]
+    assert names.("{pull_request: {}, push: {branches: master}}") == ["W / a (push)"]
+    assert names.("[pull_request]") == []
+    assert names.("pull_request") == []
+    assert names.("push") == []
+    assert Workflows.on_master("w.yml", "no: workflow") == []
+  end
 end

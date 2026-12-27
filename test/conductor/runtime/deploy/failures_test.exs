@@ -103,16 +103,45 @@ defmodule Conductor.Runtime.Deploy.FailuresTest do
   end
 
   describe "the check" do
-    test "a master that cannot be read deploys nothing, and says why", %{tmp_dir: tmp} do
-      world = blue(tmp)
+    test "with no answer of the StateKeeper, the check deploys nothing, and says why", %{
+      tmp_dir: tmp
+    } do
+      # No Poller pass of the check meets the stopped StateKeeper.
+      blue(tmp, every: 600_000)
       start_copy()
       holding()
 
-      {_out, 0} =
-        System.cmd("git", ~w(-C blue remote set-url origin /no/such/remote), cd: world.home)
+      :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
 
-      assert {:error, "git ls-remote " <> _} = Check.check()
+      on_exit(fn ->
+        _running = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+      end)
+
+      assert {:error, "the StateKeeper did not answer: " <> _} = Check.check()
       assert %{job: nil} = :sys.get_state(Check)
+      {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
+    end
+
+    # The rule of conductor#777: Conductor deploys only a master commit whose CI passed.
+    test "a commit of master with a running, a red or no CI is not deployed, and a green one is",
+         %{
+           tmp_dir: tmp
+         } do
+      world = blue(tmp, every: 600_000)
+      start_copy()
+      holding()
+      b = DeployWorld.commit(world, "b.txt", "pending")
+
+      for ci <- ["pending", "failure", nil] do
+        DeployWorld.ci(world, b, ci)
+        assert Check.check() == :idle
+      end
+
+      c = DeployWorld.commit(world, "c.txt", "failure")
+      assert Check.check() == :idle
+      DeployWorld.ci(world, b, "success")
+      assert Check.check() == {:deploy, b}
+      assert c != b
     end
 
     test "a Deploy job that crashes is a failed Deploy, and the working copy keeps the lock", %{

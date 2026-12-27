@@ -9,6 +9,12 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   lists the issues of one column. `move/2` moves an issue by its global id (not its number in the repo), and `add/2`
   adds an issue in no column to a column by its global id too.
 
+  The Adapter finds the Board once, and keeps the ids of the project and its columns for 10 minutes
+  (`Conductor.Adapters.GitHost.Gitea.BoardIds`, conductor#123). It never keeps the Cards of a column. When an answer
+  shows that the kept ids can be wrong, the Adapter finds the Board again in the same call. Such an answer is a 404, a
+  title that no kept column has, or a Card that no kept column contains. When the Board has other columns now, the
+  Adapter asks once more with them. Otherwise the first answer stands.
+
   For the roadmap graph (conductor#73), `open_cards/2` lists the open issues of one milestone of a repo, `open_cards_in/1` the open issues of one column of the Board with their milestones (conductor#465),
   `milestone/2` reads a milestone with the count of its open and closed issues (conductor#302), `close_milestone/2`
   closes it (conductor#425), `blockers/1` reads the
@@ -33,7 +39,8 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   Every Gitea link that Conductor writes names the public url of Gitea, so the Owner opens it from any device
   (conductor#505). Each request names the public host, so Gitea writes the links of its answer with it
-  (`public_host/0`). `card_link/1` and the address of a milestone also start with the public url.
+  (`Conductor.Adapters.GitHost.Gitea.Settings.public_host/0`). `card_link/1` and the address of a milestone also start
+  with the public url.
 
   Config (`config :conductor, Conductor.Adapters.GitHost.Gitea`):
 
@@ -45,19 +52,27 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   - `merge_token`: the token of the merge. Only the reviewer and the Owner may merge.
   - `req_options`: config/test.exs routes each request to `Req.Test`, which replays the cassette of the test.
   - `page_size`: the size of a page of a Gitea list, 50 when it is not set.
+  - `board_ids_secs`: how many seconds the Adapter keeps the ids of the Board, 600 when it is not set.
   - `archive_limit`: the most bytes that the files of one archive may hold, 100 MB when it is not set.
   """
 
   @behaviour Conductor.Adapters.GitHost
 
+  import Conductor.Adapters.GitHost.Gitea.Settings,
+    only: [setting: 1, page: 1, public_host: 0, path_part: 1]
+
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea.Actions
+  alias Conductor.Adapters.GitHost.Gitea.BoardIds
   alias Conductor.Adapters.GitHost.Gitea.Workflows
 
   # The folder of the CI files of a repo (conductor#122).
   @workflows ".gitea/workflows"
 
   @limit 50
+
+  # How long the Adapter keeps the ids of the Board, in seconds (conductor#123).
+  @board_ids_secs 600
 
   # The most bytes that the files of one archive may hold in all, unpacked (conductor#198).
   @archive_limit 100_000_000
@@ -75,9 +90,9 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @doc "The column of the Board project that holds the Card, or `{:error, :not_in_project}`."
   @spec column(String.t()) :: {:ok, String.t()} | {:error, term()}
   def column(card) do
-    with {:ok, board} <- board(),
-         {:ok, column, _issue} <- locate(board, card),
-         do: {:ok, column["title"]}
+    on_board(fn board ->
+      with {:ok, column, _issue} <- locate(board, card), do: {:ok, column["title"]}
+    end)
   end
 
   @impl true
@@ -86,9 +101,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def cards_in(title) do
     org = setting(:org)
 
-    with {:ok, board} <- board(),
-         {:ok, column} <- column_titled(board, title),
-         {:ok, issues} <- all(issues_path(board, column)) do
+    with {:ok, issues} <- issues_in(title) do
       {:ok,
        for(
          %{"repository" => %{"full_name" => full_name}, "number" => number} <- issues,
@@ -107,9 +120,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   def open_cards_in(title) do
     org = setting(:org)
 
-    with {:ok, board} <- board(),
-         {:ok, column} <- column_titled(board, title),
-         {:ok, issues} <- all(issues_path(board, column)) do
+    with {:ok, issues} <- issues_in(title) do
       {:ok,
        for(
          %{"repository" => %{"full_name" => full_name}, "state" => "open"} = issue <- issues,
@@ -276,9 +287,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   nothing for a Card in no column of the project, and sends no move for a Card in that column already.
   """
   @spec move(String.t(), String.t()) :: :ok | {:error, term()}
-  def move(card, title) do
-    with {:ok, board} <- board(),
-         {:ok, to} <- column_titled(board, title),
+  def move(card, title), do: on_board(&move_on(&1, card, title))
+
+  defp move_on(board, card, title) do
+    with {:ok, to} <- column_titled(board, title),
          {:ok, from, issue} <- in_board(board, card) do
       if from["id"] == to["id"], do: :ok, else: send_move(board, issue, to)
     end
@@ -295,9 +307,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   (conductor#49), with no add.
   """
   @spec add(String.t(), String.t()) :: :ok | {:error, term()}
-  def add(card, title) do
-    with {:ok, board} <- board(),
-         {:ok, %{"id" => to_id} = to} <- column_titled(board, title) do
+  def add(card, title), do: on_board(&add_on(&1, card, title))
+
+  defp add_on(board, card, title) do
+    with {:ok, %{"id" => to_id} = to} <- column_titled(board, title) do
       case locate(board, card) do
         {:error, :not_in_project} -> send_add(board, card, to)
         {:ok, %{"id" => ^to_id}, _issue} -> :ok
@@ -387,7 +400,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @spec milestone(String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.milestone()} | {:error, term()}
   def milestone(repo, title) do
-    name = URI.encode(title, &URI.char_unreserved?/1)
+    name = path_part(title)
 
     with {:ok, found} <- get("/api/v1/repos/#{setting(:org)}/#{repo}/milestones/#{name}", []),
          do:
@@ -683,11 +696,15 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   request (`Conductor.Adapters.GitHost.Gitea.Workflows`, conductor#449). A repo with no such folder gives none. Its spec
   is the callback's.
   """
-  def required_checks(repo, ref, files) do
+  def required_checks(repo, ref, files),
+    do: jobs_of_workflows(repo, ref, &Workflows.required(&1, &2, files))
+
+  # The jobs that `names` gives for the path and the text of each CI file at `ref`.
+  defp jobs_of_workflows(repo, ref, names) do
     with {:ok, entries} <- contents(repo, ref, @workflows) do
       (entries || [])
       |> Enum.filter(&workflow_file?/1)
-      |> Enum.reduce_while({:ok, []}, &add_required(repo, ref, files, &1, &2))
+      |> Enum.reduce_while({:ok, []}, &add_jobs(repo, ref, names, &1, &2))
     end
   end
 
@@ -696,10 +713,10 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   defp workflow_file?(_entry), do: false
 
-  defp add_required(repo, ref, files, %{"path" => path}, {:ok, names}) do
+  defp add_jobs(repo, ref, names_of, %{"path" => path}, {:ok, names}) do
     case contents(repo, ref, path) do
       {:ok, %{"content" => content}} ->
-        {:cont, {:ok, names ++ Workflows.required(path, decode(content), files)}}
+        {:cont, {:ok, names ++ names_of.(path, decode(content))}}
 
       {:ok, nil} ->
         {:cont, {:ok, names}}
@@ -827,14 +844,62 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # Gitea gives a file's text in base64, with a line end after each 60 signs.
   defp decode(content), do: content |> String.replace(~r/\s/, "") |> Base.decode64!()
 
-  # The Board project: its id, the path of its API, and its columns in the Board's order.
-  defp board do
-    projects = "/api/v1/orgs/#{setting(:org)}/projects"
+  # The answer of `fun` for the Board, with its kept ids, or with the ids of a new search when none are kept.
+  defp on_board(fun) do
+    case BoardIds.kept(projects_path(), setting(:project), board_ids_secs()) do
+      nil -> with {:ok, board} <- find_board(), do: on_found(board, fun)
+      kept -> kept |> fun.() |> checked(kept, fun)
+    end
+  end
 
-    with {:ok, project} <- project(projects),
-         path = "#{projects}/#{project}",
-         {:ok, columns} <- get("#{path}/columns", limit: @limit),
-         do: {:ok, %{path: path, columns: Enum.sort_by(columns, &{&1["sorting"], &1["id"]})}}
+  defp on_found(board, fun) do
+    :ok = BoardIds.keep(projects_path(), setting(:project), board)
+    fun.(board)
+  end
+
+  # `answer`, which `fun` gave for the kept Board `kept`. When it can come from wrong ids, one new search checks them:
+  # on another Board than the kept one, `fun` runs once more. A failed search gives its error.
+  defp checked(answer, kept, fun) do
+    if wrong_ids?(answer) do
+      case find_board() do
+        {:ok, ^kept} -> answer
+        {:ok, board} -> on_found(board, fun)
+        error -> error
+      end
+    else
+      answer
+    end
+  end
+
+  # Whether the answer can come from ids that the Board no longer has, or from a column that the Owner made later.
+  defp wrong_ids?({:error, "Gitea answered 404" <> _}), do: true
+  defp wrong_ids?({:error, :not_in_project}), do: true
+
+  defp wrong_ids?({:error, {reason, _name}}),
+    do: reason in [:no_column, :not_in_project, :other_project]
+
+  defp wrong_ids?(_answer), do: false
+
+  defp board_ids_secs, do: setting(:board_ids_secs) || @board_ids_secs
+
+  defp projects_path, do: "/api/v1/orgs/#{setting(:org)}/projects"
+
+  # The Board project, from a search of Gitea: the path of its API, and the id and the title of each of its columns, in
+  # the Board's order.
+  defp find_board do
+    with {:ok, project} <- project(projects_path()),
+         path = "#{projects_path()}/#{project}",
+         {:ok, columns} <- get("#{path}/columns", limit: @limit) do
+      columns = Enum.sort_by(columns, &{&1["sorting"], &1["id"]})
+      {:ok, %{path: path, columns: Enum.map(columns, &Map.take(&1, ["id", "title"]))}}
+    end
+  end
+
+  # Every issue of the column titled `title`.
+  defp issues_in(title) do
+    on_board(fn board ->
+      with {:ok, column} <- column_titled(board, title), do: all(issues_path(board, column))
+    end)
   end
 
   defp column_titled(board, title) do
@@ -1037,8 +1102,11 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @doc """
   The statuses on the merge commit `commit` of the Card's repo, but those that Conductor posted (conductor#514): each
   status of a CI job of master, and each status that a script posts, such as the smoke test that `dendral infra apply`
-  posts. Their combined state counts them as `ci/1` counts the jobs of a pull request, and `failed` names each red one
-  by its context. `jobs` gives the result of each Gitea Actions job that ended, by its context (conductor#671).
+  posts. Gitea cancels the CI run of a commit of master at a newer commit, so a cancelled job has no result: the combined
+  state is `pending`, also when each other status passed, and `failure` when another status is red (conductor#777). With
+  no cancelled job, the state counts the statuses as `ci/1` counts the jobs of a pull request. `failed` names each red
+  status by its context, but a cancelled job. `jobs` gives the result of each Gitea Actions job that ended, by its
+  context (conductor#671).
   """
   @spec merge_statuses(String.t(), String.t()) ::
           {:ok, Conductor.Adapters.GitHost.merge_statuses()} | {:error, term()}
@@ -1046,16 +1114,25 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     {repo, _number} = parse(card)
 
     with {:ok, statuses} <- commit_statuses(repo, commit) do
-      statuses = Enum.reject(statuses, &own?/1)
+      {cancelled, ended} =
+        statuses |> Enum.reject(&own?/1) |> Enum.split_with(&(red?(&1) and cancelled?(&1)))
 
       {:ok,
        %{
-         ci: combined(statuses),
-         failed: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name),
-         jobs: results(statuses)
+         ci: merge_ci(combined(ended), cancelled),
+         failed: red_names(ended),
+         jobs: results(ended)
        }}
     end
   end
+
+  defp red_names(statuses),
+    do: for(%{"context" => name} = red <- statuses, red?(red), uniq: true, do: name)
+
+  # The combined state of a merge commit, from the state of its other statuses and its cancelled jobs `cancelled`.
+  defp merge_ci("failure", _cancelled), do: "failure"
+  defp merge_ci(_state, [_job | _more]), do: "pending"
+  defp merge_ci(state, []), do: state
 
   # The result of each Gitea Actions job of `statuses` that ended, by its context: none for a job that is pending or
   # that was cancelled.
@@ -1197,13 +1274,103 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     end
   end
 
-  # The address of a page of Gitea that `path` names, such as `/<org>/<repo>/milestone/<n>`: the public url completes
-  # it, so the Owner opens it from any device (conductor#505).
-  defp page(path), do: public_url() |> URI.merge(path) |> URI.to_string()
+  @impl true
+  @doc """
+  What the pull request and master changed since the branch last held master (conductor#777). Its spec is the callback's.
 
-  # The address that the Owner opens Gitea at: `public_url` of config, or `url` when config names none, as on a
-  # machine that reaches Gitea at one address.
-  defp public_url, do: setting(:public_url) || setting(:url)
+  Gitea's list of the files of a pull request names a renamed file by its new path, and its old path as
+  `previous_filename`: both count as changed. Gitea's compare of `head...master` names the files of each commit that
+  the head lacks, a merge commit against its first parent. Only the line of master counts, from `master` through the
+  first parent of each commit: a merge of master into another branch names files that the head holds already. An answer
+  that holds fewer commits than it counts, or a commit of that line with no list of files, gives `:unknown`.
+  """
+  def newer_master(card, number, head, master) do
+    {repo, _number} = parse(card)
+    base = "/api/v1/repos/#{setting(:org)}/#{repo}"
+
+    with {:ok, files} <- all("#{base}/pulls/#{number}/files"),
+         {:ok, compare} <-
+           get("#{base}/compare/#{head}...#{master}", verification: false, files: true),
+         {:ok, names} <- jobs_of_master(repo),
+         {:ok, %{ci: ci}} <- master_ci(repo, master, names) do
+      {:ok, %{changed: changed(files), gained: gained(compare, master), master_ci: ci}}
+    end
+  end
+
+  defp changed(files),
+    do:
+      for(
+        file <- files,
+        path <- [file["filename"], file["previous_filename"]],
+        is_binary(path),
+        do: path
+      )
+
+  # The names of the CI jobs that test each commit of master.
+  defp jobs_of_master(repo), do: jobs_of_workflows(repo, "master", &Workflows.on_master/2)
+
+  # The files of the commits of the line of master that a compare holds, or `:unknown`.
+  defp gained(%{"total_commits" => count, "commits" => [_ | _] = commits}, master)
+       when length(commits) == count do
+    by_sha = Map.new(commits, &{&1["sha"], &1})
+    lists = for sha <- [master | older(master, by_sha)], do: by_sha[sha]["files"]
+
+    if Enum.all?(lists, &is_list/1),
+      do: Enum.uniq(for(files <- lists, %{"filename" => name} <- files, do: name)),
+      else: :unknown
+  end
+
+  defp gained(_compare, _master), do: :unknown
+
+  # The newest commits of master that one read takes.
+  @master_commits 20
+
+  @impl true
+  @doc """
+  The newest commits of master of `repo`, back to the newest one whose CI passed (conductor#777). Its spec is the
+  callback's. The first parent of each commit leads to the commit before it on master, so the commits of the branches
+  stay out. One read takes the newest page of commits, and then the statuses of each of at most #{@master_commits}
+  commits. The CI files of master name the CI jobs.
+  """
+  def master_commits(repo) do
+    with {:ok, [%{"sha" => newest} | _older] = commits} <-
+           get("/api/v1/repos/#{setting(:org)}/#{repo}/commits",
+             sha: "master",
+             stat: false,
+             verification: false,
+             files: false,
+             limit: page_size()
+           ),
+         {:ok, names} <- jobs_of_master(repo) do
+      by_sha = Map.new(commits, &{&1["sha"], &1})
+
+      [newest | older(newest, by_sha)]
+      |> Enum.take(@master_commits)
+      |> to_newest_green(repo, names, by_sha, [])
+    end
+  end
+
+  defp to_newest_green([], _repo, _names, _by_sha, read), do: {:ok, Enum.reverse(read)}
+
+  defp to_newest_green([sha | older], repo, names, by_sha, read) do
+    with {:ok, ci} <- master_ci(repo, sha, names) do
+      commit = Map.merge(ci, %{sha: sha, card: Actions.merged_card(repo, by_sha[sha])})
+      older = if ci.ci == "success", do: [], else: older
+      to_newest_green(older, repo, names, by_sha, [commit | read])
+    end
+  end
+
+  # The CI result of the commit `sha` of master over the jobs `names`, and its failed jobs (`Actions.master_ci/2`).
+  defp master_ci(repo, sha, names) do
+    with {:ok, statuses} <- commit_statuses(repo, sha),
+         do: {:ok, Actions.master_ci(names, Map.new(jobs(statuses), &{&1["context"], state(&1)}))}
+  end
+
+  defp state(status) do
+    if red?(status) and cancelled?(status),
+      do: :cancelled,
+      else: result(status) || :running
+  end
 
   # The newest commit of master when the open pull request lacks it (conductor#49), or nil. Gitea stores the pull
   # request's `merge_base` some time after a push or an update, so a stored `merge_base` that is not the newest
@@ -1477,9 +1644,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   defp refusal(response), do: why(response)
 
-  defp in_project(card) do
-    with {:ok, board} <- board(), do: in_board(board, card)
-  end
+  defp in_project(card), do: on_board(&in_board(&1, card))
 
   # The Card's open pull request, as Gitea's read of one pull request gives it; `:ok` for a merged one, whose merge is
   # done and whose branch needs no update (conductor#307); or `{:no_pull_request, card}` for none. The `with` of each
@@ -1539,7 +1704,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   end
 
   # The first item of a Gitea list that `match?` holds, page by page; nil after the last page.
-  # shortcut: [sc-47607d98] reads every page until a match, on each read; the upgrade path is conductor#123
   defp find(path, params, match?, page \\ 1) do
     size = page_size()
 
@@ -1585,21 +1749,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     |> Req.merge(setting(:req_options) || [])
   end
 
-  # The public host of Gitea and its scheme, for each request (conductor#505). Conductor calls Gitea at `url`, which
-  # opens only on the workstation. Gitea, with `PUBLIC_URL_DETECTION=auto`, builds each link of its answer from the
-  # request's `Host` and `X-Forwarded-Proto`. So each link, such as `html_url`, names the public host. With no public
-  # url in config, the request has no such header.
-  defp public_host do
-    case setting(:public_url) do
-      nil ->
-        []
-
-      url ->
-        %URI{scheme: scheme, authority: authority} = URI.parse(url)
-        [{"host", authority}, {"x-forwarded-proto", scheme}]
-    end
-  end
-
   defp page_size, do: setting(:page_size) || @limit
 
   defp why(response), do: "Gitea answered #{response.status}: #{inspect(response.body)}"
@@ -1608,6 +1757,4 @@ defmodule Conductor.Adapters.GitHost.Gitea do
     [repo, number] = String.split(card, "#", parts: 2)
     {repo, String.to_integer(number)}
   end
-
-  defp setting(key), do: Application.get_env(:conductor, __MODULE__, [])[key]
 end

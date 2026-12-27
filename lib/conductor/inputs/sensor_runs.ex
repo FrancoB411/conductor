@@ -10,6 +10,7 @@ defmodule Conductor.Inputs.SensorRuns do
   alias Conductor.Inputs.Sensors.Clock
   alias Conductor.Inputs.Sensors.Engineers
   alias Conductor.Inputs.Sensors.GitHost
+  alias Conductor.Inputs.Sensors.MasterCI
   alias Conductor.Inputs.Sensors.Measures.FirstClock
 
   # The longest wait of a Measures read for the StateKeeper's first Clock Fact, in ms (conductor#685).
@@ -23,6 +24,7 @@ defmodule Conductor.Inputs.SensorRuns do
   def of(:measures), do: fn -> ended(FirstClock.read(@first_clock_wait)) end
   def of(:capacity), do: fn -> ended(Capacity.read()) end
   def of(:ci), do: fn -> ended(CI.read()) end
+  def of(:master_ci), do: fn -> ended(MasterCI.read()) end
   def of(:clock), do: &Clock.read/0
 
   # A failed read ends its process with the reason, so the Poller sees a failed run. The Sensor logged the reason, and a

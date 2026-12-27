@@ -67,6 +67,9 @@ config :conductor, Conductor.Adapters.GitHost.Gitea,
   public_url: "https://git.dendral.net",
   org: "dendral",
   project: "Conductor",
+  # The tests share one store of the kept ids of the Board and run at the same time, so the Adapter keeps none. A test
+  # of the kept ids turns them on (test/support/kept_board_ids.ex, conductor#123).
+  board_ids_secs: 0,
   req_options: [adapter: Conductor.Adapters.GitHost.Gitea.Twin.Route]
 
 # The AI Session Adapter: the test Engineer, which records each start and runs nothing (test/support/fake_ai_session.ex).
@@ -142,6 +145,9 @@ config :conductor, Conductor.Inputs.Sensors.Clock, first_read: false
 # The locked files of each repo (conductor#99): the repo `own-list` of the tests of conductor#99 has its own list, and
 # every other repo uses the app template's list (config/config.exs).
 config :conductor, Conductor.Core.Approval, locked_files: %{"own-list" => ["X.md"]}
+
+# No repo merges without a second CI run (conductor#777): a test of it names its own repo.
+config :conductor, :merge_without_second_ci, []
 
 # The Docs at /docs (conductor#363): a stand-in folder of two pages, so no test runs `mix docs`. The build of a Deploy
 # writes the real Docs to priv/static/docs.

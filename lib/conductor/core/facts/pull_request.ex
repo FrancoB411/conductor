@@ -7,6 +7,9 @@ defmodule Conductor.Core.Facts.PullRequest do
   `behind` is the newest commit of master when the branch lacks it, and nil when the branch has the newest master
   (conductor#49): the Check MasterCurrent reads it.
 
+  `second_ci` is false for a branch behind master that may merge with no second CI run (conductor#777,
+  `with_second_ci/2`), and true in every other case.
+
   `title` is the title of the pull request (`NotDraft`), `mergeable` is false when the Git host reports a merge
   conflict with master (`NoConflicts`), and `ci_commit` is the commit whose statuses gave `ci` (`CommitMatches`)
   (conductor#122). Each is nil in a row saved before conductor#122, and in a Fact of the test GitHost that does not
@@ -50,6 +53,7 @@ defmodule Conductor.Core.Facts.PullRequest do
           files: [String.t()],
           unlinked: pos_integer() | nil,
           behind: String.t() | nil,
+          second_ci: boolean(),
           title: String.t() | nil,
           mergeable: boolean() | nil,
           ci_commit: String.t() | nil,
@@ -76,6 +80,7 @@ defmodule Conductor.Core.Facts.PullRequest do
         }
 
   alias Conductor.Core.CILog
+  alias Conductor.Core.SecondCI
 
   @enforce_keys [:card]
   defstruct [
@@ -97,6 +102,7 @@ defmodule Conductor.Core.Facts.PullRequest do
     :owner_step,
     merged: false,
     files: [],
+    second_ci: true,
     merge_failed: []
   ]
 
@@ -114,6 +120,18 @@ defmodule Conductor.Core.Facts.PullRequest do
       log: if(log, do: :read, else: :missing),
       read_at: at
     }
+
+  @doc """
+  `pull_request` with the answer to the question if it needs a second CI run before its merge (conductor#777), from
+  `read`, what the GitHost read of the part of master that its branch lacks (`Conductor.Core.SecondCI.needed?/1`). nil
+  `read` keeps the second CI run, and so does a branch that is not green yet.
+  """
+  @spec with_second_ci(t(), SecondCI.read() | nil) :: t()
+  def with_second_ci(%__MODULE__{behind: behind, ci: "success"} = pull_request, %{} = read)
+      when is_binary(behind),
+      do: %{pull_request | second_ci: SecondCI.needed?(read)}
+
+  def with_second_ci(pull_request, _read), do: %{pull_request | second_ci: true}
 
   @doc """
   `pull_request` with its failed jobs `jobs`, and the Owner steps that they name while CI on its newest commit failed

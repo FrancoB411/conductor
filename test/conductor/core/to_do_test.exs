@@ -100,6 +100,21 @@ defmodule Conductor.Core.ToDoTest do
     assert Enum.uniq_by(list, & &1.card) == list
   end
 
+  # conductor#777: the item of a red master in the prompt of the TechLead, and its key.
+  test "a red master is one line of the list, and each red commit is a new item" do
+    commits = [
+      %{sha: "b2", ci: "failure", failed: ["PR QA / suite (push)"], card: "conductor#2"},
+      %{sha: "a1", ci: "success", failed: [], card: nil}
+    ]
+
+    assert [item] = ToDo.red_master(%{"conductor" => commits}, :tech_lead)
+    assert ToDo.key(item) == "master-red b2"
+
+    assert ToDo.text([Map.put(item, :new, true)]) ==
+             "1. NEW CI failed on master of conductor at commit b2: PR QA / suite (push). " <>
+               "Merged since the last green master: conductor#2."
+  end
+
   # conductor#213: the TechLead's item of a failed Deploy shows no secret of the build log.
   test "a log tail with a secret gives an item with the secret redacted" do
     failed = %DeployFailed{

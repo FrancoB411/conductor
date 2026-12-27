@@ -27,12 +27,43 @@ defmodule Conductor.Adapters.GitHost.Gitea.Workflows do
   def required(path, text, files) do
     case YamlElixir.read_from_string(text) do
       {:ok, %{"jobs" => jobs} = workflow} when is_map(jobs) ->
-        if on_pull_request?(workflow, files), do: names(workflow, path, jobs), else: []
+        if on_pull_request?(workflow, files), do: names(workflow, path, jobs, @event), else: []
 
       _no_workflow ->
         []
     end
   end
+
+  @doc ~S"""
+  The status name of each job of the CI file at `path`, with the text `text`, that tests a commit of master
+  (conductor#777): the file runs on a pull request and at each push to master. A file that runs at a push only, such as
+  the publish to GitHub, tests nothing that a pull request must pass, so it gives none.
+
+      iex> text = "name: PR QA\non: {pull_request: {}, push: {branches: [master]}}\njobs:\n  suite: {}"
+      iex> Conductor.Adapters.GitHost.Gitea.Workflows.on_master("pr-qa.yml", text)
+      ["PR QA / suite (push)"]
+      iex> Conductor.Adapters.GitHost.Gitea.Workflows.on_master("publish.yml", String.replace(text, "pull_request: {}, ", ""))
+      []
+      iex> Conductor.Adapters.GitHost.Gitea.Workflows.on_master("pr-qa.yml", String.replace(text, "[master]", "[release]"))
+      []
+  """
+  @spec on_master(String.t(), String.t()) :: [String.t()]
+  def on_master(path, text) do
+    case YamlElixir.read_from_string(text) do
+      {:ok, %{"jobs" => jobs} = workflow} when is_map(jobs) ->
+        if on_pull_request?(workflow, :unknown) and on_push?(events(workflow)),
+          do: names(workflow, path, jobs, "push"),
+          else: []
+
+      _no_workflow ->
+        []
+    end
+  end
+
+  defp on_push?(%{"push" => %{"branches" => branches}}), do: "master" in List.wrap(branches)
+  defp on_push?(%{"push" => _every_branch}), do: true
+  defp on_push?(events) when is_list(events), do: "push" in events
+  defp on_push?(_events), do: false
 
   @doc """
   The name of the workflow in the CI file at `path`, with the text `text`, and the names of the jobs that each of its
@@ -67,19 +98,21 @@ defmodule Conductor.Adapters.GitHost.Gitea.Workflows do
         do: {names[key], job["needs"] |> List.wrap() |> Enum.map(&Map.get(names, &1, &1))}
   end
 
-  defp names(workflow, path, jobs) do
+  defp names(workflow, path, jobs, event) do
     title = workflow_name(workflow, path)
 
     for {key, job} <- Enum.sort(jobs),
         is_map(job),
         not matrix?(job),
-        do: "#{title} / #{job_name(job, key)} (#{@event})"
+        do: "#{title} / #{job_name(job, key)} (#{event})"
   end
 
-  # YAML 1.1 reads the key `on` as true, and YamlElixir follows it; both forms count. The event's path filters apply to
-  # the changed files.
+  # YAML 1.1 reads the key `on` as true, and YamlElixir follows it; both forms count.
+  defp events(workflow), do: Map.get(workflow, "on", Map.get(workflow, true))
+
+  # The event's path filters apply to the changed files.
   defp on_pull_request?(workflow, files) do
-    case Map.get(workflow, "on", Map.get(workflow, true)) do
+    case events(workflow) do
       @event -> true
       events when is_list(events) -> @event in events
       %{@event => event} -> PathFilter.runs?(event, files)

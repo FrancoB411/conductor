@@ -60,6 +60,7 @@ read a record for the why.
 | The timer scan | [A test, not a Credo check](20261205165627-the-timer-scan-is-a-test.md) |  |
 | A label is an input | [Labels by scoped name](20261205061452-labels-are-inputs-by-scoped-name.md) |  |
 | Which Cards the GitHost Adapter reads | [0004](0004-gitea-adapter.md) |  |
+| The kept ids of the Board | [The Gitea Adapter keeps them for 10 minutes](20261227051141-the-gitea-adapter-keeps-the-ids-of-the-board.md) |  |
 | A Card's pull request | [The link from Gitea](20261204203810-pull-request-link-from-gitea.md) | [0004](0004-gitea-adapter.md) |
 | The branch of a merged pull request | [Gitea deletes it by a repo setting](20261209174936-gitea-deletes-the-branch-at-merge.md) |  |
 | The read of the Measures Sensor | [The merges are read in parallel, and a failed read runs again soon](20261223155245-the-measures-read-is-parallel-and-tries-again-soon.md) |  |
@@ -85,6 +86,7 @@ read a record for the why.
 | A repeat of `put_in_draft` | [Each request runs](20261223144249-each-put-in-draft-runs.md) |  |
 | The tries of a Command that fails | [3 tries, then a Delay](20261207185253-a-command-stops-after-3-tries.md) | [Commands try to pass their Checks](20261205235729-commands-try-to-pass-their-checks.md), item 3 |
 | A branch update that Gitea refuses with a 5xx | [Oban tries the update again](20261220203754-oban-tries-a-failed-branch-update.md) |  |
+| A merge with no second CI run, and the CI of master | [Only a shared code file needs the second run](20261227041233-a-merge-needs-a-second-ci-run-only-for-a-shared-code-file.md) |  |
 | A merge refused while master moves | [The merge reads the pull request again](20261207182420-a-refused-merge-reads-the-pull-request-again.md) |  |
 | A merge of a commit that is no longer the newest | [The merge stops](20261223185217-a-merge-of-an-old-commit-stops.md) |  |
 | The Action log of each Card | [The Action log](20261206042638-action-log.md) |  |

@@ -45,6 +45,10 @@ defmodule Conductor.Runtime.Deploy.Copy do
   @spec dir(t()) :: Path.t()
   def dir(copy), do: file(copy)
 
+  @doc "The commit that the folder of `copy` holds: `{:ok, sha}` or `{:error, why}`."
+  @spec commit(t()) :: {:ok, String.t()} | {:error, String.t()}
+  def commit(copy), do: Shell.head(dir(copy))
+
   @doc "The web port of `copy`."
   @spec port(t()) :: pos_integer()
   def port(copy), do: Map.fetch!(config(:ports), copy)
