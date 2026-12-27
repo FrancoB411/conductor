@@ -14,8 +14,8 @@ So the Owner read and started a Card that could not run.
 
 ## Decision
 
-1. **`put_in_draft` refuses the Card.** It runs `Conductor.Core.CardSpec.problems/1`, the same rules as `SpecValid`. A
-   Card that breaks a rule stays off the Board, and the Action log names each broken rule.
+1. **`put_in_draft` refuses the Card.** It runs `Conductor.Core.CardSpec.problems/1`, the same rules as `SpecValid`.
+   It keeps a Card that breaks a rule off the Board, and the Action log names each broken rule.
 2. **The Command reads the text from the Git host.** Rule 4 of [Boundary](../../guides/architecture/boundary.md#the-rules)
    lets only a Sensor read the OutsideWorld, and this read is an exception. Conductor can have no Fact, or an old Fact,
    of a Card on no board. The TechLead also sends the Command right after an edit of the text.

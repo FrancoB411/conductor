@@ -4,7 +4,7 @@
 
 > "Gitea is a githost, just a default." (the Owner, 2026-12-09)
 
-This guide gives each step to start Conductor on your machine, and tells what `conductor start` does. Each step names
+This guide contains each step to start Conductor on your machine, and describes what `conductor start` does. Each step names
 the default tools, Gitea and Claude Code, and works with others too. The
 [decision log](../docs/decisions/README.md) tells why the start works as it does: see its topics "The start command",
 "The start at boot" and "Conductor's settings".
@@ -97,4 +97,4 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
   the address of the start page into the journal instead, and `conductor start` prints it.
 - The start reads `~/conductor/.env`, and each copy of Conductor reads it again when it starts. To change a setting,
   edit the file.
-- Run Conductor on one machine only. When a second machine also runs the Poller, each Card gets a second Engineer.
+- Run Conductor on one machine only. When a second machine also runs the Poller, the two copies start two Engineers for each Card.

@@ -13,7 +13,7 @@ The [decision log](../../docs/decisions/README.md) holds why each rule of this g
 ## How to Change Code
 
 The steps of a code change are in [dendral/guides `changing-code.md`](https://git.dendral.net/dendral/guides/src/branch/master/changing-code.md). That guide also tells
-when a change needs one pull request and when it needs two Cards. This guide holds the rules that apply only to
+when a change needs one pull request and when it needs two Cards. This guide contains the rules that apply only to
 Conductor: the data and the callers that make a change need two Cards, and the checks that keep the code of Conductor
 simple. In step 1, the audit compares the code with [Modules](modules.md) and [Boundary](boundary.md).
 
@@ -29,7 +29,7 @@ Credo's `DuplicatedCode` check finds a block of code that is the same in two pla
 
 ### A Module With Too Many Jobs
 
-Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It leaves out the 4 Phoenix modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex` and `lib/conductor_web/components/core_components.ex`. Their job is to use many modules. It also leaves out, by one pattern, each module whose only job is to hold a list of modules: its file name ends in `_modules.ex`. Such a module has one job, however long its list gets. For example, `Conductor.Core` lists what Core exports. So a new Command adds no exception to `.credo.exs` and no decision record.
+Credo's `ModuleDependencies` check counts the other modules that a module uses. The build fails when a module uses more than 10 other modules. Such a module usually does more than one job, and the reader must keep all those modules in mind at once. When the check fails, the build names the module and its number of dependencies. The Engineer finds the second job in the module and moves it into a new module. The check does not count the tests. It leaves out the 4 Phoenix modules that only connect the parts of the app: `lib/conductor/application.ex`, `lib/conductor_web.ex`, `lib/conductor_web/endpoint.ex` and `lib/conductor_web/components/core_components.ex`. Their job is to use many modules. It also leaves out, by one pattern, each module whose only job is to hold a list of modules: its file name ends in `_modules.ex`. Such a module has one job, however long its list is. For example, `Conductor.Core` lists what Core exports. So a new Command adds no exception to `.credo.exs` and no decision record.
 
 ### A Module Named for Its List
 
@@ -128,7 +128,8 @@ migration adds only things that the old code does not need. A change that drops 
 changes a column's type, takes several Cards: add the new form, copy the data, switch the code to it, then drop the
 old form. The Engineer and the reviewer check each new migration for this rule.
 
-The Contract Card starts when `ObanUniqueJob` and the StateKeeper hold no record in the old format. The Expand Card
+The Owner moves the Contract Card into Build when `ObanUniqueJob` and the StateKeeper hold no record in the old
+format. The Expand Card
 marks its compatibility code with a shortcut tag, in the form that
 [Section 6 of Validation and Review](validation-and-review.md#6-shortcut-tags) gives. The TechLead lists that tag in
 the `Fixes shortcuts:` line of the Contract Card. Conductor records `Pass` for `NoShortcuts` only after the Engineer
