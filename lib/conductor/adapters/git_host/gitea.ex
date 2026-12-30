@@ -835,7 +835,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   # Gitea creates a new file with POST and changes a file with PUT, which names the blob it changes.
   defp put_file(%{repo: repo, path: path} = write, file) do
-    json = %{content: Values.encode(write.text), message: write.message, branch: write.branch}
+    json = %{content: Base.encode64(write.text), message: write.message, branch: write.branch}
     url = "/api/v1/repos/#{setting(:org)}/#{repo}/contents/#{path}"
 
     response =
@@ -1730,21 +1730,33 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   # Every item of a Gitea list, page by page, with the query `params`. Gitea answers `null` for an empty page of an
   # issue's timeline, which the cassette keeps as an empty body (test/cassettes/gitea_pull_request_pages.json): an
   # answer that is no list is a page with no items. The jobs of a run are a list under `jobs` (conductor#670).
-  defp all(path, params \\ [], page \\ 1) do
+  defp all(path, params \\ []) do
     size = page_size()
 
-    with {:ok, items} <- get(path, params ++ [limit: size, page: page]),
+    with {:ok, items} <- get(path, params ++ [limit: size, page: 1]),
          items = items(items),
-         {:ok, rest} <- rest(items, size, path, params, page),
+         {:ok, rest} <- rest(items, size, path, params, 1),
          do: {:ok, items ++ rest}
   end
 
   defp items(%{"jobs" => jobs}), do: items(jobs)
   defp items(items), do: if(is_list(items), do: items, else: [])
 
-  # The items of the pages after a full page; none after a page that is not full.
+  # The items of the pages after the full page `page`; none after a page that is not full. A page that Gitea gives again
+  # as the next page is an error: the read would never end, and its list would lack the later items (conductor#797).
   defp rest(items, size, _path, _params, _page) when length(items) < size, do: {:ok, []}
-  defp rest(_items, _size, path, params, page), do: all(path, params, page + 1)
+
+  defp rest(items, size, path, params, page) do
+    with {:ok, next} <- get(path, params ++ [limit: size, page: page + 1]) do
+      case items(next) do
+        ^items ->
+          {:error, "Gitea repeated page #{page} of #{path} as page #{page + 1}"}
+
+        next ->
+          with {:ok, rest} <- rest(next, size, path, params, page + 1), do: {:ok, next ++ rest}
+      end
+    end
+  end
 
   defp get(path, params) do
     with {:ok, response} <- response(path, params), do: {:ok, response.body}

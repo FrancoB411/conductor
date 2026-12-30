@@ -525,6 +525,11 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @spec fail_board(atom(), 500 | 404) :: :ok
   def fail_board(route, kind), do: update(&{:ok, Answers.put_board_fault(&1, route, kind)})
 
+  @doc "The twin answers page `page` of the list of `route` about the whole Board again as the next page, once."
+  @spec repeat_page(atom(), pos_integer()) :: :ok
+  def repeat_page(route, page),
+    do: update(&{:ok, Answers.put_board_fault(&1, route, {:after, page, {:page, page}})})
+
   @doc "The Owner or the TechLead makes the Card `card` depend on the Card `blocker`: `card` waits on it."
   @spec depend(String.t(), String.t()) :: :ok
   def depend(card, blocker), do: update(&{:ok, Answers.put_blocker(&1, card, blocker)})

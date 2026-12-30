@@ -186,7 +186,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
 
   # A failure on demand for this call wins over the twin's answer, once. The race of a merge (conductor#308) moves
   # master first, then refuses the merge. The race of a push (conductor#728) moves the branch first, and the twin
-  # answers the merge as usual.
+  # answers the merge as usual. A page that repeats (conductor#797) is the answer for that page.
   defp answer(state, route, params) do
     now = state.now
     {answer, state} = state |> Answers.count_request(route, params) |> take_fault(route, params)
@@ -205,6 +205,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
 
       {{:head_moves, card, head}, state} ->
         state |> Answers.push(card, head, "") |> Answers.answer(route, params)
+
+      {{:page, page}, state} ->
+        Answers.answer(state, route, %{params | "page" => to_string(page)})
 
       {kind, state} ->
         {{:fault, kind}, state}

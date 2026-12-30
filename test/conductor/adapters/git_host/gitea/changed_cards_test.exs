@@ -104,6 +104,31 @@ defmodule Conductor.Adapters.GitHost.Gitea.ChangedCardsTest do
       end)
     end
 
+    test "Boundaries: an empty page after a full page ends the search" do
+      cards = for n <- 1..4, do: Twin.put_card("conductor##{n}")
+
+      with_page_size(2, fn ->
+        {{:ok, %{cards: found}}, requests} = Twin.requests(fn -> GitHost.changed_cards(nil) end)
+        assert Enum.sort(Enum.map(found, & &1.card)) == cards
+        assert length(requests) == 3
+      end)
+    end
+
+    # A search that went on would never end, and a search that stopped with no error would lose the later Cards.
+    for page <- 1..2 do
+      test "Exceptions: Gitea gives page #{page} again as the next page, and the search is an error" do
+        for n <- 1..7, do: Twin.put_card("conductor##{n}")
+        Twin.repeat_page(:search_issues, unquote(page))
+
+        with_page_size(2, fn ->
+          {answer, requests} = Twin.requests(fn -> GitHost.changed_cards(nil) end)
+          assert {:error, why} = answer
+          assert why =~ "Gitea repeated page #{unquote(page)} of "
+          assert length(requests) == unquote(page) + 1
+        end)
+      end
+    end
+
     test "Exceptions: a search that Gitea refuses is an error that names the answer" do
       Twin.fail_board(:search_issues, 500)
       assert {:error, "Gitea answered 500" <> _message} = GitHost.changed_cards(nil)

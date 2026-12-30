@@ -17,10 +17,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Values do
   @spec decode(String.t()) :: String.t()
   def decode(content), do: content |> String.replace(~r/\s/, "") |> Base.decode64!()
 
-  @doc "The text of a file in base64, as Gitea takes it."
-  @spec encode(String.t()) :: String.t()
-  def encode(text), do: Base.encode64(text)
-
   @doc "Each Card of `org` in `issues`, the items of Gitea's search of issues (`GitHost.changed_cards/1`)."
   @spec changed([map()], String.t()) :: [GitHost.changed()]
   def changed(issues, org) do

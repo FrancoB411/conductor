@@ -22,7 +22,8 @@ defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   list of each of the three columns, one list of the repos of the organization, and one list of the milestones of each
   repo. The full read sends one page of the search for each 50 Cards of the organization, those lists, and one
   dependency list for each Card on the Board or in an open milestone. It reads the dependencies of a Card of a closed
-  milestone once after each start and each change of the Card (conductor#499).
+  milestone once after each start and each change of the Card (conductor#499). In memory, `kept` is one entry for each
+  Card of the organization, open and closed: its title and its blockers, and no text. Each pass replaces it.
   """
 
   alias Conductor.Adapters.GitHost
