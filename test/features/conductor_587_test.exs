@@ -2,6 +2,7 @@ defmodule Conductor.Features.Conductor587Test do
   # dendral/conductor#587: each module reads the Board columns from the one column list of the CommandPicker
   # (`CommandPicker.columns/2`), instead of its own hand-written list. Each scenario puts one Card in each column of the
   # Board on the test GitHost (test/support/adapters/git_host/fake.ex), and reads which columns each reader acts on.
+  # The DependencyReader reads the same Cards on the Gitea twin.
   # Scenario 3 runs the Poller pass on the test GitHost and the test Engineer (test/support/fake_ai_session.ex).
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper, the test GitHost and the test Engineer are named processes.
@@ -10,6 +11,8 @@ defmodule Conductor.Features.Conductor587Test do
   import Conductor.BoardActions, only: [drag_into_build: 1, reconcile: 0]
 
   alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Facts.Clock
@@ -80,6 +83,12 @@ defmodule Conductor.Features.Conductor587Test do
   end
 
   defwhen ~r/^the DependencyReader reads the open Cards of the Board\z/, _, %{cards: cards} do
+    # The reader asks which Cards changed, which only the Gitea twin answers (conductor#797): it holds the same Cards.
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    for {column, card} <- cards, do: card |> Twin.put_card() |> Twin.move(column)
+    Twin.add_milestone("conductor", "Release 2")
+
     # The test config names no roadmap milestone: the DependencyReader reads one, as the GitHost Sensor test does.
     saved = Application.get_env(:conductor, :roadmap)
     on_exit(fn -> Application.put_env(:conductor, :roadmap, saved) end)
@@ -91,7 +100,7 @@ defmodule Conductor.Features.Conductor587Test do
       path: "ROADMAP-GRAPH.md"
     )
 
-    %{board: read} = DependencyReader.read(%{})
+    %{board: read} = DependencyReader.read(nil)
     {:ok, %{tray: for({column, card} <- cards, Map.has_key?(read, card), do: column)}}
   end
 

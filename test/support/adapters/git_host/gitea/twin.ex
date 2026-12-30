@@ -78,8 +78,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
 
     Agent.get_and_update(__MODULE__, fn
       %{^org => state} = orgs ->
-        {reply, state} = fun.(state)
-        {reply, Map.put(orgs, org, state)}
+        {reply, next} = fun.(state)
+        {reply, Map.put(orgs, org, Answers.stamp(state, next))}
 
       orgs ->
         {{404, %{"message" => "the Gitea twin has no test org #{org}"}}, orgs}
@@ -538,9 +538,10 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   def add_milestone(repo, title), do: update(&{:ok, Answers.add_milestone(&1, repo, title)})
 
   @doc """
-  The Owner or the TechLead closes the milestone titled `title` of `repo` at `at` (conductor#485, conductor#499).
+  The Owner or the TechLead closes the milestone titled `title` of `repo` at `at` (conductor#485, conductor#499). A test
+  can give nil or a text that is no time as `at`.
   """
-  @spec close_milestone(String.t(), String.t(), DateTime.t()) :: :ok
+  @spec close_milestone(String.t(), String.t(), DateTime.t() | String.t() | nil) :: :ok
   def close_milestone(repo, title, at \\ ~U[2026-12-01 00:00:00Z]),
     do: update(&{:ok, Answers.set_milestone_state(&1, repo, title, "closed", at)})
 
@@ -556,6 +557,71 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin do
   @doc ~s(The state of the milestone titled `title` of `repo`: "open" or "closed".)
   @spec milestone_state(String.t(), String.t()) :: String.t()
   def milestone_state(repo, title), do: read(&Answers.milestone(&1, repo, title).state)
+
+  @doc "A new Card in Draft with the name `card`, such as `conductor#501` (conductor#797)."
+  @spec put_card(String.t()) :: String.t()
+  def put_card(card), do: update(&Answers.put_card(&1, card))
+
+  @doc "A person deletes the Card (conductor#797)."
+  @spec delete(String.t()) :: :ok
+  def delete(card), do: update(&{:ok, Answers.delete(&1, card)})
+
+  @doc "A person gives the Card the title `title` (conductor#797)."
+  @spec title(String.t(), String.t()) :: :ok
+  def title(card, title), do: update(&{:ok, Answers.put_field(&1, card, :title, title)})
+
+  @doc "A person opens the Card again (conductor#797)."
+  @spec reopen(String.t()) :: :ok
+  def reopen(card), do: update(&{:ok, Answers.put_field(&1, card, :state, "open")})
+
+  @doc "A person takes the Card out of its milestone (conductor#797)."
+  @spec leave_milestone(String.t()) :: :ok
+  def leave_milestone(card), do: update(&{:ok, Answers.put_field(&1, card, :milestone, nil)})
+
+  @doc "A person removes the dependency of `card` on `blocker` (conductor#797)."
+  @spec undepend(String.t(), String.t()) :: :ok
+  def undepend(card, blocker) do
+    update(
+      &{:ok,
+       Answers.put_field(&1, card, :blockers, Answers.issue(&1, card).blockers -- [blocker])}
+    )
+  end
+
+  @doc "The open milestone `title` of `repo` with the id `id`, which holds the Cards `cards` (conductor#797)."
+  @spec hold_milestone(String.t(), pos_integer(), String.t(), [String.t()]) :: :ok
+  def hold_milestone(repo, id, title, cards),
+    do: update(&{:ok, Answers.hold_milestone(&1, repo, id, title, cards)})
+
+  @doc "A person gives the milestone `from` of `repo` the title `to` (conductor#797)."
+  @spec rename_milestone(String.t(), String.t(), String.t()) :: :ok
+  def rename_milestone(repo, from, to) do
+    # Gitea updates none of the Cards, so this change skips the stamp of `update/2`.
+    org = test_org()
+
+    Agent.update(
+      __MODULE__,
+      &Map.update!(&1, org, fn s -> Answers.rename_milestone(s, repo, from, to) end)
+    )
+  end
+
+  @doc "`seconds` pass on Gitea's clock (conductor#797)."
+  @spec pass_time(pos_integer()) :: :ok
+  def pass_time(seconds), do: update(&{:ok, Answers.pass_time(&1, seconds)})
+
+  @doc "Each change of a Card takes `seconds` on Gitea's clock, 1 by default: 0 puts all in one second (conductor#797)."
+  @spec tick(non_neg_integer()) :: :ok
+  def tick(seconds), do: update(&{:ok, %{&1 | tick: seconds}})
+
+  @doc """
+  Runs `fun`, and gives its result and each request that the twin answered in it, oldest first: its route, such as
+  `:dependencies`, and its Card or nil (conductor#797).
+  """
+  @spec requests((-> result)) :: {result, [{atom(), String.t() | nil}]} when result: term()
+  def requests(fun) do
+    update(&{:ok, %{&1 | requests: []}})
+    result = fun.()
+    {result, Enum.reverse(read(& &1.requests))}
+  end
 
   @doc "The Card's issue closes, as a merge of its pull request closes it."
   @spec close(String.t()) :: :ok

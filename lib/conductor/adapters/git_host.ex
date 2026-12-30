@@ -6,9 +6,8 @@ defmodule Conductor.Adapters.GitHost do
   (conductor#54), the MoveCard Command moves a Card and the ReportChange Command writes a comment through it. The
   ReviewCode Command reads the Card's comments and the diff of its pull request, and writes its review comment, through
   it; the GitHost Sensor reads the newest review from the comments (conductor#165). The GitHost Sensor reads the
-  dependencies of the open Cards of the roadmap milestone and of the open Cards on the Board, with the count of each
-  milestone that holds one (conductor#302, conductor#465), every Card of each such milestone of a Board Card, open and
-  closed, in every repo of the org (`milestone_cards/1`, conductor#476, conductor#483), and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
+  Cards that changed in every repo of the org (`changed_cards/1`, conductor#797), the dependencies of each of them, the
+  milestones (conductor#302, conductor#485), and the roadmap graph file through it, and the RedrawRoadmap Command writes the new
   graph file on its own branch through it (conductor#73, conductor#161). The FindShortcuts Command reads the files of
   one commit through it (conductor#198). The LinkBlocker and UnlinkBlocker Commands write and remove a dependency of a
   Card through it (`link_blocker/2`, `unlink_blocker/2`, conductor#338). The GitHost Sensor reads the column of each open blocker of a Card, and the
@@ -337,9 +336,6 @@ defmodule Conductor.Adapters.GitHost do
   @doc "Adds the Card, which is in no column of the Board, to the Board column named `column`."
   @callback add(card(), column :: String.t()) :: :ok | {:error, term()}
 
-  @typedoc "An open Card of a repo, and its title."
-  @type titled :: %{card: card(), title: String.t()}
-
   @typedoc """
   A Card that another Card waits on: its title, whether it is still open, and the title of its milestone, nil for none
   (conductor#476). A Git host may leave the milestone out.
@@ -351,8 +347,17 @@ defmodule Conductor.Adapters.GitHost do
           optional(:milestone) => String.t() | nil
         }
 
-  @typedoc "A Card of a milestone, open or closed: its title, and whether it is still open (conductor#476)."
-  @type member :: %{card: card(), title: String.t(), open: boolean()}
+  @typedoc """
+  A Card of the org as the search of the changed Cards gives it (conductor#797): its title, whether it is open, the id
+  of its milestone in its own repo (nil for none), and the time of its newest change, in whole seconds.
+  """
+  @type changed :: %{
+          card: card(),
+          title: String.t(),
+          open: boolean(),
+          milestone: pos_integer() | nil,
+          updated_at: DateTime.t()
+        }
 
   @typedoc ~s(A file on a branch: its text, and the commit that last changed it; `""` and nil when it has no such file.)
   @type file :: %{text: String.t(), commit: String.t() | nil}
@@ -365,18 +370,13 @@ defmodule Conductor.Adapters.GitHost do
               {:ok, [{String.t(), binary()}]} | {:error, term()}
 
   @doc """
-  The open Cards of the milestone titled `milestone` of the repo `repo`, each with its title: the Cards of the roadmap
-  graph (conductor#302).
+  Every Card of the org, open and closed, that changed at `since`, an RFC 3339 time, or later (conductor#797). For nil
+  it gives every Card. A
+  comment, a link on either Card, a move, and an edit of the title, the state or the milestone each change a Card. `at`
+  is the time of the Git host when it began to answer, in whole seconds, so a later change can have the same second.
   """
-  @callback open_cards(repo :: String.t(), milestone :: String.t()) ::
-              {:ok, [titled()]} | {:error, term()}
-
-  @doc """
-  Every Card of each milestone titled `milestone`, in any repo of the org, open and closed, each with its title and
-  whether it is still open: the Cards of the milestone graph of the dependency tray (conductor#476). A milestone is one
-  title in the org: each repo that holds Cards of it has a milestone of that title (conductor#483).
-  """
-  @callback milestone_cards(milestone :: String.t()) :: {:ok, [member()]} | {:error, term()}
+  @callback changed_cards(since :: String.t() | nil) ::
+              {:ok, %{cards: [changed()], at: DateTime.t()}} | {:error, term()}
 
   @typedoc "An open Card on the Board: its title, and the title of its milestone, nil for none (conductor#465)."
   @type board_card :: %{card: card(), title: String.t(), milestone: String.t() | nil}
@@ -491,7 +491,7 @@ defmodule Conductor.Adapters.GitHost do
   as a comment of Conductor.
   """
   @callback texts(since :: String.t()) :: {:ok, [written()]} | {:error, term()}
-  @optional_callbacks texts: 1
+  @optional_callbacks texts: 1, changed_cards: 1
 
   @doc """
   The checks that the commit or branch `ref` of the repo `repo` requires of a pull request that changes `files`
@@ -530,16 +530,11 @@ defmodule Conductor.Adapters.GitHost do
   @spec archive(String.t(), String.t()) :: {:ok, [{String.t(), binary()}]} | {:error, term()}
   def archive(repo, ref), do: host().archive(repo, ref)
 
-  @doc "The open Cards of the milestone titled `milestone` of `repo`, each with its title."
-  @spec open_cards(String.t(), String.t()) :: {:ok, [titled()]} | {:error, term()}
-  def open_cards(repo, milestone), do: host().open_cards(repo, milestone)
-
-  @doc """
-  Every Card of each milestone titled `milestone`, in any repo of the org, open and closed, each with its title
-  (conductor#476, conductor#483).
-  """
-  @spec milestone_cards(String.t()) :: {:ok, [member()]} | {:error, term()}
-  def milestone_cards(milestone), do: host().milestone_cards(milestone)
+  @doc "Every Card of the org that changed at `since` or later, or every Card for nil (conductor#797)."
+  @spec changed_cards(DateTime.t() | nil) ::
+          {:ok, %{cards: [changed()], at: DateTime.t()}} | {:error, term()}
+  def changed_cards(since),
+    do: host().changed_cards(since && DateTime.to_iso8601(since))
 
   @doc "The open Cards in the column titled `column` of the Board, each with its title and its milestone's title."
   @spec open_cards_in(String.t()) :: {:ok, [board_card()]} | {:error, term()}

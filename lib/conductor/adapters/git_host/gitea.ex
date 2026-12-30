@@ -15,7 +15,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   title that no kept column has, or a Card that no kept column contains. When the Board has other columns now, the
   Adapter asks once more with them. Otherwise the first answer stands.
 
-  For the roadmap graph (conductor#73), `open_cards/2` lists the open issues of one milestone of a repo, `open_cards_in/1` the open issues of one column of the Board with their milestones (conductor#465),
+  For the roadmap graph (conductor#73), `changed_cards/1` lists the issues of the org that changed since a time (conductor#797), `open_cards_in/1` the open issues of one column of the Board with their milestones (conductor#465),
   `milestone/2` reads a milestone with the count of its open and closed issues (conductor#302), `close_milestone/2`
   closes it (conductor#425), `blockers/1` reads the
   dependencies of an issue (`link_blocker/2` and `unlink_blocker/2` write and remove one, conductor#338), `file/3` reads a file on a branch, and `write_file/5` writes a file straight onto a branch,
@@ -64,6 +64,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   alias Conductor.Adapters.GitHost
   alias Conductor.Adapters.GitHost.Gitea.Actions
   alias Conductor.Adapters.GitHost.Gitea.BoardIds
+  alias Conductor.Adapters.GitHost.Gitea.Values
   alias Conductor.Adapters.GitHost.Gitea.Workflows
 
   # The folder of the CI files of a repo (conductor#122).
@@ -342,53 +343,27 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   @impl true
   @doc """
-  The open issues of the milestone titled `milestone` of `repo`, not its pull requests, as `<repo>#<number>` with their
-  titles, page by page: Gitea's `milestones` filter (conductor#302).
-  """
-  @spec open_cards(String.t(), String.t()) ::
-          {:ok, [Conductor.Adapters.GitHost.titled()]} | {:error, term()}
-  def open_cards(repo, milestone), do: read_open_cards(repo, milestones: milestone)
+  Every issue of the org that Gitea updated at `since` or later, or every issue for nil (conductor#797): one search of
+  the org's issues, page by page. Its spec is the callback's.
 
-  @impl true
-  @doc """
-  Every issue of each milestone titled `milestone`, in any repo of the org, open and closed, as `<repo>#<number>` with
-  its title and whether it is open: one search of the org's issues with Gitea's `milestones` filter and the state `all`
-  (conductor#476, conductor#483). Gitea drops the filter for a title that no milestone holds, and then gives every
-  issue: so the Adapter keeps only the issues of the org whose milestone has the title.
+  Gitea's `since` includes its own second. A link and its removal update both issues, as an edit of the title, the
+  state and the milestone does (checked on Gitea 28.3.0, test/cassettes/gitea_changed_cards.json). `at` is the `Date`
+  of the first page.
   """
-  @spec milestone_cards(String.t()) ::
-          {:ok, [Conductor.Adapters.GitHost.member()]} | {:error, term()}
-  def milestone_cards(milestone) do
+  def changed_cards(since) do
     org = setting(:org)
+    path = "/api/v1/repos/issues/search"
 
-    with {:ok, issues} <-
-           all("/api/v1/repos/issues/search",
-             owner: org,
-             state: "all",
-             type: "issues",
-             milestones: milestone
-           ),
+    params =
+      [owner: org, state: "all", type: "issues"] ++
+        if(since, do: [since: since], else: [])
+
+    size = page_size()
+
+    with {:ok, first} <- response(path, params ++ [limit: size, page: 1]),
+         {:ok, rest} <- rest(items(first.body), size, path, params, 1),
          do:
-           {:ok,
-            for(
-              %{"repository" => %{"full_name" => full_name}} = issue <- issues,
-              get_in(issue, ["milestone", "title"]) == milestone,
-              [^org, repo] <- [String.split(full_name, "/", parts: 2)],
-              do: %{
-                card: "#{repo}##{issue["number"]}",
-                title: issue["title"],
-                open: issue["state"] == "open"
-              }
-            )}
-  end
-
-  defp read_open_cards(repo, filter) do
-    with {:ok, issues} <-
-           all(
-             "/api/v1/repos/#{setting(:org)}/#{repo}/issues",
-             [state: "open", type: "issues"] ++ filter
-           ),
-         do: {:ok, Enum.map(issues, &%{card: "#{repo}##{&1["number"]}", title: &1["title"]})}
+           {:ok, %{cards: Values.changed(items(first.body) ++ rest, org), at: Values.time(first)}}
   end
 
   @impl true
@@ -611,7 +586,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   @doc """
   Each merged pull request of the org that Gitea updated from `since` on, with its Card, Gitea's `merged_at` and its
   merge commit (conductor#581). One search of the org's closed pull requests updated since `since`, as
-  `milestone_cards/1` searches, keeps each merged one whose body names a Card on its first line. Then one read of each
+  `changed_cards/1` searches, keeps each merged one whose body names a Card on its first line. Then one read of each
   kept pull request gives its `merge_commit_sha`. One read of the statuses of its head gives `green_at`, the time its
   CI turned green, as `pull_request/1` gives it (conductor#537). It reads at most 8 merges at the same time, and gives
   them in the order of the search; one failed read fails the whole read (`GitHost.read_each/2`, conductor#722). One
@@ -750,7 +725,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp add_jobs(repo, ref, names_of, %{"path" => path}, {:ok, names}) do
     case contents(repo, ref, path) do
       {:ok, %{"content" => content}} ->
-        {:cont, {:ok, names ++ names_of.(path, decode(content))}}
+        {:cont, {:ok, names ++ names_of.(path, Values.decode(content))}}
 
       {:ok, nil} ->
         {:cont, {:ok, names}}
@@ -814,9 +789,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
           {:ok, Conductor.Adapters.GitHost.file()} | {:error, term()}
   def file(repo, branch, path) do
     case contents(repo, branch, path) do
-      {:ok, nil} -> {:ok, %{text: "", commit: nil}}
-      {:ok, file} -> {:ok, %{text: decode(file["content"]), commit: file["last_commit_sha"]}}
-      error -> error
+      {:ok, nil} ->
+        {:ok, %{text: "", commit: nil}}
+
+      {:ok, file} ->
+        {:ok, %{text: Values.decode(file["content"]), commit: file["last_commit_sha"]}}
+
+      error ->
+        error
     end
   end
 
@@ -855,7 +835,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   # Gitea creates a new file with POST and changes a file with PUT, which names the blob it changes.
   defp put_file(%{repo: repo, path: path} = write, file) do
-    json = %{content: Base.encode64(write.text), message: write.message, branch: write.branch}
+    json = %{content: Values.encode(write.text), message: write.message, branch: write.branch}
     url = "/api/v1/repos/#{setting(:org)}/#{repo}/contents/#{path}"
 
     response =
@@ -874,9 +854,6 @@ defmodule Conductor.Adapters.GitHost.Gitea do
       read -> read
     end
   end
-
-  # Gitea gives a file's text in base64, with a line end after each 60 signs.
-  defp decode(content), do: content |> String.replace(~r/\s/, "") |> Base.decode64!()
 
   # The answer of `fun` for the Board, with its kept ids, or with the ids of a new search when none are kept.
   defp on_board(fun) do
@@ -1769,10 +1746,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp rest(items, size, _path, _params, _page) when length(items) < size, do: {:ok, []}
   defp rest(_items, _size, path, params, page), do: all(path, params, page + 1)
 
-  # A Gitea answer other than 200 is an error that names it; no answer at all raises.
   defp get(path, params) do
+    with {:ok, response} <- response(path, params), do: {:ok, response.body}
+  end
+
+  # A Gitea answer other than 200 is an error that names it; no answer at all raises.
+  defp response(path, params) do
     response = Req.get!(req(:read_token), url: path, params: params)
-    if response.status == 200, do: {:ok, response.body}, else: {:error, why(response)}
+    if response.status == 200, do: {:ok, response}, else: {:error, why(response)}
   end
 
   defp req(token) do

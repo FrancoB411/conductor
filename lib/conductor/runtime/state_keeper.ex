@@ -51,7 +51,9 @@ defmodule Conductor.Runtime.StateKeeper do
 
   It keeps the newest `Dependencies` Fact, the dependencies of the open Cards, in memory only, and publishes a
   `DependenciesChanged` Event when a new one differs from it (conductor#73). After a restart the first one publishes the
-  Event again; the CommandPicker picks no Command when the graph file on master holds the graph already.
+  Event again; the CommandPicker picks no Command when the graph file on master holds the graph already. It keeps the
+  `read` of that Fact apart, in memory only, for the next read of the GitHost Sensor (`dependencies_read/0`,
+  conductor#797).
 
   It records the Stops of each Card in the `stops` table, through its helper `StateKeeper.StopRecorder` (conductor#53;
   docs/decisions/0026-record-stops-before-checks.md). It keeps the newest `Engineers` Fact, and at each `Clock` Fact
@@ -369,6 +371,13 @@ defmodule Conductor.Runtime.StateKeeper do
   def roadmap, do: read_stops(:roadmap)
 
   @doc """
+  What the last read of the dependencies found (the `read` of the newest `Dependencies` Fact, conductor#797), so the
+  GitHost Sensor reads only the Cards that changed since. nil before the first Fact.
+  """
+  @spec dependencies_read() :: {:ok, map() | nil} | {:error, term()}
+  def dependencies_read, do: read_stops(:dependencies_read)
+
+  @doc """
   Today's ten Performance measures by the hour, computed at this read (conductor#581; `Conductor.Core.Measures`): the
   Owner's day and each hour from the Owner's midnight to the last Clock Fact, from the newest today `MeasureInputs`
   Fact and the StateKeeper's tables. No hour before the Measures Sensor read today. A failed read gives
@@ -496,6 +505,7 @@ defmodule Conductor.Runtime.StateKeeper do
        cards: %{},
        stops: StopRecorder.new(),
        dependencies: nil,
+       dependencies_read: nil,
        tech_lead: nil,
        build_order: [],
        turns: CardMarks.new_turns()
@@ -671,10 +681,12 @@ defmodule Conductor.Runtime.StateKeeper do
     do: {:reply, :ok, %{state | stops: StopRecorder.keep_master(state.stops, fact)}}
 
   # The dependencies of the open Cards: a Fact of no one Card. A new one publishes its Event (conductor#73).
-  # It names the Fact by its field `cards`, which no other Fact has.
-  def handle_call({:update, %{cards: _cards} = fact}, _from, state) do
+  # It names the Fact by its field `cards`, which no other Fact has. Its `read` changes at a change of any Card, so it
+  # stays out of the Event (conductor#797).
+  def handle_call({:update, %{cards: _cards, read: read} = fact}, _from, state) do
+    fact = %{fact | read: nil}
     publish_all(Events.of_dependencies(state.dependencies, fact))
-    {:reply, :ok, %{state | dependencies: fact}}
+    {:reply, :ok, %{state | dependencies: fact, dependencies_read: read}}
   end
 
   # The time: the StateKeeper replies first, and writes the Stops after the reply (handle_continue/2).
@@ -764,6 +776,9 @@ defmodule Conductor.Runtime.StateKeeper do
 
   def handle_call(:roadmap, _from, state),
     do: {:reply, {:ok, StopRecorder.roadmap(state.dependencies)}, state}
+
+  def handle_call(:dependencies_read, _from, state),
+    do: {:reply, {:ok, state.dependencies_read}, state}
 
   def handle_call(:today, _from, state),
     do: {:reply, StopRecorder.today(state.stops), state}

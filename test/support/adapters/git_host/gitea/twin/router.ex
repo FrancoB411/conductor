@@ -48,9 +48,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   # Gitea's search of the issues of every repo, with the org in the query's `owner` (conductor#483).
   defp match(["api", "v1", "repos", "issues", "search"], "GET"), do: {:search_issues, %{}}
 
-  defp match(["api", "v1", "repos", org, repo, "issues"], "GET"),
-    do: {:repo_issues, %{"org" => org, "repo" => repo}}
-
   # The comments of each issue of a repo in one list (conductor#596).
   defp match(["api", "v1", "repos", org, repo, "issues", "comments"], "GET"),
     do: {:repo_comments, %{"org" => org, "repo" => repo}}
@@ -191,6 +188,12 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
   # master first, then refuses the merge. The race of a push (conductor#728) moves the branch first, and the twin
   # answers the merge as usual.
   defp answer(state, route, params) do
+    now = state.now
+    {answer, state} = state |> Answers.count_request(route, params) |> take_fault(route, params)
+    {{:at, now, answer}, state}
+  end
+
+  defp take_fault(state, route, params) do
     repo = Answers.repo_of(state, route, params)
 
     case Answers.pop_fault(state, repo, route) do
@@ -206,6 +209,13 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Router do
       {kind, state} ->
         {{:fault, kind}, state}
     end
+  end
+
+  # Gitea's clock in the `Date` header, as every answer of Gitea has it (conductor#797).
+  defp reply(conn, {:at, now, answer}) do
+    conn
+    |> put_resp_header("date", Calendar.strftime(now, "%a, %d %b %Y %H:%M:%S GMT"))
+    |> reply(answer)
   end
 
   defp reply(conn, {:fault, status}),

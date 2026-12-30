@@ -23,6 +23,9 @@ defmodule Conductor.Core.Facts.Dependencies do
   A milestone is one title in the organization (conductor#483): each repo that holds Cards of it has a milestone of
   that title in the GitHost, and the Fact joins them into one milestone. So `members` holds the Cards of every repo,
   and the count in `milestones` counts them all.
+
+  `read` is what the reader needs to read only the changed Cards at the next pass (conductor#797). The StateKeeper keeps
+  it apart from the Fact, so a Card that changes and leaves the graph the same is no change of the Fact.
   """
 
   alias Conductor.Adapters.GitHost
@@ -67,6 +70,29 @@ defmodule Conductor.Core.Facts.Dependencies do
           optional(:open_in) => [%{repo: String.t(), url: String.t()}]
         }
 
+  @typedoc """
+  What one pass read (conductor#797): each Card of the organization with its repo milestone, the time of its newest
+  change and its blockers (nil when no graph needs them), the Board column of each open Card, each milestone of each
+  repo, the newest `updated_at`, from which the next search starts, and the time of the last full read. A Card is
+  `settled?` when the search ran in a later second than its newest change.
+  """
+  @type read :: %{
+          cards: %{
+            String.t() => %{
+              title: String.t(),
+              open: boolean(),
+              milestone: {String.t(), pos_integer()} | nil,
+              updated_at: DateTime.t(),
+              settled?: boolean(),
+              blockers: [GitHost.blocker()] | nil
+            }
+          },
+          columns: %{String.t() => String.t()},
+          milestones: [GitHost.repo_milestone()],
+          since: DateTime.t(),
+          full_at: DateTime.t()
+        }
+
   @type t :: %__MODULE__{
           cards: %{String.t() => Roadmap.card()},
           outside: %{String.t() => String.t()},
@@ -77,7 +103,8 @@ defmodule Conductor.Core.Facts.Dependencies do
           milestones: %{milestone_key() => milestone()},
           off_board: %{String.t() => String.t()},
           members: %{milestone_key() => %{String.t() => member()}},
-          other_blockers: %{String.t() => %{title: String.t(), milestone: String.t() | nil}}
+          other_blockers: %{String.t() => %{title: String.t(), milestone: String.t() | nil}},
+          read: read() | nil
         }
 
   @enforce_keys [:cards, :milestone]
@@ -85,6 +112,7 @@ defmodule Conductor.Core.Facts.Dependencies do
     :cards,
     :commit,
     :milestone,
+    :read,
     outside: %{},
     drawn: "",
     board: %{},

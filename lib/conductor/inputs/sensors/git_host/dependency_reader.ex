@@ -1,349 +1,177 @@
 defmodule Conductor.Inputs.Sensors.GitHost.DependencyReader do
   @moduledoc """
-  Reads the dependencies of the open Cards for the GitHost Sensor (guides/architecture/loop-and-state.md, section 3),
+  Reads the dependencies of the Cards for the GitHost Sensor (guides/architecture/loop-and-state.md, section 3),
   through the GitHost Adapter, and gives them as one `Dependencies` Fact. It changes nothing.
+  `DependencyGraph` builds the Fact from what the pass read.
 
-  - **The roadmap graph (conductor#73, conductor#302):** each open Card of the roadmap milestone with the Cards it waits
-    on, the milestone's count, and the roadmap graph file on the roadmap branch. The config names the repo, the
-    milestone, the branch and the file (`config :conductor, :roadmap`). A closed blocker goes. An open blocker outside
-    the milestone, of this repo or another, is no Card of the graph: the Fact names it with its title, so the graph
-    lists it.
-  - **The dependency tray (conductor#465):** each open Card on the Board, in the columns Draft, Build and Review and in
-    any repo of the organization, with its milestone and the Cards it waits on, and each milestone that holds one of
-    these Cards, with its count. A Card in Done is finished, so it reads no Card there, as the Board Sensor does
-    (conductor#49).
-  - **The milestone graph of the tray (conductor#476):** every Card, open and closed, of each milestone that holds an
-    open Card of the Board, with the Cards it waits on: each Card of the same milestone, open or closed, and each open
-    Card outside it, with its title and the title of its milestone. Each Card keeps its column on the Board: Draft,
-    Build, Review, or nil (conductor#569).
-  - **The Milestones panel (conductor#485):** every open milestone of the organization, with its id, its page and its
-    count, and the graph of each, as for a milestone of the Board. One title in two repos is one milestone, with the
-    id and the page of its oldest open repo milestone. It names each repo whose milestone is still open, with its page
-    (conductor#715).
-  - **The Shipped panel (conductor#499):** every closed milestone of the organization, with its close and its graph. A
-    title is closed when each of its repo milestones is closed, and its close is the newest of theirs. The reader
-    reads the Cards of a closed milestone once: when the roadmap that the StateKeeper keeps holds its graph with the
-    same close, the Fact keeps that graph and the reader reads no Card of it. A Card of the Board in that milestone
-    makes the reader read it again.
+  **One pass (conductor#797):** the reader starts from `kept`, what the last pass read, and asks the GitHost which Cards
+  changed since. It reads the dependency list of those Cards only, and builds the whole Fact from `kept` again. A blocker
+  that changed gives its new title, state and milestone from the search itself.
 
-  **A milestone is one title in the organization (conductor#483):** each repo that holds Cards of a milestone has a
-  milestone of the same title in the GitHost, and the reader joins them into one milestone, keyed by its title. One
-  search of the organization gives the Cards of every repo, and the milestone counts them all. The roadmap graph keeps
-  the open Cards of the roadmap milestone of its own repo, as the config names it (conductor#73).
+  - The question starts at the newest `updated_at` that the GitHost gave, less 5 seconds, never at the clock of the
+    workstation. A Card with the `updated_at` that `kept` holds did not change.
+  - The time of the GitHost has whole seconds. When a Card changed in the same second as the search, a later change can
+    have the same `updated_at`. So the next pass reads that Card once more.
+  - A failed read raises, and the StateKeeper keeps the `kept` of the pass before. So the next pass asks from the same
+    time.
+  - **The full read**, at each start and once an hour, asks for every Card. It covers what `updated_at` does not show: a
+    deleted Card, an edit of a milestone itself, and a blocker of another organization.
 
-  **Bound:** on each run it reads one list of the repos of the organization. It reads one list of the milestones of
-  each of those repos in every state, one page for each 50 milestones. Over every repo of the organization, it reads
-  one list of Cards for each open milestone title and for each title that holds an open Card of the Board. It also
-  reads one list of Cards for each closed title that the kept roadmap does not hold with the same close. It reads one
-  dependency list for each open Card of the Board and each open Card of the roadmap milestone. It also reads one
-  dependency list for each Card of those milestones, each Card only once. So a closed milestone costs the reads of its
-  Cards once after each restart and each new close (conductor#499). It reads one repo's milestone for each milestone
-  title that holds an open Card of the Board or of the roadmap milestone, the roadmap milestone only once (the Open
-  Question of conductor#73 set the first bound; conductor#465 widens it to the Board, conductor#476 to the whole
-  milestone of each Card of the Board, conductor#483 to every repo of that milestone's title, conductor#485 to every
-  open milestone, and conductor#499 to each closed milestone once). The other lists of Cards are one list of the open
-  Cards of the roadmap milestone and one list of each of the three columns.
+  **Bound:** a pass in which no Card changed sends 3 requests: the search, the roadmap milestone and the roadmap graph
+  file. A pass with changed Cards adds one dependency list for each of them that is on the Board or in a milestone, one
+  list of each of the three columns, one list of the repos of the organization, and one list of the milestones of each
+  repo. The full read sends one page of the search for each 50 Cards of the organization, those lists, and one
+  dependency list for each Card on the Board or in an open milestone. It reads the dependencies of a Card of a closed
+  milestone once after each start and each change of the Card (conductor#499).
   """
 
   alias Conductor.Adapters.GitHost
   alias Conductor.Core.CommandPicker
   alias Conductor.Core.Facts.Dependencies
+  alias Conductor.Inputs.Sensors.GitHost.DependencyGraph
 
   # The columns of the Board whose open Cards the dependency tray shows (conductor#465), from the one column list of the
   # CommandPicker (conductor#587).
   @board_columns CommandPicker.columns(:draft, :review)
 
+  # How many seconds before the newest `updated_at` the search starts: a write that ends late in the GitHost shows.
+  @overlap 5
+
+  # The seconds between two full reads.
+  @full_every 3600
+
   @doc """
-  The `Dependencies` Fact of the roadmap milestone of the config and of the open Cards on the Board. `kept` is the
-  roadmap that the StateKeeper keeps of the last Fact (`StateKeeper.roadmap/0`): its `milestones`, `graphs` and
-  `other_blockers` give the graph of each closed milestone that the reader read already (conductor#499). An empty map
-  reads every milestone.
+  The `Dependencies` Fact of the roadmap milestone of the config and of the Cards of the organization. `kept` is what
+  the last pass read, the `read` of its Fact (`StateKeeper.dependencies_read/0`), or nil for a full read.
   """
-  @spec read(map()) :: Dependencies.t()
+  @spec read(Dependencies.read() | nil) :: Dependencies.t()
   def read(kept) do
     %{repo: repo, milestone: title, branch: branch, path: path} =
       Map.new(Application.fetch_env!(:conductor, :roadmap))
 
     {:ok, milestone} = GitHost.milestone(repo, title)
     {:ok, file} = GitHost.file(repo, branch, path)
-    roadmap = milestone.title
-    board = board_cards()
-    {:ok, listed} = GitHost.milestones()
-    titles = by_title(listed)
-    shipped = shipped(titles, board, kept)
-    members = members(board, titles, shipped)
-    blockers = read_blockers(repo, title, roadmap, board, members)
-
-    blockers.listed
-    |> fact(repo, milestone, file, {Map.merge(members, shipped), titles})
-    |> struct!(graphs(members, blockers.all, {shipped, kept}))
+    kept |> pass() |> DependencyGraph.fact(repo, milestone, file)
   end
 
-  # The milestone graphs of the Fact: those that the reader read, and those of `shipped` as `kept` holds them.
-  defp graphs(members, all, {shipped, kept}),
-    do: [
-      members: members |> with_member_blockers(all) |> Map.merge(shipped),
-      other_blockers: Map.merge(kept_blockers(shipped, kept), other_blockers(members, all))
-    ]
+  defp pass(nil), do: full(%{})
 
-  # The graph that `kept` holds of each closed milestone of `titles` with the same close, by its title: the reader
-  # reads none of its Cards again (conductor#499). A milestone that holds an open Card of the Board is read again.
-  defp shipped(titles, board, kept) do
-    graphs = Map.get(kept, :graphs, %{})
-    was = Map.get(kept, :milestones, %{})
-    on_board = MapSet.new(Map.values(board), & &1.milestone)
+  defp pass(kept) do
+    {:ok, found} = GitHost.changed_cards(DateTime.add(kept.since, -@overlap))
 
-    for {title, %{state: "closed", closed_at: at}} <- titles,
-        match?(%{state: "closed", closed_at: ^at}, was[title]),
-        Map.has_key?(graphs, title),
-        not MapSet.member?(on_board, title),
-        into: %{},
-        do: {title, graphs[title]}
+    if DateTime.diff(found.at, kept.full_at) >= @full_every,
+      do: full(kept.cards),
+      else: changed(kept, found)
   end
 
-  # Each open Card outside a kept graph of `shipped` that a Card of it waits on, as `kept` holds it.
-  defp kept_blockers(shipped, kept) do
-    held = Map.get(kept, :other_blockers, %{})
+  # Every Card of the organization, with `was`, the Cards of the last pass. A Card that a person deleted is in no
+  # answer, so it goes. A Card of a closed milestone that did not change keeps its blockers (conductor#499).
+  defp full(was) do
+    {:ok, found} = GitHost.changed_cards(nil)
+    lists = lists()
 
-    for {_title, graph} <- shipped,
-        {_card, %{blockers: on}} <- graph,
-        blocker <- on,
-        not Map.has_key?(graph, blocker),
-        Map.has_key?(held, blocker),
-        into: %{},
-        do: {blocker, held[blocker]}
+    finished = finished(found.cards, lists)
+
+    found
+    |> entries(Map.filter(was, fn {card, _entry} -> card in finished end))
+    |> with_blockers(lists)
+    |> Map.merge(%{since: since(found), full_at: found.at})
   end
 
-  # The Fact of `read`, the Cards that it read, with the roadmap milestone of `repo` and its graph file. The roadmap
-  # graph holds the Cards of the roadmap milestone of `repo` only (conductor#73).
-  defp fact(read, repo, milestone, file, {members, titles}) do
-    roadmap = milestone.title
+  # Each Card of `found`, with the blockers that `kept` holds of it when it did not change.
+  defp entries(found, kept) do
+    names = MapSet.new(found.cards, & &1.card)
 
-    cards =
-      Map.new(
-        for {card, %{milestone: ^roadmap} = entry} <- read,
-            repo_of(card) == repo,
-            do: {card, entry}
-      )
-
-    %Dependencies{
-      cards: blocker_names(cards),
-      outside: outside(cards),
-      milestone: milestone,
-      drawn: file.text,
-      commit: file.commit,
-      board: read |> blocker_names() |> with_milestones(read),
-      milestones: milestones(read, milestone, members, titles),
-      off_board: outside(read)
-    }
-  end
-
-  # One dependency list of each Card, each Card once: `all`, every blocker of each Card read; and `listed`, the open
-  # Cards of the roadmap milestone `title` of `repo` and the open Cards on the Board, each with the key of its milestone
-  # and its open blockers. A Card of the roadmap milestone that is on the Board too keeps the milestone that the GitHost
-  # gives for it.
-  defp read_blockers(repo, title, roadmap, board, members) do
-    {:ok, open} = GitHost.open_cards(repo, title)
-
-    listed =
-      Map.new(open, &{&1.card, %{title: &1.title, milestone: roadmap}})
-      |> Map.merge(board)
-
-    all =
-      (Map.keys(listed) ++ for({_key, held} <- members, {card, _entry} <- held, do: card))
-      |> Enum.uniq()
-      |> Map.new(&{&1, blockers_of(&1)})
-
-    %{all: all, listed: Map.new(listed, &with_open_blockers(&1, all))}
-  end
-
-  defp blockers_of(card) do
-    {:ok, blockers} = GitHost.blockers(card)
-    blockers
-  end
-
-  defp with_open_blockers({card, entry}, all),
-    do: {card, Map.put(entry, :blockers, for(%{open: true} = b <- all[card], do: b))}
-
-  # One list of every Card, open and closed, of each milestone that holds an open Card of the Board and of each
-  # milestone of the organization, open or closed, in every repo of the organization, by its title; but none of a
-  # milestone of `shipped`, whose graph the StateKeeper keeps (conductor#499).
-  defp members(board, titles, shipped) do
-    board
-    |> Map.values()
-    |> Enum.map(& &1.milestone)
-    |> Kernel.++(Map.keys(titles))
-    |> Enum.uniq()
-    |> Enum.reject(&(is_nil(&1) or Map.has_key?(shipped, &1)))
-    |> Map.new(fn title ->
-      {:ok, cards} = GitHost.milestone_cards(title)
-      {title, Map.new(cards, &{&1.card, member(&1, board)})}
+    Map.new(found.cards, fn card ->
+      old = kept[card.card]
+      blockers = if same?(card, old), do: existing(old.blockers, names)
+      {card.card, %{entry(card, found.at) | blockers: blockers}}
     end)
   end
 
-  # A Card of a milestone: its title, whether it is open, and its column on the Board, nil for a Card in no column that
-  # the reader reads (conductor#569). The Sensor maps the column; `ConductorWeb.MilestoneGraph` decides what it shows.
-  defp member(card, board),
-    do: %{title: card.title, open: card.open, column: get_in(board, [card.card, :column])}
+  # The names of the Cards of the closed milestones of `lists` that are in no column of the Board.
+  defp finished(cards, lists) do
+    closed = for %{state: "closed"} = m <- lists.milestones, do: {m.repo, m.id}
 
-  # Each Card of a milestone keeps the Cards it waits on: each Card of the same milestone, open or closed, and each
-  # open Card outside it.
-  defp with_member_blockers(members, all),
+    for %{card: card, milestone: id} <- cards,
+        {repo_of(card), id} in closed,
+        not Map.has_key?(lists.columns, card),
+        into: MapSet.new(),
+        do: card
+  end
+
+  # The blockers that are still a Card of the organization, or a Card of another one.
+  defp existing(blockers, names),
+    do: Enum.filter(blockers, &(MapSet.member?(names, &1.card) or String.contains?(&1.card, "/")))
+
+  # `kept` with the Cards that changed since.
+  defp changed(kept, found) do
+    case Enum.reject(found.cards, &same?(&1, kept.cards[&1.card])) do
+      [] ->
+        %{kept | since: since(found)}
+
+      changed ->
+        kept.cards
+        |> Map.merge(Map.new(changed, &{&1.card, entry(&1, found.at)}))
+        |> with_blockers(lists())
+        |> Map.merge(%{since: since(found), full_at: kept.full_at})
+    end
+  end
+
+  # Whether the kept Card `was` holds `card` as the GitHost gives it, with no later change in the same second.
+  defp same?(_card, nil), do: false
+  defp same?(card, was), do: was.settled? and was.updated_at == card.updated_at
+
+  # A Card that changed, with its blockers not read yet (nil). It is settled when the search ran in a later second than
+  # its change.
+  defp entry(card, at),
+    do: %{
+      title: card.title,
+      open: card.open,
+      milestone: card.milestone && {repo_of(card.card), card.milestone},
+      updated_at: card.updated_at,
+      settled?: DateTime.after?(at, card.updated_at),
+      blockers: nil
+    }
+
+  # The newest `updated_at` of the answer, for the next search. A Card on a later page can have a change that is newer
+  # than the first page, so the search never starts after the time of the first page.
+  defp since(%{cards: cards, at: at}),
     do:
-      Map.new(members, fn {key, held} ->
-        {key,
-         Map.new(held, fn {card, entry} ->
-           waits_on =
-             for blocker <- all[card],
-                 Map.has_key?(held, blocker.card) or blocker.open,
-                 uniq: true,
-                 do: blocker.card
+      cards
+      |> Enum.map(& &1.updated_at)
+      |> Enum.max(DateTime, fn -> at end)
+      |> then(&Enum.min([&1, at], DateTime))
 
-           {card, Map.put(entry, :blockers, waits_on)}
-         end)}
+  # The column of each open Card in the columns of the Board that the tray shows, and each milestone of each repo.
+  defp lists do
+    columns =
+      for column <- @board_columns,
+          {:ok, cards} = GitHost.open_cards_in(column),
+          %{card: card} <- cards,
+          into: %{},
+          do: {card, column}
+
+    {:ok, milestones} = GitHost.milestones()
+    %{columns: columns, milestones: milestones}
+  end
+
+  # `cards` with `lists`, and one dependency list of each Card on the Board or in a milestone whose blockers are not
+  # read yet.
+  defp with_blockers(cards, lists) do
+    cards =
+      Map.new(cards, fn {card, entry} ->
+        drawn? = entry.milestone != nil or Map.has_key?(lists.columns, card)
+        {card, if(entry.blockers == nil and drawn?, do: read_blockers(card, entry), else: entry)}
       end)
 
-  # Each open Card outside a milestone of `members` that a Card of it waits on: its title, and the title of its own
-  # milestone (nil for none).
-  defp other_blockers(members, all),
-    do:
-      for(
-        {_key, held} <- members,
-        {card, _entry} <- held,
-        %{open: true} = blocker <- all[card],
-        not Map.has_key?(held, blocker.card),
-        into: %{},
-        do: {blocker.card, %{title: blocker.title, milestone: blocker[:milestone]}}
-      )
-
-  # The open Cards in the columns of the Board that it reads, each with the key of its milestone and its column.
-  defp board_cards do
-    Enum.reduce(@board_columns, %{}, fn column, read ->
-      {:ok, cards} = GitHost.open_cards_in(column)
-
-      Map.merge(
-        read,
-        Map.new(cards, &{&1.card, %{title: &1.title, milestone: key(&1), column: column}})
-      )
-    end)
+    Map.put(lists, :cards, cards)
   end
 
-  # The key of the milestone of a Card: the milestone's title.
-  defp key(%{milestone: title}), do: title
+  defp read_blockers(card, entry) do
+    {:ok, blockers} = GitHost.blockers(card)
+    %{entry | blockers: blockers}
+  end
 
   defp repo_of(card), do: card |> String.split("#") |> hd()
-
-  # Each milestone of the organization and each milestone that holds a Card of `read`, by its title (`by_title/1`).
-  # Any other milestone is one read of the milestone of the first repo, by name, of the Cards of `read` that it holds;
-  # the roadmap milestone is read already. A milestone whose Cards `members` holds counts them over every repo
-  # (conductor#483).
-  defp milestones(read, roadmap, members, titles) do
-    read
-    |> repos_by_milestone(roadmap.title)
-    |> Map.drop(Map.keys(titles))
-    |> Map.new(fn {title, repos} -> {title, read_milestone(Enum.min(repos), title)} end)
-    |> Map.put_new(roadmap.title, roadmap)
-    |> Map.merge(titles)
-    |> Map.new(fn {title, found} -> {title, counted(found, members[title])} end)
-  end
-
-  # Each milestone of the organization by its title (conductor#483). A title is open while one of its repo milestones
-  # is open, and is then its oldest open repo milestone, the one of the lowest id (conductor#485). A title is closed
-  # when each of its repo milestones is closed: it is its oldest repo milestone, closed at the newest close of them
-  # (conductor#499).
-  defp by_title(listed),
-    do:
-      listed
-      |> Enum.group_by(& &1.title)
-      |> Map.new(fn {title, found} -> {title, joined(found)} end)
-
-  # One milestone of the repo milestones `found` of one title.
-  defp joined(found) do
-    case Enum.filter(found, &(&1.state == "open")) do
-      [] ->
-        closed_at =
-          found |> Enum.flat_map(&time(&1.closed_at)) |> Enum.max(DateTime, fn -> nil end)
-
-        found |> Enum.min_by(& &1.id) |> as_milestone("closed", closed_at, [])
-
-      open ->
-        open |> Enum.min_by(& &1.id) |> as_milestone("open", nil, open_in(open))
-    end
-  end
-
-  # The repo and the page of each open repo milestone of `open`, by the name of the repo (conductor#715).
-  defp open_in(open),
-    do: open |> Enum.map(&Map.take(&1, [:repo, :url])) |> Enum.sort_by(& &1.repo)
-
-  # The time of the close of a milestone, from the ISO 8601 text that the GitHost gives: a list of one time, or an empty
-  # list when the GitHost gives no time or a text that is no time. An unknown close does not stop the read
-  # (conductor#499).
-  defp time(text) when is_binary(text) do
-    case DateTime.from_iso8601(text) do
-      {:ok, time, _offset} -> [time]
-      {:error, _reason} -> []
-    end
-  end
-
-  defp time(_none), do: []
-
-  defp as_milestone(found, state, closed_at, open_in),
-    do: %{
-      id: found.id,
-      title: found.title,
-      description: "",
-      state: state,
-      url: found.url,
-      open: found.open,
-      closed: found.closed,
-      closed_at: closed_at,
-      open_in: open_in
-    }
-
-  # The repos of the Cards of `read` of each milestone, by its title, but for the milestone titled `skip`.
-  defp repos_by_milestone(read, skip),
-    do:
-      for(
-        {card, %{milestone: title}} <- read,
-        title not in [nil, skip],
-        reduce: %{},
-        do: (held -> Map.update(held, title, [repo_of(card)], &[repo_of(card) | &1]))
-      )
-
-  defp read_milestone(repo, title) do
-    {:ok, found} = GitHost.milestone(repo, title)
-    found
-  end
-
-  defp counted(milestone, nil), do: milestone
-
-  defp counted(milestone, held) do
-    open = Enum.count(held, fn {_card, entry} -> entry.open end)
-    %{milestone | open: open, closed: map_size(held) - open}
-  end
-
-  # Each Card of the tray keeps the key of its milestone.
-  defp with_milestones(cards, read),
-    do:
-      Map.new(cards, fn {card, entry} ->
-        {card, Map.put(entry, :milestone, read[card].milestone)}
-      end)
-
-  # Each Card keeps its title and the names of its blockers only.
-  defp blocker_names(cards),
-    do:
-      Map.new(cards, fn {card, %{title: title, blockers: blockers}} ->
-        {card, %{title: title, blockers: for(blocker <- blockers, do: blocker.card)}}
-      end)
-
-  # The title of each open blocker that is no Card of `cards`.
-  defp outside(cards),
-    do:
-      for(
-        {_card, %{blockers: blockers}} <- cards,
-        %{card: card, title: title} <- blockers,
-        not Map.has_key?(cards, card),
-        into: %{},
-        do: {card, title}
-      )
 end

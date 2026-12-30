@@ -416,49 +416,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
   def remove_label(card, label),
     do: change(card, &%{&1 | labels: List.delete(&1.labels, label)})
 
-  # The roadmap graph (conductor#73): the feature test of conductor#73 runs on the Gitea twin, so the test GitHost holds
-  # no dependencies and no files, and writes nothing. The open Cards of a milestone that a test made
-  # (`add_milestone/4`), each its own title (conductor#465); none for any other milestone.
-  @impl true
-  def open_cards(repo, title) do
-    Agent.get(__MODULE__, fn state ->
-      held = held_milestone(Map.get(state, :milestones, %{}), repo, title)
-      {:ok, if(held, do: cards_of(state, repo, held.id), else: [])}
-    end)
-  end
-
-  defp cards_of(state, repo, id),
-    do:
-      for(
-        {card, %{milestone: ^id, state: "open"}} <- state,
-        is_binary(card),
-        repo(card) == repo,
-        do: %{card: card, title: card}
-      )
-
-  # Every Card of each milestone titled `title` that a test made (`add_milestone/4`, `name_milestone/3`), in any repo,
-  # open and closed, each its own title (conductor#476, conductor#483); none for any other title. Each read counts
-  # (`reads(:milestone_cards)`).
-  @impl true
-  def milestone_cards(title) do
-    count_read(:milestone_cards)
-
-    Agent.get(__MODULE__, fn state ->
-      held =
-        for {{repo, id}, %{title: ^title}} <- Map.get(state, :milestones, %{}),
-            into: MapSet.new(),
-            do: {repo, id}
-
-      {:ok,
-       for(
-         {card, %{milestone: id, state: card_state}} <- state,
-         is_binary(card),
-         MapSet.member?(held, {repo(card), id}),
-         do: %{card: card, title: card, open: card_state == "open"}
-       )}
-    end)
-  end
-
   # The open Cards of `column` (conductor#465): each Card is its own title, with the title of its milestone.
   @impl true
   def open_cards_in(column) do
@@ -568,11 +525,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
     Enum.each(cards, &put_milestone(&1, id))
   end
 
-  @doc "The TechLead names the milestone `id` of `repo` `title`, as the Owner sees it in Gitea (conductor#465)."
-  @spec name_milestone(String.t(), pos_integer(), String.t()) :: :ok
-  def name_milestone(repo, id, title),
-    do: Agent.update(__MODULE__, &put_in(&1, [:milestones, {repo, id}, :title], title))
-
   @doc "The TechLead puts the Card in the milestone with the id `id`, or takes it out of its milestone for nil."
   @spec put_milestone(String.t(), pos_integer() | nil) :: :ok
   def put_milestone(card, id), do: change(card, &%{&1 | milestone: id})
@@ -622,13 +574,6 @@ defmodule Conductor.Adapters.GitHost.Fake do
       end
     end)
   end
-
-  @doc """
-  The Owner closes the milestone `id` of `repo` at `at`, as Gitea stamps the time of a close (conductor#499). An `at` of
-  nil or a text gives a closed milestone with that close, as Gitea gives it, so a test can give a close that is no time.
-  """
-  @spec close_milestone_at(String.t(), pos_integer(), DateTime.t() | String.t() | nil) :: :ok
-  def close_milestone_at(repo, id, at), do: Agent.update(__MODULE__, &closed(&1, repo, id, at))
 
   defp closed(state, repo, id, at),
     do:

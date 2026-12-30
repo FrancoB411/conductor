@@ -8,8 +8,8 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
 
   - The milestone is the Epic, and no Epic Card exists (docs/decisions/20261212224205-the-milestone-is-the-epic.md):
     the tray's final node is the milestone, never a Card.
-  - The Sensor reads with a stated bound (`DependencyReader` moduledoc, "Bound"): one read of each milestone's Cards per
-    pass, and one dependency list of each Card of those milestones, each Card once. The Fake GitHost counts each read.
+  - The Sensor reads with a stated bound (`DependencyReader` moduledoc, "Bound"): one dependency list
+    of each Card of a milestone at the full read, each Card once. The Gitea twin counts each read.
   """
 
   # Not async: the StateKeeper and the test GitHost are named processes, and the test names the roadmap milestone in
@@ -19,7 +19,9 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
   import ConductorWeb.MilestonePaths
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
-  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors.GitHost, as: GitHostSensor
   alias Conductor.Runtime.StateKeeper
   alias ConductorWeb.LaneComponents
@@ -41,7 +43,8 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
     Conductor.DataCase.setup_sandbox(tags)
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    start_supervised!(Fake)
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
 
     saved = Application.get_env(:conductor, :roadmap)
 
@@ -55,22 +58,22 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
 
     on_exit(fn -> Application.put_env(:conductor, :roadmap, saved) end)
 
-    for card <- @open ++ @closed, do: Fake.add_card(card)
-    Fake.move(@a, "Build")
-    for card <- @open -- [@a, @b], do: Fake.take_off_board(card)
-    for card <- @closed, do: Fake.close(card)
+    for card <- @open ++ @closed, do: Twin.put_card(card)
+    Twin.move(@a, "Build")
+    for card <- @open -- [@a, @b], do: Twin.take_off_board(card)
+    for card <- @closed, do: Twin.close(card)
 
-    Fake.link_blocker(@c, @b)
-    Fake.link_blocker("conductor#505", "conductor#504")
-    Fake.link_blocker(@b, @stranger)
+    Twin.put_card(@stranger)
+    Twin.take_off_board(@stranger)
 
-    Fake.add_milestone("conductor", 30, "", @open ++ @closed)
-    Fake.name_milestone("conductor", 30, "Ship the graph")
+    Twin.depend(@c, @b)
+    Twin.depend("conductor#505", "conductor#504")
+    Twin.depend(@b, @stranger)
 
-    Fake.add_card(@stranger)
-    Fake.take_off_board(@stranger)
-    Fake.add_milestone("Dendral-Platform", 7, "", [@stranger])
-    Fake.name_milestone("Dendral-Platform", 7, "Platform runs alone")
+    Twin.hold_milestone("conductor", 30, "Ship the graph", @open ++ @closed)
+    Twin.add_milestone("conductor", "Roadmap")
+
+    Twin.hold_milestone("Dendral-Platform", 7, "Platform runs alone", [@stranger])
     :ok
   end
 
@@ -155,24 +158,19 @@ defmodule Conductor.Inputs.Sensors.GitHostMilestoneGraphTest do
   end
 
   # Rule: the Sensor reads with a stated bound.
-  test "two Board Cards of one milestone: one read of the milestone's Cards per pass, each Card's blockers once" do
-    :ok = GitHostSensor.read_dependencies()
+  test "two Board Cards of one milestone: the full read reads the blockers of each Card once, and the next read none" do
+    {:ok, requests} = Twin.requests(&GitHostSensor.read_dependencies/0)
 
-    # A and B are on the Board, both of "Ship the graph": one list of its Cards. The milestone of the Card that B waits
-    # on is open: one list of its Cards too, for the Milestones panel (conductor#485). The roadmap milestone holds no
-    # Board Card, so the Sensor lists none of its Cards but its open ones, as before.
-    assert Fake.reads(:milestone_cards) == 2
+    # One dependency list of each of the 8 Cards of the milestone, and one of the Card of the other milestone: each Card
+    # once.
+    read = for {:dependencies, card} <- requests, do: card
+    assert Enum.sort(read) == Enum.sort(@open ++ @closed ++ [@stranger])
 
-    # One dependency list of each of the 8 Cards of the milestone, and one of the Card of the other milestone, a Card of
-    # its own open milestone: each Card once.
-    assert Fake.reads(:blockers) == 9
-
-    :ok = GitHostSensor.read_dependencies()
-    assert Fake.reads(:milestone_cards) == 4
-    assert Fake.reads(:blockers) == 18
+    {:ok, requests} = Twin.requests(&GitHostSensor.read_dependencies/0)
+    refute List.keymember?(requests, :dependencies, 0)
   end
 
-  # The Sensor reads the Fake GitHost, and the Progress page shows the Lane of A on top: the row of the milestone
+  # The Sensor reads the Gitea twin, and the Progress page shows the Lane of A on top: the row of the milestone
   # titled `title` in the Milestones panel (conductor#485).
   defp row(title) do
     :ok = GitHostSensor.read_dependencies()

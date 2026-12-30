@@ -9,18 +9,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
   alias Conductor.Adapters.GitHost.Gitea
   alias Conductor.Adapters.GitHost.Gitea.Twin
 
-  # dendral/conductor#302: built on Sun 2026-12-06 from two read-only reads of the real Gitea through the Gitea MCP
-  # server (the open issues of the milestone "Feature parity", and the milestone), since the Engineer's session held no
-  # Gitea token for RECORD_CASSETTES=1. They keep the answer fields that the Adapter and the twin Contract read.
-  test "reads only the open issues of the milestone, by its title" do
-    with_gitea_stub("gitea_open_cards_milestone", fn ->
-      assert {:ok, cards} = Gitea.open_cards("conductor", "Feature parity")
-      assert length(cards) == 17
-      assert %{card: "conductor#302", title: "The roadmap graph shows only" <> _} = hd(cards)
-      refute Enum.any?(cards, &(&1.card == "conductor#73"))
-    end)
-  end
-
+  # dendral/conductor#302: built on Sun 2026-12-06 from a read-only read of the real Gitea through the Gitea MCP server,
+  # since the Engineer's session held no Gitea token for RECORD_CASSETTES=1. It keeps the answer fields that the Adapter
+  # and the twin Contract read.
   test "reads the count of open and closed issues of a milestone, by its title" do
     with_gitea_stub("gitea_milestone", fn ->
       assert {:ok, %{id: 1, title: "Feature parity", state: "open", open: 17, closed: 37}} =
@@ -73,50 +64,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.RoadmapTest do
              },
              %{card: alone, title: "Card 1 of conductor", milestone: nil}
            ]
-  end
-
-  # dendral/conductor#476, dendral/conductor#483: on the Gitea twin, every Card of a milestone title, open and closed,
-  # in every repo that has a milestone of that title, for the milestone graph of the tray; a Card of another milestone
-  # stays out. A blocker names the title of its milestone.
-  test "reads every Card of a milestone title in every repo, open and closed, and a blocker names its milestone" do
-    Twin.new_org()
-    Twin.add_milestone("conductor", "Ship the graph")
-    Twin.add_milestone("Dendral-Platform", "Ship the graph")
-    Twin.add_milestone("Dendral-Platform", "Platform runs alone")
-    open = Twin.add_card("conductor")
-    closed = Twin.add_card("conductor")
-    other = Twin.add_card("conductor")
-    platform = Twin.add_card("Dendral-Platform")
-    stranger = Twin.add_card("Dendral-Platform")
-    for card <- [open, closed, platform], do: Twin.put_milestone(card, "Ship the graph")
-    Twin.put_milestone(stranger, "Platform runs alone")
-    Twin.close(closed)
-    Twin.depend(open, stranger)
-
-    assert {:ok, cards} = Gitea.milestone_cards("Ship the graph")
-
-    assert Enum.sort(cards) == [
-             %{card: platform, title: "Card 1 of Dendral-Platform", open: true},
-             %{card: open, title: "Card 1 of conductor", open: true},
-             %{card: closed, title: "Card 2 of conductor", open: false}
-           ]
-
-    refute Enum.any?(cards, &(&1.card in [other, stranger]))
-
-    assert {:ok, [%{card: ^stranger, open: true, milestone: "Platform runs alone"}]} =
-             Gitea.blockers(open)
-  end
-
-  # Gitea drops its `milestones` filter for a title that no milestone holds, and gives every issue of the org: the
-  # Adapter keeps none of them.
-  test "a milestone title that no repo holds gives no Card" do
-    Twin.new_org()
-    Twin.add_milestone("conductor", "Ship the graph")
-    card = Twin.add_card("conductor")
-    Twin.add_card("conductor")
-    Twin.put_milestone(card, "Ship the graph")
-
-    assert {:ok, []} = Gitea.milestone_cards("No such milestone")
   end
 
   # dendral/conductor#485: on the Gitea twin, each milestone of each repo of the org, for the Milestones panel. One
