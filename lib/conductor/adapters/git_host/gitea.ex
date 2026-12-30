@@ -835,7 +835,7 @@ defmodule Conductor.Adapters.GitHost.Gitea do
 
   # Gitea creates a new file with POST and changes a file with PUT, which names the blob it changes.
   defp put_file(%{repo: repo, path: path} = write, file) do
-    json = %{content: Base.encode64(write.text), message: write.message, branch: write.branch}
+    json = %{content: Values.encode(write.text), message: write.message, branch: write.branch}
     url = "/api/v1/repos/#{setting(:org)}/#{repo}/contents/#{path}"
 
     response =
@@ -1747,14 +1747,14 @@ defmodule Conductor.Adapters.GitHost.Gitea do
   defp rest(items, size, _path, _params, _page) when length(items) < size, do: {:ok, []}
 
   defp rest(items, size, path, params, page) do
-    with {:ok, next} <- get(path, params ++ [limit: size, page: page + 1]) do
-      case items(next) do
-        ^items ->
-          {:error, "Gitea repeated page #{page} of #{path} as page #{page + 1}"}
-
-        next ->
-          with {:ok, rest} <- rest(next, size, path, params, page + 1), do: {:ok, next ++ rest}
-      end
+    with {:ok, next} <- get(path, params ++ [limit: size, page: page + 1]),
+         next = items(next),
+         {:new, true} <- {:new, next != items},
+         {:ok, rest} <- rest(next, size, path, params, page + 1) do
+      {:ok, next ++ rest}
+    else
+      {:new, false} -> {:error, "Gitea repeated page #{page} of #{path} as page #{page + 1}"}
+      error -> error
     end
   end
 
