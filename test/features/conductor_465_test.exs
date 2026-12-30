@@ -2,7 +2,7 @@ defmodule Conductor.Features.Conductor465Test do
   # dendral/conductor#465: the dependency tray of the Progress page shows the picked Card's own milestone and the links
   # of the open Cards on the Board, in every repo of the organization, and the top bar stays above the open Card and its
   # tray when the page scrolls.
-  # The real GitHost Sensor reads the Fake GitHost (`Sensors.GitHost.read_dependencies/0`), the Engineer of each picked
+  # The real GitHost Sensor reads the Gitea twin (`Sensors.GitHost.read_dependencies/0`), the Engineer of each picked
   # Card runs through its hooks, and the Owner opens the page through the real Endpoint (Phoenix.LiveViewTest), as in
   # test/features/conductor_427_test.exs. The scroll scenario opens the saved Progress page in the pinned browser
   # (test/visual/progress.spec.mjs, the test "progress scrolled").
@@ -11,14 +11,15 @@ defmodule Conductor.Features.Conductor465Test do
   # roadmap milestone in the app's config.
   use Cabbage.Feature, async: false, file: "conductor-465.feature"
 
-  import Conductor.BoardActions, only: [drag_into_build: 1]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
   import ConductorWeb.DisplayLoads, only: [loaded: 1, open_drawer: 2]
 
-  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.BrowserAssets
+  alias Conductor.FakeAISession
   alias Conductor.Inputs.HookPass
   alias Conductor.Inputs.Sensors
   alias Conductor.Inputs.StopsPass
@@ -43,7 +44,10 @@ defmodule Conductor.Features.Conductor465Test do
     Conductor.DataCase.setup_sandbox(tags)
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _board} = BoardActions.start_board()
+    start_supervised!(FakeAISession)
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    Twin.add_milestone("conductor", "Feature parity")
 
     # The roadmap milestone of the config is another milestone of another repo: the tray of a Card outside it still
     # shows the Card's own milestone and links.
@@ -97,9 +101,9 @@ defmodule Conductor.Features.Conductor465Test do
     # Three more Cards of the milestone are closed: 3 of 8 closed.
     for n <- 810..812 do
       card = "#{@platform}##{n}"
-      Fake.add_card(card)
-      Fake.put_milestone(card, 12)
-      Fake.close(card)
+      Twin.put_card(card)
+      Twin.put_milestone(card, @milestone)
+      Twin.close(card)
     end
 
     :ok
@@ -126,7 +130,7 @@ defmodule Conductor.Features.Conductor465Test do
 
     for drawing <- drawings(details) do
       assert drawing |> LazyHTML.query("a[data-milestone-node]") |> LazyHTML.attribute("href") ==
-               ["http://git.test/dendral/#{@platform}/milestone/12"]
+               ["https://git.dendral.net/dendral/#{@platform}/milestone/12"]
     end
 
     :ok
@@ -178,21 +182,19 @@ defmodule Conductor.Features.Conductor465Test do
   # Scenario: A link across repos shows
 
   defgiven ~r/^a Card of one repo waits on a Card of another repo\z/, _, _ do
-    Fake.add_card(@picked)
-    Fake.add_card("conductor#4650")
+    Twin.put_card(@picked)
+    Twin.put_card("conductor#4650")
 
     # Both Cards are of one milestone, a title of both repos (conductor#483), so its drawer draws the link.
-    Fake.add_milestone(@platform, 12, "", [@picked])
-    Fake.name_milestone(@platform, 12, @milestone)
-    Fake.add_milestone("conductor", 31, "", ["conductor#4650"])
-    Fake.name_milestone("conductor", 31, @milestone)
+    Twin.hold_milestone(@platform, 12, @milestone, [@picked])
+    Twin.hold_milestone("conductor", 31, @milestone, ["conductor#4650"])
     :ok
   end
 
   defwhen ~r/^Franco opens either Card\z/, _, %{conn: conn} do
     # The TechLead links the two Cards after both Engineers started: a Card that waits on an open Card gets no Engineer
     # (NoBlockers), so only a link made later gives both Cards a Lane.
-    link = fn -> Fake.link_blocker("conductor#4650", @picked) end
+    link = fn -> Twin.depend("conductor#4650", @picked) end
     {:ok, view, _html} = live(conn, run(["conductor#4650", @picked], link))
     _html = loaded(view)
     open_tray_drawer(view)
@@ -226,10 +228,9 @@ defmodule Conductor.Features.Conductor465Test do
 
   # Dendral-Platform#802 and the four Cards that wait on it, all in the milestone, on the Board in Draft.
   defp platform_cards do
-    for card <- [@picked | @waiters], do: Fake.add_card(card)
-    Fake.add_milestone(@platform, 12, "", [@picked | @waiters])
-    Fake.name_milestone(@platform, 12, @milestone)
-    for waiter <- @waiters, do: Fake.link_blocker(waiter, @picked)
+    for card <- [@picked | @waiters], do: Twin.put_card(card)
+    Twin.hold_milestone(@platform, 12, @milestone, [@picked | @waiters])
+    for waiter <- @waiters, do: Twin.depend(waiter, @picked)
   end
 
   # Engineers run on `cards`, the GitHost Sensor reads the dependencies, and Franco opens the Progress page.
@@ -259,7 +260,8 @@ defmodule Conductor.Features.Conductor465Test do
     pass(DateTime.add(@t0, -60))
 
     for card <- cards do
-      drag_into_build(card)
+      Twin.move(card, "Build")
+      BoardActions.reconcile()
       HookPass.send(card, "UserPromptSubmit", @t0, %{"prompt" => "Go on."})
     end
 

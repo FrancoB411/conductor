@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor499Test do
   # milestone, newest close first, each in a closed drawer with its close date, and the drawer holds the dependency
   # graph that the milestone had while it was open.
   #
-  # The real GitHost Sensor reads the Fake GitHost (`Sensors.GitHost.read_dependencies/0`), the StateKeeper keeps the
+  # The real GitHost Sensor reads the Gitea twin (`Sensors.GitHost.read_dependencies/0`), the StateKeeper keeps the
   # `Dependencies` Fact, and the scenarios open the page through the real Endpoint (Phoenix.LiveViewTest). The roll of
   # a drawer is the page's script (`assets/js/progress_motion.js`), which rolls each drawer that holds
   # `[data-drawer-clip]`; test/visual/progress.spec.mjs draws the panel in a browser.
@@ -13,12 +13,13 @@ defmodule Conductor.Features.Conductor499Test do
   # the app's config.
   use Cabbage.Feature, async: false, file: "conductor-499.feature"
 
-  import Conductor.BoardActions, only: [start_board: 0]
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
   import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
-  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors.GitHost, as: GitHostSensor
   alias Conductor.Runtime.StateKeeper
 
@@ -36,7 +37,9 @@ defmodule Conductor.Features.Conductor499Test do
     Conductor.DataCase.setup_sandbox(tags)
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    {:ok, _board} = start_board()
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    Twin.add_milestone("conductor", "Roadmap")
 
     saved = Application.get_env(:conductor, :roadmap)
 
@@ -144,9 +147,8 @@ defmodule Conductor.Features.Conductor499Test do
 
   defgiven ~r/^an open milestone in the Milestones panel\z/, _, %{conn: conn} do
     shipped()
-    Fake.add_card("conductor#40")
-    Fake.add_milestone("conductor", 40, "", ["conductor#40"])
-    Fake.name_milestone("conductor", 40, @graph)
+    Twin.put_card("conductor#40")
+    Twin.hold_milestone("conductor", 40, @graph, ["conductor#40"])
     :ok = GitHostSensor.read_dependencies()
 
     assert @graph in names(page(conn), "#milestones")
@@ -154,8 +156,8 @@ defmodule Conductor.Features.Conductor499Test do
   end
 
   defwhen ~r/^the Owner closes it in Gitea\z/, _, _ do
-    Fake.close("conductor#40")
-    Fake.close_milestone_at("conductor", 40, ~U[2026-12-19 15:00:00Z])
+    Twin.close("conductor#40")
+    Twin.close_milestone("conductor", @graph, ~U[2026-12-19 15:00:00Z])
     :ok
   end
 
@@ -175,14 +177,12 @@ defmodule Conductor.Features.Conductor499Test do
   defgiven ~r/^the milestone "(?<title>[^"]+)" in conductor is closed and in Dendral-Platform is open\z/,
            %{title: @graph},
            _ do
-    Fake.add_card("conductor#50")
-    Fake.add_card("Dendral-Platform#50")
-    Fake.close("conductor#50")
-    Fake.add_milestone("conductor", 50, "", ["conductor#50"])
-    Fake.name_milestone("conductor", 50, @graph)
-    Fake.close_milestone_at("conductor", 50, ~U[2026-12-14 15:00:00Z])
-    Fake.add_milestone("Dendral-Platform", 51, "", ["Dendral-Platform#50"])
-    Fake.name_milestone("Dendral-Platform", 51, @graph)
+    Twin.put_card("conductor#50")
+    Twin.put_card("Dendral-Platform#50")
+    Twin.close("conductor#50")
+    Twin.hold_milestone("conductor", 50, @graph, ["conductor#50"])
+    Twin.close_milestone("conductor", @graph, ~U[2026-12-14 15:00:00Z])
+    Twin.hold_milestone("Dendral-Platform", 51, @graph, ["Dendral-Platform#50"])
     {:ok, %{}}
   end
 
@@ -205,21 +205,19 @@ defmodule Conductor.Features.Conductor499Test do
   # The two closed milestones of the Owner's chat, in two repos, each Card closed.
   defp shipped do
     for card <- @cli_cards ++ @anywhere_cards do
-      Fake.add_card(card)
-      Fake.take_off_board(card)
-      Fake.close(card)
+      Twin.put_card(card)
+      Twin.take_off_board(card)
+      Twin.close(card)
     end
 
-    Fake.link_blocker("dendral-cli#11", "dendral-cli#10")
-    Fake.link_blocker("dendral-cli#12", "dendral-cli#10")
+    Twin.depend("dendral-cli#11", "dendral-cli#10")
+    Twin.depend("dendral-cli#12", "dendral-cli#10")
 
-    Fake.add_milestone("dendral-cli", 3, "", @cli_cards)
-    Fake.name_milestone("dendral-cli", 3, @cli)
-    Fake.close_milestone_at("dendral-cli", 3, ~U[2026-12-16 18:00:00Z])
+    Twin.hold_milestone("dendral-cli", 3, @cli, @cli_cards)
+    Twin.close_milestone("dendral-cli", @cli, ~U[2026-12-16 18:00:00Z])
 
-    Fake.add_milestone("Dendral-Platform", 12, "", @anywhere_cards)
-    Fake.name_milestone("Dendral-Platform", 12, @anywhere)
-    Fake.close_milestone_at("Dendral-Platform", 12, ~U[2026-12-12 03:00:00Z])
+    Twin.hold_milestone("Dendral-Platform", 12, @anywhere, @anywhere_cards)
+    Twin.close_milestone("Dendral-Platform", @anywhere, ~U[2026-12-12 03:00:00Z])
   end
 
   defp page(conn) do

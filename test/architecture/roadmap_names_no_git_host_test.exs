@@ -15,6 +15,7 @@ defmodule Conductor.Architecture.RoadmapNamesNoGitHostTest do
   @roadmap_files [
     "lib/conductor/inputs/sensors/git_host.ex",
     "lib/conductor/inputs/sensors/git_host/dependency_reader.ex",
+    "lib/conductor/inputs/sensors/git_host/dependency_graph.ex",
     "lib/conductor/core/facts/dependencies.ex",
     "lib/conductor/core/events/dependencies_changed.ex",
     "lib/conductor/core/roadmap.ex",

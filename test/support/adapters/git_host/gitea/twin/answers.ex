@@ -39,8 +39,72 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       columns: @columns,
       next_id: 1000,
       repos: %{},
-      faults: %{}
+      faults: %{},
+      # Gitea's clock, in whole seconds (conductor#797): `tick` seconds pass after each change of a Card.
+      now: DateTime.utc_now(:second),
+      tick: 1,
+      # Each request that the twin answered, the newest first: its route, and its Card or nil.
+      requests: []
     }
+
+  @doc """
+  The state `next`, with the time of the twin's clock as the `updated_at` of each Card that differs from the state
+  `before` (conductor#797). Gitea 28.3.0 does so for a new Card, a comment, a label, a move, and an edit of the title,
+  the text, the state and the milestone. A link and its removal update both Cards. A deleted Card leaves the
+  dependencies of the other Cards, and updates none of them.
+  """
+  @spec stamp(map(), map()) :: map()
+  def stamp(%{repos: repos}, %{repos: repos} = next), do: next
+
+  def stamp(before, next) do
+    was = issues(before)
+    now = issues(next)
+
+    changed =
+      for {card, issue} <- now, name <- touched(card, issue, was[card], now), do: parse(name)
+
+    stamped =
+      for {repo, number} <- changed, reduce: next do
+        state -> put_in(state, [:repos, repo, :issues, number, :updated_at], next.now)
+      end
+
+    if changed == [], do: next, else: pass_time(stamped, next.tick)
+  end
+
+  # The Cards that the change from the issue `old` to `issue` of `card` updates: the Card, and the other end of each new
+  # or removed link.
+  defp touched(card, issue, old, now) do
+    linked = blockers(issue)
+    was = blockers(old)
+    links = Enum.filter((linked -- was) ++ (was -- linked), &is_map_key(now, &1))
+    if links != [] or fields(issue) != fields(old), do: [card | links], else: []
+  end
+
+  defp fields(nil), do: nil
+  defp fields(issue), do: Map.drop(issue, [:blockers, :updated_at])
+
+  defp issues(state),
+    do:
+      for(
+        {repo, r} <- state.repos,
+        {n, issue} <- r.issues,
+        into: %{},
+        do: {"#{repo}##{n}", issue}
+      )
+
+  defp blockers(nil), do: []
+  defp blockers(issue), do: issue.blockers
+
+  @doc "The state with `seconds` more on the twin's clock (conductor#797)."
+  @spec pass_time(map(), non_neg_integer()) :: map()
+  def pass_time(state, seconds), do: Map.update!(state, :now, &DateTime.add(&1, seconds))
+
+  @doc "The state with one more request, of `route` with the `params` of its path (conductor#797)."
+  @spec count_request(map(), atom(), map()) :: map()
+  def count_request(state, route, params) do
+    card = if params["number"], do: "#{params["repo"]}##{params["number"]}"
+    Map.update!(state, :requests, &[{route, card} | &1])
+  end
 
   @doc "A new Card in Draft in `repo`, which the first Card makes: `{card, new_state}`."
   @spec add_card(map(), String.t()) :: {String.t(), map()}
@@ -63,7 +127,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       labels: [],
       body: state.card_body,
       comments: [],
-      edits: 0,
+      # The time of the newest change of the Card, which `stamp/2` sets (conductor#797).
+      updated_at: nil,
       # The time Gitea saw the Card filed (conductor#596).
       created_at: now(),
       # The moves of the issue between the Board's columns, oldest first (conductor#122): its timeline holds one
@@ -80,6 +145,36 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       |> put_in([:repos, repo, :issues, number], issue)
 
     {"#{repo}##{number}", state}
+  end
+
+  @doc "A new Card in Draft with the name `card`, such as `conductor#501`: `{card, new_state}` (conductor#797)."
+  @spec put_card(map(), String.t()) :: {String.t(), map()}
+  def put_card(state, card) do
+    {repo, number} = parse(card)
+    state = put_repo(state, repo)
+    next = state.repos[repo].next
+
+    {card, state} = state |> put_in([:repos, repo, :next], number - 1) |> add_card(repo)
+    {card, put_in(state, [:repos, repo, :next], max(next, number))}
+  end
+
+  @doc "The state with the field `field` of the Card's issue as `value`, such as its title (conductor#797)."
+  @spec put_field(map(), String.t(), atom(), term()) :: map()
+  def put_field(state, card, field, value) do
+    {repo, number} = parse(card)
+    put_in(state, [:repos, repo, :issues, number, field], value)
+  end
+
+  @doc "The state with no Card `card`, and no dependency on it (conductor#797)."
+  @spec delete(map(), String.t()) :: map()
+  def delete(state, card) do
+    {repo, number} = parse(card)
+    {_issue, state} = pop_in(state, [:repos, repo, :issues, number])
+
+    for {repo, r} <- state.repos, {number, _issue} <- r.issues, reduce: state do
+      state ->
+        update_in(state, [:repos, repo, :issues, number, :blockers], &List.delete(&1, card))
+    end
   end
 
   # The state with the repository `repo`, which it makes when the state lacks it.
@@ -164,7 +259,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
 
     state
     |> put_in([:repos, repo, :issues, number, :body], body)
-    |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
   end
 
   @doc "The state with the Card filed at `at` with the text `body` (conductor#596)."
@@ -184,7 +278,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       [:repos, repo, :issues, number],
       &relabel(&1, Enum.uniq(&1.labels ++ [name]), @owner)
     )
-    |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
   end
 
   @doc """
@@ -295,7 +388,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       [:repos, repo, :issues, number, :comments],
       &(&1 ++ [%{body: body, author: author, created_at: at, at: at}])
     )
-    |> update_in([:repos, repo, :issues, number, :edits], &(&1 + 1))
   end
 
   @doc """
@@ -558,6 +650,29 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         &Map.put_new(&1, title, %{id: map_size(&1) + 1, description: "", state: "open"})
       )
 
+  @doc "The state with the open milestone `title` of `repo` with the id `id`, which holds `cards` (conductor#797)."
+  @spec hold_milestone(map(), String.t(), pos_integer(), String.t(), [String.t()]) :: map()
+  def hold_milestone(state, repo, id, title, cards) do
+    state =
+      state |> add_milestone(repo, title) |> put_in([:repos, repo, :milestones, title, :id], id)
+
+    Enum.reduce(cards, state, &put_milestone(&2, &1, title))
+  end
+
+  @doc "The state with the milestone `from` of `repo` titled `to`: Gitea updates none of its Cards (conductor#797)."
+  @spec rename_milestone(map(), String.t(), String.t(), String.t()) :: map()
+  def rename_milestone(state, repo, from, to) do
+    {held, milestones} = Map.pop!(state.repos[repo].milestones, from)
+
+    issues =
+      Map.new(state.repos[repo].issues, fn {n, issue} ->
+        {n, if(issue.milestone == from, do: %{issue | milestone: to}, else: issue)}
+      end)
+
+    r = %{state.repos[repo] | milestones: Map.put(milestones, to, held), issues: issues}
+    put_in(state, [:repos, repo], r)
+  end
+
   @doc """
   The state with the Card in the milestone titled `title` of its repo. The first Card of a milestone makes it
   (conductor#302).
@@ -583,7 +698,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   The state with the milestone titled `title` of `repo` in the state `wanted`, `"open"` or `"closed"`: a close stamps
   `at` as the time of its close, and an open clears it (conductor#499).
   """
-  @spec set_milestone_state(map(), String.t(), String.t(), String.t(), DateTime.t()) :: map()
+  @spec set_milestone_state(map(), String.t(), String.t(), String.t(), term()) :: map()
   def set_milestone_state(state, repo, title, wanted, at),
     do:
       update_in(state, [:repos, repo, :milestones, title], fn m ->
@@ -753,9 +868,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   @spec answer(map(), atom(), map()) :: {{pos_integer(), term()}, map()}
   def answer(state, :user, _params), do: {{200, %{"login" => @login, "id" => 1}}, state}
 
-  # Gitea's search of the issues of every repo of `owner`, oldest repo first and the newest issue first. `milestones`
-  # keeps the issues of the milestones of that title in any repo; Gitea drops the filter for a title that no milestone
-  # of any repo holds (conductor#483).
+  # Gitea's search of the issues of every repo of `owner`, oldest repo first and the newest issue first. `since` keeps
+  # the issues that changed in its second or later (conductor#797).
   # With `type: pulls`, the search gives the pull requests instead, each with its merge time in `pull_request`
   # (conductor#581). The twin keeps no time of an edit of a pull request, so it ignores `since`.
   def answer(state, :search_issues, %{"owner" => owner, "type" => "pulls"} = params)
@@ -859,22 +973,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         issue = relabel(issue, labels, @login)
         {{204, ""}, put_in(state, [:repos, repo, :issues, issue.number], issue)}
     end
-  end
-
-  # Gitea lists the newest issue first. `milestones` keeps the issues of the milestones that it names by title or by
-  # id, split by commas (conductor#302).
-  defp repo_answer(state, :repo_issues, repo, r, params) do
-    issues =
-      r.issues
-      |> Map.values()
-      |> Enum.filter(
-        &(in_state?(&1, Map.get(params, "state", "open")) and
-            in_milestones?(r, &1, params["milestones"]))
-      )
-      |> Enum.sort_by(& &1.number, :desc)
-      |> Enum.map(&Map.put(issue_json(state, repo, &1), "body", &1.body))
-
-    {{200, page(issues, params)}, state}
   end
 
   # Gitea finds the milestone by its id, and else by its title, and counts its open and its closed issues
@@ -1516,10 +1614,14 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "state" => m.state,
       "open_issues" => Enum.count(held, &(&1 == "open")),
       "closed_issues" => Enum.count(held, &(&1 == "closed")),
-      "closed_at" => m[:closed_at] && DateTime.to_iso8601(m.closed_at),
+      "closed_at" => closed_at(m[:closed_at]),
       "due_on" => nil
     }
   end
+
+  # A test can also set a close with no time, or with a text that is no time (conductor#499).
+  defp closed_at(%DateTime{} = at), do: DateTime.to_iso8601(at)
+  defp closed_at(at), do: at
 
   defp issue_by_id(r, id), do: Enum.find(Map.values(r.issues), &("#{&1.id}" == "#{id}"))
 
@@ -1527,26 +1629,20 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
   defp in_state?(_issue, "all"), do: true
   defp in_state?(issue, state), do: issue.state == state
 
-  # Whether the issue is in one of the milestones that `names` gives by title or by id, split by commas; every issue is
-  # when the call names none (conductor#302).
-  defp in_milestones?(_r, _issue, nil), do: true
-
-  defp in_milestones?(r, issue, names) do
-    issue.milestone != nil and
-      Enum.any?(
-        String.split(names, ","),
-        &(&1 in [issue.milestone, "#{r.milestones[issue.milestone].id}"])
-      )
-  end
-
   defp searched(state, params) do
-    names = searched_milestones(state, params["milestones"])
-
     for {repo, r} <- Enum.sort(state.repos),
         issue <- Enum.sort_by(Map.values(r.issues), & &1.number, :desc),
         in_state?(issue, Map.get(params, "state", "open")),
-        in_milestones?(r, issue, names),
+        updated_since?(issue, params["since"]),
         do: issue_json(state, repo, issue)
+  end
+
+  # Gitea's `since` includes its own second (conductor#797).
+  defp updated_since?(_issue, nil), do: true
+
+  defp updated_since?(issue, since) do
+    {:ok, since, _offset} = DateTime.from_iso8601(since)
+    DateTime.compare(issue.updated_at, since) != :lt
   end
 
   defp searched_pulls(state, params) do
@@ -1570,16 +1666,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
         "merged_at" => merged_at(pull)
       }
     }
-
-  # The milestones that a search keeps: nil, for every issue, when no repo has a milestone that `names` gives.
-  defp searched_milestones(_state, nil), do: nil
-
-  defp searched_milestones(state, names),
-    do: if(Enum.any?(Map.values(state.repos), &in_any_milestone?(&1, names)), do: names)
-
-  # Whether the repo has a milestone that `names` gives by its title, split by commas.
-  defp in_any_milestone?(r, names),
-    do: Enum.any?(String.split(names, ","), &Map.has_key?(r.milestones, &1))
 
   # A page of a Gitea list: `limit` items from page `page` (Gitea's defaults: page 1, 50 items).
   defp page(items, params) do
@@ -1626,9 +1712,8 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Answers do
       "labels" => Enum.map(issue.labels, &label_json(state, repo, &1)),
       # The projects of the organization that hold the issue, or null for none, as Gitea gives it (conductor#49).
       "projects" => projects_json(state, issue),
-      # Gitea's time of the newest edit of the issue: one second later for each edit of its text or its labels,
-      # and for each new comment (conductor#707).
-      "updated_at" => DateTime.to_iso8601(DateTime.add(~U[2026-12-01 00:00:00Z], issue.edits)),
+      # Gitea's time of the newest change of the issue (`stamp/2`).
+      "updated_at" => DateTime.to_iso8601(issue.updated_at || state.now),
       # The milestone that holds the issue, or null for none, as Gitea gives it (conductor#425).
       "milestone" => issue.milestone && milestone_json(state.repos[repo], issue.milestone),
       "repository" => repository_json(state, repo)

@@ -67,7 +67,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
     ],
     pull_files: [["filename"]],
     pull_commits: [["sha"], ["parents"]],
-    repo_issues: [["number"], ["title"], ["state"]],
     search_issues: [
       ["number"],
       ["title"],
@@ -114,6 +113,9 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   # The fields of the same search that `texts/1` reads (conductor#596). The recording of `merged_since/1` does
   # not contain them.
   @text_search [["body"], ["created_at"]]
+
+  # The fields of the same search that `changed_cards/1` reads (conductor#797), which each full recording contains.
+  @changed_search [["title"], ["state"], ["updated_at"]]
 
   # The fields of a `label` item of a timeline that the Gitea Adapter reads (`pull_request/1`, conductor#759).
   @label_item [["type"], ["user", "login"], ["label", "name"]]
@@ -179,7 +181,7 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
         field_differences(
           recorded,
           if(match?([%{"body" => _text} | _rest], recorded.body),
-            do: @card_search ++ @text_search,
+            do: @card_search ++ @text_search ++ @changed_search,
             else: @card_search
           ),
           first(recorded.body),
@@ -344,12 +346,6 @@ defmodule Conductor.Adapters.GitHost.Gitea.Twin.Contract do
   defp send_call(:pulls, recorded, seed) do
     if recorded.query["state"] == "closed", do: Twin.owner_merges(seed.card)
     get(repo_path(seed.repo, "/pulls"), recorded.query)
-  end
-
-  # The issues of a milestone (conductor#302): the seeded Card is in the milestone that the call names.
-  defp send_call(:repo_issues, recorded, seed) do
-    if milestone = recorded.query["milestones"], do: Twin.put_milestone(seed.card, milestone)
-    get(repo_path(seed.repo, "/issues"), recorded.query)
   end
 
   # The milestone that the call names by its title (conductor#302), which holds the seeded Card.

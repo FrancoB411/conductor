@@ -17,9 +17,9 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   no walk merges a green pull request ahead of a Comment of the same read (conductor#696). The text and the review come first, so the StateKeeper knows the Card's label
   and its review before it reads a green pull request. It reads through the GitHost Adapter and changes nothing.
 
-  `read_dependencies/0` reads the dependencies of the open Cards of the roadmap milestone and of the open Cards on the
-  Board, the count of each of their milestones, and the roadmap graph file on its branch, and sends them as one
-  `Dependencies` Fact (conductor#73, conductor#161, conductor#302, conductor#465).
+  `read_dependencies/0` reads the dependencies of the Cards that changed since its last pass (conductor#797), and the
+  roadmap graph file on its branch, and sends the graph of every Card and milestone as one `Dependencies` Fact
+  (conductor#73, conductor#161, conductor#302, conductor#465).
   """
 
   alias Conductor.Adapters.GitHost
@@ -97,15 +97,14 @@ defmodule Conductor.Inputs.Sensors.GitHost do
   end
 
   @doc """
-  Reads the dependencies of the open Cards of the roadmap milestone and of the open Cards on the Board, with their
-  milestones and the roadmap graph file (`GitHost.DependencyReader.read/1`), and sends them to the StateKeeper as one
-  `Dependencies` Fact (conductor#73, conductor#465). It passes the roadmap that the StateKeeper keeps, so the reader
-  reads the Cards of a closed milestone once (conductor#499). A failed read of it fails the pass, as a failed read of
-  the GitHost does.
+  Reads the dependencies of the Cards that changed since the last pass, the milestones and the roadmap graph file
+  (`GitHost.DependencyReader.read/1`), and sends the whole graph to the StateKeeper as one `Dependencies` Fact
+  (conductor#73, conductor#465). It passes what the StateKeeper keeps of the last pass, so the reader reads no Card that
+  did not change (conductor#797). A failed read of it fails the pass, as a failed read of the GitHost does.
   """
   @spec read_dependencies() :: :ok
   def read_dependencies do
-    {:ok, kept} = StateKeeper.roadmap()
+    {:ok, kept} = StateKeeper.dependencies_read()
     StateKeeper.update(DependencyReader.read(kept))
   end
 end

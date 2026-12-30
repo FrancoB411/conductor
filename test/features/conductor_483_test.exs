@@ -3,7 +3,7 @@ defmodule Conductor.Features.Conductor483Test do
   # organization, so each repo's milestone of one title joins one milestone, and its graph in the Milestones panel of
   # the Progress page shows the Cards of every repo, each chain ending in the one milestone node.
   #
-  # The real GitHost Sensor reads the Fake GitHost (`Sensors.GitHost.read_dependencies/0`), the StateKeeper keeps the
+  # The real GitHost Sensor reads the Gitea twin (`Sensors.GitHost.read_dependencies/0`), the StateKeeper keeps the
   # `Dependencies` Fact, and the Progress page builds the tray of a running Card (`ConductorWeb.ProgressRows.tray/2`),
   # as in test/conductor/inputs/sensors/git_host_milestone_graph_test.exs.
   #
@@ -19,7 +19,9 @@ defmodule Conductor.Features.Conductor483Test do
   import ConductorWeb.MilestonePaths
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
-  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
+  alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors.GitHost, as: GitHostSensor
   alias Conductor.Runtime.StateKeeper
   alias ConductorWeb.LaneComponents
@@ -73,7 +75,9 @@ defmodule Conductor.Features.Conductor483Test do
     Conductor.DataCase.setup_sandbox(tags)
     :ok = Supervisor.terminate_child(Conductor.WorkSupervisor, StateKeeper)
     {:ok, _pid} = Supervisor.restart_child(Conductor.WorkSupervisor, StateKeeper)
-    start_supervised!(Fake)
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
+    Twin.add_milestone("conductor", "Roadmap")
 
     saved = Application.get_env(:conductor, :roadmap)
 
@@ -91,12 +95,11 @@ defmodule Conductor.Features.Conductor483Test do
   # Scenario: A Card in another repo
 
   defgiven ~r/^the milestone "(?<title>[^"]+)" in Dendral-Platform\z/, %{title: title}, _ do
-    for card <- @platform_cards, do: Fake.add_card(card)
-    Fake.add_milestone("Dendral-Platform", 20, "", @platform_cards)
-    Fake.name_milestone("Dendral-Platform", 20, title)
-    Fake.close("Dendral-Platform#902")
-    Fake.link_blocker("Dendral-Platform#901", "Dendral-Platform#900")
-    Fake.link_blocker("Dendral-Platform#901", "Dendral-Platform#902")
+    for card <- @platform_cards, do: Twin.put_card(card)
+    Twin.hold_milestone("Dendral-Platform", 20, title, @platform_cards)
+    Twin.close("Dendral-Platform#902")
+    Twin.depend("Dendral-Platform#901", "Dendral-Platform#900")
+    Twin.depend("Dendral-Platform#901", "Dendral-Platform#902")
     {:ok, %{title: title}}
   end
 
@@ -138,9 +141,8 @@ defmodule Conductor.Features.Conductor483Test do
   # Scenario: A Card with no link
 
   defgiven ~r/^a Card of the milestone that waits on no Card and that no Card waits on\z/, _, _ do
-    for card <- @platform_cards, do: Fake.add_card(card)
-    Fake.add_milestone("Dendral-Platform", 20, "", @platform_cards)
-    Fake.name_milestone("Dendral-Platform", 20, @monitor)
+    for card <- @platform_cards, do: Twin.put_card(card)
+    Twin.hold_milestone("Dendral-Platform", 20, @monitor, @platform_cards)
     dashboard_milestone(@monitor)
     :ok
   end
@@ -160,16 +162,12 @@ defmodule Conductor.Features.Conductor483Test do
   test "with 24 open Cards in 6 milestones, each milestone graph shows all its Cards from every repo" do
     monitor_fixture()
 
-    for {_title, held} <- @others, {repo, id, cards} <- held do
-      for card <- cards, do: Fake.add_card(card)
-      Fake.add_milestone(repo, id, "", cards)
+    for {title, held} <- @others, {repo, id, cards} <- held do
+      for card <- cards, do: Twin.put_card(card)
+      Twin.hold_milestone(repo, id, title, cards)
     end
 
-    for {title, held} <- @others,
-        {repo, id, _cards} <- held,
-        do: Fake.name_milestone(repo, id, title)
-
-    for {card, blocker} <- @other_links, do: Fake.link_blocker(card, blocker)
+    for {card, blocker} <- @other_links, do: Twin.depend(card, blocker)
 
     open = (@platform_cards -- ["Dendral-Platform#902"]) ++ @dashboard_cards
     others = for {_title, held} <- @others, {_repo, _id, cards} <- held, card <- cards, do: card
@@ -211,28 +209,26 @@ defmodule Conductor.Features.Conductor483Test do
   end
 
   defp monitor_fixture do
-    for card <- @platform_cards, do: Fake.add_card(card)
-    Fake.add_milestone("Dendral-Platform", 20, "", @platform_cards)
-    Fake.name_milestone("Dendral-Platform", 20, @monitor)
-    Fake.close("Dendral-Platform#902")
-    Fake.link_blocker("Dendral-Platform#901", "Dendral-Platform#900")
+    for card <- @platform_cards, do: Twin.put_card(card)
+    Twin.hold_milestone("Dendral-Platform", 20, @monitor, @platform_cards)
+    Twin.close("Dendral-Platform#902")
+    Twin.depend("Dendral-Platform#901", "Dendral-Platform#900")
     dashboard_milestone(@monitor)
   end
 
   # dendral-dashboard's milestone of `title`: #240 waits on Dendral-Platform#900, #241 waits on #240, #242 has no link.
   defp dashboard_milestone(title) do
-    for card <- @dashboard_cards, do: Fake.add_card(card)
-    Fake.add_milestone("dendral-dashboard", 3, "", @dashboard_cards)
-    Fake.name_milestone("dendral-dashboard", 3, title)
-    Fake.link_blocker(@picked, "Dendral-Platform#900")
-    Fake.link_blocker("dendral-dashboard#241", @picked)
+    for card <- @dashboard_cards, do: Twin.put_card(card)
+    Twin.hold_milestone("dendral-dashboard", 3, title, @dashboard_cards)
+    Twin.depend(@picked, "Dendral-Platform#900")
+    Twin.depend("dendral-dashboard#241", @picked)
   end
 
   # Each milestone of `others` with the Cards of all its repos, the Cards of its last repo last.
   defp joined(others),
     do: for({title, held} <- others, do: {title, Enum.flat_map(held, &elem(&1, 2))})
 
-  # The Sensor reads the Fake GitHost, and the Progress page shows the Lane of `card` on top: the row of its milestone
+  # The Sensor reads the Gitea twin, and the Progress page shows the Lane of `card` on top: the row of its milestone
   # in the Milestones panel (conductor#485).
   defp row(card) do
     :ok = GitHostSensor.read_dependencies()

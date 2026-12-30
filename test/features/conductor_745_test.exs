@@ -13,7 +13,8 @@ defmodule Conductor.Features.Conductor745Test do
   import Phoenix.LiveViewTest
   import ConductorWeb.DisplayLoads, only: [loaded: 1]
 
-  alias Conductor.Adapters.GitHost.Fake
+  alias Conductor.Adapters.GitHost.Gitea
+  alias Conductor.Adapters.GitHost.Gitea.Twin
   alias Conductor.BoardActions
   alias Conductor.Inputs.Sensors.GitHost, as: GitHostSensor
 
@@ -25,7 +26,8 @@ defmodule Conductor.Features.Conductor745Test do
   setup tags do
     # `setup_sandbox/1` restarts the StateKeeper, as a start does.
     Conductor.DataCase.setup_sandbox(tags)
-    {:ok, _board} = BoardActions.start_board()
+    Twin.new_org()
+    BoardActions.use_git_host(Gitea)
 
     saved = Application.get_env(:conductor, :roadmap)
     on_exit(fn -> Application.put_env(:conductor, :roadmap, saved) end)
@@ -39,9 +41,9 @@ defmodule Conductor.Features.Conductor745Test do
 
     # Gitea holds one closed milestone before the start.
     milestone(74_501, @closed)
-    Fake.take_off_board("conductor#74501")
-    Fake.close("conductor#74501")
-    Fake.close_milestone_at("conductor", 74_501, ~U[2026-12-16 18:00:00Z])
+    Twin.take_off_board("conductor#74501")
+    Twin.close("conductor#74501")
+    Twin.close_milestone("conductor", @closed, ~U[2026-12-16 18:00:00Z])
 
     %{conn: build_conn()}
   end
@@ -138,9 +140,8 @@ defmodule Conductor.Features.Conductor745Test do
   # Gitea holds the milestone `title` with one Card.
   defp milestone(number, title) do
     card = "conductor##{number}"
-    Fake.add_card(card)
-    Fake.add_milestone("conductor", number, "", [card])
-    Fake.name_milestone("conductor", number, title)
+    Twin.put_card(card)
+    Twin.hold_milestone("conductor", number, title, [card])
   end
 
   # The Owner opens the page, and the page loads its snapshot.

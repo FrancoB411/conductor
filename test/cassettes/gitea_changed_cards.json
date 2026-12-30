@@ -1,0 +1,291 @@
+{
+  "interactions": [
+    {
+      "recorded_at": "2026-12-30T21:32:13.887323Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "host": [
+            "git.dendral.net"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ],
+          "x-forwarded-proto": [
+            "https"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&owner=dendral&page=1&since=2026-12-30T21%3A22%3A46Z&state=all&type=issues",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/issues/search"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "<!-- from=engineer -->\nThe Engineer of card conductor#797 filed this test Card to record real answers of Gitea with no token. The Engineer closes it after the recording. It needs no work.",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 0,
+            "created_at": "2026-12-30T21:22:38Z",
+            "due_date": null,
+            "html_url": "https://git.dendral.net/dendral/conductor-landing-site/issues/3",
+            "id": 3655,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 3,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": null,
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor-landing-site",
+              "id": 29,
+              "name": "conductor-landing-site",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Test D of conductor#797: the Engineer closes it after the recording",
+            "updated_at": "2026-12-30T21:22:46Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor-landing-site/issues/3",
+            "user": {
+              "active": false,
+              "avatar_url": "https://git.dendral.net/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "https://git.dendral.net/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          },
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "<!-- from=engineer -->\nThe Engineer of card conductor#797 filed this test Card to record real answers of Gitea with no token. The Engineer closes it after the recording. It needs no work.",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 0,
+            "created_at": "2026-12-30T21:22:37Z",
+            "due_date": null,
+            "html_url": "https://git.dendral.net/dendral/conductor-landing-site/issues/2",
+            "id": 3654,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 2,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": null,
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor-landing-site",
+              "id": 29,
+              "name": "conductor-landing-site",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Test C of conductor#797: the Engineer closes it after the recording",
+            "updated_at": "2026-12-30T21:22:46Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor-landing-site/issues/2",
+            "user": {
+              "active": false,
+              "avatar_url": "https://git.dendral.net/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "https://git.dendral.net/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 30 Dec 2026 21:32:13 GMT"
+          ],
+          "transfer-encoding": [
+            "chunked"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "2"
+          ]
+        },
+        "status": 200
+      }
+    },
+    {
+      "recorded_at": "2026-12-30T21:32:13.942360Z",
+      "request": {
+        "body": "",
+        "body_type": "text",
+        "headers": {
+          "host": [
+            "git.dendral.net"
+          ],
+          "user-agent": [
+            "req/0.7.5"
+          ],
+          "x-forwarded-proto": [
+            "https"
+          ]
+        },
+        "method": "GET",
+        "query_string": "limit=50&page=1",
+        "uri": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor-landing-site/issues/2/dependencies"
+      },
+      "response": {
+        "body_json": [
+          {
+            "assets": [],
+            "assignee": null,
+            "assignees": null,
+            "body": "<!-- from=engineer -->\nThe Engineer of card conductor#797 filed this test Card to record real answers of Gitea with no token. The Engineer closes it after the recording. It needs no work.",
+            "closed_at": null,
+            "comments": 0,
+            "content_version": 0,
+            "created_at": "2026-12-30T21:22:38Z",
+            "due_date": null,
+            "html_url": "https://git.dendral.net/dendral/conductor-landing-site/issues/3",
+            "id": 3655,
+            "is_locked": false,
+            "labels": [],
+            "milestone": null,
+            "number": 3,
+            "original_author": "",
+            "original_author_id": 0,
+            "pin_order": 0,
+            "projects": null,
+            "pull_request": null,
+            "ref": "",
+            "repository": {
+              "full_name": "dendral/conductor-landing-site",
+              "id": 29,
+              "name": "conductor-landing-site",
+              "owner": "dendral"
+            },
+            "state": "open",
+            "time_estimate": 0,
+            "title": "Test D of conductor#797: the Engineer closes it after the recording",
+            "updated_at": "2026-12-30T21:22:46Z",
+            "url": "http://127.0.0.1:3000/api/v1/repos/dendral/conductor-landing-site/issues/3",
+            "user": {
+              "active": false,
+              "avatar_url": "https://git.dendral.net/avatars/9252d796337dfa4822ed6312fa52bd71",
+              "created": "2026-10-22T04:07:12Z",
+              "description": "",
+              "email": "user@example.com",
+              "followers_count": 0,
+              "following_count": 0,
+              "full_name": "",
+              "html_url": "https://git.dendral.net/dendral-tech-lead",
+              "id": 6,
+              "is_admin": false,
+              "language": "",
+              "last_login": "0001-01-01T00:00:00Z",
+              "location": "",
+              "login": "dendral-tech-lead",
+              "login_name": "",
+              "prohibit_login": false,
+              "restricted": false,
+              "source_id": 0,
+              "starred_repos_count": 0,
+              "type": "User",
+              "username": "dendral-tech-lead",
+              "visibility": "public",
+              "website": ""
+            }
+          }
+        ],
+        "body_type": "json",
+        "headers": {
+          "access-control-expose-headers": [
+            "X-Total-Count"
+          ],
+          "cache-control": [
+            "max-age=0, private, must-revalidate"
+          ],
+          "content-length": [
+            "1548"
+          ],
+          "content-type": [
+            "application/json;charset=utf-8"
+          ],
+          "date": [
+            "Wed, 30 Dec 2026 21:32:13 GMT"
+          ],
+          "x-content-type-options": [
+            "nosniff"
+          ],
+          "x-frame-options": [
+            "SAMEORIGIN"
+          ],
+          "x-total-count": [
+            "1"
+          ]
+        },
+        "status": 200
+      }
+    }
+  ],
+  "version": "2.0"
+}
