@@ -179,7 +179,7 @@ config :conductor, Conductor.Core.Stops,
 # but the two of CI. `cpu` is the busy share of the processors of a machine, as the average of 30 minutes (conductor#801);
 # its chart on the Progress page reads the same budget. `container` is the memory of a container, of its own limit.
 # `ci_queue` and `ci_idle` are minutes (conductor#670): the 90th percentile of the queue wait of the CI jobs, and how long
-# a CI job waits while the runner runs nothing. The TechLead's to-do list holds each signal near its budget or past it
+# a CI job waits while the runner runs nothing. The TechLead's to-do list contains each signal near its budget or past it
 # (conductor#782).
 #
 # `levels` is the one place of the warning levels: the shares of a budget at which a warning of the TechLead starts

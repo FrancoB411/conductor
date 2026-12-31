@@ -13,7 +13,7 @@ defmodule Conductor.Inputs.Sensors.Capacity do
   with their last values, until the store has no sample of the last 24 hours. So a warning does not end because the
   machine went down.
 
-  Each machine has a memory, a disk and a processor signal. The Fact names each one that the store does not hold, so
+  Each machine has a memory, a disk and a processor signal. The Fact names each one that the store does not contain, so
   a signal with no data does not look healthy. A machine with no swap, or with no container, is no lost data.
 
   A query that fails, or a store with no signal at all, sends no Fact, and `read/0` gives the error.

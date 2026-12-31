@@ -6,7 +6,7 @@ defmodule Conductor.Core.Facts.CapacityRead do
 
   - `signals`: each signal with its name (`id`), such as `server memory`, its `kind`, the key of its budget, and its
     `samples` of the last 24 hours, each `{Unix seconds, value}`, the oldest first, at least one.
-  - `missing`: the name of each signal that each machine should have and that the store does not hold, such as the
+  - `missing`: the name of each signal that each machine should have and that the store does not contain, such as the
     processors of a machine that sends no processor data. Such a signal must not look healthy.
   """
 

@@ -3,7 +3,7 @@ defmodule Conductor.Adapters.MetricsStore.Store do
   The store of the machine metrics, VictoriaMetrics 1.x, as the tests see it (conductor#669).
 
   - `with_recording/2` replays the recorded real answers of the store to one read of a Sensor, with no network. The
-    cassette `test/cassettes/metrics_store_range.json` holds those of the Capacity Sensor, recorded on Wed
+    cassette `test/cassettes/metrics_store_range.json` contains those of the Capacity Sensor, recorded on Wed
     2026-12-30, and `metrics_store_charts.json` those of the CapacityHours Sensor (conductor#732), recorded on Fri
     2026-12-25, both from the store of the workstation. The filter drops the random end of each container name, so no file names a deployment.
     To record one again, delete the file and run the test of its Sensor in `test/conductor/inputs/sensors/` with

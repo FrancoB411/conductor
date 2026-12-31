@@ -1,7 +1,7 @@
 defmodule Conductor.Features.Conductor801Test do
   # conductor#801: Conductor judges the processors of a machine by their busy share over 30 minutes, not by the load of
   # Linux, which jumps with no more work.
-  # The Capacity Sensor reads through the real Adapter. A plug stands in for the store: it holds the load and the busy
+  # The Capacity Sensor reads through the real Adapter. A plug stands in for the store: it has the load and the busy
   # share of the machine, and answers with the one that the query names, averaged over the time that the query names.
   # Step patterns end with \z, never a dollar sign: Gitea's fill changes every dollar sign in test/**.
   # Not async: the StateKeeper is a named process, and the test changes the store in the app's config.
@@ -61,7 +61,7 @@ defmodule Conductor.Features.Conductor801Test do
   end
 
   defthen ~r/^the to-do list has no warning about its processors\z/, _, _context do
-    # The Sensor read the processors, and the list holds nothing.
+    # The Sensor read the processors, and the list contains nothing.
     assert %{state: :ok} = StateKeeperReads.capacity()["dendral-server processors"]
     assert StateKeeperReads.capacity_items(:tech_lead) == []
     :ok
