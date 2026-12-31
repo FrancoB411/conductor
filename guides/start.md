@@ -77,9 +77,10 @@ of the server is `~/conductor/server-blue.log`, or `~/conductor/server-green.log
 - `conductor status` names the state of the unit, the copy that works and its commit, the state of the two units of the
   machine metrics, and the pinned tools.
 - The one-time setup also starts two units, and systemd starts them at each boot before `conductor`.
-  `conductor-node-exporter` reads the memory, swap, disk, load and processes of the machine. `conductor-metrics` runs
-  VictoriaMetrics, which keeps 30 days of them. It answers on port 8428 of localhost and of the machine's Tailscale
-  address, where another machine sends its own metrics. (checked by review: `guides/start.md` names the two units)
+  `conductor-node-exporter` reads the memory, swap, disk, processors, load and processes of the machine.
+  `conductor-metrics` runs VictoriaMetrics, which keeps 30 days of them. It answers on port 8428 of localhost and of
+  the machine's Tailscale address, where another machine sends its own metrics. (checked by review: `guides/start.md`
+  names the two units)
 - `conductor attach` lists the `tmux` sessions of the Conductor user, and `conductor attach tech-lead` opens the
   session of the TechLead. It uses the pinned tmux: a `tmux` of another version cannot reach the tmux server of
   Conductor. (checked by review: `guides/start.md` names `conductor attach`)

@@ -1,8 +1,8 @@
 defmodule Conductor.Inputs.Sensors.Capacity do
   @moduledoc """
-  Reads each capacity signal of the machines (conductor#669): the used memory, swap and disk and the load of each
-  machine, and the memory of each container. It reads them from the store of the machine metrics through the
-  MetricsStore Adapter, on its own Poller, and sends one `CapacityRead` Fact. It judges nothing:
+  Reads each capacity signal of the machines (conductor#669): the used memory, swap and disk and the busy
+  processors of each machine, and the memory of each container. It reads them from the store of the machine metrics
+  through the MetricsStore Adapter, on its own Poller, and sends one `CapacityRead` Fact. It judges nothing:
   `Conductor.Core.Capacity` compares each signal with its budget.
 
   One read is one range query for each kind of signal (`Capacity.Queries`), which gives the last 24 hours of each
@@ -13,8 +13,8 @@ defmodule Conductor.Inputs.Sensors.Capacity do
   with their last values, until the store has no sample of the last 24 hours. So a warning does not end because the
   machine went down.
 
-  Each machine has a memory, a disk and a load signal. The Fact names each one that the store does not hold, so a signal
-  with no data does not look healthy. A machine with no swap, or with no container, is no lost data.
+  Each machine has a memory, a disk and a processor signal. The Fact names each one that the store does not contain, so
+  a signal with no data does not look healthy. A machine with no swap, or with no container, is no lost data.
 
   A query that fails, or a store with no signal at all, sends no Fact, and `read/0` gives the error.
   """
@@ -30,7 +30,7 @@ defmodule Conductor.Inputs.Sensors.Capacity do
   @gone_after 600
 
   # The kinds that each machine has.
-  @each_machine [:memory, :disk, :load]
+  @each_machine [:memory, :disk, :cpu]
 
   @doc "Reads the signals once, and sends them to the StateKeeper as one Fact."
   @spec read() :: :ok | {:error, String.t()}
@@ -54,7 +54,7 @@ defmodule Conductor.Inputs.Sensors.Capacity do
       for host <- signals |> Enum.map(& &1.host) |> Enum.uniq() |> Enum.sort(),
           kind <- @each_machine,
           not MapSet.member?(kinds, {host, kind}),
-          do: "#{host} #{kind}"
+          do: "#{host} #{name(kind)}"
 
     %CapacityRead{signals: Enum.map(signals, &Map.delete(&1, :host)), missing: missing}
   end
@@ -85,7 +85,10 @@ defmodule Conductor.Inputs.Sensors.Capacity do
   # The name of a signal, by which Conductor knows it at the next read.
   defp id(:disk, labels), do: "#{labels["host"]} disk #{labels["mountpoint"]}"
   defp id(:container, labels), do: "#{labels["host"]} container #{labels["name"]} memory"
-  defp id(kind, labels), do: "#{labels["host"]} #{kind}"
+  defp id(kind, labels), do: "#{labels["host"]} #{name(kind)}"
+
+  defp name(:cpu), do: "processors"
+  defp name(kind), do: "#{kind}"
 
   # The signals that still get samples while their machine sends any.
   defp running(signals) do

@@ -176,21 +176,22 @@ config :conductor, Conductor.Core.Stops,
   acting_budget: 600
 
 # The budget of each capacity signal (conductor#669): the one list. The Owner changes a value here. Each is a percentage,
-# but `load` is the 15-minute load of a machine for each of its CPU threads. `container` is the memory of a container, of
-# its own limit. `ci_queue` and `ci_idle` are minutes (conductor#670): the 90th percentile of the queue wait of the CI
-# jobs, and how long a CI job waits while the runner runs nothing. Conductor tells the Owner past a budget. `cpu` is the
-# busy share of the CPU: only its chart on the Progress page reads it, and nobody gets a message (conductor#732).
+# but the two of CI. `cpu` is the busy share of the processors of a machine, as the average of 30 minutes (conductor#801);
+# its chart on the Progress page reads the same budget. `container` is the memory of a container, of its own limit.
+# `ci_queue` and `ci_idle` are minutes (conductor#670): the 90th percentile of the queue wait of the CI jobs, and how long
+# a CI job waits while the runner runs nothing. The TechLead's to-do list contains each signal near its budget or past it
+# (conductor#782).
 #
 # `levels` is the one place of the warning levels: the shares of a budget at which a warning of the TechLead starts
 # (`warn`) and under which it ends (`until`). A kind that is not named has the `default` level. `ci_learned` is the
 # learned budget of a CI job, 1.25 times its usual run time: a job that does not change is at 80% of it, so it warns
-# later. A run time under `least`, in minutes, gives no warning.
+# later. A run time under `least`, in minutes, gives no warning. `cpu` warns at its budget itself, as CI work often keeps
+# the processors at 80% of it, and `trend: false` gives no warning for a trend while the processors have room.
 config :conductor, Conductor.Core.Capacity,
   budgets: %{
     memory: 85,
     swap: 50,
     disk: 85,
-    load: 1.5,
     cpu: 90,
     container: 90,
     ci_queue: 5,
@@ -198,6 +199,7 @@ config :conductor, Conductor.Core.Capacity,
   },
   levels: %{
     default: %{warn: 0.8, until: 0.75},
+    cpu: %{warn: 1.0, until: 0.9, trend: false},
     ci_idle: %{warn: 10 / 30, until: 10 / 30},
     ci_learned: %{warn: 0.9, until: 0.85, least: 1}
   }

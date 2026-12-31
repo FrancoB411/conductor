@@ -41,12 +41,11 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
     signals = Store.with_recording("metrics_store_range", &read/0)
 
     for host <- ["Workstation-1", "dendral-server"],
-        kind <- ["memory", "swap", "disk /"],
+        kind <- ["memory", "swap", "disk /", "processors"],
         do: assert(Map.has_key?(signals, "#{host} #{kind}"), "no #{host} #{kind}")
 
-    # The server sends no count of its CPU threads, so its load has no data, and no other signal misses any.
-    assert ["dendral-server load data"] = for({id, %{state: :no_data}} <- signals, do: id)
-    assert Map.has_key?(signals, "Workstation-1 load")
+    # No signal misses its data.
+    assert for({id, %{state: :no_data}} <- signals, do: id) == []
 
     assert Enum.any?(signals, fn {id, _entry} ->
              id =~ ~r/^dendral-server container .+ memory\z/
@@ -56,7 +55,7 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
     refute Enum.any?(signals, fn {id, _entry} -> id =~ "/run" or id =~ "/mnt/wslg" end)
     assert map_size(signals) <= 30
 
-    # On 2026-12-26 the server's swap was 88% used.
+    # On 2026-12-30 the server's swap was 69% used, past its budget of 50%.
     assert %{state: :over} = signals["dendral-server swap"]
   end
 
@@ -64,6 +63,19 @@ defmodule Conductor.Inputs.Sensors.CapacityTest do
     query = Queries.all()[:container]
     assert query =~ "container_memory_rss"
     refute query =~ "working_set"
+  end
+
+  test "the processors are judged by their busy share, and never by the load (conductor#801)" do
+    for load <- [0.1, 2, 50] do
+      Store.answer([{:load, @host, Store.line(0.1, load)}, {:cpu, @host, Store.line(20, 85)}])
+      assert %{"server processors" => %{state: :ok}} = signals = read()
+      assert with_data(signals) == ["server processors"]
+    end
+  end
+
+  test "the processors give a value only while their machine sends samples (conductor#801)" do
+    # The store gives an average of 30 minutes for 30 minutes after the last sample, and `and` ends it with that sample.
+    assert Queries.all()[:cpu] =~ ~r/\[30m\]\) and node_cpu_seconds_total\{mode="idle"\}/
   end
 
   test "Many: a disk with two mount points is one signal, by its shortest mount point" do
