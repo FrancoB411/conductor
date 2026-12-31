@@ -155,14 +155,14 @@ defmodule Conductor.Features.Conductor669Test do
   end
 
   # The TechLead's answer of 2026-12-25: a signal with no data must not look healthy.
-  test "a machine that sends no count of its CPU threads gives one item on the TechLead's list",
+  test "a machine that sends no processor data gives one item on the TechLead's list",
        %{
          loop: loop
        } do
     Store.answer([{:memory, @server, Store.line(10, 10)}, {:disk, @disk, Store.line(10, 10)}])
     for _read <- 1..2, do: assert(read(loop) == {:ok, :normal})
 
-    assert [%{waits_on: "dendral-server load has no data" <> _}] =
+    assert [%{waits_on: "the metrics store has no data of dendral-server processors" <> _}] =
              StateKeeperReads.capacity_items(:tech_lead)
 
     assert StateKeeperReads.capacity_items(:owner) == []
@@ -174,7 +174,7 @@ defmodule Conductor.Features.Conductor669Test do
       for {other, labels, value} <- [
             {:memory, @server, 10},
             {:disk, @disk, 10},
-            {:load, @server, 0.1}
+            {:cpu, @server, 10}
           ],
           other != kind,
           do: {other, labels, Store.line(value, value)}

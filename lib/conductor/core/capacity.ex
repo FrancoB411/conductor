@@ -1,8 +1,8 @@
 defmodule Conductor.Core.Capacity do
   @moduledoc """
   Compares each capacity signal of the machines and of CI with its budget (conductor#669): the used memory, swap and disk and the
-  load of each machine, and the memory of each container. The functions are pure. The Capacity Sensor reads the signals,
-  and `Capacity.Crossings` tells what each read changes.
+  busy processors of each machine, and the memory of each container. The functions are pure. The Capacity Sensor reads
+  the signals, and `Capacity.Crossings` tells what each read changes.
 
   The budgets are one list in the config (`config :conductor, Conductor.Core.Capacity, budgets:`), one for each kind of
   signal. `state/2` gives the state of a signal:
@@ -19,8 +19,9 @@ defmodule Conductor.Core.Capacity do
   which a warning starts and under which it ends. A kind with no level there has the `default` one, the 80% and the 75%
   above. A value under `least` is `:ok`, whatever its budget (conductor#670).
 
-  The budget `cpu` is that of a chart only (conductor#732, `Conductor.Core.CapacityCharts`): no signal has it, so a busy
-  CPU gives no item and no message.
+  The processors, `cpu`, warn at the budget itself, as CI work often keeps them near it. Their level has `trend: false`,
+  so a trend gives no warning while they have room (conductor#801). Their chart (`Conductor.Core.CapacityCharts`) has the
+  same budget and level.
 
   The signals of CI (conductor#670, `Conductor.Core.CiCatalog`) are in minutes. A signal of a CI job carries its own
   budget as `limit`.
@@ -48,7 +49,6 @@ defmodule Conductor.Core.Capacity do
           :memory
           | :swap
           | :disk
-          | :load
           | :cpu
           | :container
           | :ci_queue
@@ -134,11 +134,14 @@ defmodule Conductor.Core.Capacity do
   defp warn_from(level, _before), do: level.warn
 
   @doc """
-  The seconds until the trend of `signal` crosses its budget: nil when it is past the budget already, or when its trend
-  does not cross it within 24 hours.
+  The seconds until the trend of `signal` crosses its budget: nil when it is past the budget already, when its trend
+  does not cross it within 24 hours, or when the level of its kind has `trend: false`.
   """
   @spec crosses_in(signal()) :: non_neg_integer() | nil
-  def crosses_in(%{samples: samples} = signal) do
+  def crosses_in(%{kind: kind} = signal),
+    do: if(Map.get(level(kind), :trend, true), do: crossing(signal))
+
+  defp crossing(%{samples: samples} = signal) do
     {_at, value} = newest(signal)
     left = budget(signal) - value
     slope = slope(samples)

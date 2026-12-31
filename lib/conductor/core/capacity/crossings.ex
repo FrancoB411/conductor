@@ -47,8 +47,7 @@ defmodule Conductor.Core.Capacity.Crossings do
       {id <> " data",
        %{
          state: :no_data,
-         words:
-           "#{id} has no data: the metrics store cannot tell it, so Conductor cannot warn of it"
+         words: "the metrics store has no data of #{id}, so Conductor cannot warn of it"
        }}
 
   defp changed(shown, shown), do: []
@@ -68,21 +67,17 @@ defmodule Conductor.Core.Capacity.Crossings do
     {_at, value} = Capacity.newest(signal)
     budget = Capacity.budget(signal)
 
-    "#{id} at #{amount(kind, value)} of #{amount(kind, budget)}#{unit(kind)} " <>
+    "#{id} at #{amount(kind, value)} of #{amount(kind, budget)} " <>
       "(#{round(value / budget * 100)}% of budget)" <>
       trend(kind, budget, Capacity.crosses_in(signal))
   end
 
-  defp amount(:load, value), do: "#{Float.round(value / 1, 2)}"
   defp amount(kind, value) when kind in @in_minutes, do: duration(round(value * 60))
   defp amount(_percent, value), do: "#{round(value)}%"
 
   defp duration(seconds) when seconds < 60, do: "#{seconds} s"
   defp duration(seconds) when rem(seconds, 60) == 0, do: "#{div(seconds, 60)} min"
   defp duration(seconds), do: "#{div(seconds, 60)} min #{rem(seconds, 60)} s"
-
-  defp unit(:load), do: " per CPU thread"
-  defp unit(_percent), do: ""
 
   defp trend(_kind, _budget, nil), do: ""
 

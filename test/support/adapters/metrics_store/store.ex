@@ -3,8 +3,8 @@ defmodule Conductor.Adapters.MetricsStore.Store do
   The store of the machine metrics, VictoriaMetrics 1.x, as the tests see it (conductor#669).
 
   - `with_recording/2` replays the recorded real answers of the store to one read of a Sensor, with no network. The
-    cassette `test/cassettes/metrics_store_range.json` holds those of the Capacity Sensor, recorded on Sat
-    2026-12-26, and `metrics_store_charts.json` those of the CapacityHours Sensor (conductor#732), recorded on Fri
+    cassette `test/cassettes/metrics_store_range.json` holds those of the Capacity Sensor, recorded on Wed
+    2026-12-30, and `metrics_store_charts.json` those of the CapacityHours Sensor (conductor#732), recorded on Fri
     2026-12-25, both from the store of the workstation. The filter drops the random end of each container name, so no file names a deployment.
     To record one again, delete the file and run the test of its Sensor in `test/conductor/inputs/sensors/` with
     `RECORD_CASSETTES=1` on the workstation: each request is a read.
@@ -28,7 +28,8 @@ defmodule Conductor.Adapters.MetricsStore.Store do
   @samples 288
 
   # The metric that only the query of each kind of signal names. No query names `container_working_set`, the memory of a
-  # container with its file cache: a test gives it to show that Conductor does not judge by it (conductor#772).
+  # container with its file cache, or `load`, the load of Linux: a test gives one to show that Conductor does not
+  # judge by it (conductor#772, conductor#801).
   @metrics %{
     memory: "node_memory_MemAvailable_bytes",
     swap: "node_memory_SwapFree_bytes",
@@ -72,7 +73,8 @@ defmodule Conductor.Adapters.MetricsStore.Store do
 
   @doc """
   Answers each range query from now on with `series`: a list of `{kind, labels, samples}`, such as
-  `{:memory, %{"host" => "server"}, line(70, 70)}`.
+  `{:memory, %{"host" => "server"}, line(70, 70)}`. A sample of `:cpu` is the busy share of the 5 minutes up to it, and
+  the answer averages the samples over the time that the query names, such as `[30m]`, as the store does.
   """
   @spec answer([{atom(), map(), [{integer(), number()}]}]) :: :ok
   def answer(series) do
@@ -82,11 +84,26 @@ defmodule Conductor.Adapters.MetricsStore.Store do
       result =
         for {kind, labels, samples} <- series,
             query =~ Map.fetch!(@metrics, kind),
-            do: %{metric: labels, values: for({at, value} <- samples, do: [at, "#{value}"])}
+            do: %{
+              metric: labels,
+              values: for({at, value} <- averaged(kind, samples, query), do: [at, "#{value}"])
+            }
 
       Test.json(conn, %{status: "success", data: %{resultType: "matrix", result: result}})
     end)
   end
+
+  defp averaged(:cpu, samples, query) do
+    [_all, minutes] = Regex.run(~r/\[(\d+)m\]/, query)
+    count = div(String.to_integer(minutes) * 60, @step)
+
+    for {{at, _value}, n} <- Enum.with_index(samples, 1) do
+      window = samples |> Enum.take(n) |> Enum.take(-count)
+      {at, Enum.sum_by(window, &elem(&1, 1)) / length(window)}
+    end
+  end
+
+  defp averaged(_kind, samples, _query), do: samples
 
   @doc "Answers each query from now on with HTTP 503."
   @spec down() :: :ok

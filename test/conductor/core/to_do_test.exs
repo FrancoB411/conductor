@@ -212,10 +212,15 @@ defmodule Conductor.Core.ToDoTest do
 
     test "a signal with no data is on the TechLead's list only" do
       kept = %{
-        "server load data" => %{state: :no_data, words: "server load has no data"}
+        "server processors data" => %{
+          state: :no_data,
+          words: "the metrics store has no data of server processors"
+        }
       }
 
-      assert [%{waits_on: "server load has no data"}] = ToDo.capacity(kept, :tech_lead)
+      assert [%{waits_on: "the metrics store has no data of server processors"}] =
+               ToDo.capacity(kept, :tech_lead)
+
       assert ToDo.capacity(kept, :owner) == []
     end
 

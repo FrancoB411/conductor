@@ -167,10 +167,11 @@ Before GitHost allows a merge, CI runs automated checks to protect code structur
 
 Conductor warns of a full machine before the machine fails. Every 10 minutes it compares each [capacity signal](../ubiquitous-language.md#stops) with its budget. The budgets are one list, `budgets` of `Conductor.Core.Capacity` in `config/config.exs`. The warning level of each budget is in `levels` beside it.
 
-- "Every capacity signal has a budget": the used memory and swap of each machine, the used disk of each file system, the load for each CPU thread, and the memory of each container that has a limit (kept by `test/conductor/core/capacity_test.exs`).
+- "Every capacity signal has a budget": the used memory and swap of each machine, the used disk of each file system, the busy share of the processors of each machine, and the memory of each container that has a limit (kept by `test/conductor/core/capacity_test.exs`).
+- "A machine's processors are judged by their busy share over 30 minutes": the load of Linux and a short CI run give no warning. A warning starts at the budget itself, not at 80% of it, and a trend gives none ([conductor#801](https://git.dendral.net/dendral/conductor/issues/801)) (kept by `test/features/conductor_801_test.exs` and `test/conductor/core/capacity_test.exs`).
 - "A container is judged by the memory that the kernel cannot free": file cache gives no warning (kept by `test/features/conductor_772_test.exs`).
 - **The TechLead hears of a signal near its budget.** Unless `levels` names another level, the signal is at 80% of its budget, or its 24-hour trend crosses the budget within the next 24 hours. It leaves the TechLead's to-do list under 75% of the budget, when no such trend is left (kept by `test/features/conductor_669_test.exs`).
-- **A signal with no data does not look healthy.** When the store does not hold the memory, disk or load of a machine, Conductor keeps one item about it on the TechLead's to-do list until the data comes (kept by `test/features/conductor_669_test.exs`).
+- **A signal with no data does not look healthy.** When the store does not hold the memory, disk or processor data of a machine, Conductor keeps one item about it on the TechLead's to-do list until the data comes (kept by `test/features/conductor_669_test.exs`).
 - "Only the Actor who ends a Stop hears of it", also for capacity: the TechLead brings the solution, so a signal past its budget stays on the TechLead's to-do list, and the Owner gets no email for it ([conductor#782](https://git.dendral.net/dendral/conductor/issues/782)) (kept by `test/laws/stops_laws_test.exs`).
 - **A full disk reaches the Owner when the TechLead is gone.** A signal past its budget is a new item, also when the TechLead read its warning. When the TechLead does not read it in time, it goes on the Owner's list as `not-acknowledged`. An unread warning does not (kept by `test/conductor/core/to_do_test.exs` and `test/features/conductor_782_test.exs`).
 - **A signal that moves around its budget gives one new item.** The signal stays past its budget until it falls under 90% of it. Conductor keeps this state in memory, so a restart can give the item again (kept by `test/conductor/core/capacity_test.exs`).
@@ -200,7 +201,6 @@ The section Capacity of the Performance tray shows the Owner why CI is slow ([co
 | Disk used, server | The newest value of the fullest disk | `disk` |
 
 - "Each chart of the section Capacity reads its budget from the one list of budgets" (kept by `test/conductor/core/capacity_charts_test.exs`). A chart is amber from the warning level of its budget on, and red past the budget.
-- **The CPU chart warns nobody.** Only the chart reads the budget `cpu`, so a busy CPU gives no item and no message (kept by `test/conductor/core/capacity_test.exs`).
 - **An hour is the 60 minutes up to the read.** So the newest value always covers a whole hour (kept by `test/conductor/core/capacity_charts_test.exs`).
 - **A store that does not answer never holds up the page.** Each query stops after half a second, and its charts show "not measured" (kept by `test/conductor/inputs/sensors/capacity_hours_test.exs`).
 - **An hour of CI that Conductor did not read is unknown, not empty** (kept by `test/conductor/core/ci_catalog_test.exs`).

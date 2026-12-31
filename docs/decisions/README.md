@@ -158,6 +158,7 @@ read a record for the why.
 | The machine metrics | [One VictoriaMetrics on the workstation](20261222045614-victoriametrics-on-the-workstation-keeps-the-machine-metrics.md) |  |
 | The emails to the Owner | [Each email names one act of the Owner](20261226180015-each-email-names-one-act-of-the-owner.md) | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md), point 3 |
 | The capacity budgets | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md) |  |
+| The signal of the processors | [The busy share over 30 minutes](20261231033500-conductor-judges-processors-by-their-busy-share.md) | [Conductor judges capacity by its own budgets](20261225194744-conductor-judges-capacity-by-its-own-budgets.md), point 4, and [the capacity charts judge by the capacity budgets](20261226011537-the-capacity-charts-judge-by-the-capacity-budgets.md), point 2 |
 | The memory of a container | [A container is judged by its RSS](20261226173807-a-container-is-judged-by-its-rss.md) |  |
 | The budget of a CI job | [Each job learns its budget, and warns at 90% of it](20261225235900-each-ci-job-learns-its-budget.md) |  |
 | Which CI jobs run, and what Conductor requires of them | [Each CI job by its own name](20261226160641-conductor-reads-each-ci-job-by-its-own-name.md) |  |

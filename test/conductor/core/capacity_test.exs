@@ -36,8 +36,8 @@ defmodule Conductor.Core.CapacityTest do
     budgets = Application.fetch_env!(:conductor, Capacity)[:budgets]
     signals = for {kind, _query} <- Queries.all(), do: kind
 
-    # The two of CI come from `Conductor.Core.CiCatalog` (conductor#670). Only a chart reads `cpu` (conductor#732).
-    assert Enum.sort([:cpu, :ci_queue, :ci_idle | signals]) == Enum.sort(Map.keys(budgets))
+    # The two of CI come from `Conductor.Core.CiCatalog` (conductor#670).
+    assert Enum.sort([:ci_queue, :ci_idle | signals]) == Enum.sort(Map.keys(budgets))
     for kind <- signals, do: assert(Capacity.budget(kind) > 0)
   end
 
@@ -108,13 +108,47 @@ defmodule Conductor.Core.CapacityTest do
       assert Capacity.state(signal(line(10, 60, 12)), nil) == :warn
     end
 
-    property "each signal is :over past its budget, :warn from 80% of it, and else :ok or a trend or a warning before" do
+    test "Boundaries: the processors warn from their budget of 90%, and end under 81% (conductor#801)" do
+      for {value, before, state} <- [
+            {89.9, nil, :ok},
+            {90.0, nil, :warn},
+            {90.1, nil, :over},
+            {81.0, :over, :over},
+            {81.0, :warn, :warn},
+            {80.9, :over, :ok},
+            {80.9, :warn, :ok}
+          ],
+          do: assert(Capacity.state(signal([{@now, value}], :cpu), before) == state)
+    end
+
+    # Their trend gives no warning: the same line warns for the memory.
+    property "processors under the limit start no warning, whatever their last 24 hours (conductor#801)" do
+      assert Capacity.state(signal(line(40, 66), :memory), nil) == :warn
+      assert Capacity.state(signal(line(40, 66), :cpu), nil) == :ok
+
+      check all(
+              values <- list_of(float(min: 0.0, max: 100.0), max_length: 40),
+              newest <- float(min: 0.0, max: 89.9),
+              before <- member_of([nil, :ok])
+            ) do
+        samples =
+          for {value, n} <- Enum.with_index([newest | Enum.reverse(values)]),
+              do: {@now - n * 3600, value}
+
+        assert Capacity.state(signal(Enum.reverse(samples), :cpu), before) == :ok
+      end
+    end
+
+    property "each signal is :over past its budget, :warn from its level, and else :ok or a trend or a warning before" do
+      levels = Application.fetch_env!(:conductor, Capacity)[:levels]
+
       check all(
               kind <- member_of(for({kind, _query} <- Queries.all(), do: kind)),
               shares <- list_of(float(min: 0.0, max: 2.0), min_length: 1, max_length: 40),
               before <- member_of([nil, :ok, :warn, :over])
             ) do
         budget = Capacity.budget(kind)
+        level = Map.get(levels, kind, levels.default)
         count = length(shares)
 
         samples =
@@ -128,9 +162,9 @@ defmodule Conductor.Core.CapacityTest do
         cond do
           value > budget -> assert state == :over
           before == :over and value >= budget * 0.9 -> assert state == :over
-          value >= budget * 0.8 -> assert state == :warn
+          value >= budget * level.warn -> assert state == :warn
           Capacity.crosses_in(signal) != nil -> assert state == :warn
-          before in [:warn, :over] and value >= budget * 0.75 -> assert state == :warn
+          before in [:warn, :over] and value >= budget * level.until -> assert state == :warn
           true -> assert state == :ok
         end
 
@@ -157,14 +191,18 @@ defmodule Conductor.Core.CapacityTest do
     end
 
     test "a signal with no data is kept under its own name, gives one Event, and leaves when the data comes" do
-      {kept, [%{shown: %{"server load data" => :no_data}}]} = put(%{}, [], ["server load"])
+      {kept, [%{shown: %{"server cpu data" => :no_data}}]} = put(%{}, [], ["server cpu"])
 
-      assert %{"server load data" => %{state: :no_data, words: "server load has no data" <> _}} =
-               kept
+      assert %{
+               "server cpu data" => %{
+                 state: :no_data,
+                 words: "the metrics store has no data of server cpu" <> _
+               }
+             } = kept
 
-      assert {^kept, []} = put(kept, [], ["server load"])
-      load = %{id: "server load", kind: :load, samples: line(0.5, 0.5)}
-      assert {%{"server load" => %{state: :ok}} = kept, [%{shown: shown}]} = put(kept, [load])
+      assert {^kept, []} = put(kept, [], ["server cpu"])
+      cpu = signal(line(5, 5), :cpu)
+      assert {%{"server cpu" => %{state: :ok}} = kept, [%{shown: shown}]} = put(kept, [cpu])
       assert shown == %{}
       assert map_size(kept) == 1
     end
@@ -175,13 +213,23 @@ defmodule Conductor.Core.CapacityTest do
       assert shown == %{}
     end
 
-    test "Many: the words of a load and of a container show their own budget" do
-      load = %{id: "server load", kind: :load, samples: line(1.62, 1.62)}
+    # A version before conductor#801 kept a warning of the kind `load`, which no read gives any more.
+    test "a kept warning of the load ends at the first read" do
+      load = %{state: :over, words: "server load at 1.62 of 1.5 per CPU thread (108% of budget)"}
 
-      {kept, _events} = put(%{}, [load])
+      assert {%{"server cpu" => %{state: :ok}} = kept, [%{shown: shown}]} =
+               put(%{"server load" => load}, [signal(line(40, 40), :cpu)])
 
-      assert kept["server load"].words ==
-               "server load at 1.62 of 1.5 per CPU thread (108% of budget)"
+      assert shown == %{}
+      assert map_size(kept) == 1
+    end
+
+    test "Many: the words of the processors and of a container show their own budget" do
+      processors = %{id: "server processors", kind: :cpu, samples: line(95, 95)}
+      {kept, _events} = put(%{}, [processors])
+
+      assert kept["server processors"].words ==
+               "server processors at 95% of 90% (106% of budget)"
 
       container = %{id: "server container app memory", kind: :container, samples: line(80, 80)}
       {kept, _events} = put(%{}, [container])
